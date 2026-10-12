@@ -1,0 +1,1833 @@
+document.addEventListener('DOMContentLoaded', () => {
+/* ================== DATA AWAL DARI CONTROLLER ================== */
+        const dashboardConfig = JSON.parse(document.getElementById('dashboard-config').textContent);
+        const { prod, flow, acc, accSummary, today, absentInit } = dashboardConfig;
+        const filterForm = document.getElementById('filterForm');
+        const qualityCalendarCache = new Map();
+        const weekdayLabels = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+        const monthLabelFormatter = new Intl.DateTimeFormat('id-ID', {
+            month: 'long',
+            year: 'numeric',
+            timeZone: 'UTC',
+        });
+        const dateAtUtc = (year, month, day) => new Date(Date.UTC(year, month - 1, day));
+        const toMonthKey = date => {
+            return date.getUTCFullYear() + '-' + String(date.getUTCMonth() + 1).padStart(2, '0');
+        };
+        const renderQualityCalendar = (calendar, month, data, loading = false, error = '') => {
+            const [year, monthNumber] = month.split('-').map(Number);
+            const monthDate = dateAtUtc(year, monthNumber, 1);
+            const dayCount = dateAtUtc(year, monthNumber + 1, 0).getUTCDate();
+            const leadingDays = (monthDate.getUTCDay() + 6) % 7;
+            const daysElement = calendar.querySelector('[data-calendar-days]');
+            const statusElement = calendar.querySelector('[data-calendar-status]');
+            const defectDates = new Set(data?.defect_dates ?? []);
+            const holidayDates = new Set(data?.holiday_dates ?? []);
+
+            calendar.querySelector('[data-calendar-month]').textContent = monthLabelFormatter.format(monthDate);
+            daysElement.replaceChildren();
+
+            for (let blank = 0; blank < leadingDays; blank += 1) {
+                const emptyCell = document.createElement('span');
+                emptyCell.setAttribute('aria-hidden', 'true');
+                daysElement.appendChild(emptyCell);
+            }
+
+            for (let day = 1; day <= dayCount; day += 1) {
+                const date = dateAtUtc(year, monthNumber, day);
+                const dateKey = month + '-' + String(day).padStart(2, '0');
+                const dayCell = document.createElement('span');
+                dayCell.className = 'quality-calendar-day';
+                dayCell.setAttribute('role', 'gridcell');
+                dayCell.setAttribute('aria-label', dateKey);
+                dayCell.textContent = String(day);
+
+                if (dateKey === today) {
+                    dayCell.classList.add('is-today');
+                    dayCell.setAttribute('aria-current', 'date');
+                }
+
+                if (loading) {
+                    dayCell.classList.add('is-loading');
+                } else if (defectDates.has(dateKey)) {
+                    dayCell.classList.add('is-defect');
+                    dayCell.setAttribute('title', 'Ada defect');
+                } else if (
+                    dateKey <= today &&
+                    date.getUTCDay() !== 0 &&
+                    !holidayDates.has(dateKey)
+                ) {
+                    dayCell.classList.add('is-clear');
+                    dayCell.setAttribute('title', 'Tidak ada defect');
+                }
+
+                daysElement.appendChild(dayCell);
+            }
+
+            statusElement.textContent = loading
+                ? 'Memuat data kalender...'
+                : error
+                    ? 'Data kalender gagal dimuat; tanggal ditampilkan tanpa warna.'
+                    : '';
+        };
+
+        const loadQualityCalendar = async (calendar, month) => {
+            const type = calendar.dataset.calendarType;
+            const cacheKey = type + ':' + month;
+            const cached = qualityCalendarCache.get(cacheKey);
+            if (cached) {
+                renderQualityCalendar(calendar, month, cached);
+                return;
+            }
+
+            renderQualityCalendar(calendar, month, null, true);
+            try {
+                const url = new URL(calendar.dataset.calendarUrl, window.location.origin);
+                url.searchParams.set('type', type);
+                url.searchParams.set('month', month);
+                const response = await fetch(url, {
+                    headers: { Accept: 'application/json' },
+                });
+                if (!response.ok) {
+                    throw new Error('Permintaan kalender gagal: ' + response.status);
+                }
+
+                const data = await response.json();
+                if (
+                    data.month !== month ||
+                    !Array.isArray(data.defect_dates) ||
+                    !Array.isArray(data.holiday_dates)
+                ) {
+                    throw new Error('Format data kalender tidak valid.');
+                }
+
+                qualityCalendarCache.set(cacheKey, data);
+                if (calendar.dataset.calendarMonth === month) {
+                    renderQualityCalendar(calendar, month, data);
+                }
+            } catch (error) {
+                console.error('Gagal memuat kalender defect', error);
+                if (calendar.dataset.calendarMonth === month) {
+                    renderQualityCalendar(calendar, month, null, false, true);
+                }
+            }
+        };
+
+        document.querySelectorAll('[data-quality-calendar]').forEach(calendar => {
+            calendar.dataset.calendarMonth = today.slice(0, 7);
+            loadQualityCalendar(calendar, calendar.dataset.calendarMonth);
+
+            calendar.querySelector('[data-calendar-previous]').addEventListener('click', () => {
+                const [year, month] = calendar.dataset.calendarMonth.split('-').map(Number);
+                const previous = dateAtUtc(year, month - 1, 1);
+                calendar.dataset.calendarMonth = toMonthKey(previous);
+                loadQualityCalendar(calendar, calendar.dataset.calendarMonth);
+            });
+
+            calendar.querySelector('[data-calendar-next]').addEventListener('click', () => {
+                const [year, month] = calendar.dataset.calendarMonth.split('-').map(Number);
+                const next = dateAtUtc(year, month + 1, 1);
+                calendar.dataset.calendarMonth = toMonthKey(next);
+                loadQualityCalendar(calendar, calendar.dataset.calendarMonth);
+            });
+        });
+
+        const slideOrder = ['Ringkasan', 'Safety', 'Morality', 'Production', 'Quality Internal', 'Quality External'];
+        const deckTrack = document.getElementById('deckTrack');
+        slideOrder.forEach(title => {
+            const slide = [...deckTrack.querySelectorAll('.slide')].find(item => item.dataset.title === title);
+            if (slide) deckTrack.appendChild(slide);
+        });
+        const deckTabs = document.querySelector('.deck-tabs');
+        slideOrder.forEach((title, index) => {
+            const tab = [...deckTabs.querySelectorAll('.deck-tab')]
+                .find(item => item.querySelector('.tab-text')?.textContent.trim() === title);
+            if (tab) {
+                tab.dataset.go = index;
+                deckTabs.appendChild(tab);
+            }
+        });
+        const slides = [...deckTrack.querySelectorAll('.slide')];
+        const sumArr = a => a.reduce((s, v) => s + v, 0);
+
+        /* ================== TEMA & OPSI DASAR APEXCHARTS ================== */
+        const isDark = () => document.body.classList.contains('dark') ||
+            document.documentElement.classList.contains('dark');
+        const isFullscreen = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+        const chartValueFontSize = () => isFullscreen() ? '18px' : '12px';
+        const chartAxisFontSize = () => isFullscreen() ? '14px' : '10px';
+        const prodDataLabelFontSize = () => {
+            const daily = isSingleDayRange('prod');
+            if (isFullscreen()) return daily ? '26px' : '12px';
+            return daily ? '16px' : '9px';
+        };
+        const textColor = () => (isDark() ? '#98a2b3' : '#667085');
+        const gridColor = () => (isDark() ? '#1f2a37' : '#f2f4f7');
+        const axisLabel = () => ({
+            style: {
+                colors: textColor(),
+                fontSize: chartAxisFontSize(),
+            },
+        });
+        const isSingleDayRange = name => {
+            const fields = filterForm.elements;
+            return fields[name + '_start'].value === fields[name + '_end'].value;
+        };
+
+        const base = () => ({
+            chart: {
+                fontFamily: 'Outfit, sans-serif',
+                toolbar: { show: false },
+                background: 'transparent',
+                height: '100%',
+                width: '100%',
+            },
+            theme: { mode: isDark() ? 'dark' : 'light' },
+            grid: {
+                borderColor: gridColor(),
+                yaxis: { lines: { show: true } },
+                xaxis: { lines: { show: false } },
+            },
+            dataLabels: { enabled: false },
+            legend: {
+                position: 'top',
+                horizontalAlign: 'right',
+                fontSize: '16px',
+                labels: { colors: textColor() },
+            },
+        });
+
+        // Chart hanya hidup pada slide yang sedang terlihat.
+        let activeSlide = 0;
+        const registry = [];
+        const slideOf = el => slides.indexOf(el.closest('.slide'));
+
+        const addChart = (el, buildOptions) => {
+            let chart;
+            const item = {
+                slide: slideOf(el),
+                render() {
+                    if (item.slide !== activeSlide) return;
+                    chart?.destroy();
+                    const currentChart = new ApexCharts(el, buildOptions());
+                    chart = currentChart;
+                    currentChart.render().catch(error => {
+                        if (chart === currentChart) {
+                            console.error('Gagal merender chart dashboard', error);
+                        }
+                    });
+                },
+                destroy() {
+                    chart?.destroy();
+                    chart = undefined;
+                },
+            };
+            registry.push(item);
+            return item;
+        };
+
+        ['fullscreenchange', 'webkitfullscreenchange'].forEach(eventName => {
+            document.addEventListener(eventName, () => {
+                requestAnimationFrame(() => {
+                    registry.filter(chart => chart.slide === activeSlide).forEach(chart => chart.render());
+                });
+            });
+        });
+
+        /* ================== KPI (angka) ================== */
+        const fmtNum = (n, dec = 0) => Number(n).toLocaleString('id-ID', {
+            minimumFractionDigits: dec,
+            maximumFractionDigits: dec,
+        });
+        const fmtQty = n => {
+            const [integer, fraction] = Number(n).toString().split('.');
+            const groupedInteger = integer.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+            return fraction ? groupedInteger + ',' + fraction : groupedInteger;
+        };
+
+        // Isi nilai akhir langsung; animasi hitung naik dimainkan saat slide dibuka
+        const setKpi = (id, value, opts = {}) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.dataset.to = value;
+            el.dataset.dec = opts.dec || 0;
+            el.dataset.suf = opts.suf || '';
+            el.dataset.exact = opts.exact ? '1' : '0';
+            el.textContent = (opts.exact ? fmtQty(value) : fmtNum(value, opts.dec || 0)) + (opts.suf || '');
+        };
+
+        const countUp = el => {
+            if (el.dataset.to === undefined) return;
+            const to = Number(el.dataset.to) || 0;
+            const dec = Number(el.dataset.dec) || 0;
+            const suf = el.dataset.suf || '';
+            const format = el.dataset.exact === '1' ? fmtQty : value => fmtNum(value, dec);
+            const t0 = performance.now();
+            const D = 900;
+            cancelAnimationFrame(el._raf);
+            const step = now => {
+                const p = Math.min(1, (now - t0) / D);
+                const e = 1 - Math.pow(1 - p, 3);
+                el.textContent = format(to * e) + suf;
+                if (p < 1) el._raf = requestAnimationFrame(step);
+            };
+            el._raf = requestAnimationFrame(step);
+        };
+
+        /* ================== CHART PRODUCTION (slide 1 & 4) ================== */
+        let prodData = prod;
+        let prodLabelMaskId = 0;
+        let prodMaskWarningLogged = false;
+        const prodSeriesNames = ['Schedule', 'Aktual', 'Balance'];
+        const svgNamespace = 'http://www.w3.org/2000/svg';
+        const makeSvgElement = (name, attributes = {}) => {
+            const element = document.createElementNS(svgNamespace, name);
+            Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, value));
+            return element;
+        };
+        const clearProdSeriesLabels = svg => {
+            svg.querySelectorAll('[data-prod-series-mask]').forEach(mask => mask.remove());
+            svg.querySelectorAll('[data-prod-series-label]').forEach(label => label.remove());
+            svg.querySelectorAll('.apexcharts-bar-area[data-prod-label-mask]')
+                .forEach(bar => bar.removeAttribute('mask'));
+        };
+        const renderProdSeriesLabels = (chartEl, categoryCount) => {
+            const svg = chartEl.querySelector('.apexcharts-canvas > svg');
+            if (!svg) return;
+
+            clearProdSeriesLabels(svg);
+            const isDaily = categoryCount === 1;
+            const fontFamily = getComputedStyle(chartEl).fontFamily || 'Outfit, sans-serif';
+            const background = getComputedStyle(chartEl.closest('.dash-card') || chartEl).backgroundColor;
+            const canMask = typeof window.SVGMaskElement !== 'undefined';
+            let defs = svg.querySelector('defs');
+            if (canMask && !defs) {
+                defs = makeSvgElement('defs');
+                svg.insertBefore(defs, svg.firstChild);
+            }
+            const measureCanvas = document.createElement('canvas');
+            const measureContext = measureCanvas.getContext('2d');
+            if (!measureContext) return;
+
+            svg.querySelectorAll('.apexcharts-bar-area').forEach(bar => {
+                const series = bar.closest('.apexcharts-series');
+                const seriesNameAttribute = series?.getAttribute('seriesName');
+                const rawSeriesIndex = series?.getAttribute('rel');
+                const seriesIndex = rawSeriesIndex
+                    ? Number(rawSeriesIndex) - 1
+                    : prodSeriesNames.indexOf(seriesNameAttribute);
+                const seriesName = seriesNameAttribute || prodSeriesNames[seriesIndex];
+                if (!prodSeriesNames.includes(seriesName)) return;
+
+                const bounds = bar.getBBox();
+                if (!Number.isFinite(bounds.width) || !Number.isFinite(bounds.height) ||
+                    bounds.width <= 0 || bounds.height <= 0) return;
+                if (!isDaily && bounds.height < 40) return;
+
+                const maxFontSize = isDaily
+                    ? (isFullscreen() ? 30 : 20)
+                    : (isFullscreen() ? 16 : 10.5);
+                const minFontSize = 7;
+                let fontSize = maxFontSize;
+                let textMetrics;
+                for (; fontSize >= minFontSize; fontSize -= 0.5) {
+                    measureContext.font = `600 ${fontSize}px ${fontFamily}`;
+                    textMetrics = measureContext.measureText(seriesName);
+                    const textHeight = (textMetrics.actualBoundingBoxAscent || fontSize * 0.8) +
+                        (textMetrics.actualBoundingBoxDescent || fontSize * 0.2);
+                    const fits = isDaily
+                        ? textMetrics.width + 8 <= bounds.width && textHeight + 4 <= bounds.height
+                        : textHeight + 4 <= bounds.width && textMetrics.width + 8 <= bounds.height;
+                    if (fits) break;
+                }
+                if (fontSize < minFontSize) return;
+
+                const centerX = bounds.x + bounds.width / 2;
+                const centerY = bounds.y + bounds.height / 2;
+                const textAttributes = {
+                    'text-anchor': 'middle',
+                    'dominant-baseline': 'central',
+                    'font-family': fontFamily,
+                    'font-size': `${fontSize}px`,
+                    'font-weight': '600',
+                    'pointer-events': 'none',
+                };
+
+                if (canMask) {
+                    try {
+                        const maskId = `prod-series-mask-${++prodLabelMaskId}`;
+                        const mask = makeSvgElement('mask', {
+                            id: maskId,
+                            'data-prod-series-mask': '',
+                            maskUnits: 'userSpaceOnUse',
+                            maskContentUnits: 'userSpaceOnUse',
+                            x: -10000,
+                            y: -10000,
+                            width: 20000,
+                            height: 20000,
+                        });
+                        mask.appendChild(makeSvgElement('rect', {
+                            x: -10000,
+                            y: -10000,
+                            width: 20000,
+                            height: 20000,
+                            fill: 'white',
+                        }));
+                        const text = makeSvgElement('text', {
+                            ...textAttributes,
+                            x: centerX,
+                            y: centerY,
+                            fill: 'black',
+                        });
+                        text.textContent = seriesName;
+                        if (!isDaily) text.setAttribute('transform', `rotate(-90 ${centerX} ${centerY})`);
+                        mask.appendChild(text);
+                        defs.appendChild(mask);
+                        bar.setAttribute('mask', `url(#${maskId})`);
+                        bar.setAttribute('data-prod-label-mask', maskId);
+                        return;
+                    } catch (error) {
+                        bar.removeAttribute('mask');
+                        bar.removeAttribute('data-prod-label-mask');
+                        if (!prodMaskWarningLogged) {
+                            console.warn('Mask label produksi tidak tersedia; memakai label warna latar.', error);
+                            prodMaskWarningLogged = true;
+                        }
+                    }
+                }
+
+                const label = makeSvgElement('text', {
+                    ...textAttributes,
+                    x: centerX,
+                    y: centerY,
+                    fill: background,
+                    'data-prod-series-label': '',
+                });
+                label.textContent = seriesName;
+                if (!isDaily) label.setAttribute('transform', `rotate(-90 ${centerX} ${centerY})`);
+                bar.parentNode.appendChild(label);
+            });
+        };
+        const scheduleProdSeriesLabels = (chartContext, categoryCount) => {
+            const chartEl = chartContext.el;
+            const run = () => renderProdSeriesLabels(chartEl, categoryCount);
+
+            requestAnimationFrame(run);
+            clearTimeout(chartEl._prodLabelTimer);
+            chartEl._prodLabelTimer = setTimeout(run, 1100);
+        };
+        const prodOptions = () => ({
+            ...base(),
+            chart: {
+                ...base().chart,
+                type: 'bar',
+                events: {
+                    mounted: chartContext => scheduleProdSeriesLabels(
+                        chartContext,
+                        chartContext.w.config.xaxis.categories.length,
+                    ),
+                    updated: chartContext => scheduleProdSeriesLabels(
+                        chartContext,
+                        chartContext.w.config.xaxis.categories.length,
+                    ),
+                    animationEnd: chartContext => scheduleProdSeriesLabels(
+                        chartContext,
+                        chartContext.w.config.xaxis.categories.length,
+                    ),
+                },
+            },
+            series: [
+                { name: 'Schedule', data: prodData.schedule },
+                { name: 'Aktual', data: prodData.actual },
+                { name: 'Balance', data: prodData.variance },
+            ],
+            colors: ['#465fff', '#12b76a', '#f79009'],
+            plotOptions: {
+                bar: {
+                    columnWidth: '60%',
+                    borderRadius: 3,
+                    borderRadiusApplication: 'end',
+                    dataLabels: { position: 'top' },
+                },
+            },
+            dataLabels: {
+                enabled: true,
+                offsetY: isFullscreen() ? -40 : -30,
+                style: {
+                    fontSize: prodDataLabelFontSize(),
+                    fontWeight: 600,
+                    colors: [textColor()],
+                },
+                background: { enabled: false },
+                formatter: value => Number(value).toLocaleString('id-ID', { maximumFractionDigits: 1 }),
+            },
+            stroke: { show: true, width: 2, colors: ['transparent'] },
+            xaxis: {
+                categories: prodData.labels,
+                axisBorder: { show: false },
+                axisTicks: { show: false },
+                labels: axisLabel(),
+            },
+            yaxis: { labels: axisLabel() },
+            tooltip: { y: { formatter: v => v + ' m' } },
+        });
+        const prodCharts = [...document.querySelectorAll('[data-chart="prod"]')]
+            .map(el => addChart(el, prodOptions));
+
+        let prodLabelResizeTimer;
+        window.addEventListener('resize', () => {
+            clearTimeout(prodLabelResizeTimer);
+            prodLabelResizeTimer = setTimeout(() => {
+                document.querySelectorAll('[data-chart="prod"]').forEach(chartEl => {
+                    renderProdSeriesLabels(chartEl, prodData.labels.length);
+                });
+            }, 120);
+        });
+
+        const updateProdKpis = d => {
+            const sch = sumArr(d.schedule);
+            const act = sumArr(d.actual);
+            const bal = sumArr(d.variance);
+            const pct = sch ? (act / sch) * 100 : 0;
+            setKpi('kProdSchedule', sch, { suf: ' m' });
+            setKpi('kProdActual', act, { suf: ' m' });
+            setKpi('kProdBalance', bal, { suf: ' m' });
+            setKpi('kProdPct', pct, { dec: 1, suf: '%' });
+            const balEl = document.getElementById('kProdBalance');
+            balEl.classList.toggle('neg', bal < 0);
+            balEl.classList.toggle('pos', bal > 0);
+            const statusClasses = [
+                'quality-live-green',
+                'quality-live-amber',
+                'quality-live-red',
+                'quality-live-purple',
+            ];
+            const setCardStatus = (element, status) => {
+                const card = element.closest('.quality-source-card');
+                card.classList.remove(...statusClasses);
+                card.classList.add('quality-live-' + status);
+            };
+            setCardStatus(balEl, bal >= 0 ? 'green' : 'red');
+
+            const pctEl = document.getElementById('kProdPct');
+            pctEl.classList.toggle('pos', pct >= 100);
+            setCardStatus(pctEl, pct >= 100 ? 'green' : 'amber');
+        };
+        updateProdKpis(prod);
+
+        /* ================== CHART WORK ACCIDENT (slide 1 & 2) ================== */
+        let accData = acc;
+        let accSummaryData = accSummary;
+        const accOptions = (chartData, compactLabels = false) => {
+            const todayIndex = chartData.periods?.findIndex(period =>
+                period.start <= today && period.end >= today
+            ) ?? -1;
+            const pastData = chartData.data.map((value, index) =>
+                chartData.periods[index].start <= today ? value : null
+            );
+            const futureData = chartData.data.map((value, index) =>
+                chartData.periods[index].start >= today ? value : null
+            );
+            const futureMarkers = todayIndex >= 0
+                ? [
+                    {
+                        seriesIndex: 0,
+                        dataPointIndex: todayIndex,
+                        size: 8,
+                        fillColor: '#f04438',
+                        strokeColor: '#f04438',
+                    },
+                    { seriesIndex: 1, dataPointIndex: todayIndex, size: 0 },
+                ]
+                : [];
+
+            return {
+                ...base(),
+                chart: {
+                    ...base().chart,
+                    type: 'line',
+                    events: {
+                        dataPointSelection: (_event, _chart, config) => {
+                            const period = chartData.periods?.[config.dataPointIndex];
+                            if (period) loadSafetyAccidents(period);
+                        },
+                    },
+                },
+                series: [
+                    { name: 'Work Accident', data: pastData },
+                    { name: 'Work Accident', data: futureData },
+                ],
+                colors: ['#f04438', '#98a2b3'],
+                legend: { show: false },
+                stroke: { show: true, width: 3, curve: ['straight', 'smooth'], colors: ['#f04438', '#98a2b3'] },
+                markers: {
+                    size: 4,
+                    colors: ['#f04438', '#98a2b3'],
+                    strokeColors: ['#f04438', '#98a2b3'],
+                    strokeWidth: 0,
+                    discrete: futureMarkers,
+                    hover: { size: 6 },
+                },
+                tooltip: {
+                    intersect: true,
+                    shared: false,
+                    custom: ({ dataPointIndex }) => {
+                        const value = chartData.data[dataPointIndex] ?? 0;
+                        const label = chartData.labels[dataPointIndex] ?? '';
+                        return `<div class="apexcharts-tooltip-title">${label}</div><div class="apexcharts-tooltip-series-group apexcharts-active"><span class="apexcharts-tooltip-text-y-label">Work Accident: </span><span class="apexcharts-tooltip-text-y-value">${value}</span></div>`;
+                    },
+                },
+                xaxis: {
+                    categories: chartData.labels,
+                    axisBorder: { show: false },
+                    axisTicks: { show: false },
+                    labels: {
+                        ...axisLabel(),
+                        hideOverlappingLabels: true,
+                        ...(compactLabels ? {
+                            formatter: value => {
+                                const index = chartData.labels.indexOf(value);
+                                return chartData.labels.length > 14 && index >= 0 && index % 2 ? '' : value;
+                            },
+                        } : {}),
+                    },
+                },
+                yaxis: {
+                    min: 0,
+                    forceNiceScale: true,
+                    labels: { formatter: v => Math.round(v), style: { colors: textColor() } },
+                },
+            };
+        };
+        const accCharts = [...document.querySelectorAll('[data-chart="acc"]')]
+            .map(el => addChart(el, () => accOptions(accData, false)));
+        const accSummaryCharts = [...document.querySelectorAll('[data-chart="acc_summary"]')]
+            .map(el => addChart(el, () => accOptions(accSummaryData, true)));
+
+        /* ================== CHART EXTERNAL & INTERNAL (slide 1 & 5 & 6) ================== */
+        const flowPalette = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6'];
+        const flowPaletteFull = [...flowPalette, '#0ea5c9', '#a0522d', '#667085'];
+
+        const flowInstances = [];
+
+        const createFlow = root => {
+            const el = root.querySelector('[data-flow-chart]');
+            const fixedSource = root.dataset.flowSource || null;
+            const state = {
+                data: flow,
+                perMonth: dashboardConfig.flowPerMonth,
+                view: 'total', // 'total' | 'daily'
+                src: fixedSource || 'internal', // khusus 'daily': 'internal' | 'outflow'
+            };
+
+            // Klik batang/segmen -> galeri foto ikut disaring
+            const events = {
+                dataPointSelection: (e, ctx, cfg) => {
+                    const w = cfg.w.config;
+                    let type;
+                    let src = null;
+                    if (state.view === 'total') {
+                        type = w.xaxis.categories[cfg.dataPointIndex];
+                        src = fixedSource || ['internal', 'outflow'][cfg.seriesIndex] || null;
+                    } else if (state.data.labels.length === 1) {
+                        type = w.xaxis.categories[cfg.dataPointIndex];
+                        src = state.src;
+                    } else {
+                        type = w.series[cfg.seriesIndex]?.name;
+                        src = state.src;
+                    }
+                    if (!type || type === 'Lainnya') return;
+                    applyPhotoFilter(type, src);
+                },
+            };
+
+            const options = () => {
+                const { data, view, src } = state;
+                const noData = { text: 'Tidak ada data', style: { color: textColor() } };
+
+                // Tampilan 1: bar vertikal, dengan label defect mendatar
+                if (view === 'total') {
+                    const sources = fixedSource
+                        ? [{
+                            name: fixedSource === 'internal' ? 'Internal Reject' : 'External',
+                            data: (fixedSource === 'internal' ? data.internal : data.outflow).map(sumArr),
+                        }]
+                        : [
+                            { name: 'Internal Reject', data: data.internal.map(sumArr) },
+                            { name: 'External', data: data.outflow.map(sumArr) },
+                        ];
+                    return {
+                        ...base(),
+                        chart: { ...base().chart, type: 'bar', events },
+                        series: sources,
+                        colors: fixedSource
+                            ? [fixedSource === 'internal' ? '#465fff' : '#f04438']
+                            : ['#465fff', '#f04438'],
+                        plotOptions: {
+                            bar: {
+                                horizontal: false,
+                                columnWidth: '60%',
+                                borderRadius: 3,
+                                borderRadiusApplication: 'end',
+                                dataLabels: { position: 'top' },
+                            },
+                        },
+                        dataLabels: {
+                            enabled: true,
+                            offsetY: -35,
+                            style: { fontSize: chartValueFontSize(), fontWeight: 600, colors: [textColor()] },
+                            background: { enabled: false },
+                            formatter: fmtQty,
+                        },
+                        grid: { ...base().grid, padding: { top: 24 } },
+                        stroke: { show: true, width: 2, colors: ['transparent'] },
+                        legend: { show: false }, // diganti legend kustom di baris tombol
+                        xaxis: {
+                            categories: data.types,
+                            axisBorder: { show: false },
+                            axisTicks: { show: false },
+                            labels: {
+                                style: { colors: textColor(), fontSize: chartAxisFontSize() },
+                                rotate: 0,
+                                trim: false,
+                                maxHeight: 80,
+                                hideOverlappingLabels: false,
+                            },
+                        },
+                        yaxis: {
+                            min: 0,
+                            forceNiceScale: true,
+                            labels: { ...axisLabel(), formatter: fmtQty },
+                        },
+                        tooltip: {
+                            shared: true,
+                            intersect: false,
+                            x: { formatter: (v, o) => data.types[o?.dataPointIndex] ?? v }, // nama lengkap saat hover
+                        },
+                        noData,
+                    };
+                }
+
+                // Tampilan 2 untuk rentang 1 hari: batang per defect type, satu warna sesuai sumber
+                if (data.labels.length === 1) {
+                    const day = src === 'internal' ? data.internal : data.outflow;
+                    const items = data.types
+                        .map((name, i) => ({ name, i, v: day[i][0] }))
+                        .filter(x => x.v > 0)
+                        .sort((a, b) => b.v - a.v);
+                    return {
+                        ...base(),
+                        chart: { ...base().chart, type: 'bar', events },
+                        series: [{ name: src === 'internal' ? 'Internal Reject' : 'External', data: items.map(x => x.v) }],
+                        colors: [src === 'internal' ? '#465fff' : '#f04438'],
+                        legend: { show: false },
+                        plotOptions: {
+                            bar: {
+                                columnWidth: '55%',
+                                borderRadius: 3,
+                                borderRadiusApplication: 'end',
+                                dataLabels: { position: 'top' },
+                            },
+                        },
+                        dataLabels: {
+                            enabled: true,
+                            offsetY: -30,
+                            style: { fontSize: chartValueFontSize(), fontWeight: 600, colors: [textColor()] },
+                            background: { enabled: false },
+                            formatter: fmtQty,
+                        },
+                        grid: { ...base().grid, padding: { top: 24 } },
+                        xaxis: {
+                            categories: items.map(x => x.name),
+                            axisBorder: { show: false },
+                            axisTicks: { show: false },
+                            labels: { ...axisLabel(), rotate: -35, trim: false, hideOverlappingLabels: false },
+                        },
+                        yaxis: {
+                            min: 0,
+                            forceNiceScale: true,
+                            labels: { ...axisLabel(), formatter: fmtQty },
+                        },
+                        noData,
+                    };
+                }
+
+                // Tampilan 2: kolom bertumpuk per hari/bulan, hanya defect type milik sumber terpilih
+                const rows = src === 'internal' ? data.internal : data.outflow;
+                const items = data.types
+                    .map((name, i) => ({ name, r: rows[i], total: sumArr(rows[i]) }))
+                    .filter(x => x.total > 0)
+                    .sort((a, b) => b.total - a.total);
+                const colorFor = name => {
+                    const i = data.types.indexOf(name);
+                    return flowPaletteFull[i] ?? `hsl(${(i * 47) % 360} 55% 50%)`;
+                };
+                return {
+                    ...base(),
+                    chart: { ...base().chart, type: 'bar', stacked: true, events },
+                    series: items.map(x => ({ name: x.name, data: x.r })),
+                    colors: items.map(x => colorFor(x.name)),
+                    plotOptions: {
+                        bar: {
+                            columnWidth: '60%',
+                            borderRadius: 3,
+                            borderRadiusApplication: 'end',
+                            borderRadiusWhenStacked: 'last',
+                            dataLabels: {
+                                total: {
+                                    enabled: true,
+                                    offsetY: -8,
+                                    style: { fontSize: chartValueFontSize(), fontWeight: 600, color: textColor() },
+                                    formatter: fmtQty,
+                                },
+                            },
+                        },
+                    },
+                    grid: { ...base().grid, padding: { top: 24 } },
+                    stroke: { show: true, width: 1, colors: ['transparent'] },
+                    xaxis: {
+                        categories: data.labels,
+                        axisBorder: { show: false },
+                        axisTicks: { show: false },
+                        labels: axisLabel(),
+                    },
+                    yaxis: {
+                        min: 0,
+                        forceNiceScale: true,
+                        labels: { ...axisLabel(), formatter: fmtQty },
+                    },
+                    tooltip: { shared: true, intersect: false },
+                    noData,
+                };
+            };
+
+            // Sinkronkan tombol + subjudul dengan state
+            const syncBar = () => {
+                const { view, src, perMonth } = state;
+                root.querySelectorAll('[data-flow-view] button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+                root.querySelectorAll('[data-flow-src] button').forEach(b => b.classList.toggle('on', b.dataset.src === src));
+                root.querySelector('[data-flow-src]').style.display =
+                    !fixedSource && view === 'daily' ? 'flex' : 'none';
+                const legend = root.querySelector('[data-flow-legend]');
+                if (legend) legend.style.display = !fixedSource && view === 'total' ? 'flex' : 'none';
+                const oneDay = state.data.labels.length === 1;
+                const srcName = src === 'internal' ? 'Internal reject' : 'External';
+                root.querySelector('[data-flow-view] [data-view="daily"]').textContent =
+                    oneDay ? 'Rincian per defect' : 'Tren ' + (perMonth ? 'bulanan' : 'harian');
+                root.querySelector('[data-flow-sub]').textContent = view === 'total' ?
+                    'Total qty per defect type' :
+                    (oneDay ? 'Qty ' + state.data.labels[0] : 'Qty per ' + (perMonth ? 'bulan' : 'hari')) + ' · ' + srcName;
+            };
+
+            let chart;
+            const slide = slideOf(root);
+            const render = () => {
+                syncBar();
+                if (slide !== activeSlide) return;
+                chart?.destroy();
+                chart = new ApexCharts(el, options());
+                chart.render();
+            };
+
+            root.querySelectorAll('[data-flow-view] button').forEach(b => b.addEventListener('click', () => {
+                state.view = b.dataset.view;
+                photoState.src = state.view === 'daily' ? state.src : 'all';
+                photoState.type = '';
+                refreshGalleries();
+                render();
+            }));
+            root.querySelectorAll('[data-flow-src] button').forEach(b => b.addEventListener('click', () => {
+                state.src = b.dataset.src;
+                photoState.src = state.src;
+                photoState.type = '';
+                refreshGalleries();
+                render();
+            }));
+
+            registry.push({
+                slide,
+                render,
+                destroy() {
+                    chart?.destroy();
+                    chart = undefined;
+                },
+            });
+            syncBar();
+
+            const instance = {
+                setData(d) {
+                    state.data = d;
+                    state.perMonth = d.perMonth;
+                    render();
+                },
+            };
+            flowInstances.push(instance);
+            return instance;
+        };
+        document.querySelectorAll('[data-flow]').forEach(createFlow);
+
+        const updateQualityKpis = d => {
+            const internalTotal = sumArr(d.internal.map(sumArr));
+            const outflowTotal = sumArr(d.outflow.map(sumArr));
+            setKpi('kQualInternal', internalTotal, { suf: ' m', exact: true });
+            setKpi('kQualOutflow', outflowTotal, { suf: ' m', exact: true });
+            const topBySource = { internal: { name: '-', qty: 0 }, outflow: { name: '-', qty: 0 } };
+            d.types.forEach((name, i) => {
+                const internalQty = sumArr(d.internal[i]);
+                const outflowQty = sumArr(d.outflow[i]);
+                if (internalQty > topBySource.internal.qty) {
+                    topBySource.internal = { name, qty: internalQty };
+                }
+                if (outflowQty > topBySource.outflow.qty) {
+                    topBySource.outflow = { name, qty: outflowQty };
+                }
+            });
+            [
+                ['internal', 'kQualInternalTop', 'kQualInternalTopSub'],
+                ['outflow', 'kQualExternalTop', 'kQualExternalTopSub'],
+            ].forEach(([source, nameId, subId]) => {
+                const { name, qty } = topBySource[source];
+                const nameEl = document.getElementById(nameId);
+                delete nameEl.dataset.to;
+                nameEl.textContent = name;
+                document.getElementById(subId).textContent = qty ? fmtQty(qty) + ' m pada rentang terpilih' : 'Tidak ada data';
+            });
+        };
+        updateQualityKpis(flow);
+
+        /* ================== DAFTAR KARYAWAN TIDAK HADIR (slide 1 & 5) ================== */
+        const renderAbsent = d => {
+            const createAvatar = r => {
+                const avatar = document.createElement('span');
+                avatar.className = 'employee-avatar';
+                avatar.setAttribute('aria-hidden', 'true');
+                avatar.textContent = (r.employee_name || '?')
+                    .trim()
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map(name => name.charAt(0))
+                    .join('')
+                    .toUpperCase();
+                if (r.photo_url) {
+                    const photo = document.createElement('img');
+                    photo.src = r.photo_url;
+                    photo.alt = '';
+                    photo.loading = 'lazy';
+                    photo.onerror = () => photo.remove();
+                    avatar.appendChild(photo);
+                }
+                return avatar;
+            };
+
+            document.querySelectorAll('[data-absent-body]').forEach(body => {
+                const isMorality = body.dataset.absentBody === 'morality';
+                const department = body.dataset.department;
+                const rows = department ? d.rows.filter(row => row.departement === department) : d.rows;
+                body.replaceChildren();
+
+                if (!rows.length) {
+                    if (isMorality) {
+                        const emptyMessage = document.createElement('p');
+                        emptyMessage.className = 'morality-empty';
+                        emptyMessage.textContent = 'Tidak ada karyawan tidak hadir';
+                        body.appendChild(emptyMessage);
+                        return;
+                    }
+
+                    const tr = body.insertRow();
+                    const td = tr.insertCell();
+                    td.colSpan = 5;
+                    td.style.cssText = 'text-align:center;padding:1.5rem';
+                    td.textContent = 'Semua karyawan hadir';
+                    return;
+                }
+
+                rows.forEach((r, i) => {
+                    if (isMorality) {
+                        const item = document.createElement('article');
+                        item.className = 'morality-item';
+                        item.setAttribute('role', 'listitem');
+
+                        const avatarWrap = document.createElement('span');
+                        avatarWrap.className = 'morality-avatar-wrap';
+                        avatarWrap.appendChild(createAvatar(r));
+
+                        const statusDot = document.createElement('span');
+                        statusDot.className = 'morality-status-dot ' + (r.cls || 'b-alpha');
+                        statusDot.setAttribute('aria-hidden', 'true');
+                        avatarWrap.appendChild(statusDot);
+
+                        const content = document.createElement('div');
+                        content.className = 'morality-item-content';
+
+                        const heading = document.createElement('p');
+                        heading.className = 'morality-item-heading';
+                        const name = document.createElement('strong');
+                        name.textContent = r.employee_name || '';
+                        const description = document.createElement('span');
+                        description.textContent = ' tercatat tidak hadir dengan status ';
+                        const badge = document.createElement('span');
+                        badge.className = 'badge ' + (r.cls || 'b-alpha');
+                        badge.textContent = r.label || 'Tidak diketahui';
+                        heading.append(name, description, badge);
+
+                        const meta = document.createElement('p');
+                        meta.className = 'morality-item-meta';
+                        const date = document.createElement('span');
+                        date.textContent = r.date || '';
+                        const separator = document.createElement('span');
+                        separator.setAttribute('aria-hidden', 'true');
+                        separator.textContent = '•';
+                        const notes = document.createElement('span');
+                        notes.textContent = 'Catatan: ' + (r.notes || '-');
+                        meta.append(date, separator, notes);
+
+                        content.append(heading, meta);
+                        item.append(avatarWrap, content);
+                        body.appendChild(item);
+                        return;
+                    }
+
+                    const tr = body.insertRow();
+                    [i + 1, r.date].forEach(v => {
+                        tr.insertCell().textContent = v ?? '';
+                    });
+
+                    const nameCell = tr.insertCell();
+                    const nameContent = document.createElement('div');
+                    nameContent.className = 'flex items-center gap-3';
+                    const firstName = (r.employee_name || '').trim().split(/\s+/)[0] || '';
+                    nameContent.append(createAvatar(r), document.createTextNode(firstName));
+                    nameCell.appendChild(nameContent);
+                    tr.insertCell().textContent = r.departement ?? '';
+
+                    const badge = document.createElement('span');
+                    badge.className = 'badge ' + r.cls;
+                    badge.textContent = r.label;
+                    tr.insertCell().appendChild(badge);
+                });
+            });
+
+            document.querySelectorAll('[data-absent-sub]').forEach(p => {
+                p.textContent = d.label + ' · ' + d.count + ' orang';
+            });
+
+            document.querySelectorAll('[data-absent-count]').forEach(p => {
+                const department = p.dataset.absentCount;
+                const count = d.rows.filter(row => row.departement === department).length;
+                p.textContent = count + ' orang';
+            });
+
+            const countBy = label => d.rows.filter(r => r.label === label).length;
+            setKpi('kMorTotal', d.rows.length);
+            setKpi('kMorSakit', countBy('Sakit'));
+            setKpi('kMorCuti', countBy('Cuti'));
+            setKpi('kMorDispen', countBy('Dispen'));
+        };
+        renderAbsent(absentInit);
+
+        /* ================== SAFETY: KPI DARI SERVER ================== */
+        const safetyUrl = dashboardConfig.safetyUrl;
+        let safetyCtrl;
+        const renderSafetyPpeImage = (container, items, alt) => {
+            container.replaceChildren();
+            const item = items.find(ppe => ppe.photo_url);
+            if (!item) return;
+
+            const photo = document.createElement('img');
+            photo.className = 'safety-ppe-image';
+            photo.src = item.photo_url;
+            photo.alt = alt;
+            photo.loading = 'lazy';
+            photo.onerror = () => photo.remove();
+            container.append(photo);
+        };
+
+        let safetyRequested = false;
+        const loadSafety = async () => {
+            safetyRequested = true;
+            const f = filterForm.elements;
+            safetyCtrl?.abort();
+            const ctrl = safetyCtrl = new AbortController();
+            try {
+                const res = await fetch(safetyUrl + '?' + new URLSearchParams({
+                    acc_start: f['acc_start'].value,
+                    acc_end: f['acc_end'].value,
+                }), {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    signal: ctrl.signal,
+                });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const d = await res.json();
+
+                renderSafetyPpeImage(
+                    document.getElementById('safetyWorkPpeImage'),
+                    d.ppe_work,
+                    'APD Kerja',
+                );
+                renderSafetyPpeImage(
+                    document.getElementById('safetyTrafficPpeImage'),
+                    d.ppe_traffic,
+                    'APD Lalu Lintas',
+                );
+                setKpi('kSafTotal', d.total);
+                setKpi('kSafWork', d.work);
+                setKpi('kSafTraffic', d.traffic);
+
+                const daysEl = document.getElementById('kSafDays');
+                if (d.days_since === null) {
+                    delete daysEl.dataset.to;
+                    daysEl.textContent = '-';
+                    document.getElementById('kSafDaysSub').textContent = 'Belum ada kecelakaan kerja tercatat';
+                } else {
+                    setKpi('kSafDays', d.days_since);
+                    document.getElementById('kSafDaysSub').textContent = 'Terakhir: ' + d.last_date;
+                }
+                daysEl.classList.toggle('pos', d.days_since !== null && d.days_since > 0);
+                daysEl.classList.toggle('neg', d.days_since === 0);
+            } catch (err) {
+                if (err.name === 'AbortError') return;
+                console.error('Gagal memuat data safety', err);
+            }
+        };
+
+        const safetyAccidentsUrl = dashboardConfig.safetyAccidentsUrl;
+        const safetyAccidentModal = document.getElementById('safetyAccidentModal');
+        const safetyAccidentPeriod = document.getElementById('safetyAccidentPeriod');
+        const safetyAccidentLoading = document.getElementById('safetyAccidentLoading');
+        const safetyAccidentError = document.getElementById('safetyAccidentError');
+        const safetyAccidentEmpty = document.getElementById('safetyAccidentEmpty');
+        const safetyAccidentDetails = document.getElementById('safetyAccidentDetails');
+        let safetyAccidentCtrl;
+
+        const renderSafetyAccidents = items => {
+            safetyAccidentDetails.replaceChildren();
+
+            items.forEach(item => {
+                const detail = document.createElement('article');
+                detail.className = 'acc-modal-detail';
+
+                const person = document.createElement('div');
+                person.className = 'acc-modal-person';
+                const avatar = document.createElement('div');
+                avatar.className = 'acc-modal-avatar';
+                avatar.textContent = (item.employee || '?')
+                    .trim()
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map(name => name.charAt(0))
+                    .join('')
+                    .toUpperCase();
+                if (item.photo_url) {
+                    const photo = document.createElement('img');
+                    photo.src = item.photo_url;
+                    photo.alt = '';
+                    photo.loading = 'lazy';
+                    photo.onerror = () => photo.remove();
+                    avatar.appendChild(photo);
+                }
+
+                const identity = document.createElement('div');
+                const title = document.createElement('h4');
+                title.textContent = item.employee || 'Nama karyawan tidak tersedia';
+                const meta = document.createElement('p');
+                meta.className = 'acc-modal-meta';
+                meta.textContent = [item.nik, item.departement, item.type, item.date].filter(Boolean).join(' · ');
+                identity.append(title, meta);
+                person.append(avatar, identity);
+
+                const fields = document.createElement('div');
+                fields.className = 'acc-modal-fields';
+
+                [
+                    ['Lokasi', item.location],
+                    ['Jenis cedera', item.injury],
+                    ['Penanganan', item.treatment],
+                    ['Status', item.status],
+                    ['Kronologi', item.chronology],
+                ].forEach(([label, value]) => {
+                    const field = document.createElement('div');
+                    const fieldLabel = document.createElement('span');
+                    fieldLabel.className = 'acc-modal-field-label';
+                    fieldLabel.textContent = label;
+                    const fieldValue = document.createElement('span');
+                    fieldValue.className = 'acc-modal-field-value';
+                    fieldValue.textContent = value || '-';
+                    field.append(fieldLabel, fieldValue);
+                    fields.appendChild(field);
+                });
+
+                detail.append(person, fields);
+                safetyAccidentDetails.appendChild(detail);
+            });
+        };
+
+        const loadSafetyAccidents = async period => {
+            safetyAccidentCtrl?.abort();
+            const ctrl = safetyAccidentCtrl = new AbortController();
+            safetyAccidentModal.hidden = false;
+            safetyAccidentPeriod.textContent = '';
+            safetyAccidentLoading.hidden = false;
+            safetyAccidentError.hidden = true;
+            safetyAccidentEmpty.hidden = true;
+            safetyAccidentDetails.replaceChildren();
+
+            try {
+                const response = await fetch(safetyAccidentsUrl + '?' + new URLSearchParams(period), {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    signal: ctrl.signal,
+                });
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                const data = await response.json();
+                if (ctrl.signal.aborted) return;
+
+                safetyAccidentPeriod.textContent = data.period;
+                safetyAccidentLoading.hidden = true;
+                safetyAccidentEmpty.hidden = data.items.length > 0;
+                renderSafetyAccidents(data.items);
+            } catch (error) {
+                if (error.name === 'AbortError') return;
+                console.error('Gagal memuat detail kecelakaan', error);
+                safetyAccidentLoading.hidden = true;
+                safetyAccidentError.hidden = false;
+            }
+        };
+
+        const closeSafetyAccidentModal = () => {
+            safetyAccidentCtrl?.abort();
+            safetyAccidentModal.hidden = true;
+        };
+
+        document.getElementById('safetyAccidentClose').addEventListener('click', closeSafetyAccidentModal);
+        safetyAccidentModal.addEventListener('click', event => {
+            if (event.target === safetyAccidentModal) closeSafetyAccidentModal();
+        });
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && !safetyAccidentModal.hidden) closeSafetyAccidentModal();
+        });
+
+        // Muat lebih awal saat slide pertama tampil agar data siap saat slide Safety dibuka.
+        loadSafety();
+
+        /* ================== FILTER TANGGAL (flatpickr range) ================== */
+        // Satu rentang bisa punya beberapa picker (di slide berbeda); semuanya disinkronkan
+        const pickers = {};
+        document.querySelectorAll('[data-range]').forEach(input => {
+            const prefix = input.dataset.range;
+            let calendarFrame;
+            const positionCalendar = () => {
+                cancelAnimationFrame(calendarFrame);
+                calendarFrame = requestAnimationFrame(() => {
+                    if (!fp.isOpen) return;
+
+                    const anchor = fp.altInput || input;
+                    const bounds = anchor.getBoundingClientRect();
+                    const calendar = fp.calendarContainer;
+                    const gap = 6;
+                    const padding = 8;
+                    const openAbove = window.innerHeight - bounds.bottom < calendar.offsetHeight + gap &&
+                        bounds.top >= calendar.offsetHeight + gap;
+                    const top = openAbove
+                        ? bounds.top - calendar.offsetHeight - gap
+                        : bounds.bottom + gap;
+                    const left = bounds.right - calendar.offsetWidth;
+
+                    calendar.style.position = 'fixed';
+                    calendar.style.top = Math.max(padding, Math.min(top, window.innerHeight - calendar.offsetHeight - padding)) + 'px';
+                    calendar.style.left = Math.max(padding, Math.min(left, window.innerWidth - calendar.offsetWidth - padding)) + 'px';
+                    calendar.style.right = 'auto';
+                    calendar.style.bottom = 'auto';
+                });
+            };
+            const onCalendarOpen = () => {
+                fp.calendarContainer.style.position = 'fixed';
+                positionCalendar();
+                window.addEventListener('resize', positionCalendar);
+                window.addEventListener('scroll', positionCalendar, true);
+            };
+            const onCalendarClose = () => {
+                cancelAnimationFrame(calendarFrame);
+                window.removeEventListener('resize', positionCalendar);
+                window.removeEventListener('scroll', positionCalendar, true);
+                fp.calendarContainer.style.position = '';
+                fp.calendarContainer.style.top = '';
+                fp.calendarContainer.style.left = '';
+                fp.calendarContainer.style.right = '';
+                fp.calendarContainer.style.bottom = '';
+            };
+            const fp = flatpickr(input, {
+                mode: 'range',
+                dateFormat: 'Y-m-d',
+                allowInput: false,
+                disableMobile: true,
+                altInput: true,
+                altFormat: 'M j, Y',
+                altInputClass: 'range-input',
+                defaultDate: [filterForm.elements[prefix + '_start'].value, filterForm.elements[prefix + '_end'].value],
+                locale: { rangeSeparator: ' - ' },
+                position: 'auto right',
+                onOpen: onCalendarOpen,
+                onClose: onCalendarClose,
+                onChange: dates => {
+                    if (dates.length !== 2) return;
+                    (pickers[prefix] || []).forEach(p => { if (p !== fp) p.setDate(dates, false); });
+                    loadRange(
+                        prefix,
+                        flatpickr.formatDate(dates[0], 'Y-m-d'),
+                        flatpickr.formatDate(dates[1], 'Y-m-d'),
+                        true
+                    );
+                },
+            });
+            (pickers[prefix] = pickers[prefix] || []).push(fp);
+            input.closest('.range-box').addEventListener('click', () => fp.open());
+        });
+
+        /* ================== FOTO DEFECT (slide 5 & 6) ================== */
+        const photosUrl = dashboardConfig.photosUrl;
+        const PHOTO_PAGE = 12; // jumlah foto per muatan; sisanya dimuat saat di-scroll
+        const photoState = { src: 'all', type: '' };
+        const galleries = [];
+        const srcLabel = s => (s === 'internal' ? 'Internal' : 'External');
+
+        const createGallery = root => {
+            const fixedSource = root.dataset.gallerySource || null;
+            const grid = root.querySelector('[data-photo-grid]');
+            const scroll = root.querySelector('[data-photo-scroll]');
+            const sub = root.querySelector('[data-photo-sub]');
+            const info = root.querySelector('[data-photo-info]');
+            const chip = root.querySelector('[data-photo-chip]');
+            let items = [];
+            let total = 0;
+            let loading = false;
+            let ctrl;
+
+            const syncBar = () => {
+                root.querySelectorAll('[data-photo-src] button').forEach(b =>
+                    b.classList.toggle('on', b.dataset.src === (fixedSource || photoState.src))
+                );
+                chip.style.display = photoState.type ? 'inline-flex' : 'none';
+                chip.textContent = photoState.type ? photoState.type + '  ✕' : '';
+            };
+
+            const render = (d, append) => {
+                if (!append) {
+                    items = [];
+                    grid.replaceChildren();
+                    scroll.scrollTop = 0;
+                }
+                items = items.concat(d.items);
+                total = d.total;
+
+                sub.textContent = d.top ?
+                    'Defect terbanyak: ' + d.top.defect_type + ' (' + fmtQty(d.top.qty) + ' m)' :
+                    'Tidak ada data defect pada rentang ini';
+                info.textContent = d.total ? items.length + ' dari ' + d.total + ' data defect' : '';
+
+                if (!items.length) {
+                    const p = document.createElement('p');
+                    p.className = 'photo-empty';
+                    p.textContent = 'Belum ada foto defect pada rentang ini';
+                    grid.appendChild(p);
+                    return;
+                }
+
+                d.items.forEach(it => {
+                    const tile = document.createElement('button');
+                    tile.type = 'button';
+                    tile.className = 'photo-tile';
+                    tile.addEventListener('click', () => openPhoto(it));
+
+                    const img = document.createElement('img');
+                    img.loading = 'lazy';
+                    img.alt = it.defect_type;
+                    img.src = it.photo_url || '';
+                    img.onerror = () => { img.remove(); tile.classList.add('nophoto'); };
+                    tile.appendChild(img);
+
+                    if (it.photos && it.photos.length > 1) {
+                        const photoCount = document.createElement('span');
+                        photoCount.className = 'photo-count';
+                        photoCount.textContent = it.photos.length + ' foto';
+                        tile.appendChild(photoCount);
+                    }
+
+                    const badge = document.createElement('span');
+                    badge.className = 'badge ' + (it.source === 'internal' ? 'b-int' : 'b-out');
+                    badge.textContent = srcLabel(it.source);
+                    tile.appendChild(badge);
+
+                    const cap = document.createElement('div');
+                    cap.className = 'photo-cap';
+                    const name = document.createElement('b');
+                    name.textContent = it.defect_type;
+                    cap.appendChild(name);
+                    cap.appendChild(document.createTextNode(fmtQty(it.defect_qty) + ' m · ' + it.finding_date));
+                    tile.appendChild(cap);
+
+                    grid.appendChild(tile);
+                });
+            };
+
+            // reset = true: muat ulang dari awal; false: halaman berikutnya (saat scroll)
+            const load = async (reset = true) => {
+                if (!reset && (loading || items.length >= total)) return;
+
+                const f = filterForm.elements;
+                if (reset) {
+                    ctrl?.abort();
+                    grid.style.opacity = .5;
+                }
+                const mine = ctrl = new AbortController();
+                loading = true;
+
+                try {
+                    const res = await fetch(photosUrl + '?' + new URLSearchParams({
+                        flow_start: f['flow_start'].value,
+                        flow_end: f['flow_end'].value,
+                        source: fixedSource || photoState.src,
+                        type: photoState.type,
+                        offset: reset ? 0 : items.length,
+                        limit: PHOTO_PAGE,
+                    }), {
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                        signal: mine.signal,
+                    });
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    render(await res.json(), !reset);
+                    grid.style.opacity = 1;
+                    setTimeout(maybeMore, 0); // kalau area belum penuh, lanjut muat
+                } catch (err) {
+                    if (err.name === 'AbortError') return;
+                    console.error('Gagal memuat foto defect', err);
+                    grid.style.opacity = 1;
+                } finally {
+                    if (mine === ctrl) loading = false;
+                }
+            };
+
+            const maybeMore = () => {
+                if (loading || items.length >= total) return;
+                if (scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 120) load(false);
+            };
+            scroll.addEventListener('scroll', maybeMore, { passive: true });
+
+            root.querySelectorAll('[data-photo-src] button:not(:disabled)').forEach(b => b.addEventListener('click', () => {
+                photoState.src = b.dataset.src;
+                refreshGalleries();
+            }));
+            chip.addEventListener('click', () => {
+                photoState.type = '';
+                refreshGalleries();
+            });
+
+            let activated = false;
+            const g = {
+                slide: slideOf(root),
+                syncBar,
+                activate() {
+                    activated = true;
+                    load(true);
+                },
+                reload: () => {
+                    if (activated && slideOf(root) === activeSlide) load(true);
+                },
+            };
+            galleries.push(g);
+            return g;
+        };
+
+        const refreshGalleries = () => galleries.forEach(g => { g.syncBar(); g.reload(); });
+
+        // Dipanggil saat batang chart diklik (toggle: klik lagi = hapus filter)
+        const applyPhotoFilter = (type, src) => {
+            const same = photoState.type === type && (!src || photoState.src === src);
+            photoState.type = same ? '' : type;
+            if (src && !same) photoState.src = src;
+            refreshGalleries();
+        };
+
+        document.querySelectorAll('[data-gallery]').forEach(createGallery);
+
+        /* ================== MODAL FOTO ================== */
+        const modal = document.getElementById('photoModal');
+        const photoImage = document.getElementById('pmImg');
+        const photoNav = document.getElementById('pmPhotoNav');
+        const photoPrev = document.getElementById('pmPhotoPrev');
+        const photoNext = document.getElementById('pmPhotoNext');
+        const photoCount = document.getElementById('pmPhotoCount');
+        const zoomOut = document.getElementById('pmZoomOut');
+        const zoomReset = document.getElementById('pmZoomReset');
+        const zoomIn = document.getElementById('pmZoomIn');
+        let photoZoom = 1;
+        let activePhotoSet = [];
+        let activePhotoIndex = 0;
+        const setPhotoZoom = value => {
+            photoZoom = Math.min(3, Math.max(1, value));
+            photoImage.style.transform = 'scale(' + photoZoom + ')';
+            zoomReset.textContent = Math.round(photoZoom * 100) + '%';
+            zoomOut.disabled = photoZoom <= 1;
+            zoomIn.disabled = photoZoom >= 3;
+        };
+        zoomOut.addEventListener('click', () => setPhotoZoom(photoZoom - .25));
+        zoomIn.addEventListener('click', () => setPhotoZoom(photoZoom + .25));
+        zoomReset.addEventListener('click', () => setPhotoZoom(1));
+        document.querySelector('.pm-photo').addEventListener('wheel', e => {
+            if (modal.hidden) return;
+            e.preventDefault();
+            setPhotoZoom(photoZoom + (e.deltaY < 0 ? .25 : -.25));
+        }, { passive: false });
+
+        const showPhotoSlide = index => {
+            if (!activePhotoSet.length) return;
+            activePhotoIndex = index;
+            photoImage.src = activePhotoSet[activePhotoIndex];
+            photoCount.textContent = (activePhotoIndex + 1) + ' / ' + activePhotoSet.length;
+            photoPrev.disabled = activePhotoIndex === 0;
+            photoNext.disabled = activePhotoIndex === activePhotoSet.length - 1;
+            setPhotoZoom(1);
+        };
+        photoPrev.addEventListener('click', () => showPhotoSlide(activePhotoIndex - 1));
+        photoNext.addEventListener('click', () => showPhotoSlide(activePhotoIndex + 1));
+
+        const addSection = (box, title, rows) => {
+            const list = rows.filter(([, v]) => v !== null && v !== undefined && v !== '');
+            if (!list.length) return;
+
+            const sec = document.createElement('div');
+            sec.className = 'pm-sec';
+            const h = document.createElement('h5');
+            h.textContent = title;
+            sec.appendChild(h);
+
+            list.forEach(([k, v]) => {
+                const row = document.createElement('div');
+                row.className = 'pm-row';
+                const a = document.createElement('span');
+                a.textContent = k;
+                const b = document.createElement('span');
+                b.textContent = v;
+                row.append(a, b);
+                sec.appendChild(row);
+            });
+            box.appendChild(sec);
+        };
+
+        const openPhoto = it => {
+            activePhotoSet = it.photos && it.photos.length ? it.photos : [it.photo_url].filter(Boolean);
+            activePhotoIndex = 0;
+            photoNav.hidden = activePhotoSet.length < 2;
+            showPhotoSlide(0);
+            const badge = document.getElementById('pmBadge');
+            badge.className = 'badge ' + (it.source === 'internal' ? 'b-int' : 'b-out');
+            badge.textContent = srcLabel(it.source) + (it.source === 'internal' ? ' reject' : '');
+            document.getElementById('pmType').textContent = it.defect_type;
+
+            const box = document.getElementById('pmDetails');
+            box.replaceChildren();
+
+            if (it.item) {
+                addSection(box, 'Item Master', [
+                    ['Id Barang', it.item.id_barang],
+                    ['Customer', it.item.customer],
+                    ['Model', it.item.model],
+                    ['Fabric', it.item.fabric],
+                    ['Color', it.item.color],
+                    ['Foam', it.item.foam],
+                    ['FT', it.item.ft],
+                    ['Backing', it.item.backing],
+                    ['WIP Code', it.item.wip_code],
+                ]);
+            }
+
+            if (it.employee) {
+                addSection(box, 'Karyawan', [
+                    ['Nama', it.employee.name],
+                    ['NIP', it.employee.nik],
+                    ['Departemen', it.employee.dept],
+                ]);
+            }
+
+            addSection(box, it.source === 'internal' ? 'Data Internal Reject' : 'Data External', [
+                ['Tanggal', it.finding_date],
+                ['Defect Type', it.defect_type],
+                ['Defect Qty', fmtQty(it.defect_qty) + ' m'],
+                ['Status', it.status],
+                ['Location', it.location],
+                ['Notes', it.notes],
+            ]);
+
+            modal.hidden = false;
+        };
+        const closePhoto = () => {
+            modal.hidden = true;
+            photoImage.src = '';
+            activePhotoSet = [];
+            photoNav.hidden = true;
+            setPhotoZoom(1);
+        };
+        document.getElementById('pmClose').addEventListener('click', closePhoto);
+        modal.addEventListener('click', e => { if (e.target === modal) closePhoto(); });
+        document.addEventListener('keydown', e => {
+            if (modal.hidden) return;
+            if (e.key === 'Escape') closePhoto();
+            if (e.key === 'ArrowLeft' && activePhotoIndex > 0) showPhotoSlide(activePhotoIndex - 1);
+            if (e.key === 'ArrowRight' && activePhotoIndex < activePhotoSet.length - 1) showPhotoSlide(activePhotoIndex + 1);
+        });
+
+        /* ================== UPDATE DATA VIA AJAX (tanpa reload) ================== */
+        const chartUrl = name => dashboardConfig.chartUrl.replace('__NAME__', name);
+
+        // Daftar kartu yang di-"redupkan" saat data sedang dimuat
+        const bodiesOf = name => {
+            if (name === 'flow') return [...document.querySelectorAll('[data-flow] .dash-body')];
+            if (name === 'abs') return [...document.querySelectorAll('[data-absent-body]')].map(b => b.closest('.dash-body'));
+            return [...document.querySelectorAll('[data-chart="' + name + '"]')].map(c => c.closest('.dash-body'));
+        };
+        const dim = (name, v) => bodiesOf(name).forEach(b => { b.style.opacity = v; });
+
+        const targets = {
+            prod: d => {
+                prodData = d;
+                prodCharts.forEach(c => c.render());
+                updateProdKpis(d);
+            },
+            flow: d => {
+                flowInstances.forEach(f => f.setData(d));
+                updateQualityKpis(d);
+                galleries.forEach(g => g.reload()); // galeri foto mengikuti rentang chart ini
+            },
+            acc: d => {
+                accData = d;
+                accCharts.forEach(c => c.render());
+                const unit = d.perMonth ? 'bulan' : 'hari';
+                document.querySelectorAll('[data-acc-sub]').forEach(p => {
+                    p.textContent = 'Jumlah kecelakaan per ' + unit;
+                });
+                loadSafety();
+            },
+            acc_summary: d => {
+                accSummaryData = d;
+                accSummaryCharts.forEach(c => c.render());
+                const unit = d.perMonth ? 'bulan' : 'hari';
+                document.querySelectorAll('[data-acc-summary-sub]').forEach(p => {
+                    p.textContent = 'Jumlah kecelakaan per ' + unit;
+                });
+            },
+        };
+
+        const controllers = {}; // batalkan request lama kalau tanggal diganti lagi sebelum selesai
+
+        const saveRange = (name, start, end) => {
+            filterForm.elements[name + '_start'].value = start;
+            filterForm.elements[name + '_end'].value = end;
+            const params = new URLSearchParams(new FormData(filterForm));
+            const customRanges = new Set((new URLSearchParams(location.search).get('ranges') || '')
+                .split(',')
+                .filter(Boolean));
+            customRanges.add(name);
+            params.set('ranges', [...customRanges].join(','));
+            history.replaceState(null, '', '?' + params);
+        };
+
+        const loadChart = async (name, start, end, remember = false) => {
+            if (remember) saveRange(name, start, end);
+
+            controllers[name]?.abort();
+            const ctrl = controllers[name] = new AbortController();
+            dim(name, .5);
+
+            try {
+                const res = await fetch(chartUrl(name) + '?' + new URLSearchParams({
+                    [name + '_start']: start,
+                    [name + '_end']: end,
+                }), {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    signal: ctrl.signal,
+                });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                targets[name](await res.json());
+                dim(name, 1);
+            } catch (err) {
+                if (err.name === 'AbortError') return; // digantikan request yang lebih baru
+                console.error('Gagal memuat chart ' + name, err);
+                dim(name, 1);
+            }
+        };
+
+        const absentUrl = dashboardConfig.absentUrl;
+        let absentCtrl;
+        const loadAbsent = async (start, end, remember = false) => {
+            if (remember) saveRange('abs', start, end);
+
+            absentCtrl?.abort();
+            const ctrl = absentCtrl = new AbortController();
+            dim('abs', .5);
+
+            try {
+                const res = await fetch(absentUrl + '?' + new URLSearchParams({ abs_start: start, abs_end: end }), {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    signal: ctrl.signal,
+                });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                renderAbsent(await res.json());
+                dim('abs', 1);
+            } catch (err) {
+                if (err.name === 'AbortError') return;
+                console.error('Gagal memuat tabel absensi', err);
+                dim('abs', 1);
+            }
+        };
+
+        // Penghubung: semua filter rentang lewat satu pintu
+        const loadRange = (name, start, end, remember = false) =>
+            name === 'abs' ? loadAbsent(start, end, remember) : loadChart(name, start, end, remember);
+
+        const refreshPart = name => {
+            const f = filterForm.elements;
+            return loadRange(name, f[name + '_start'].value, f[name + '_end'].value);
+        };
+
+        /* ================== SLIDE: PINDAH, AUTO-PLAY, KONTROL ================== */
+        const track = document.getElementById('deckTrack');
+        const viewport = document.getElementById('deckViewport');
+        const tabs = [...document.querySelectorAll('.deck-tab')];
+        const playBtn = document.getElementById('deckPlay');
+
+        const SLIDE_MS = 18000; // lama tiap slide tampil
+        let cur = 0;
+        let elapsed = 0;
+        let playing = true;
+        let lastT = performance.now();
+
+        const goTo = i => {
+            const previousSlide = activeSlide;
+            cur = (i + slides.length) % slides.length;
+            activeSlide = cur;
+            track.style.transform = 'translateX(' + (-cur * 100) + '%)';
+            slides.forEach((s, k) => s.classList.toggle('active', k === cur));
+            tabs.forEach((t, k) => {
+                t.classList.toggle('on', k === cur);
+                t.style.setProperty('--p', 0);
+            });
+            elapsed = 0;
+
+            if (previousSlide !== cur) {
+                registry.filter(c => c.slide === previousSlide).forEach(c => c.destroy());
+            }
+            registry.filter(c => c.slide === cur).forEach(c => c.render());
+            galleries.filter(g => g.slide === cur).forEach(g => {
+                g.syncBar();
+                g.activate();
+            });
+            if (cur === 1 && !safetyRequested) {
+                loadSafety();
+            }
+            slides[cur].querySelectorAll('.kpi-num[data-to]').forEach(countUp);
+        };
+
+        let frame = null;
+        const tick = now => {
+            frame = null;
+            if (document.hidden) return;
+            const dt = now - lastT;
+            lastT = now;
+            syncPlayIcon();
+            const blocked = !playing ||
+                !modal.hidden ||
+                !safetyAccidentModal.hidden ||
+                document.querySelector('.flatpickr-calendar.open');
+            if (!blocked) {
+                elapsed += dt;
+                tabs[cur].style.setProperty('--p', Math.min(1, elapsed / SLIDE_MS));
+                if (elapsed >= SLIDE_MS) goTo(cur + 1);
+            }
+            if (!document.hidden) frame = requestAnimationFrame(tick);
+        };
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) return;
+            lastT = performance.now();
+            if (frame === null) frame = requestAnimationFrame(tick);
+        });
+
+        document.getElementById('deckPrev').addEventListener('click', () => goTo(cur - 1));
+        document.getElementById('deckNext').addEventListener('click', () => goTo(cur + 1));
+        tabs.forEach(t => t.addEventListener('click', () => goTo(Number(t.dataset.go))));
+
+        // Ikon hanya mengikuti status autoplay yang dipilih melalui tombol.
+        let iconPaused = null;
+        const syncPlayIcon = () => {
+            const paused = !playing;
+            if (paused === iconPaused) return;
+            iconPaused = paused;
+            playBtn.innerHTML = paused ? '&#9654;' : '&#10074;&#10074;';
+            playBtn.title = paused ? 'Putar otomatis (spasi)' : 'Jeda otomatis (spasi)';
+        };
+
+        const togglePlay = () => {
+            playing = !playing;
+            syncPlayIcon();
+        };
+        playBtn.addEventListener('click', togglePlay);
+
+        // Keyboard: panah kiri/kanan, spasi
+        document.addEventListener('keydown', e => {
+            if (!modal.hidden || document.querySelector('.flatpickr-calendar.open')) return;
+            const tag = (e.target.tagName || '').toLowerCase();
+            if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+            if (e.key === 'ArrowRight') goTo(cur + 1);
+            else if (e.key === 'ArrowLeft') goTo(cur - 1);
+            else if (e.key === ' ') {
+                if (tag === 'button') return; // tombol yang fokus menangani spasi sendiri
+                e.preventDefault();
+                togglePlay();
+            }
+        });
+
+        // Swipe di layar sentuh
+        let sx = 0;
+        let sy = 0;
+        viewport.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+        viewport.addEventListener('touchend', e => {
+            const dx = e.changedTouches[0].clientX - sx;
+            const dy = e.changedTouches[0].clientY - sy;
+            if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) goTo(cur + (dx < 0 ? 1 : -1));
+        }, { passive: true });
+
+        // Deep link: ?slide=3 membuka slide tertentu (mulai dari 1)
+        const startSlide = Math.min(slides.length, Math.max(1, Number(new URLSearchParams(location.search).get('slide')) || 1)) - 1;
+
+        /* ================== DARK MODE ================== */
+        const themeObserver = new MutationObserver(() => {
+            registry.filter(c => c.slide === activeSlide).forEach(c => c.render());
+        });
+        [document.body, document.documentElement].forEach(element => themeObserver.observe(element, {
+            attributes: true,
+            attributeFilter: ['class'],
+        }));
+
+        /* ================== REALTIME (Echo) ================== */
+        const pending = new Set();
+        let timer;
+        const queueRefresh = name => {
+            pending.add(name);
+            clearTimeout(timer);
+            timer = setTimeout(() => { pending.forEach(n => refreshPart(n)); pending.clear(); }, 700);
+        };
+
+        if (window.Echo) {
+            window.Echo.private('dashboard').listen('.dashboard.updated', e => queueRefresh(e.chart));
+
+            // Koneksi putus lalu tersambung lagi (laptop sleep, WiFi putus): muat ulang semuanya
+            let wasConnected = false;
+            window.Echo.connector.pusher.connection.bind('state_change', ({ current }) => {
+                if (current !== 'connected') return;
+                if (wasConnected) ['prod', 'flow', 'acc', 'abs'].forEach(queueRefresh);
+                wasConnected = true;
+            });
+        }
+
+        /* ================== MULAI ================== */
+        goTo(startSlide);
+        frame = requestAnimationFrame(tick);
+    });

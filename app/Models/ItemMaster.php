@@ -1,0 +1,50 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Notifications\Notifiable;
+
+class ItemMaster extends Model
+{
+    use HasFactory, Notifiable;
+
+    protected $table = 'item_masters';
+
+    protected $primaryKey = 'id_barang';
+
+    public $incrementing = false;
+
+    protected $keyType = 'string';
+
+    protected $fillable = [
+        'id_barang',
+        'customer',
+        'model',
+        'fabric',
+        'color',
+        'foam',
+        'ft',
+        'backing',
+        'wip_code',
+    ];
+
+    public function internalRejects()
+    {
+        return $this->hasMany(
+            InternalReject::class,
+            'id_barang',
+            'id_barang'
+        );
+    }
+
+    public function outflowDefects()
+    {
+        return $this->hasMany(
+            OutflowDefect::class,
+            'id_barang',
+            'id_barang'
+        );
+    }
+}

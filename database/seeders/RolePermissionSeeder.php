@@ -1,0 +1,139 @@
+<?php
+
+namespace Database\Seeders;
+
+use Illuminate\Database\Seeder;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
+
+class RolePermissionSeeder extends Seeder
+{
+    public function run(): void
+    {
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
+
+        $permissions = [
+            'dashboard.view',
+
+            'employee.view',
+            'employee.create',
+            'employee.edit',
+            'employee.delete',
+
+            'attendance.view',
+            'attendance.create',
+            'attendance.edit',
+            'attendance.delete',
+
+            'internal-reject.view',
+            'internal-reject.create',
+            'internal-reject.edit',
+            'internal-reject.delete',
+
+            'outflow-defect.view',
+            'outflow-defect.create',
+            'outflow-defect.edit',
+            'outflow-defect.delete',
+
+            'prod-achiev.view',
+            'prod-achiev.create',
+            'prod-achiev.edit',
+            'prod-achiev.delete',
+
+            'ppe.view',
+            'ppe.create',
+            'ppe.edit',
+            'ppe.delete',
+
+            'user.view',
+            'user.create',
+            'user.edit',
+            'user.delete',
+
+            'work-accident.view',
+            'work-accident.create',
+            'work-accident.edit',
+            'work-accident.delete',
+
+            'user.view',
+            'user.create',
+            'user.edit',
+            'user.delete',
+
+            'role.view',
+            'role.create',
+            'role.edit',
+            'role.delete',
+
+            'backup.view',
+            'backup.backup',
+            'backup.restore',
+            'backup.delete',
+        ];
+
+        foreach ($permissions as $permission) {
+            Permission::firstOrCreate([
+                'name' => $permission,
+                'guard_name' => 'web',
+            ]);
+        }
+
+        $admin = Role::firstOrCreate([
+            'name' => 'Admin',
+            'guard_name' => 'web',
+        ]);
+
+        $supervisor = Role::firstOrCreate([
+            'name' => 'Supervisor',
+            'guard_name' => 'web',
+        ]);
+
+        $operator = Role::firstOrCreate([
+            'name' => 'Operator',
+            'guard_name' => 'web',
+        ]);
+
+        // Admin mendapatkan semua permission
+        $admin->givePermissionTo(Permission::all());
+
+        // Supervisor
+        $supervisor->givePermissionTo([
+            'dashboard.view',
+
+            'employee.view',
+
+            'attendance.view',
+            'attendance.create',
+            'attendance.edit',
+
+            'internal-reject.view',
+            'internal-reject.create',
+            'internal-reject.edit',
+
+            'outflow-defect.view',
+            'outflow-defect.create',
+            'outflow-defect.edit',
+
+            'prod-achiev.view',
+            'prod-achiev.create',
+        ]);
+
+        // Operator
+        $operator->givePermissionTo([
+            'dashboard.view',
+
+            'attendance.view',
+            'attendance.create',
+
+            'internal-reject.view',
+            'internal-reject.create',
+
+            'outflow-defect.view',
+            'outflow-defect.create',
+
+            'prod-achiev.view',
+            'prod-achiev.create',
+        ]);
+    }
+}

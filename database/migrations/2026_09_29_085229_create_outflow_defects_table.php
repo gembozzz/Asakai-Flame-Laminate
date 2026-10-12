@@ -1,0 +1,35 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('outflow_defects', function (Blueprint $table) {
+            $table->id();
+            $table->foreign('id_barang')->references('id_barang')->on('item_masters')->cascadeOnUpdate()->restrictOnDelete();
+            $table->date('finding_date');
+            $table->foreignId('user_id')->constrained('users')->onDelete('cascade');
+            $table->enum('defect_type', ['curl', 'deform', 'dirty', 'miss process', 'no bonding', 'orange skin', 'foam bantat', 'wrinkle/fishbone', 'pin hole', 'galer']);
+            $table->integer('defect_qty');
+            $table->string('defect_photo');
+            $table->string('location');
+            $table->text('notes');
+            $table->timestamps();
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('outflow_defects');
+    }
+};

@@ -1,0 +1,135 @@
+<?php
+
+use App\Http\Controllers\AttendanceController;
+use App\Http\Controllers\BackupController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\InternalRejectController;
+use App\Http\Controllers\ItemMasterController;
+use App\Http\Controllers\OutflowDefectController;
+use App\Http\Controllers\PPEController;
+use App\Http\Controllers\ProdAchievController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\RoleController;
+use App\Http\Controllers\UserController;
+use App\Http\Controllers\WorkAccidentController;
+use Illuminate\Support\Facades\Route;
+
+// Route::get('/dashboard', function () {
+//     return view('dashboard');
+// })->middleware(['auth', 'verified'])->name('dashboard');
+
+Route::middleware('auth')->group(function () {
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+
+    Route::redirect('/', '/dashboard')->name('home');
+    Route::get('/dashboard', [DashboardController::class, 'index'])->middleware('permission:dashboard.view')->name('dashboard');
+    Route::get('/dashboard/chart/{chart}', [DashboardController::class, 'chart'])
+        ->whereIn('chart', ['prod', 'flow', 'acc', 'acc_summary'])
+        ->name('dashboard.chart');
+    Route::get('/dashboard/quality-calendar', [DashboardController::class, 'qualityCalendar'])
+        ->middleware('permission:dashboard.view')
+        ->name('dashboard.quality-calendar');
+    Route::get('/dashboard/absent', [DashboardController::class, 'absent'])
+        ->name('dashboard.absent');
+    Route::get('/dashboard/photos', [DashboardController::class, 'photos'])->name('dashboard.photos');
+    Route::get('/dashboard/safety', [DashboardController::class, 'safety'])->name('dashboard.safety');
+    Route::get('/dashboard/safety/accidents', [DashboardController::class, 'safetyAccidents'])
+        ->name('dashboard.safety.accidents');
+
+    // user
+    Route::get('/user', [UserController::class, 'index'])->middleware('permission:user.view')->name('user');
+    Route::get('/user/create', [UserController::class, 'create'])->middleware('permission:user.create')->name('user.create');
+    Route::post('/user', [UserController::class, 'store'])->middleware('permission:user.create')->name('user.store');
+    Route::get('/user/{user}/edit', [UserController::class, 'edit'])->middleware('permission:user.edit')->name('user.edit');
+    Route::put('/user/{user}', [UserController::class, 'update'])->middleware('permission:user.edit')->name('user.update');
+    Route::delete('/user/{user}', [UserController::class, 'destroy'])->middleware('permission:user.delete')->name('user.destroy');
+
+    // employee
+    Route::get('/employee', [EmployeeController::class, 'index'])->middleware('permission:employee.view')->name('employee');
+    Route::get('/employee/create', [EmployeeController::class, 'create'])->middleware('permission:employee.create')->name('employee.create');
+    Route::post('/employee', [EmployeeController::class, 'store'])->middleware('permission:employee.create')->name('employee.store');
+    Route::get('/employee/{employee}/edit', [EmployeeController::class, 'edit'])->middleware('permission:employee.edit')->name('employee.edit');
+    Route::put('/employee/{employee}', [EmployeeController::class, 'update'])->middleware('permission:employee.edit')->name('employee.update');
+    Route::delete('/employee/{employee}', [EmployeeController::class, 'destroy'])->middleware('permission:employee.delete')->name('employee.destroy');
+
+    // Item Master
+    Route::get('/item-master', [ItemMasterController::class, 'index'])->middleware('permission:item-master.view')->name('item-master');
+    Route::get('/item-master/data', [ItemMasterController::class, 'data'])->middleware('permission:item-master.view')->name('item-master.data');
+    Route::get('/item-master/template', [ItemMasterController::class, 'downloadTemplate'])->middleware('permission:item-master.create')->name('item-master.template');
+    Route::get('/item-master/create', [ItemMasterController::class, 'create'])->middleware('permission:item-master.create')->name('item-master.create');
+    Route::post('/item-master', [ItemMasterController::class, 'store'])->middleware('permission:item-master.create')->name('item-master.store');
+    Route::get('/item-master/{itemMaster}/edit', [ItemMasterController::class, 'edit'])->middleware('permission:item-master.edit')->name('item-master.edit');
+    Route::put('/item-master/{itemMaster}', [ItemMasterController::class, 'update'])->middleware('permission:item-master.edit')->name('item-master.update');
+    Route::delete('/item-master/{itemMaster}', [ItemMasterController::class, 'destroy'])->middleware('permission:item-master.delete')->name('item-master.destroy');
+    Route::post('/item-master/import', [ItemMasterController::class, 'import'])->middleware('permission:item-master.create')->name('item-master.import');
+
+    // attendance
+    Route::get('/attendance', [AttendanceController::class, 'index'])->middleware('permission:attendance.view')->name('attendance');
+    Route::get('/attendance/create', [AttendanceController::class, 'create'])->middleware('permission:attendance.create')->name('attendance.create');
+    Route::post('/attendance', [AttendanceController::class, 'store'])->middleware('permission:attendance.create')->name('attendance.store');
+    Route::get('/attendance/{attendance}/edit', [AttendanceController::class, 'edit'])->middleware('permission:attendance.edit')->name('attendance.edit');
+    Route::put('/attendance/{attendance}', [AttendanceController::class, 'update'])->middleware('permission:attendance.edit')->name('attendance.update');
+    Route::delete('/attendance/{attendance}', [AttendanceController::class, 'destroy'])->middleware('permission:attendance.delete')->name('attendance.destroy');
+
+    // work accident
+    Route::get('/work-accident', [WorkAccidentController::class, 'index'])->middleware('permission:work-accident.view')->name('work-accident');
+    Route::get('/work-accident/create', [WorkAccidentController::class, 'create'])->middleware('permission:work-accident.create')->name('work-accident.create');
+    Route::post('/work-accident', [WorkAccidentController::class, 'store'])->middleware('permission:work-accident.create')->name('work-accident.store');
+    Route::get('/work-accident/{workAccident}/edit', [WorkAccidentController::class, 'edit'])->middleware('permission:work-accident.edit')->name('work-accident.edit');
+    Route::put('/work-accident/{workAccident}', [WorkAccidentController::class, 'update'])->middleware('permission:work-accident.edit')->name('work-accident.update');
+    Route::delete('/work-accident/{workAccident}', [WorkAccidentController::class, 'destroy'])->middleware('permission:work-accident.delete')->name('work-accident.destroy');
+
+    // ppe
+    Route::get('/ppe', [PPEController::class, 'index'])->middleware('permission:ppe.view')->name('ppe');
+    Route::get('/ppe/create', [PPEController::class, 'create'])->middleware('permission:ppe.create')->name('ppe.create');
+    Route::post('/ppe', [PPEController::class, 'store'])->middleware('permission:ppe.create')->name('ppe.store');
+    Route::get('/ppe/{ppe}/edit', [PPEController::class, 'edit'])->middleware('permission:ppe.edit')->name('ppe.edit');
+    Route::put('/ppe/{ppe}', [PPEController::class, 'update'])->middleware('permission:ppe.edit')->name('ppe.update');
+    Route::delete('/ppe/{ppe}', [PPEController::class, 'destroy'])->middleware('permission:ppe.delete')->name('ppe.destroy');
+
+
+    Route::get('/prod-achiev', [ProdAchievController::class, 'index'])->middleware('permission:prod-achiev.view')->name('prod-achiev');
+    Route::get('/prod-achiev/create', [ProdAchievController::class, 'create'])->middleware('permission:prod-achiev.create')->name('prod-achiev.create');
+    Route::post('/prod-achiev', [ProdAchievController::class, 'store'])->middleware('permission:prod-achiev.create')->name('prod-achiev.store');
+    Route::get('/prod-achiev/{prodAchiev}/edit', [ProdAchievController::class, 'edit'])->middleware('permission:prod-achiev.edit')->name('prod-achiev.edit');
+    Route::put('/prod-achiev/{prodAchiev}', [ProdAchievController::class, 'update'])->middleware('permission:prod-achiev.edit')->name('prod-achiev.update');
+    Route::delete('/prod-achiev/{prodAchiev}', [ProdAchievController::class, 'destroy'])->middleware('permission:prod-achiev.delete')->name('prod-achiev.destroy');
+
+    // outflow
+    Route::get('/outflow-defect', [OutflowDefectController::class, 'index'])->middleware('permission:outflow-defect.view')->name('outflow-defect');
+    Route::get('/outflow-defect/create', [OutflowDefectController::class, 'create'])->middleware('permission:outflow-defect.create')->name('outflow-defect.create');
+    Route::post('/outflow-defect', [OutflowDefectController::class, 'store'])->middleware('permission:outflow-defect.create')->name('outflow-defect.store');
+    Route::get('/outflow-defect/{outflowDefect}/edit', [OutflowDefectController::class, 'edit'])->middleware('permission:outflow-defect.edit')->name('outflow-defect.edit');
+    Route::put('/outflow-defect/{outflowDefect}', [OutflowDefectController::class, 'update'])->middleware('permission:outflow-defect.edit')->name('outflow-defect.update');
+    Route::delete('/outflow-defect/{outflowDefect}', [OutflowDefectController::class, 'destroy'])->middleware('permission:outflow-defect.delete')->name('outflow-defect.destroy');
+
+    // reject internal
+    Route::get('/internal-reject', [InternalRejectController::class, 'index'])->middleware('permission:internal-reject.view')->name('internal-reject');
+    Route::get('/internal-reject/create', [InternalRejectController::class, 'create'])->middleware('permission:internal-reject.create')->name('internal-reject.create');
+    Route::post('/internal-reject', [InternalRejectController::class, 'store'])->middleware('permission:internal-reject.create')->name('internal-reject.store');
+    Route::get('/internal-reject/{internalReject}/edit', [InternalRejectController::class, 'edit'])->middleware('permission:internal-reject.edit')->name('internal-reject.edit');
+    Route::put('/internal-reject/{internalReject}', [InternalRejectController::class, 'update'])->middleware('permission:internal-reject.edit')->name('internal-reject.update');
+    Route::delete('/internal-reject/{internalReject}', [InternalRejectController::class, 'destroy'])->middleware('permission:internal-reject.delete')->name('internal-reject.destroy');
+
+    Route::controller(RoleController::class)
+        ->prefix('role')
+        ->name('role.')
+        ->group(function () {
+            Route::get('/', 'index')->middleware('permission:role.view')->name('index');
+            Route::post('/', 'store')->middleware('permission:role.create')->name('store');
+            Route::put('/{role}', 'update')->middleware('permission:role.edit')->name('update');
+            Route::delete('/{role}', 'destroy')->middleware('permission:role.delete')->name('destroy');
+        });
+
+    // Backup
+    Route::get('/backup', [BackupController::class, 'index'])->middleware('permission:backup.view')->name('backup.index');
+    Route::post('/backup/run', [BackupController::class, 'run'])->middleware('permission:backup.backup')->name('backup.run');
+    Route::post('/backup/restore/{name}', [BackupController::class, 'restore'])->middleware('permission:backup.restore')->name('backup.restore');
+    Route::delete('/backup/{name}', [BackupController::class, 'destroy'])->middleware('permission:backup.delete')->name('backup.destroy');
+});
+
+require __DIR__ . '/auth.php';

@@ -1,0 +1,639 @@
+@extends('layouts.app') {{-- ganti sesuai nama file layout kamu --}}
+
+@section('title', 'Dashboard | Asakai Flame Laminate')
+
+@section('content')
+
+
+<form id="filterForm" method="GET" action="{{ route('dashboard') }}" style="display:none">
+    <input type="hidden" name="abs_start" value="{{ $absR['start']->toDateString() }}">
+    <input type="hidden" name="abs_end" value="{{ $absR['end']->toDateString() }}">
+    <input type="hidden" name="prod_start" value="{{ $prodR['start']->toDateString() }}">
+    <input type="hidden" name="prod_end" value="{{ $prodR['end']->toDateString() }}">
+    <input type="hidden" name="flow_start" value="{{ $flowR['start']->toDateString() }}">
+    <input type="hidden" name="flow_end" value="{{ $flowR['end']->toDateString() }}">
+    <input type="hidden" name="acc_start" value="{{ $accR['start']->toDateString() }}">
+    <input type="hidden" name="acc_end" value="{{ $accR['end']->toDateString() }}">
+    <input type="hidden" name="acc_summary_start" value="{{ $accSummaryR['start']->toDateString() }}">
+    <input type="hidden" name="acc_summary_end" value="{{ $accSummaryR['end']->toDateString() }}">
+</form>
+
+<div class="deck" id="deck">
+    <div class="deck-viewport" id="deckViewport">
+        <div class="deck-track" id="deckTrack">
+
+            {{-- ============================================================ --}}
+            {{-- SLIDE 1 - RINGKASAN --}}
+            {{-- ============================================================ --}}
+            <section class="slide active" data-title="Ringkasan">
+                <div class="slide-section">
+                    {{-- <header class="slide-heading">
+                        <h2>Ringkasan Dashboard</h2>
+                        <p>Pantauan umum produksi, kehadiran, kualitas, dan keselamatan kerja</p>
+                    </header> --}}
+                    <div class="s-sum slide-content">
+                        {{-- Production Achievement --}}
+                        <div
+                            class="dash-card c-prod rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                            <div class="dash-head">
+                                <div>
+                                    <h3 class="dash-title text-gray-800 dark:text-white/90">Pencapaian Produksi</h3>
+                                    <p class="dash-sub">Schedule, aktual, dan Balance</p>
+                                </div>
+                                <div class="range-box">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="3" y="5" width="18" height="16" rx="3" />
+                                        <path d="M8 3v4M16 3v4M3 10h18" />
+                                    </svg>
+                                    <input type="text" readonly data-range="prod" placeholder="Pilih tanggal">
+                                </div>
+                            </div>
+                            <div class="dash-body">
+                                <div data-chart="prod" style="height:100%"></div>
+                            </div>
+                        </div>
+
+                        {{-- Karyawan Tidak Hadir --}}
+                        <div
+                            class="dash-card c-abs rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                            <div class="dash-head">
+                                <div>
+                                    <h3 class="dash-title text-gray-800 dark:text-white/90">Karyawan Tidak Hadir</h3>
+                                    <p class="dash-sub" data-absent-sub></p>
+                                </div>
+                                <div class="range-box">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="3" y="5" width="18" height="16" rx="3" />
+                                        <path d="M8 3v4M16 3v4M3 10h18" />
+                                    </svg>
+                                    <input type="text" readonly data-range="abs" placeholder="Pilih tanggal">
+                                </div>
+                            </div>
+                            <div class="dash-body abs-wrap">
+                                <table class="abs-table">
+                                    <thead>
+                                        <tr>
+                                            <th>No</th>
+                                            <th>Tanggal</th>
+                                            <th>Nama</th>
+                                            <th>Departemen</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody data-absent-body="summary"></tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        {{-- External & Internal --}}
+                        <div class="dash-card c-flow rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
+                            data-flow>
+                            <div class="dash-head">
+                                <div>
+                                    <h3 class="dash-title text-gray-800 dark:text-white/90">External &amp; Internal</h3>
+                                    <p class="dash-sub" data-flow-sub>Total qty per defect type</p>
+                                </div>
+                                <div class="range-box">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="3" y="5" width="18" height="16" rx="3" />
+                                        <path d="M8 3v4M16 3v4M3 10h18" />
+                                    </svg>
+                                    <input type="text" readonly data-range="flow" placeholder="Pilih tanggal">
+                                </div>
+                            </div>
+                            <div class="flow-bar">
+                                <div class="seg" data-flow-view>
+                                    <button type="button" data-view="total" class="on">Total per defect</button>
+                                    <button type="button" data-view="daily">Tren harian</button>
+                                </div>
+                                <div class="seg" data-flow-src style="display:none">
+                                    <button type="button" data-src="internal" class="on">Internal</button>
+                                    <button type="button" data-src="outflow">External</button>
+                                </div>
+                                <div class="flow-legend" data-flow-legend>
+                                    <span><i style="background:#465fff"></i>Internal</span>
+                                    <span><i style="background:#f04438"></i>External</span>
+                                </div>
+                            </div>
+                            <div class="dash-body">
+                                <div data-flow-chart style="height:100%"></div>
+                            </div>
+                        </div>
+
+                        {{-- Work Accident --}}
+                        <div
+                            class="dash-card c-summary-acc rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                            <div class="dash-head">
+                                <div>
+                                    <h3 class="dash-title text-gray-800 dark:text-white/90">Kecelakaan Kerja</h3>
+                                    <p class="dash-sub" data-acc-summary-sub>Jumlah kecelakaan per hari</p>
+                                </div>
+                                <div class="range-box">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="3" y="5" width="18" height="16" rx="3" />
+                                        <path d="M8 3v4M16 3v4M3 10h18" />
+                                    </svg>
+                                    <input type="text" readonly data-range="acc_summary" placeholder="Pilih tanggal">
+                                </div>
+                            </div>
+                            <div class="dash-body">
+                                <div data-chart="acc_summary" style="height:100%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {{-- ============================================================ --}}
+            {{-- SLIDE 2 - SAFETY --}}
+            {{-- ============================================================ --}}
+            <section class="slide" data-title="Safety">
+                <div class="slide-section">
+                    <header class="slide-heading">
+                        <h2>Keselamatan Kerja</h2>
+                        <p>Pantauan kecelakaan kerja dan ketersediaan alat pelindung diri</p>
+                    </header>
+                    <div class="s-kpi s-safety slide-content">
+                        <div class="kpi-row c4">
+                            <div
+                                class="dash-card kpi quality-source-card quality-live-green rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <p class="kpi-label">Hari tanpa kecelakaan kerja</p>
+                                <p class="kpi-num" id="kSafDays" data-to="0">0</p>
+                                <p class="kpi-sub" id="kSafDaysSub">Memuat...</p>
+                            </div>
+                            <div
+                                class="dash-card kpi quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <p class="kpi-label">Total kecelakaan</p>
+                                <p class="kpi-num" id="kSafTotal" data-to="0">0</p>
+                                <p class="kpi-sub">Pada rentang tanggal terpilih</p>
+                            </div>
+                            <div
+                                class="dash-card kpi quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <p class="kpi-label">Kecelakaan kerja</p>
+                                <p class="kpi-num" id="kSafWork" data-to="0">0</p>
+                                <p class="kpi-sub">work accident</p>
+                            </div>
+                            <div
+                                class="dash-card kpi quality-source-card quality-live-amber rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <p class="kpi-label">Kecelakaan lalu lintas</p>
+                                <p class="kpi-num" id="kSafTraffic" data-to="0">0</p>
+                                <p class="kpi-sub">traffic accident</p>
+                            </div>
+                        </div>
+
+                        <div
+                            class="dash-card span12 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                            <div class="dash-head">
+                                <div>
+                                    <h3 class="dash-title text-gray-800 dark:text-white/90">Work Accident</h3>
+                                    <p class="dash-sub" data-acc-sub>Jumlah kecelakaan per hari</p>
+                                </div>
+                                <div class="range-box">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="3" y="5" width="18" height="16" rx="3" />
+                                        <path d="M8 3v4M16 3v4M3 10h18" />
+                                    </svg>
+                                    <input type="text" readonly data-range="acc" placeholder="Pilih tanggal">
+                                </div>
+                            </div>
+                            <div class="dash-body">
+                                <div data-chart="acc" style="height:100%"></div>
+                            </div>
+                        </div>
+
+                        <div class="safety-ppe-tables">
+                            <section
+                                class="dash-card safety-ppe-card safety-ppe-image-card flex h-full flex-col rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <div class="dash-head">
+                                    <div>
+                                        <h3 class="dash-title text-gray-800 dark:text-white/90">APD Kerja</h3>
+                                        <p class="dash-sub">Daftar alat pelindung untuk pekerjaan</p>
+                                    </div>
+                                </div>
+                                <div id="safetyWorkPpeImage" class="dash-body safety-ppe-image-wrap"></div>
+                            </section>
+
+                            <section
+                                class="dash-card safety-ppe-card safety-ppe-image-card flex h-full flex-col rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <div class="dash-head">
+                                    <div>
+                                        <h3 class="dash-title text-gray-800 dark:text-white/90">APD Lalu Lintas</h3>
+                                        <p class="dash-sub">Daftar alat pelindung untuk lalu lintas</p>
+                                    </div>
+                                </div>
+                                <div id="safetyTrafficPpeImage" class="dash-body safety-ppe-image-wrap"></div>
+                            </section>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {{-- ============================================================ --}}
+            {{-- SLIDE 3 - QUALITY INTERNAL --}}
+            {{-- ============================================================ --}}
+            <section class="slide" data-title="Quality Internal">
+                <div class="slide-section">
+                    <header class="slide-heading">
+                        <h2>Quality Internal</h2>
+                        <p>Pantauan internal reject dan dokumentasi foto defect</p>
+                    </header>
+                    <div class="s-kpi slide-content">
+                        <div class="kpi-row c2">
+                            <div
+                                class="dash-card kpi quality-source-card quality-source-internal rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <p class="kpi-label">Total Internal Reject</p>
+                                <p class="kpi-num" id="kQualInternal" data-to="0">0</p>
+                                <p class="kpi-sub">meter pada rentang terpilih</p>
+                            </div>
+                            <div
+                                class="dash-card kpi quality-source-card quality-source-internal rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <p class="kpi-label">Defect Internal Terbanyak</p>
+                                <p class="kpi-num" id="kQualInternalTop">-</p>
+                                <p class="kpi-sub" id="kQualInternalTopSub">Tidak ada data</p>
+                            </div>
+                        </div>
+
+                        <div class="dash-card span8 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
+                            data-flow data-flow-source="internal">
+                            <div class="dash-head">
+                                <div>
+                                    <h3 class="dash-title text-gray-800 dark:text-white/90">Internal Reject</h3>
+                                    <p class="dash-sub" data-flow-sub>Total qty per defect type</p>
+                                </div>
+                                <div class="range-box">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="3" y="5" width="18" height="16" rx="3" />
+                                        <path d="M8 3v4M16 3v4M3 10h18" />
+                                    </svg>
+                                    <input type="text" readonly data-range="flow" placeholder="Pilih tanggal">
+                                </div>
+                            </div>
+                            <div class="flow-bar">
+                                <div class="seg" data-flow-view>
+                                    <button type="button" data-view="total" class="on">Total per defect</button>
+                                    <button type="button" data-view="daily">Tren harian</button>
+                                </div>
+                                <div class="seg" data-flow-src style="display:none">
+                                    <button type="button" data-src="internal" class="on">Internal</button>
+                                    <button type="button" data-src="outflow">External</button>
+                                </div>
+                            </div>
+                            <div class="dash-body">
+                                <div data-flow-chart style="height:100%"></div>
+                            </div>
+                        </div>
+
+                        <div class="quality-gallery-column span4">
+                            <div class="dash-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
+                                data-gallery data-gallery-source="internal">
+                                <div class="dash-head">
+                                    <div>
+                                        <h3 class="dash-title text-gray-800 dark:text-white/90">Foto Defect</h3>
+                                        <p class="dash-sub" data-photo-sub>Foto defect internal reject</p>
+                                    </div>
+                                    <div class="seg" data-photo-src>
+                                        {{-- <button type="button" data-src="all" disabled>Semua</button> --}}
+                                        <button type="button" data-src="internal" class="on" disabled>Internal</button>
+                                        {{-- <button type="button" data-src="outflow" disabled>External</button> --}}
+                                    </div>
+                                </div>
+                                <div class="flow-bar" style="margin:.1rem 0 .35rem">
+                                    <span class="photo-info" data-photo-info></span>
+                                    <button type="button" class="photo-chip" data-photo-chip></button>
+                                </div>
+                                <div class="dash-body photo-scroll" data-photo-scroll>
+                                    <div class="photo-grid" data-photo-grid></div>
+                                </div>
+                            </div>
+                            @include('dashboard.partials.quality-calendar', ['type' => 'internal'])
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {{-- ============================================================ --}}
+            {{-- SLIDE 4 - QUALITY EXTERNAL --}}
+            {{-- ============================================================ --}}
+            <section class="slide" data-title="Quality External">
+                <div class="slide-section">
+                    <header class="slide-heading">
+                        <h2>Quality External</h2>
+                        <p>Pantauan defect external dan dokumentasi foto defect</p>
+                    </header>
+                    <div class="s-kpi slide-content">
+                        <div class="kpi-row c2">
+                            <div
+                                class="dash-card kpi quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <p class="kpi-label">Total External</p>
+                                <p class="kpi-num" id="kQualOutflow" data-to="0">0</p>
+                                <p class="kpi-sub">meter pada rentang terpilih</p>
+                            </div>
+                            <div
+                                class="dash-card kpi quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <p class="kpi-label">Defect External Terbanyak</p>
+                                <p class="kpi-num" id="kQualExternalTop">-</p>
+                                <p class="kpi-sub" id="kQualExternalTopSub">Tidak ada data</p>
+                            </div>
+                        </div>
+
+                        <div class="dash-card span8 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
+                            data-flow data-flow-source="outflow">
+                            <div class="dash-head">
+                                <div>
+                                    <h3 class="dash-title text-gray-800 dark:text-white/90">External Defect</h3>
+                                    <p class="dash-sub" data-flow-sub>Total qty per defect type</p>
+                                </div>
+                                <div class="range-box">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="3" y="5" width="18" height="16" rx="3" />
+                                        <path d="M8 3v4M16 3v4M3 10h18" />
+                                    </svg>
+                                    <input type="text" readonly data-range="flow" placeholder="Pilih tanggal">
+                                </div>
+                            </div>
+                            <div class="flow-bar">
+                                <div class="seg" data-flow-view>
+                                    <button type="button" data-view="total" class="on">Total per defect</button>
+                                    <button type="button" data-view="daily">Tren harian</button>
+                                </div>
+                                <div class="seg" data-flow-src style="display:none">
+                                    <button type="button" data-src="internal">Internal</button>
+                                    <button type="button" data-src="outflow" class="on">External</button>
+                                </div>
+                            </div>
+                            <div class="dash-body">
+                                <div data-flow-chart style="height:100%"></div>
+                            </div>
+                        </div>
+
+                        <div class="quality-gallery-column span4">
+                            <div class="dash-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
+                                data-gallery data-gallery-source="outflow">
+                                <div class="dash-head">
+                                    <div>
+                                        <h3 class="dash-title text-gray-800 dark:text-white/90">Foto Defect</h3>
+                                        <p class="dash-sub" data-photo-sub>Foto defect external</p>
+                                    </div>
+                                    <div class="seg" data-photo-src>
+                                        {{-- <button type="button" data-src="all" disabled>Semua</button> --}}
+                                        {{-- <button type="button" data-src="internal" disabled>Internal</button> --}}
+                                        <button type="button" data-src="outflow" class="on" disabled>External</button>
+                                    </div>
+                                </div>
+                                <div class="flow-bar" style="margin:.1rem 0 .35rem">
+                                    <span class="photo-info" data-photo-info></span>
+                                    <button type="button" class="photo-chip" data-photo-chip></button>
+                                </div>
+                                <div class="dash-body photo-scroll" data-photo-scroll>
+                                    <div class="photo-grid" data-photo-grid></div>
+                                </div>
+                            </div>
+                            @include('dashboard.partials.quality-calendar', ['type' => 'external'])
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {{-- ============================================================ --}}
+            {{-- SLIDE 5 - PRODUCTION --}}
+            {{-- ============================================================ --}}
+            <section class="slide" data-title="Production">
+                <div class="slide-section">
+                    <header class="slide-heading">
+                        <h2>Pencapaian Produksi</h2>
+                        <p>Pantauan schedule, aktual, balance, dan pencapaian produksi</p>
+                    </header>
+                    <div class="s-kpi slide-content">
+                        <div class="kpi-row c4">
+                            <div
+                                class="dash-card kpi quality-source-card quality-source-internal rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <p class="kpi-label">Schedule produksi</p>
+                                <p class="kpi-num" id="kProdSchedule" data-to="0">0</p>
+                                <p class="kpi-sub">total pada rentang terpilih</p>
+                            </div>
+                            <div
+                                class="dash-card kpi quality-source-card quality-live-green rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <p class="kpi-label">Aktual produksi</p>
+                                <p class="kpi-num" id="kProdActual" data-to="0">0</p>
+                                <p class="kpi-sub">total pada rentang terpilih</p>
+                            </div>
+                            <div
+                                class="dash-card kpi quality-source-card quality-live-amber rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <p class="kpi-label">Balance</p>
+                                <p class="kpi-num" id="kProdBalance" data-to="0">0</p>
+                                <p class="kpi-sub">aktual dikurangi schedule</p>
+                            </div>
+                            <div
+                                class="dash-card kpi quality-source-card quality-live-purple rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <p class="kpi-label">Pencapaian</p>
+                                <p class="kpi-num" id="kProdPct" data-to="0">0%</p>
+                                <p class="kpi-sub">aktual dibanding schedule</p>
+                            </div>
+                        </div>
+
+                        <div
+                            class="dash-card span12 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                            <div class="dash-head">
+                                <div>
+                                    <h3 class="dash-title text-gray-800 dark:text-white/90">Production Achievement</h3>
+                                    <p class="dash-sub">Schedule, aktual, dan Balance</p>
+                                </div>
+                                <div class="range-box">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="3" y="5" width="18" height="16" rx="3" />
+                                        <path d="M8 3v4M16 3v4M3 10h18" />
+                                    </svg>
+                                    <input type="text" readonly data-range="prod" placeholder="Pilih tanggal">
+                                </div>
+                            </div>
+                            <div class="dash-body">
+                                <div data-chart="prod" style="height:100%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {{-- ============================================================ --}}
+            {{-- SLIDE 6 - MORALITY --}}
+            {{-- ============================================================ --}}
+            <section class="slide" data-title="Morality">
+                <div class="slide-section">
+                    <header class="slide-heading">
+                        <h2>Absensi Karyawan</h2>
+                        <p>Pantauan kedisiplinan dan data ketidakhadiran karyawan</p>
+                    </header>
+                    <div class="s-kpi slide-content">
+                        <div class="kpi-row c4 morality-kpis">
+                            <div
+                                class="dash-card kpi quality-source-card quality-live-purple rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <p class="kpi-label">Total tidak hadir</p>
+                                <p class="kpi-num" id="kMorTotal" data-to="0">0</p>
+                                <p class="kpi-sub">orang pada rentang terpilih</p>
+                            </div>
+                            <div
+                                class="dash-card kpi quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <p class="kpi-label">Sakit</p>
+                                <p class="kpi-num" id="kMorSakit" data-to="0">0</p>
+                                <p class="kpi-sub">sick</p>
+                            </div>
+                            <div
+                                class="dash-card kpi quality-source-card quality-source-internal rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <p class="kpi-label">Cuti</p>
+                                <p class="kpi-num" id="kMorCuti" data-to="0">0</p>
+                                <p class="kpi-sub">leave</p>
+                            </div>
+                            <div
+                                class="dash-card kpi quality-source-card quality-live-amber rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <p class="kpi-label">Dispen</p>
+                                <p class="kpi-num" id="kMorDispen" data-to="0">0</p>
+                                <p class="kpi-sub">Dispense</p>
+                            </div>
+                        </div>
+
+                        <div class="morality-tables span12">
+                            <div class="dash-head morality-table-head">
+                                <div>
+                                    <h3 class="dash-title text-gray-800 dark:text-white/90">Karyawan Tidak Hadir</h3>
+                                    <p class="dash-sub" data-absent-sub></p>
+                                </div>
+                                <div class="range-box">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="3" y="5" width="18" height="16" rx="3" />
+                                        <path d="M8 3v4M16 3v4M3 10h18" />
+                                    </svg>
+                                    <input type="text" readonly data-range="abs" placeholder="Pilih tanggal">
+                                </div>
+                            </div>
+                            <div class="morality-table-grid">
+                                @foreach (['Flame Laminate', 'QC Flame Laminate', 'PPIC Flame Laminate'] as $department)
+                                <div
+                                    class="dash-card morality-table rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                    <div class="dash-head">
+                                        <div>
+                                            <h3 class="dash-title text-gray-800 dark:text-white/90">{{ $department }}
+                                            </h3>
+                                            <p class="dash-sub morality-department-count"
+                                                data-absent-count="{{ $department }}">0 orang</p>
+                                        </div>
+                                    </div>
+                                    <div class="dash-body morality-list" role="list" data-absent-body="morality"
+                                        data-department="{{ $department }}">
+                                    </div>
+                                </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </div>
+
+    {{-- Navigasi slide --}}
+    <div class="deck-nav">
+        <button type="button" class="nav-btn" id="deckPrev" aria-label="Slide sebelumnya">&#8249;</button>
+        <div class="deck-tabs">
+            <button type="button" class="deck-tab on" data-go="0"><span class="tab-fill"></span><span
+                    class="tab-text">Ringkasan</span></button>
+            <button type="button" class="deck-tab" data-go="1"><span class="tab-fill"></span><span
+                    class="tab-text">Safety</span></button>
+            <button type="button" class="deck-tab" data-go="2"><span class="tab-fill"></span><span
+                    class="tab-text">Quality Internal</span></button>
+            <button type="button" class="deck-tab" data-go="3"><span class="tab-fill"></span><span
+                    class="tab-text">Quality External</span></button>
+            <button type="button" class="deck-tab" data-go="4"><span class="tab-fill"></span><span
+                    class="tab-text">Production</span></button>
+            <button type="button" class="deck-tab" data-go="5"><span class="tab-fill"></span><span
+                    class="tab-text">Morality</span></button>
+        </div>
+        <button type="button" class="nav-btn" id="deckNext" aria-label="Slide berikutnya">&#8250;</button>
+        <button type="button" class="nav-btn" id="deckPlay"
+            title="Jeda / putar otomatis (spasi)">&#10074;&#10074;</button>
+    </div>
+</div>
+
+{{-- Modal foto defect --}}
+<div class="pm" id="photoModal" hidden>
+    <div class="pm-box">
+        <button type="button" class="pm-close" id="pmClose" aria-label="Tutup">&times;</button>
+        <div class="pm-photo">
+            <img id="pmImg" alt="">
+            <div class="pm-photo-nav" id="pmPhotoNav" hidden>
+                <button type="button" id="pmPhotoPrev" aria-label="Foto sebelumnya">&lsaquo;</button>
+                <span id="pmPhotoCount" aria-live="polite"></span>
+                <button type="button" id="pmPhotoNext" aria-label="Foto berikutnya">&rsaquo;</button>
+            </div>
+            <div class="pm-zoom" aria-label="Kontrol zoom gambar">
+                <button type="button" id="pmZoomOut" aria-label="Perkecil gambar" title="Perkecil">−</button>
+                <button type="button" id="pmZoomReset" aria-label="Reset zoom" title="Reset zoom">100%</button>
+                <button type="button" id="pmZoomIn" aria-label="Perbesar gambar" title="Perbesar">+</button>
+            </div>
+        </div>
+        <div class="pm-info">
+            <span class="badge" id="pmBadge"></span>
+            <h4 id="pmType"></h4>
+            <div id="pmDetails"></div>
+        </div>
+    </div>
+</div>
+
+<div class="acc-modal" id="safetyAccidentModal" hidden role="dialog" aria-modal="true"
+    aria-labelledby="safetyAccidentTitle">
+    <div class="acc-modal-panel">
+        <header class="acc-modal-header">
+            <div>
+                <h3 id="safetyAccidentTitle">Detail Kecelakaan</h3>
+                <p id="safetyAccidentPeriod"></p>
+            </div>
+            <button type="button" class="acc-modal-close" id="safetyAccidentClose" aria-label="Tutup">&times;</button>
+        </header>
+        <div class="acc-modal-content" id="safetyAccidentContent" aria-live="polite">
+            <p class="acc-modal-message" id="safetyAccidentLoading">Memuat detail kecelakaan...</p>
+            <p class="acc-modal-message" id="safetyAccidentError" hidden>Gagal memuat detail kecelakaan.</p>
+            <p class="acc-modal-message" id="safetyAccidentEmpty" hidden>Tidak ada laporan kecelakaan pada periode ini.
+            </p>
+            <div id="safetyAccidentDetails"></div>
+        </div>
+    </div>
+</div>
+
+@php
+$dashboardConfig = [
+'prod' => $prod,
+'flow' => $flow,
+'acc' => $acc,
+'accSummary' => $accSummary,
+'today' => now('Asia/Jakarta')->toDateString(),
+'absentInit' => [
+'rows' => $absent->values(),
+'label' => $absLabel,
+'count' => $absent->count(),
+],
+'flowPerMonth' => $flowR['perMonth'],
+'safetyUrl' => route('dashboard.safety'),
+'safetyAccidentsUrl' => route('dashboard.safety.accidents'),
+'photosUrl' => route('dashboard.photos'),
+'chartUrl' => route('dashboard.chart', ['chart' => '__NAME__']),
+'absentUrl' => route('dashboard.absent'),
+];
+@endphp
+<script type="application/json" id="dashboard-config">
+    @json($dashboardConfig)
+</script>
+@endsection
+
+@section('script')
+<script defer src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+@vite(['resources/css/dashboard.css', 'resources/js/dashboard.js'])
+@endsection

@@ -1,0 +1,23 @@
+<?php
+
+namespace App\Exports;
+
+use Maatwebsite\Excel\Concerns\FromArray;
+
+class ItemMasterTemplateExport implements FromArray
+{
+    public function array(): array
+    {
+        return [[
+            'id_barang',
+            'customer',
+            'model',
+            'fabric',
+            'color',
+            'foam',
+            'ft',
+            'backing',
+            'wip_code',
+        ]];
+    }
+}
