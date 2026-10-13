@@ -15,7 +15,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('employee_id')->constrained('employees')->onDelete('cascade');
             $table->date('attendance_date');
-            $table->enum('status', ['present', 'absent', 'sick',]);
+            $table->enum('status', ['present', 'absent', 'sick', 'dispense']);
             $table->text('notes')->nullable();
             $table->timestamps();
         });

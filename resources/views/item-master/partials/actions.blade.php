@@ -10,6 +10,8 @@ $editPayloadJson = json_encode([
 'ft' => $itemMaster->ft,
 'backing' => $itemMaster->backing,
 'wip_code' => $itemMaster->wip_code,
+'foam_code' => $itemMaster->foam_code,
+'scrim_width' => $itemMaster->scrim_width,
 ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP);
 @endphp
 <button type="button" data-datatable-edit-event="open-update-item-master"

@@ -86,11 +86,12 @@ class OutflowDefectController extends Controller
             'lot_production' => ['nullable', 'date'],
             'finding_date' => ['required', 'date'],
             'id_barang' => ['required', 'exists:item_masters,id_barang'],
-            'defect_type' => ['required', 'in:curl,deform,dirty,miss process,no bonding,orange skin,foam bantat,wrinkle/fishbone,pin hole,galer,not center', 'string', 'max:255'],
+            'defect_type' => ['required', 'in:curl,deform,dirty,miss process,no bonding,orange skin,foam bantat,wrinkle/fishbone,pin hole,galer,not center,dimensi', 'string', 'max:255'],
             'defect_qty' => ['required', 'numeric', 'min:0'],
             'defect_photos' => ['nullable', 'array', 'max:10'],
             'defect_photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'location' => ['nullable', 'string'],
+            'status' => ['required', 'in:complain,claim'],
             'notes' => ['nullable', 'string'],
         ]);
 
@@ -147,13 +148,14 @@ class OutflowDefectController extends Controller
             'lot_production' => ['nullable', 'date'],
             'finding_date' => ['required', 'date'],
             'id_barang' => ['required', 'exists:item_masters,id_barang'],
-            'defect_type' => ['required', 'in:curl,deform,dirty,miss process,no bonding,orange skin,foam bantat,wrinkle/fishbone,pin hole,galer,not center', 'string', 'max:255'],
+            'defect_type' => ['required', 'in:curl,deform,dirty,miss process,no bonding,orange skin,foam bantat,wrinkle/fishbone,pin hole,galer,not center,dimensi', 'string', 'max:255'],
             'defect_qty' => ['required', 'numeric', 'min:0'],
             'defect_photos' => ['nullable', 'array', 'max:10'],
             'defect_photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'remove_photos' => ['sometimes', 'array'],
             'remove_photos.*' => ['integer'],
             'location' => ['nullable', 'string'],
+            'status' => ['required', 'in:complain,claim'],
             'notes' => ['nullable', 'string'],
         ]);
 

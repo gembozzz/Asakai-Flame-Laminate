@@ -56,6 +56,16 @@ class RolePermissionSeeder extends Seeder
             'work-accident.edit',
             'work-accident.delete',
 
+            'sch-prod.view',
+            'sch-prod.create',
+            'sch-prod.edit',
+            'sch-prod.delete',
+
+            'sch-wip.view',
+            'sch-wip.create',
+            'sch-wip.edit',
+            'sch-wip.delete',
+
             'user.view',
             'user.create',
             'user.edit',

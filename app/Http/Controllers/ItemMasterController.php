@@ -34,12 +34,14 @@ class ItemMasterController extends Controller
                 'ft',
                 'backing',
                 'wip_code',
+                'foam_code',
+                'scrim_width',
             ])
             ->latest();
 
         return DataTables::eloquent($query)
             ->addIndexColumn()
-            ->addColumn('action', fn (ItemMaster $itemMaster) => view(
+            ->addColumn('action', fn(ItemMaster $itemMaster) => view(
                 'item-master.partials.actions',
                 compact('itemMaster')
             )->render())
@@ -69,7 +71,9 @@ class ItemMasterController extends Controller
             'foam' => 'string|max:255',
             'ft' => 'string|max:255',
             'backing' => 'string|max:255',
-            'wip_code' => 'rstring|max:255'
+            'wip_code' => 'string|max:255',
+            'foam_code' => ['nullable', 'string', 'max:255'],
+            'scrim_width' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         ItemMaster::create($validateData);
@@ -107,7 +111,9 @@ class ItemMasterController extends Controller
             'foam' => 'required|string|max:255',
             'ft' => 'required|string|max:255',
             'backing' => 'required|string|max:255',
-            'wip_code' => 'required|string|max:255'
+            'wip_code' => 'required|string|max:255',
+            'foam_code' => ['nullable', 'string', 'max:255'],
+            'scrim_width' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $itemMaster->update($validateData);

@@ -25,6 +25,7 @@ class OutflowDefect extends Model
         'defect_qty',
         'defect_photo',
         'location',
+        'status',
         'notes',
     ];
 

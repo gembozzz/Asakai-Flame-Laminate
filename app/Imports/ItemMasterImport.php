@@ -31,6 +31,8 @@ class ItemMasterImport implements SkipsEmptyRows, ToCollection, WithHeadingRow, 
                     'ft' => $this->clean($row['ft'] ?? null),
                     'backing' => $this->clean($row['backing'] ?? null),
                     'wip_code' => $this->clean($row['wip_code'] ?? null),
+                    'foam_code' => $this->clean($row['foam_code'] ?? null),
+                    'scrim_width' => $this->clean($row['scrim_width'] ?? null),
                 ]
             );
 
@@ -47,6 +49,8 @@ class ItemMasterImport implements SkipsEmptyRows, ToCollection, WithHeadingRow, 
             'id_barang' => ['required'],
             'customer' => ['required'],
             'model' => ['nullable', 'string', 'max:255'],
+            'foam_code' => ['nullable', 'string', 'max:255'],
+            'scrim_width' => ['nullable', 'numeric', 'min:0'],
         ];
     }
 

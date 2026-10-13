@@ -126,7 +126,7 @@
                                     'ppe_name' => $ppe->ppe_name,
                                     'ppe_type' => $ppe->ppe_type,
                                     'ppe_description' => $ppe->ppe_description,
-                                    'ppe_photo' => $ppe->ppe_photo,
+                                    'ppe_photo' => $ppe->ppe_photo ? Storage::url($ppe->ppe_photo) : null,
                                     ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP);
                                     @endphp
                                     <button type="button" data-datatable-edit-event="open-update-ppe"

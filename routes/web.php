@@ -11,6 +11,8 @@ use App\Http\Controllers\PPEController;
 use App\Http\Controllers\ProdAchievController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RoleController;
+use App\Http\Controllers\SchProdController;
+use App\Http\Controllers\SchWipController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WorkAccidentController;
 use Illuminate\Support\Facades\Route;
@@ -114,6 +116,38 @@ Route::middleware('auth')->group(function () {
     Route::get('/internal-reject/{internalReject}/edit', [InternalRejectController::class, 'edit'])->middleware('permission:internal-reject.edit')->name('internal-reject.edit');
     Route::put('/internal-reject/{internalReject}', [InternalRejectController::class, 'update'])->middleware('permission:internal-reject.edit')->name('internal-reject.update');
     Route::delete('/internal-reject/{internalReject}', [InternalRejectController::class, 'destroy'])->middleware('permission:internal-reject.delete')->name('internal-reject.destroy');
+
+    // sch-prod
+    Route::get('/sch-prod', [SchProdController::class, 'index'])->middleware('permission:sch-prod.view')->name('sch-prod');
+    Route::get('/sch-prod/create', [SchProdController::class, 'create'])->middleware('permission:sch-prod.create')->name('sch-prod.create');
+    Route::post('/sch-prod', [SchProdController::class, 'store'])->middleware('permission:sch-prod.create')->name('sch-prod.store');
+    Route::get('/sch-prod/{sch-prod}/edit', [SchProdController::class, 'edit'])->middleware('permission:sch-prod.edit')->name('sch-prod.edit');
+    Route::put('/sch-prod/{sch-prod}', [SchProdController::class, 'update'])->middleware('permission:sch-prod.edit')->name('sch-prod.update');
+    Route::delete('/sch-prod/{sch-prod}', [SchProdController::class, 'destroy'])->middleware('permission:sch-prod.delete')->name('sch-prod.destroy');
+
+    // sch-wip
+    Route::get('/sch-wip', [SchWipController::class, 'index'])->middleware('permission:sch-wip.view')->name('sch-wip');
+    Route::get('/sch-wip/create', [SchWipController::class, 'create'])->middleware('permission:sch-wip.create')->name('sch-wip.create');
+    Route::post('/sch-wip', [SchWipController::class, 'store'])->middleware('permission:sch-wip.create')->name('sch-wip.store');
+    Route::get('/sch-wip/{sch-wip}/edit', [SchWipController::class, 'edit'])->middleware('permission:sch-wip.edit')->name('sch-wip.edit');
+    Route::put('/sch-wip/{sch-wip}', [SchWipController::class, 'update'])->middleware('permission:sch-wip.edit')->name('sch-wip.update');
+    Route::delete('/sch-wip/{sch-wip}', [SchWipController::class, 'destroy'])->middleware('permission:sch-wip.delete')->name('sch-wip.destroy');
+
+    // join-foam
+    Route::get('/join-foam', [SchWipController::class, 'index'])->middleware('permission:join-foam.view')->name('join-foam');
+    // join-wip
+    Route::get('/join-wip', [SchWipController::class, 'index'])->middleware('permission:join-wip.view')->name('join-wip');
+    // join-fabric
+    Route::get('/join-fabric', [SchWipController::class, 'index'])->middleware('permission:join-fabric.view')->name('join-fabric');
+    // maketory
+    Route::get('/maketory', [SchWipController::class, 'index'])->middleware('permission:maketory.view')->name('maketory');
+
+    // recieving fabric
+    Route::get('/recieving-fabric', [SchWipController::class, 'index'])->middleware('permission:recieving-fabric.view')->name('recieving-fabric');
+    // maketory
+    Route::get('/recieving-foam', [SchWipController::class, 'index'])->middleware('permission:recieving-foam.view')->name('recieving-foam');
+    // maketory
+    Route::get('/recieving-scrim', [SchWipController::class, 'index'])->middleware('permission:recieving-scrim.view')->name('recieving-scrim');
 
     Route::controller(RoleController::class)
         ->prefix('role')

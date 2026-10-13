@@ -137,6 +137,9 @@
                                     'employee_name' => $employee->employee_name,
                                     'nik' => $employee->nik,
                                     'departement' => $employee->departement,
+                                    'employee_photo' => $employee->employee_photo
+                                        ? asset('storage/' . $employee->employee_photo)
+                                        : null,
                                     ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP);
                                     @endphp
                                     <button type="button" data-datatable-edit-event="open-update-employee"

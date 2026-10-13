@@ -28,6 +28,8 @@ class ItemMaster extends Model
         'ft',
         'backing',
         'wip_code',
+        'foam_code',
+        'scrim_width',
     ];
 
     public function internalRejects()

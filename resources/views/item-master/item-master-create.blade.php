@@ -12,6 +12,8 @@
     ft: @js(old('ft', '')),
     backing: @js(old('backing', '')),
     wipCode: @js(old('wip_code', '')),
+    foamCode: @js(old('foam_code', '')),
+    scrimWidth: @js(old('scrim_width', '')),
 
     resetForm() {
         this.idBarang = '';
@@ -23,6 +25,8 @@
         this.ft = '';
         this.backing = '';
         this.wipCode = '';
+        this.foamCode = '';
+        this.scrimWidth = '';
     },
 
     openCreateItemMaster() {
@@ -264,6 +268,43 @@
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
 
                                     @error('wip_code')
+                                    <p class="mt-1.5 text-xs text-error-500">
+                                        {{ $message }}
+                                    </p>
+                                    @enderror
+                                </div>
+
+                                {{-- FOAM CODE --}}
+                                <div>
+                                    <label for="create-item-master-foam-code"
+                                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                        Foam Code
+                                    </label>
+
+                                    <input id="create-item-master-foam-code" name="foam_code" type="text"
+                                        x-model="foamCode" autocomplete="off" placeholder="Masukkan foam code"
+                                        class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
+
+                                    @error('foam_code')
+                                    <p class="mt-1.5 text-xs text-error-500">
+                                        {{ $message }}
+                                    </p>
+                                    @enderror
+                                </div>
+
+                                {{-- SCRIM WIDTH --}}
+                                <div>
+                                    <label for="create-item-master-scrim-width"
+                                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                        Scrim Width
+                                    </label>
+
+                                    <input id="create-item-master-scrim-width" name="scrim_width" type="number"
+                                        min="0" step="any" x-model="scrimWidth" autocomplete="off"
+                                        placeholder="Masukkan scrim width"
+                                        class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
+
+                                    @error('scrim_width')
                                     <p class="mt-1.5 text-xs text-error-500">
                                         {{ $message }}
                                     </p>

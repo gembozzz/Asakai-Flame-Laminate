@@ -305,6 +305,7 @@
                                         <option value="pin hole">Pin Hole</option>
                                         <option value="galer">Galer</option>
                                         <option value="not center">Not Center</option>
+                                        <option value="dimensi">Dimensi</option>
                                     </select>
 
                                     @error('defect_type')

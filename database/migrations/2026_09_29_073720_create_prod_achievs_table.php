@@ -15,9 +15,9 @@ return new class extends Migration
             $table->id();
             $table->foreignId('user_id')->constrained('users')->onDelete('cascade');
             $table->date('prod_date');
-            $table->string('prod_target');
-            $table->string('prod_realization');
-            $table->string('prod_variance');
+            $table->integer('prod_target');
+            $table->integer('prod_realization');
+            $table->integer('prod_variance');
             $table->timestamps();
         });
     }

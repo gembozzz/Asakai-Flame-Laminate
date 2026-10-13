@@ -280,21 +280,57 @@ class DashboardController extends Controller
         );
 
         $monthEnd = $monthStart->copy()->endOfMonth();
-        $table = $validated['type'] === 'internal' ? 'internal_rejects' : 'outflow_defects';
-        $cacheKey = "dashboard:quality-calendar:{$validated['type']}:{$validated['month']}";
+        $cacheKey = "dashboard:quality-calendar:v2:{$validated['type']}:{$validated['month']}";
 
-        $defectDates = Cache::remember($cacheKey, 60, fn() => DB::table($table)
-            ->whereBetween('finding_date', [
+        $calendarData = Cache::remember($cacheKey, 60, function () use ($validated, $monthStart, $monthEnd) {
+            $dateRange = [
                 $monthStart->toDateString(),
                 $monthEnd->toDateString(),
-            ])
-            ->select('finding_date')
-            ->distinct()
-            ->orderBy('finding_date')
-            ->pluck('finding_date')
-            ->map(fn($date) => (string) $date)
-            ->values()
-            ->all());
+            ];
+
+            if ($validated['type'] === 'external') {
+                $rows = DB::table('outflow_defects')
+                    ->whereBetween('finding_date', $dateRange)
+                    ->select('finding_date', 'status')
+                    ->orderBy('finding_date')
+                    ->get()
+                    ->groupBy(fn($row) => (string) $row->finding_date);
+
+                $statusDates = $rows->map(function ($dayRows) {
+                    $statuses = $dayRows->pluck('status')->all();
+
+                    if (in_array('claim', $statuses, true)) {
+                        return 'claim';
+                    }
+
+                    if (in_array('complain', $statuses, true)) {
+                        return 'complain';
+                    }
+
+                    return 'normal';
+                })->all();
+
+                return [
+                    'defect_dates' => array_keys($statusDates),
+                    'status_dates' => $statusDates,
+                ];
+            }
+
+            $defectDates = DB::table('internal_rejects')
+                ->whereBetween('finding_date', $dateRange)
+                ->select('finding_date')
+                ->distinct()
+                ->orderBy('finding_date')
+                ->pluck('finding_date')
+                ->map(fn($date) => (string) $date)
+                ->values()
+                ->all();
+
+            return [
+                'defect_dates' => $defectDates,
+                'status_dates' => [],
+            ];
+        });
 
         $holidayDates = [];
         for ($date = $monthStart->copy(); $date->lte($monthEnd); $date->addDay()) {
@@ -305,7 +341,8 @@ class DashboardController extends Controller
 
         return response()->json([
             'month' => $validated['month'],
-            'defect_dates' => $defectDates,
+            'defect_dates' => $calendarData['defect_dates'],
+            'status_dates' => (object) $calendarData['status_dates'],
             'holiday_dates' => $holidayDates,
         ]);
     }

@@ -185,6 +185,20 @@ class RoleController extends Controller
                 'prod-achiev.delete',
             ],
 
+            'Shcedule Production' => [
+                'sch-prod.view',
+                'sch-prod.create',
+                'sch-prod.edit',
+                'sch-prod.delete',
+            ],
+
+            'Shcedule WIP' => [
+                'sch-wip.view',
+                'sch-wip.create',
+                'sch-wip.edit',
+                'sch-wip.delete',
+            ],
+
             'Kecelakaan Kerja' => [
                 'work-accident.view',
                 'work-accident.create',

@@ -181,7 +181,7 @@
                         (request()->routeIs('internal-reject', 'outflow-defect') ? 'Quality' :
                         (request()->routeIs('role.index', 'user', 'backup.index') ? 'Setting' : ''))))
                     }}' }">
-                    <!-- Menu Group -->
+                    <!-- Menu Group 1-->
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
                             <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">MASTER</span>
@@ -269,7 +269,7 @@
                     <!-- Menu Group 2-->
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
-                            <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">MENU</span>
+                            <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">ASAKAI</span>
 
                             <svg :class="sidebarToggle ? 'lg:block hidden' : 'hidden'"
                                 class="mx-auto fill-current menu-group-icon" width="24" height="24" viewBox="0 0 24 24"
@@ -284,7 +284,7 @@
                             @canany(['internal-reject.view', 'outflow-defect.view'])
                             <!-- Menu Quality -->
                             <li>
-                                <a href="#" @click.prevent="selected = (selected === 'Quality' ? '' : 'Quality')"
+                                <a href="#" @click.prevent="selected = (selected === 'Quality A' ? '' : 'Quality A')"
                                     class="menu-item group {{ request()->routeIs('internal-reject', 'outflow-defect') ? 'menu-item-active' : 'menu-item-inactive' }}">
 
                                     <!-- Quality Icon -->
@@ -303,7 +303,7 @@
 
                                     <!-- Arrow -->
                                     <svg class="menu-item-arrow absolute right-2.5 top-1/2 -translate-y-1/2 stroke-current"
-                                        :class="[selected === 'Quality' ? 'menu-item-arrow-active' : 'menu-item-arrow-inactive', sidebarToggle ? 'lg:hidden' : '']"
+                                        :class="[selected === 'Quality A' ? 'menu-item-arrow-active' : 'menu-item-arrow-inactive', sidebarToggle ? 'lg:hidden' : '']"
                                         width="20" height="20" viewBox="0 0 20 20" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path d="M4.79175 7.39584L10.0001 12.6042L15.2084 7.39585" stroke="currentColor"
@@ -313,7 +313,7 @@
 
                                 <!-- Dropdown Menu Start -->
                                 <div class="overflow-hidden transform translate"
-                                    :class="selected === 'Quality' ? 'block' : 'hidden'">
+                                    :class="selected === 'Quality A' ? 'block' : 'hidden'">
                                     <ul :class="sidebarToggle ? 'xl:hidden' : 'flex'"
                                         class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
 
@@ -523,8 +523,223 @@
                         </ul>
                     </div>
 
+                    <!-- Menu Group 3-->
+                    <div>
+                        <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
+                            <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">FLAME
+                                LAMINATE</span>
+
+                            <svg :class="sidebarToggle ? 'lg:block hidden' : 'hidden'"
+                                class="mx-auto fill-current menu-group-icon" width="24" height="24" viewBox="0 0 24 24"
+                                fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path fill-rule="evenodd" clip-rule="evenodd"
+                                    d="M5.99915 10.2451C6.96564 10.2451 7.74915 11.0286 7.74915 11.9951V12.0051C7.74915 12.9716 6.96564 13.7551 5.99915 13.7551C5.03265 13.7551 4.24915 12.9716 4.24915 12.0051V11.9951C4.24915 11.0286 5.03265 10.2451 5.99915 10.2451ZM17.9991 10.2451C18.9656 10.2451 19.7491 11.0286 19.7491 11.9951V12.0051C19.7491 12.9716 18.9656 13.7551 17.9991 13.7551C17.0326 13.7551 16.2491 12.9716 16.2491 12.0051V11.9951C16.2491 11.0286 17.0326 10.2451 17.9991 10.2451ZM13.7491 11.9951C13.7491 11.0286 12.9656 10.2451 11.9991 10.2451C11.0326 10.2451 10.2491 11.0286 10.2491 11.9951V12.0051C10.2491 12.9716 11.0326 13.7551 11.9991 13.7551C12.9656 13.7551 13.7491 12.9716 13.7491 12.0051V11.9951Z"
+                                    fill="" />
+                            </svg>
+                        </h3>
+
+                        <ul class="mb-6 flex flex-col gap-1">
+                            <!-- Menu PPIC -->
+                            <li>
+                                <a href="#" @click.prevent="selected = (selected === 'PPIC' ? '' : 'PPIC')"
+                                    class="menu-item group {{ request()->routeIs('sch-prod', 'sch-wip') ? 'menu-item-active' : 'menu-item-inactive' }}">
+
+                                    <!-- PPIC Icon -->
+                                    <svg class="{{ request()->routeIs('sch-prod', 'sch-wip') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                        width="24" height="24" viewBox="0 0 24 24" fill="none"
+                                        xmlns="http://www.w3.org/2000/svg">
+                                        <path
+                                            d="M7.18535 12.75C7.18535 12.3082 7.54352 11.95 7.98535 11.95H7.99535C8.43718 11.95 8.79535 12.3082 8.79535 12.75C8.79535 13.1918 8.43718 13.55 7.99535 13.55H7.98535C7.54352 13.55 7.18535 13.1918 7.18535 12.75Z"
+                                            fill="currentColor" />
+                                        <path
+                                            d="M7.98535 15.95C7.54352 15.95 7.18535 16.3082 7.18535 16.75C7.18535 17.1918 7.54352 17.55 7.98535 17.55H7.99535C8.43718 17.55 8.79535 17.1918 8.79535 16.75C8.79535 16.3082 8.43718 15.95 7.99535 15.95H7.98535Z"
+                                            fill="currentColor" />
+                                        <path
+                                            d="M11.1951 12.75C11.1951 12.3082 11.5533 11.95 11.9951 11.95H12.0051C12.4469 11.95 12.8051 12.3082 12.8051 12.75C12.8051 13.1918 12.4469 13.55 12.0051 13.55H11.9951C11.5533 13.55 11.1951 13.1918 11.1951 12.75Z"
+                                            fill="currentColor" />
+                                        <path
+                                            d="M11.9951 15.95C11.5533 15.95 11.1951 16.3082 11.1951 16.75C11.1951 17.1918 11.5533 17.55 11.9951 17.55H12.0051C12.4469 17.55 12.8051 17.1918 12.8051 16.75C12.8051 16.3082 12.4469 15.95 12.0051 15.95H11.9951Z"
+                                            fill="currentColor" />
+                                        <path
+                                            d="M15.2049 12.75C15.2049 12.3082 15.5631 11.95 16.0049 11.95H16.0149C16.4567 11.95 16.8149 12.3082 16.8149 12.75C16.8149 13.1918 16.4567 13.55 16.0149 13.55H16.0049C15.5631 13.55 15.2049 13.1918 15.2049 12.75Z"
+                                            fill="currentColor" />
+                                        <path
+                                            d="M16.0049 15.95C15.5631 15.95 15.2049 16.3082 15.2049 16.75C15.2049 17.1918 15.5631 17.55 16.0049 17.55H16.0149C16.4567 17.55 16.8149 17.1918 16.8149 16.75C16.8149 16.3082 16.4567 15.95 16.0149 15.95H16.0049Z"
+                                            fill="currentColor" />
+                                        <path fill-rule="evenodd" clip-rule="evenodd"
+                                            d="M8.75 2.75C8.75 2.33579 8.41421 2 8 2C7.58579 2 7.25 2.33579 7.25 2.75V3.75H5.5C4.25736 3.75 3.25 4.75736 3.25 6V19C3.25 20.2426 4.25736 21.25 5.5 21.25H18.5C19.7426 21.25 20.75 20.2426 20.75 19V6C20.75 4.75736 19.7426 3.75 18.5 3.75H16.75V2.75C16.75 2.33579 16.4142 2 16 2C15.5858 2 15.25 2.33579 15.25 2.75V3.75H8.75V2.75ZM19.25 8.25V6C19.25 5.58579 18.9142 5.25 18.5 5.25H5.5C5.08579 5.25 4.75 5.58579 4.75 6V8.25H19.25ZM4.75 9.75H19.25V19C19.25 19.4142 18.9142 19.75 18.5 19.75H5.5C5.08579 19.75 4.75 19.4142 4.75 19V9.75Z"
+                                            fill="currentColor  " />
+                                    </svg>
+
+
+
+                                    <!-- Text -->
+                                    <span class="menu-item-text" :class="sidebarToggle ? 'xl:hidden' : ''">
+                                        PPIC
+                                    </span>
+
+                                    <!-- Arrow -->
+                                    <svg class="menu-item-arrow absolute right-2.5 top-1/2 -translate-y-1/2 stroke-current"
+                                        :class="[selected === 'PPIC' ? 'menu-item-arrow-active' : 'menu-item-arrow-inactive', sidebarToggle ? 'lg:hidden' : '']"
+                                        width="20" height="20" viewBox="0 0 20 20" fill="none"
+                                        xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M4.79175 7.39584L10.0001 12.6042L15.2084 7.39585" stroke="currentColor"
+                                            stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                                    </svg>
+                                </a>
+
+                                <!-- Dropdown Menu Start -->
+                                <div class="overflow-hidden transform translate"
+                                    :class="selected === 'PPIC' ? 'block' : 'hidden'">
+                                    <ul :class="sidebarToggle ? 'xl:hidden' : 'flex'"
+                                        class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
+
+                                        <!-- Out Flow -->
+                                        <li>
+                                            <a href="{{ route('sch-prod') }}"
+                                                class="menu-item group {{ request()->routeIs('sch-prod') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Schedule Production
+                                            </a>
+                                            <a href="{{ route('sch-wip') }}"
+                                                class="menu-item group {{ request()->routeIs('sch-wip') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Schedule WIP
+                                            </a>
+                                        </li>
+                                    </ul>
+                                </div>
+                                <!-- Dropdown Menu End -->
+                            </li>
+                            <!-- Menu PPIC -->
+                            <!-- Menu Production -->
+                            <li>
+                                <a href="#" @click.prevent="selected = (selected === 'Production' ? '' : 'Production')"
+                                    class="menu-item group {{ request()->routeIs('join-foam', 'join-wip', 'join-fabric', 'maketory') ? 'menu-item-active' : 'menu-item-inactive' }}">
+
+                                    <!-- Production Icon -->
+                                    <svg class="{{ request()->routeIs('join-foam', 'join-wip', 'join-fabric', 'maketory') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                        width="24" height="25" viewBox="0 0 24 25" fill="none"
+                                        xmlns="http://www.w3.org/2000/svg">
+                                        <path
+                                            d="M4.25315 5.39728C5.24418 5.9627 6.47801 5.25034 6.48385 4.10938L7.98373 4.10938C7.98956 5.25038 9.22343 5.96275 10.2145 5.3973L10.9635 6.6946C11.3812 6.46162 11.8798 6.30786 12.3876 6.21697C12.3568 6.12702 12.3169 6.03871 12.2675 5.95326L11.5095 4.64028C11.0998 3.93076 10.1954 3.68503 9.48364 4.0873C9.47615 3.26978 8.81111 2.60938 7.99183 2.60938H6.47573C5.65647 2.60938 4.99145 3.26976 4.98393 4.08724C4.27222 3.68501 3.3678 3.93074 2.95817 4.64024L2.20012 5.95323C1.79048 6.66275 2.0299 7.56889 2.73413 7.98413C2.0299 8.39938 1.7905 9.30551 2.20013 10.015L2.95819 11.328C3.36782 12.0375 4.27222 12.2832 4.98394 11.881C4.98962 12.4994 5.37154 13.0279 5.91185 13.2486C5.909 12.6779 6.05286 12.0988 6.35883 11.5689L6.4266 11.4515C6.17233 10.5593 5.11989 10.0765 4.25316 10.571L3.50323 9.27204C4.48844 8.69649 4.48842 7.27175 3.50321 6.69621L4.25315 5.39728Z"
+                                            fill="currentColor" />
+                                        <path
+                                            d="M7.23401 9.48438C8.06244 9.48438 8.73401 8.8128 8.73401 7.98438C8.73401 7.15595 8.06244 6.48438 7.23401 6.48438C6.40558 6.48438 5.73401 7.15595 5.73401 7.98438C5.73401 8.8128 6.40558 9.48438 7.23401 9.48438Z"
+                                            fill="currentColor" />
+                                        <path fill-rule="evenodd" clip-rule="evenodd"
+                                            d="M11.6406 15.1107C11.6406 13.418 13.0129 12.0457 14.7056 12.0457C16.3984 12.0457 17.7706 13.418 17.7706 15.1107C17.7706 16.8035 16.3984 18.1757 14.7056 18.1757C13.0129 18.1757 11.6406 16.8035 11.6406 15.1107ZM14.7056 13.5457C13.8413 13.5457 13.1406 14.2464 13.1406 15.1107C13.1406 15.975 13.8413 16.6757 14.7056 16.6757C15.57 16.6757 16.2706 15.975 16.2706 15.1107C16.2706 14.2464 15.57 13.5457 14.7056 13.5457Z"
+                                            fill="currentColor" />
+                                        <path fill-rule="evenodd" clip-rule="evenodd"
+                                            d="M7.65797 17.9026C7.15164 17.0256 7.45257 15.9045 8.32916 15.3984C8.55144 15.27 8.55094 14.9496 8.32953 14.8218C7.45293 14.3157 7.15258 13.1948 7.65869 12.3182L8.76495 10.4021C9.27102 9.52553 10.3919 9.22535 11.2683 9.73135C11.49 9.85937 11.767 9.69928 11.767 9.44355C11.767 8.43154 12.5874 7.61115 13.5994 7.61115H15.8121C16.8245 7.61115 17.6448 8.43199 17.6448 9.44397C17.6448 9.7002 17.9221 9.85987 18.1434 9.73212C19.0198 9.22613 20.1404 9.52641 20.6464 10.4028L21.7531 12.3196C22.259 13.1959 21.9588 14.3164 21.0825 14.8223C20.8615 14.9499 20.861 15.2697 21.0829 15.3978C21.9591 15.9037 22.26 17.0245 21.7538 17.9012L20.6475 19.8173C20.1414 20.6939 19.0205 20.9942 18.1439 20.4881C17.9222 20.3601 17.6448 20.5201 17.6448 20.7764C17.6448 21.7886 16.8243 22.6094 15.8119 22.6094H13.5996C12.5875 22.6094 11.767 21.7889 11.767 20.7768C11.767 20.5211 11.4899 20.3606 11.2678 20.4888C10.3913 20.9949 9.27006 20.6948 8.76384 19.818L7.65797 17.9026ZM9.07916 16.6974C8.91962 16.7895 8.86512 16.9935 8.957 17.1526L10.0629 19.068C10.1547 19.2271 10.3584 19.2818 10.5178 19.1898C11.7392 18.4846 13.267 19.3656 13.267 20.7768C13.267 20.9605 13.4159 21.1094 13.5996 21.1094H15.8119C15.9957 21.1094 16.1448 20.9603 16.1448 20.7764C16.1448 19.3657 17.672 18.4836 18.8939 19.1891C19.0531 19.281 19.2566 19.2264 19.3485 19.0673L20.4548 17.1512C20.5465 16.9923 20.4921 16.7888 20.3329 16.6968C19.1119 15.9919 19.1106 14.2287 20.3325 13.5233C20.4913 13.4316 20.5458 13.2285 20.4541 13.0696L19.3474 11.1528C19.2556 10.9938 19.0523 10.9394 18.8934 11.0312C17.6715 11.7366 16.1448 10.8542 16.1448 9.44397C16.1448 9.2601 15.9957 9.11114 15.8121 9.11114L13.5994 9.11115C13.4158 9.11115 13.267 9.25997 13.267 9.44355C13.267 10.8543 11.7397 11.7356 10.5183 11.0304C10.3592 10.9385 10.1558 10.9931 10.064 11.1521L8.95773 13.0682C8.86583 13.2273 8.92037 13.4308 9.07953 13.5227C10.3018 14.2284 10.3006 15.9922 9.07916 16.6974Z"
+                                            fill="currentColor" />
+                                    </svg>
+
+
+                                    <!-- Text -->
+                                    <span class="menu-item-text" :class="sidebarToggle ? 'xl:hidden' : ''">
+                                        Production
+                                    </span>
+
+                                    <!-- Arrow -->
+                                    <svg class="menu-item-arrow absolute right-2.5 top-1/2 -translate-y-1/2 stroke-current"
+                                        :class="[selected === 'Production' ? 'menu-item-arrow-active' : 'menu-item-arrow-inactive', sidebarToggle ? 'lg:hidden' : '']"
+                                        width="20" height="20" viewBox="0 0 20 20" fill="none"
+                                        xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M4.79175 7.39584L10.0001 12.6042L15.2084 7.39585" stroke="currentColor"
+                                            stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                                    </svg>
+                                </a>
+
+                                <!-- Dropdown Menu Start -->
+                                <div class="overflow-hidden transform translate"
+                                    :class="selected === 'Production' ? 'block' : 'hidden'">
+                                    <ul :class="sidebarToggle ? 'xl:hidden' : 'flex'"
+                                        class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
+
+                                        <!-- Out Flow -->
+                                        <li>
+                                            <a href="{{ route('join-foam') }}"
+                                                class="menu-item group {{ request()->routeIs('join-foam') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Join Foam
+                                            </a>
+                                            <a href="{{ route('join-wip') }}"
+                                                class="menu-item group {{ request()->routeIs('join-wip') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Join Wip
+                                            </a>
+                                            <a href="{{ route('join-fabric') }}"
+                                                class="menu-item group {{ request()->routeIs('join-fabric') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Join Fabric
+                                            </a>
+                                            <a href="{{ route('maketory') }}"
+                                                class="menu-item group {{ request()->routeIs('maketory') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Maketory
+                                            </a>
+                                        </li>
+                                    </ul>
+                                </div>
+                                <!-- Dropdown Menu End -->
+                            </li>
+                            <!-- Menu Production -->
+                            <!-- Menu Quality -->
+                            <li>
+                                <a href="#" @click.prevent="selected = (selected === 'Quality' ? '' : 'Quality')"
+                                    class="menu-item group {{ request()->routeIs('recieving-fabric', 'recieving-foam', 'recieving-scrim') ? 'menu-item-active' : 'menu-item-inactive' }}">
+
+                                    <!-- Quality Icon -->
+                                    <svg class="{{ request()->routeIs('recieving-fabric', 'recieving-foam', 'recieving-scrim') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                        width="24" height="25" viewBox="0 0 24 25" fill="none"
+                                        xmlns="http://www.w3.org/2000/svg">
+                                        <path fill-rule="evenodd" clip-rule="evenodd"
+                                            d="M11.9996 2.125C12.2851 2.125 12.5459 2.28707 12.6722 2.54308L15.3264 7.9211L21.2614 8.78351C21.5439 8.82456 21.7786 9.02244 21.8669 9.29395C21.9551 9.56546 21.8815 9.86351 21.6771 10.0628L17.3825 14.249L18.3963 20.16C18.4445 20.4414 18.3289 20.7257 18.0979 20.8936C17.867 21.0614 17.5608 21.0835 17.3081 20.9506L11.9996 18.1598L6.69122 20.9506C6.43853 21.0835 6.13233 21.0614 5.90137 20.8936C5.67041 20.7257 5.55475 20.4414 5.603 20.16L6.61682 14.249L2.32222 10.0628C2.11779 9.86351 2.04421 9.56546 2.13243 9.29395C2.22065 9.02244 2.45536 8.82456 2.73788 8.78351L8.67288 7.9211L11.3271 2.54308C11.4534 2.28707 11.7142 2.125 11.9996 2.125ZM11.9996 4.56966L9.84348 8.93853C9.73423 9.15989 9.52306 9.31331 9.27878 9.34881L4.45745 10.0494L7.94619 13.4501C8.12296 13.6224 8.20362 13.8706 8.16189 14.1139L7.33831 18.9158L11.6506 16.6487C11.8691 16.5338 12.1302 16.5338 12.3486 16.6487L16.661 18.9158L15.8374 14.1139C15.7957 13.8706 15.8763 13.6224 16.0531 13.4501L19.5418 10.0494L14.7205 9.34881C14.4762 9.31331 14.2651 9.15989 14.1558 8.93853L11.9996 4.56966Z"
+                                            fill="currentColor" />
+                                    </svg>
+
+
+                                    <!-- Text -->
+                                    <span class="menu-item-text" :class="sidebarToggle ? 'xl:hidden' : ''">
+                                        Quality
+                                    </span>
+
+                                    <!-- Arrow -->
+                                    <svg class="menu-item-arrow absolute right-2.5 top-1/2 -translate-y-1/2 stroke-current"
+                                        :class="[selected === 'Quality' ? 'menu-item-arrow-active' : 'menu-item-arrow-inactive', sidebarToggle ? 'lg:hidden' : '']"
+                                        width="20" height="20" viewBox="0 0 20 20" fill="none"
+                                        xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M4.79175 7.39584L10.0001 12.6042L15.2084 7.39585" stroke="currentColor"
+                                            stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                                    </svg>
+                                </a>
+
+                                <!-- Dropdown Menu Start -->
+                                <div class="overflow-hidden transform translate"
+                                    :class="selected === 'Quality' ? 'block' : 'hidden'">
+                                    <ul :class="sidebarToggle ? 'xl:hidden' : 'flex'"
+                                        class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
+
+                                        <!-- Out Flow -->
+                                        <li>
+                                            <a href="{{ route('recieving-fabric') }}"
+                                                class="menu-item group {{ request()->routeIs('recieving-fabric') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Recieving Fabric
+                                            </a>
+                                            <a href="{{ route('recieving-foam') }}"
+                                                class="menu-item group {{ request()->routeIs('recieving-foam') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Recieving Foam
+                                            </a>
+                                            <a href="{{ route('recieving-scrim') }}"
+                                                class="menu-item group {{ request()->routeIs('recieving-scrim') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Recieving Scrim
+                                            </a>
+                                        </li>
+                                    </ul>
+                                </div>
+                                <!-- Dropdown Menu End -->
+                            </li>
+                            <!-- Menu Quality -->
+                        </ul>
+                    </div>
+
                     @canany(['role.view', 'user.view', 'backup.view'])
-                    <!-- Menu Group 2-->
+                    <!-- Menu Group 4-->
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
                             <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">Setting</span>
@@ -730,12 +945,15 @@
                         <!-- Application nav menu button -->
 
                         <!-- Application Title -->
+
                         <div
                             class="pointer-events-none absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 xl:block">
-                            <p class="text-lg font-semibold text-gray-800 dark:text-white">
+                            <p style="font-size: 36px !important; line-height: 1.2;"
+                                class="font-semibold text-gray-800 dark:text-white whitespace-nowrap">
                                 Asakai Flame Laminate
                             </p>
                         </div>
+
                     </div>
 
                     <div :class="menuToggle ? 'flex' : 'hidden'"
@@ -854,7 +1072,20 @@
             if (!(form instanceof HTMLFormElement)) return;
 
             const method = form.querySelector('input[name="_method"]')?.value;
-            if (method?.toUpperCase() !== 'DELETE') return;
+            const requestMethod = (method || form.method).toUpperCase();
+
+            if (requestMethod !== 'DELETE') {
+                if (!['POST', 'PUT', 'PATCH'].includes(requestMethod)) return;
+
+                if (form.dataset.submissionPending === 'true') {
+                    event.preventDefault();
+                    return;
+                }
+
+                form.dataset.submissionPending = 'true';
+                form.setAttribute('aria-busy', 'true');
+                return;
+            }
 
             event.preventDefault();
             if (form.dataset.deleteConfirmationPending === 'true') return;
@@ -899,6 +1130,13 @@
                 console.error('Gagal menampilkan konfirmasi hapus', error);
             });
         }, true);
+
+        window.addEventListener('pageshow', () => {
+            document.querySelectorAll('form[data-submission-pending="true"]').forEach(form => {
+                delete form.dataset.submissionPending;
+                form.removeAttribute('aria-busy');
+            });
+        });
 
         document.addEventListener('DOMContentLoaded', () => {
             const dateEl = document.getElementById('headerClockDate');

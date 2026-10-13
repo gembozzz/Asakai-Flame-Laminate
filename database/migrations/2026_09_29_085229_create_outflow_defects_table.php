@@ -14,13 +14,14 @@ return new class extends Migration
         Schema::create('outflow_defects', function (Blueprint $table) {
             $table->id();
             $table->foreign('id_barang')->references('id_barang')->on('item_masters')->cascadeOnUpdate()->restrictOnDelete();
+            $table->date('lot_production')->nullable();
             $table->date('finding_date');
             $table->foreignId('user_id')->constrained('users')->onDelete('cascade');
-            $table->enum('defect_type', ['curl', 'deform', 'dirty', 'miss process', 'no bonding', 'orange skin', 'foam bantat', 'wrinkle/fishbone', 'pin hole', 'galer']);
-            $table->integer('defect_qty');
+            $table->enum('defect_type', ['curl', 'deform', 'dirty', 'miss process', 'no bonding', 'orange skin', 'foam bantat', 'wrinkle/fishbone', 'pin hole', 'galer', 'not center', 'dimensi']);
+            $table->double('defect_qty');
             $table->string('defect_photo');
-            $table->string('location');
-            $table->text('notes');
+            $table->string('location')->nullable();
+            $table->text('notes')->nullable();
             $table->timestamps();
         });
     }

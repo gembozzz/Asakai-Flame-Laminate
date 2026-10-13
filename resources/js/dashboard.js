@@ -23,6 +23,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const statusElement = calendar.querySelector('[data-calendar-status]');
             const defectDates = new Set(data?.defect_dates ?? []);
             const holidayDates = new Set(data?.holiday_dates ?? []);
+            const statusDates = data?.status_dates ?? {};
+            const isExternal = calendar.dataset.calendarType === 'external';
 
             calendar.querySelector('[data-calendar-month]').textContent = monthLabelFormatter.format(monthDate);
             daysElement.replaceChildren();
@@ -49,6 +51,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (loading) {
                     dayCell.classList.add('is-loading');
+                } else if (
+                    isExternal &&
+                    (holidayDates.has(dateKey) || date.getUTCDay() === 0)
+                ) {
+                    dayCell.setAttribute('title', 'Libur');
+                } else if (isExternal) {
+                    const status = statusDates[dateKey];
+
+                    if (status === 'claim') {
+                        dayCell.classList.add('is-defect');
+                        dayCell.setAttribute('title', 'Claim');
+                    } else if (status === 'complain') {
+                        dayCell.classList.add('is-complain');
+                        dayCell.setAttribute('title', 'Complain');
+                    } else if (status === 'normal' || dateKey <= today) {
+                        dayCell.classList.add('is-clear');
+                        dayCell.setAttribute('title', 'Normal');
+                    }
                 } else if (defectDates.has(dateKey)) {
                     dayCell.classList.add('is-defect');
                     dayCell.setAttribute('title', 'Ada defect');
@@ -96,7 +116,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (
                     data.month !== month ||
                     !Array.isArray(data.defect_dates) ||
-                    !Array.isArray(data.holiday_dates)
+                    !Array.isArray(data.holiday_dates) ||
+                    data.status_dates === null ||
+                    typeof data.status_dates !== 'object' ||
+                    Array.isArray(data.status_dates)
                 ) {
                     throw new Error('Format data kalender tidak valid.');
                 }
@@ -288,6 +311,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const clearProdSeriesLabels = svg => {
             svg.querySelectorAll('[data-prod-series-mask]').forEach(mask => mask.remove());
             svg.querySelectorAll('[data-prod-series-label]').forEach(label => label.remove());
+            svg.querySelectorAll('[data-prod-value-label]').forEach(label => label.remove());
             svg.querySelectorAll('.apexcharts-bar-area[data-prod-label-mask]')
                 .forEach(bar => bar.removeAttribute('mask'));
         };
@@ -296,6 +320,10 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!svg) return;
 
             clearProdSeriesLabels(svg);
+            const slideTitle = chartEl.closest('.slide')?.dataset.title;
+            const labelLimit = slideTitle === 'Production' ? 10 : 5;
+            if (categoryCount > labelLimit) return;
+
             const isDaily = categoryCount === 1;
             const fontFamily = getComputedStyle(chartEl).fontFamily || 'Outfit, sans-serif';
             const background = getComputedStyle(chartEl.closest('.dash-card') || chartEl).backgroundColor;
@@ -309,7 +337,13 @@ document.addEventListener('DOMContentLoaded', () => {
             const measureContext = measureCanvas.getContext('2d');
             if (!measureContext) return;
 
-            svg.querySelectorAll('.apexcharts-bar-area').forEach(bar => {
+            const seriesDataList = [
+                prodData.schedule,
+                prodData.actual,
+                prodData.variance,
+            ];
+            const seriesBarsCache = new Map();
+            const barLayouts = [...svg.querySelectorAll('.apexcharts-bar-area')].map(bar => {
                 const series = bar.closest('.apexcharts-series');
                 const seriesNameAttribute = series?.getAttribute('seriesName');
                 const rawSeriesIndex = series?.getAttribute('rel');
@@ -317,12 +351,43 @@ document.addEventListener('DOMContentLoaded', () => {
                     ? Number(rawSeriesIndex) - 1
                     : prodSeriesNames.indexOf(seriesNameAttribute);
                 const seriesName = seriesNameAttribute || prodSeriesNames[seriesIndex];
-                if (!prodSeriesNames.includes(seriesName)) return;
+                if (!prodSeriesNames.includes(seriesName)) return null;
 
                 const bounds = bar.getBBox();
                 if (!Number.isFinite(bounds.width) || !Number.isFinite(bounds.height) ||
-                    bounds.width <= 0 || bounds.height <= 0) return;
-                if (!isDaily && bounds.height < 40) return;
+                    bounds.width <= 0 || bounds.height < 0) return null;
+
+                let seriesBars = seriesBarsCache.get(series);
+                if (!seriesBars) {
+                    seriesBars = [...series.querySelectorAll('.apexcharts-bar-area')];
+                    seriesBarsCache.set(series, seriesBars);
+                }
+                const pointIndex = seriesBars.indexOf(bar);
+                const value = Number(seriesDataList[seriesIndex]?.[pointIndex]);
+                if (!Number.isFinite(value)) return null;
+
+                return { bar, bounds, seriesName, value };
+            }).filter(Boolean);
+
+            barLayouts.forEach(({ bar, bounds, seriesName, value }) => {
+                const valueFontSize = Number.parseFloat(prodDataLabelFontSize());
+                const valueLabel = makeSvgElement('text', {
+                    x: bounds.x + bounds.width / 2,
+                    y: value < 0
+                        ? bounds.y + bounds.height + valueFontSize + 3
+                        : bounds.y - 3,
+                    'text-anchor': 'middle',
+                    'font-family': fontFamily,
+                    'font-size': `${valueFontSize}px`,
+                    'font-weight': '600',
+                    fill: textColor(),
+                    'pointer-events': 'none',
+                    'data-prod-value-label': '',
+                });
+                valueLabel.textContent = value.toLocaleString('id-ID', { maximumFractionDigits: 1 });
+                bar.parentNode.appendChild(valueLabel);
+
+                if (bounds.height < 40) return;
 
                 const maxFontSize = isDaily
                     ? (isFullscreen() ? 30 : 20)
@@ -408,28 +473,86 @@ document.addEventListener('DOMContentLoaded', () => {
                 bar.parentNode.appendChild(label);
             });
         };
+        const prodSeriesKey = chartContext => JSON.stringify([
+            chartContext.w.config.xaxis.categories,
+            chartContext.w.config.series.map(series => series.data),
+        ]);
+        const prepareProdSeriesLabels = (chartContext, categoryCount) => {
+            const chartEl = chartContext.el;
+            const svg = chartEl.querySelector('.apexcharts-canvas > svg');
+            if (svg) clearProdSeriesLabels(svg);
+
+            chartEl._prodLabelSeriesKey = prodSeriesKey(chartContext);
+            clearTimeout(chartEl._prodLabelTimer);
+            cancelAnimationFrame(chartEl._prodLabelRaf);
+            chartEl._prodLabelAnimationEnded = false;
+            const animations = chartContext.w.config.chart.animations;
+            const speed = Number(animations?.speed ?? 800);
+            const fallbackDelay = animations?.enabled === false
+                ? 50
+                : (Number.isFinite(speed) ? Math.max(0, speed) + 100 : 900);
+            chartEl._prodLabelTimer = setTimeout(() => {
+                if (chartEl._prodLabelAnimationEnded) return;
+
+                chartEl._prodLabelAnimationEnded = true;
+                chartEl._prodLabelTimer = undefined;
+                chartEl._prodLabelRaf = requestAnimationFrame(() => {
+                    chartEl._prodLabelRaf = undefined;
+                    renderProdSeriesLabels(chartEl, categoryCount);
+                });
+            }, fallbackDelay);
+        };
         const scheduleProdSeriesLabels = (chartContext, categoryCount) => {
             const chartEl = chartContext.el;
-            const run = () => renderProdSeriesLabels(chartEl, categoryCount);
 
-            requestAnimationFrame(run);
+            chartEl._prodLabelAnimationEnded = true;
             clearTimeout(chartEl._prodLabelTimer);
-            chartEl._prodLabelTimer = setTimeout(run, 1100);
+            chartEl._prodLabelTimer = undefined;
+            cancelAnimationFrame(chartEl._prodLabelRaf);
+            chartEl._prodLabelRaf = requestAnimationFrame(() => {
+                chartEl._prodLabelRaf = undefined;
+                renderProdSeriesLabels(chartEl, categoryCount);
+            });
         };
         const prodOptions = () => ({
             ...base(),
             chart: {
                 ...base().chart,
                 type: 'bar',
+                redrawOnParentResize: true,
+                animations: {
+                    speed: 800,
+                    animateGradually: { enabled: false },
+                    dynamicAnimation: { speed: 350 },
+                },
                 events: {
-                    mounted: chartContext => scheduleProdSeriesLabels(
+                    mounted: chartContext => prepareProdSeriesLabels(
                         chartContext,
                         chartContext.w.config.xaxis.categories.length,
                     ),
-                    updated: chartContext => scheduleProdSeriesLabels(
-                        chartContext,
-                        chartContext.w.config.xaxis.categories.length,
-                    ),
+                    updated: chartContext => {
+                        const chartEl = chartContext.el;
+                        const currentSeriesKey = prodSeriesKey(chartContext);
+                        if (chartEl._prodLabelSeriesKey !== currentSeriesKey) {
+                            prepareProdSeriesLabels(
+                                chartContext,
+                                chartContext.w.config.xaxis.categories.length,
+                            );
+                            return;
+                        }
+
+                        chartEl._prodLabelAnimationEnded = true;
+                        clearTimeout(chartEl._prodLabelTimer);
+                        chartEl._prodLabelTimer = undefined;
+                        cancelAnimationFrame(chartEl._prodLabelRaf);
+                        chartEl._prodLabelRaf = requestAnimationFrame(() => {
+                            chartEl._prodLabelRaf = undefined;
+                            renderProdSeriesLabels(
+                                chartEl,
+                                chartContext.w.config.xaxis.categories.length,
+                            );
+                        });
+                    },
                     animationEnd: chartContext => scheduleProdSeriesLabels(
                         chartContext,
                         chartContext.w.config.xaxis.categories.length,
@@ -451,16 +574,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 },
             },
             dataLabels: {
-                enabled: true,
-                offsetY: isFullscreen() ? -40 : -30,
-                style: {
-                    fontSize: prodDataLabelFontSize(),
-                    fontWeight: 600,
-                    colors: [textColor()],
-                },
-                background: { enabled: false },
-                formatter: value => Number(value).toLocaleString('id-ID', { maximumFractionDigits: 1 }),
+                enabled: false,
             },
+            grid: { ...base().grid, padding: { top: 18, bottom: 18 } },
             stroke: { show: true, width: 2, colors: ['transparent'] },
             xaxis: {
                 categories: prodData.labels,
@@ -474,14 +590,21 @@ document.addEventListener('DOMContentLoaded', () => {
         const prodCharts = [...document.querySelectorAll('[data-chart="prod"]')]
             .map(el => addChart(el, prodOptions));
 
-        let prodLabelResizeTimer;
-        window.addEventListener('resize', () => {
-            clearTimeout(prodLabelResizeTimer);
-            prodLabelResizeTimer = setTimeout(() => {
+        const clearScheduledProdSeriesLabels = chartEl => {
+            chartEl._prodLabelAnimationEnded = false;
+            clearTimeout(chartEl._prodLabelTimer);
+            chartEl._prodLabelTimer = undefined;
+            cancelAnimationFrame(chartEl._prodLabelRaf);
+            chartEl._prodLabelRaf = undefined;
+            const svg = chartEl.querySelector('.apexcharts-canvas > svg');
+            if (svg) clearProdSeriesLabels(svg);
+        };
+        ['fullscreenchange', 'webkitfullscreenchange'].forEach(eventName => {
+            document.addEventListener(eventName, () => {
                 document.querySelectorAll('[data-chart="prod"]').forEach(chartEl => {
-                    renderProdSeriesLabels(chartEl, prodData.labels.length);
+                    clearScheduledProdSeriesLabels(chartEl);
                 });
-            }, 120);
+            });
         });
 
         const updateProdKpis = d => {
@@ -1713,6 +1836,10 @@ document.addEventListener('DOMContentLoaded', () => {
             elapsed = 0;
 
             if (previousSlide !== cur) {
+                if (window.matchMedia('(max-width: 700px)').matches) {
+                    const contentArea = document.querySelector('.dashboard-content-area');
+                    if (contentArea) contentArea.scrollTop = 0;
+                }
                 registry.filter(c => c.slide === previousSlide).forEach(c => c.destroy());
             }
             registry.filter(c => c.slide === cur).forEach(c => c.render());

@@ -13,14 +13,16 @@ return new class extends Migration
     {
         Schema::create('item_masters', function (Blueprint $table) {
             $table->unsignedBigInteger('id_barang')->primary();
-            $table->string('customer');
-            $table->string('model');
-            $table->string('fabric');
-            $table->string('color');
-            $table->string('foam');
+            $table->string('customer')->nullable();
+            $table->string('model')->nullable();
+            $table->string('fabric')->nullable();
+            $table->string('color')->nullable();
+            $table->string('foam')->nullable();
             $table->string('ft')->nullable();
-            $table->string('backing');
-            $table->string('wip_code');
+            $table->string('backing')->nullable();
+            $table->string('wip_code')->nullable();
+            $table->string('foam_code')->nullable();
+            $table->string('scrim_width')->nullable();
             $table->timestamps();
         });
     }

@@ -35,6 +35,20 @@
     <div class="quality-calendar-days" data-calendar-days role="grid"></div>
     <p class="quality-calendar-status" data-calendar-status role="status" aria-live="polite"></p>
     <div class="quality-calendar-legend">
+        @if ($type === 'external')
+        <span class="quality-calendar-legend-item">
+            <span class="quality-calendar-swatch quality-calendar-swatch-defect" aria-hidden="true"></span>
+            Claim
+        </span>
+        <span class="quality-calendar-legend-item">
+            <span class="quality-calendar-swatch quality-calendar-swatch-complain" aria-hidden="true"></span>
+            Complain
+        </span>
+        <span class="quality-calendar-legend-item">
+            <span class="quality-calendar-swatch quality-calendar-swatch-clear" aria-hidden="true"></span>
+            Normal
+        </span>
+        @else
         <span class="quality-calendar-legend-item">
             <span class="quality-calendar-swatch quality-calendar-swatch-defect" aria-hidden="true"></span>
             Ada defect
@@ -43,6 +57,7 @@
             <span class="quality-calendar-swatch quality-calendar-swatch-clear" aria-hidden="true"></span>
             Tidak ada defect
         </span>
+        @endif
         <span class="quality-calendar-legend-item">
             <span class="quality-calendar-swatch quality-calendar-swatch-default" aria-hidden="true"></span>
             Libur/belum ada data

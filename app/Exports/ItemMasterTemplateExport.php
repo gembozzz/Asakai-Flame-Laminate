@@ -18,6 +18,8 @@ class ItemMasterTemplateExport implements FromArray
             'ft',
             'backing',
             'wip_code',
+            'foam_code',
+            'scrim_width',
         ]];
     }
 }

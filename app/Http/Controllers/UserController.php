@@ -34,9 +34,25 @@ class UserController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'username' => ['required', 'string', 'max:255', 'unique:users,username'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'username' => [
+                'required',
+                'string',
+                'max:255',
+                'unique:users,username',
+            ],
+            'email' => [
+                'required',
+                'string',
+                'email',
+                'max:255',
+                'unique:users,email',
+            ],
+            'password' => [
+                'required',
+                'string',
+                'min:8',
+                'confirmed',
+            ],
             'role' => [
                 'required',
                 'exists:roles,name',
@@ -44,23 +60,31 @@ class UserController extends Controller
             'photo' => ['nullable', 'image', 'max:2048'],
         ]);
 
-        // Ambil role dari request
-        $role = $request->input('role');
+        // Simpan role untuk assignment Spatie
+        $role = $validated['role'];
 
-        // Jangan masukkan role ke tabel users
+        // Role tidak disimpan ke tabel users
         unset($validated['role']);
 
-        $user = User::create($validated);
+        // Hash password sebelum disimpan
+        $validated['password'] = Hash::make($validated['password']);
 
-        $user->assignRole($validated['role']);
-
+        // Simpan foto jika diunggah
         if ($request->hasFile('photo')) {
-            $user->update([
-                'photo' => $request->file('photo')->store('users', 'public'),
-            ]);
+            $validated['photo'] = $request
+                ->file('photo')
+                ->store('users', 'public');
         }
 
-        return redirect()->route('user')->with('success', 'User berhasil dibuat.');
+        // Buat user
+        $user = User::create($validated);
+
+        // Tetapkan role menggunakan Spatie
+        $user->assignRole($role);
+
+        return redirect()
+            ->route('user')
+            ->with('success', 'User berhasil dibuat.');
     }
 
     /**

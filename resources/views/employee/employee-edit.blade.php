@@ -5,16 +5,27 @@
         employeeName: '',
         employeeNik: '',
         employeeDepartement: '',
-        employeePhoto: '',
+        currentPhoto: null,
+        previewFoto: null,
 
         openUpdateEmployee(data) {
             this.employeeId = data.id ?? '';
             this.employeeName = data.employee_name ?? '';
             this.employeeNik = data.nik ?? '';
             this.employeeDepartement = data.departement ?? '';
-            this.employeePhoto = data.employee_photo ?? '';
+            this.currentPhoto = data.employee_photo ?? null;
+            if (this.previewFoto) URL.revokeObjectURL(this.previewFoto);
+            this.previewFoto = null;
+            const photoInput = document.getElementById('update-employee-photo');
+            if (photoInput) photoInput.value = '';
 
             this.showUpdateEmployee = true;
+        },
+
+        handleFotoChange(event) {
+            const file = event.target.files[0];
+            if (this.previewFoto) URL.revokeObjectURL(this.previewFoto);
+            this.previewFoto = file ? URL.createObjectURL(file) : null;
         }
     }" x-on:open-update-employee.window="openUpdateEmployee($event.detail)"
     x-on:keydown.escape.window="showUpdateEmployee = false">
@@ -154,7 +165,20 @@
 
                             <input id="update-employee-photo" name="employee_photo" type="file"
                                 accept="image/jpeg,image/png,image/webp" placeholder="Pilih foto karyawan"
+                                @change="handleFotoChange($event)"
                                 class="focus:border-ring-brand-300 shadow-theme-xs h-11 w-full overflow-hidden rounded-lg border border-gray-300 bg-transparent text-sm text-gray-500 transition-colors file:mr-5 file:cursor-pointer file:rounded-l-lg file:border-0 file:border-r file:border-solid file:border-gray-200 file:bg-gray-50 file:py-3 file:pr-3 file:pl-3.5 file:text-sm file:text-gray-700 placeholder:text-gray-400 hover:file:bg-gray-100 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400 dark:file:border-gray-800 dark:file:bg-white/[0.03] dark:file:text-gray-400">
+                            <div x-show="currentPhoto && !previewFoto" x-transition class="mt-3">
+                                <p class="mb-1.5 text-xs font-medium text-gray-600 dark:text-gray-400">Foto Saat Ini</p>
+                                <img :src="currentPhoto" alt="Foto karyawan saat ini"
+                                    class="rounded-lg border border-gray-200 object-cover dark:border-gray-700"
+                                    style="max-height: 200px; max-width: 200px;">
+                            </div>
+                            <div x-show="previewFoto" x-transition class="mt-3">
+                                <p class="mb-1.5 text-xs font-medium text-gray-600 dark:text-gray-400">Preview Foto Baru</p>
+                                <img :src="previewFoto" alt="Preview foto karyawan baru"
+                                    class="rounded-lg border border-gray-200 object-cover dark:border-gray-700"
+                                    style="max-height: 200px; max-width: 200px;">
+                            </div>
                             @error('employee_photo')
                             <p class="mt-1.5 text-xs text-error-500">
                                 {{ $message }}

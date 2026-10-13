@@ -16,6 +16,7 @@ return new class extends Migration
             $table->string('ppe_name');
             $table->enum('ppe_type', ['work_ppe', 'traffic_ppe']);
             $table->text('ppe_description')->nullable();
+            $table->string('ppe_photo');
             $table->timestamps();
         });
     }

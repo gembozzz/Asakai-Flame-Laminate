@@ -11,6 +11,7 @@
     rejectDate: '',
     defectType: '',
     defectQty: '',
+    status: '',
     location: '',
     notes: '',
 
@@ -131,6 +132,7 @@
         this.rejectDate = data.finding_date ?? '';
         this.defectType = data.defect_type ?? '';
         this.defectQty = data.defect_qty ?? '';
+        this.status = data.status ?? '';
         this.location = data.location ?? '';
         this.notes = data.notes ?? '';
         this.oldPhotos = data.photos ?? [];
@@ -162,6 +164,7 @@
         this.rejectDate = '';
         this.defectType = '';
         this.defectQty = '';
+        this.status = '';
         this.location = '';
         this.notes = '';
         this.oldPhotos = [];
@@ -265,6 +268,7 @@
                                         <option value="pin hole">Pin Hole</option>
                                         <option value="galer">Galer</option>
                                         <option value="not center">Not Center</option>
+                                        <option value="dimensi">Dimensi</option>
                                     </select>
                                 </div>
 
@@ -278,6 +282,23 @@
                                         inputmode="decimal" x-model="defectQty" required
                                         placeholder="Masukkan jumlah defect (contoh: 1,5)"
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
+                                </div>
+
+                                <div>
+                                    <label for="update-outflow-defect-status"
+                                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                        Status
+                                        <span class="text-error-500">*</span>
+                                    </label>
+                                    <select id="update-outflow-defect-status" name="status" x-model="status" required
+                                        class="h-11 w-full rounded-lg border border-gray-300 bg-white px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                        <option value="">Pilih Status</option>
+                                        <option value="claim">Claim</option>
+                                        <option value="complain">Complain</option>
+                                    </select>
+                                    @error('status')
+                                    <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                                    @enderror
                                 </div>
 
                                 <div>
