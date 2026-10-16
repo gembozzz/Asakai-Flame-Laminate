@@ -4,12 +4,15 @@ use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\FoamReceivingController;
 use App\Http\Controllers\InternalRejectController;
+use App\Http\Controllers\JoinFoamController;
 use App\Http\Controllers\ItemMasterController;
 use App\Http\Controllers\OutflowDefectController;
 use App\Http\Controllers\PPEController;
 use App\Http\Controllers\ProdAchievController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ReportExportController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SchProdController;
 use App\Http\Controllers\SchWipController;
@@ -32,6 +35,15 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard/chart/{chart}', [DashboardController::class, 'chart'])
         ->whereIn('chart', ['prod', 'flow', 'acc', 'acc_summary'])
         ->name('dashboard.chart');
+    Route::get('/dashboard/production/achievement', [DashboardController::class, 'productionAchievement'])
+        ->middleware('permission:dashboard.view')
+        ->name('dashboard.production.achievement');
+    Route::get('/dashboard/production/today', [DashboardController::class, 'productionToday'])
+        ->middleware('permission:dashboard.view')
+        ->name('dashboard.production.today');
+    Route::get('/dashboard/production/monthly', [DashboardController::class, 'productionMonthly'])
+        ->middleware('permission:dashboard.view')
+        ->name('dashboard.production.monthly');
     Route::get('/dashboard/quality-calendar', [DashboardController::class, 'qualityCalendar'])
         ->middleware('permission:dashboard.view')
         ->name('dashboard.quality-calendar');
@@ -41,6 +53,19 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard/safety', [DashboardController::class, 'safety'])->name('dashboard.safety');
     Route::get('/dashboard/safety/accidents', [DashboardController::class, 'safetyAccidents'])
         ->name('dashboard.safety.accidents');
+
+    Route::get('/export/quality-internal', [ReportExportController::class, 'qualityInternal'])
+        ->middleware('permission:internal-reject.view')
+        ->name('export.quality-internal');
+    Route::get('/export/quality-external', [ReportExportController::class, 'qualityExternal'])
+        ->middleware('permission:outflow-defect.view')
+        ->name('export.quality-external');
+    Route::get('/export/production-achievement', [ReportExportController::class, 'productionAchievement'])
+        ->middleware('permission:prod-achiev.view')
+        ->name('export.production-achievement');
+    Route::get('/export/attendance', [ReportExportController::class, 'attendance'])
+        ->middleware('permission:attendance.view')
+        ->name('export.attendance');
 
     // user
     Route::get('/user', [UserController::class, 'index'])->middleware('permission:user.view')->name('user');
@@ -93,7 +118,6 @@ Route::middleware('auth')->group(function () {
     Route::put('/ppe/{ppe}', [PPEController::class, 'update'])->middleware('permission:ppe.edit')->name('ppe.update');
     Route::delete('/ppe/{ppe}', [PPEController::class, 'destroy'])->middleware('permission:ppe.delete')->name('ppe.destroy');
 
-
     Route::get('/prod-achiev', [ProdAchievController::class, 'index'])->middleware('permission:prod-achiev.view')->name('prod-achiev');
     Route::get('/prod-achiev/create', [ProdAchievController::class, 'create'])->middleware('permission:prod-achiev.create')->name('prod-achiev.create');
     Route::post('/prod-achiev', [ProdAchievController::class, 'store'])->middleware('permission:prod-achiev.create')->name('prod-achiev.store');
@@ -126,15 +150,31 @@ Route::middleware('auth')->group(function () {
     Route::delete('/sch-prod/{sch-prod}', [SchProdController::class, 'destroy'])->middleware('permission:sch-prod.delete')->name('sch-prod.destroy');
 
     // sch-wip
-    Route::get('/sch-wip', [SchWipController::class, 'index'])->middleware('permission:sch-wip.view')->name('sch-wip');
+    Route::get('/sch-wip', [SchWipController::class, 'index'])->middleware('permission:sch-wip.view')->name('sch-wip.index');
     Route::get('/sch-wip/create', [SchWipController::class, 'create'])->middleware('permission:sch-wip.create')->name('sch-wip.create');
     Route::post('/sch-wip', [SchWipController::class, 'store'])->middleware('permission:sch-wip.create')->name('sch-wip.store');
-    Route::get('/sch-wip/{sch-wip}/edit', [SchWipController::class, 'edit'])->middleware('permission:sch-wip.edit')->name('sch-wip.edit');
-    Route::put('/sch-wip/{sch-wip}', [SchWipController::class, 'update'])->middleware('permission:sch-wip.edit')->name('sch-wip.update');
+    Route::get('/sch-wip/{header}/export', [SchWipController::class, 'export'])->middleware('permission:sch-wip.view')->where('header', 'wip-\d{6}')->name('sch-wip.export');
+    Route::delete('/sch-wip/schedule/{header}', [SchWipController::class, 'destroySchedule'])->middleware('permission:sch-wip.delete')->where('header', 'wip-\d{6}')->name('sch-wip.schedule.destroy');
+    Route::get('/sch-wip/schedule/{header}/edit', [SchWipController::class, 'editSchedule'])->middleware('permission:sch-wip.edit')->where('header', 'wip-\d{6}')->name('sch-wip.schedule.edit');
+    Route::put('/sch-wip/schedule/{header}', [SchWipController::class, 'updateSchedule'])->middleware('permission:sch-wip.edit')->where('header', 'wip-\d{6}')->name('sch-wip.schedule.update');
+    Route::get('/item-masters/wip-list', [SchWipController::class, 'wipList'])->middleware('permission:sch-wip.create|sch-wip.edit')->name('item-masters.wip-list');
+    Route::get('/item-masters/{wipCode}', [SchWipController::class, 'itemMaster'])->middleware('permission:sch-wip.create|sch-wip.edit')->name('item-masters.show');
+    Route::get('/sch-wip/{schWip}/edit', [SchWipController::class, 'edit'])->middleware('permission:sch-wip.edit')->name('sch-wip.edit');
+    Route::put('/sch-wip/{schWip}', [SchWipController::class, 'update'])->middleware('permission:sch-wip.edit')->name('sch-wip.update');
     Route::delete('/sch-wip/{sch-wip}', [SchWipController::class, 'destroy'])->middleware('permission:sch-wip.delete')->name('sch-wip.destroy');
 
     // join-foam
-    Route::get('/join-foam', [SchWipController::class, 'index'])->middleware('permission:join-foam.view')->name('join-foam');
+    Route::get('/production/join-foam', [JoinFoamController::class, 'index'])->middleware('permission:join-foam.view')->name('join-foam');
+    Route::post('/production/join-foam/schedule', [JoinFoamController::class, 'schedule'])->middleware('permission:join-foam.view')->name('join-foam.schedule');
+    Route::post('/production/join-foam/scan', [JoinFoamController::class, 'scan'])->middleware('permission:join-foam.scan')->name('join-foam.scan');
+    Route::delete('/production/join-foam/scan/{scan}', [JoinFoamController::class, 'destroyScan'])->middleware('permission:join-foam.scan-delete')->name('join-foam.scan.destroy');
+    Route::redirect('/join-foam', '/production/join-foam')->middleware('permission:join-foam.view');
+    // foam receiving
+    Route::get('/foam-receiving', [FoamReceivingController::class, 'index'])->middleware('permission:foam-receiving.view')->name('foam-receiving.index');
+    Route::get('/foam-receiving/data', [FoamReceivingController::class, 'data'])->middleware('permission:foam-receiving.view')->name('foam-receiving.data');
+    Route::post('/foam-receiving/scan', [FoamReceivingController::class, 'scan'])->middleware('permission:foam-receiving.scan')->name('foam-receiving.scan');
+    Route::get('/foam-receiving/export/{date}', [FoamReceivingController::class, 'export'])->middleware('permission:foam-receiving.view')->where('date', '\d{4}-\d{2}-\d{2}')->name('foam-receiving.export');
+    Route::delete('/foam-receiving/{id}', [FoamReceivingController::class, 'destroy'])->middleware('permission:foam-receiving.delete')->whereNumber('id')->name('foam-receiving.destroy');
     // join-wip
     Route::get('/join-wip', [SchWipController::class, 'index'])->middleware('permission:join-wip.view')->name('join-wip');
     // join-fabric
@@ -142,12 +182,12 @@ Route::middleware('auth')->group(function () {
     // maketory
     Route::get('/maketory', [SchWipController::class, 'index'])->middleware('permission:maketory.view')->name('maketory');
 
-    // recieving fabric
-    Route::get('/recieving-fabric', [SchWipController::class, 'index'])->middleware('permission:recieving-fabric.view')->name('recieving-fabric');
-    // maketory
-    Route::get('/recieving-foam', [SchWipController::class, 'index'])->middleware('permission:recieving-foam.view')->name('recieving-foam');
-    // maketory
-    Route::get('/recieving-scrim', [SchWipController::class, 'index'])->middleware('permission:recieving-scrim.view')->name('recieving-scrim');
+    // fabric recieving
+    Route::get('/fabric-recieving', [SchWipController::class, 'index'])->middleware('permission:fabric-recieving.view')->name('fabric-recieving');
+    // foam recieving
+    Route::get('/foam-recieving', [SchWipController::class, 'index'])->middleware('permission:foam-recieving.view')->name('foam-recieving');
+    // scrim recieving
+    Route::get('/scrim-recieving', [SchWipController::class, 'index'])->middleware('permission:scrim-recieving.view')->name('scrim-recieving');
 
     Route::controller(RoleController::class)
         ->prefix('role')

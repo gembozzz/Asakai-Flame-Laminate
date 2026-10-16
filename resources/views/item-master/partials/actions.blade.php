@@ -1,3 +1,4 @@
+<div class="inline-flex items-center gap-2 whitespace-nowrap">
 @can('item-master.edit')
 @php
 $editPayloadJson = json_encode([
@@ -44,3 +45,4 @@ $editPayloadJson = json_encode([
     </button>
 </form>
 @endcan
+</div>

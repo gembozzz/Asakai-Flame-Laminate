@@ -124,6 +124,30 @@
             padding: .7rem 1.1rem;
             font-weight: 600;
         }
+
+        .swal2-container {
+            z-index: 1000002 !important;
+        }
+
+        .flatpickr-calendar {
+            z-index: 1000001 !important;
+        }
+
+        @media (max-width: 1279px) {
+            [role="dialog"] {
+                box-sizing: border-box;
+                align-items: flex-start !important;
+                justify-content: center !important;
+                overflow-y: auto !important;
+                padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom)) !important;
+            }
+
+            [role="dialog"]>div:not(.fixed) {
+                flex: 0 0 auto;
+                max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+                margin-block: 0 !important;
+            }
+        }
     </style>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">
 </head>
@@ -134,6 +158,7 @@
          darkMode = JSON.parse(localStorage.getItem('darkMode'));
          $watch('darkMode', value => localStorage.setItem('darkMode', JSON.stringify(value)))"
     :class="{'dark bg-gray-900': darkMode === true}">
+    @if (!session()->has('success') && !$errors->any())
     <!-- ===== Preloader Start ===== -->
     <div x-show="loaded"
         x-init="window.addEventListener('DOMContentLoaded', () => {setTimeout(() => loaded = false, 500)})"
@@ -143,6 +168,7 @@
     </div>
 
     <!-- ===== Preloader End ===== -->
+    @endif
 
     <!-- ===== Page Wrapper Start ===== -->
     <div class="flex h-screen overflow-hidden">
@@ -174,13 +200,20 @@
 
             <div class="no-scrollbar flex flex-col overflow-y-auto duration-300 ease-linear">
                 <!-- Sidebar Menu -->
-                <nav x-data="{ selected: '{{
-                        request()->routeIs('attendance') ? 'Morality' :
-                        (request()->routeIs('ppe', 'work-accident') ? 'Safety' :
-                        (request()->routeIs('prod-achiev') ? 'Production' :
-                        (request()->routeIs('internal-reject', 'outflow-defect') ? 'Quality' :
-                        (request()->routeIs('role.index', 'user', 'backup.index') ? 'Setting' : ''))))
-                    }}' }">
+                @php
+                $selectedMenu = match (true) {
+                request()->routeIs('attendance') => 'Morality',
+                request()->routeIs('ppe', 'work-accident') => 'Safety',
+                request()->routeIs('prod-achiev') => 'Production A',
+                request()->routeIs('internal-reject', 'outflow-defect') => 'Quality A',
+                request()->routeIs('sch-prod', 'sch-wip.*') => 'PPIC',
+                request()->routeIs('join-foam', 'join-foam.*', 'join-wip', 'join-fabric', 'maketory') => 'Production',
+                request()->routeIs('foam-receiving.*') => 'Quality',
+                request()->routeIs('role.index', 'user', 'backup.index') => 'Setting',
+                default => '',
+                };
+                @endphp
+                <nav x-data="{ selected: '{{ $selectedMenu }}' }">
                     <!-- Menu Group 1-->
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
@@ -346,7 +379,8 @@
                             @can('prod-achiev.view')
                             <!-- Menu Production -->
                             <li>
-                                <a href="#" @click.prevent="selected = (selected === 'Production' ? '' : 'Production')"
+                                <a href="#"
+                                    @click.prevent="selected = (selected === 'Production A' ? '' : 'Production A')"
                                     class="menu-item group {{ request()->routeIs('prod-achiev') ? 'menu-item-active' : 'menu-item-inactive' }}">
 
                                     <!-- Production Icon -->
@@ -374,7 +408,7 @@
 
                                     <!-- Arrow -->
                                     <svg class="menu-item-arrow absolute right-2.5 top-1/2 -translate-y-1/2 stroke-current"
-                                        :class="[selected === 'Production' ? 'menu-item-arrow-active' : 'menu-item-arrow-inactive', sidebarToggle ? 'lg:hidden' : '']"
+                                        :class="[selected === 'Production A' ? 'menu-item-arrow-active' : 'menu-item-arrow-inactive', sidebarToggle ? 'lg:hidden' : '']"
                                         width="20" height="20" viewBox="0 0 20 20" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path d="M4.79175 7.39584L10.0001 12.6042L15.2084 7.39585" stroke="currentColor"
@@ -384,7 +418,7 @@
 
                                 <!-- Dropdown Menu Start -->
                                 <div class="overflow-hidden transform translate"
-                                    :class="selected === 'Production' ? 'block' : 'hidden'">
+                                    :class="selected === 'Production A' ? 'block' : 'hidden'">
                                     <ul :class="sidebarToggle ? 'xl:hidden' : 'flex'"
                                         class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
 
@@ -540,12 +574,13 @@
 
                         <ul class="mb-6 flex flex-col gap-1">
                             <!-- Menu PPIC -->
+                            @canany(['sch-prod.view','sch-wip.view'])
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'PPIC' ? '' : 'PPIC')"
-                                    class="menu-item group {{ request()->routeIs('sch-prod', 'sch-wip') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    class="menu-item group {{ request()->routeIs('sch-prod', 'sch-wip.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
 
                                     <!-- PPIC Icon -->
-                                    <svg class="{{ request()->routeIs('sch-prod', 'sch-wip') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                    <svg class="{{ request()->routeIs('sch-prod', 'sch-wip.*') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
                                         width="24" height="24" viewBox="0 0 24 24" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path
@@ -598,19 +633,21 @@
                                         <li>
                                             <a href="{{ route('sch-prod') }}"
                                                 class="menu-item group {{ request()->routeIs('sch-prod') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                Schedule Production
+                                                Production Schedule
                                             </a>
-                                            <a href="{{ route('sch-wip') }}"
-                                                class="menu-item group {{ request()->routeIs('sch-wip') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                Schedule WIP
+                                            <a href="{{ route('sch-wip.index') }}"
+                                                class="menu-item group {{ request()->routeIs('sch-wip.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Wip Schedule
                                             </a>
                                         </li>
                                     </ul>
                                 </div>
                                 <!-- Dropdown Menu End -->
                             </li>
+                            @endcanany
                             <!-- Menu PPIC -->
                             <!-- Menu Production -->
+                            @canany(['join-foam.view','join-wip.view','join-fabric.view','maketory.view'])
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'Production' ? '' : 'Production')"
                                     class="menu-item group {{ request()->routeIs('join-foam', 'join-wip', 'join-fabric', 'maketory') ? 'menu-item-active' : 'menu-item-inactive' }}">
@@ -661,16 +698,13 @@
                                                 class="menu-item group {{ request()->routeIs('join-foam') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Join Foam
                                             </a>
-                                            <a href="{{ route('join-wip') }}"
-                                                class="menu-item group {{ request()->routeIs('join-wip') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                            <a href="#" class="menu-item group">
                                                 Join Wip
                                             </a>
-                                            <a href="{{ route('join-fabric') }}"
-                                                class="menu-item group {{ request()->routeIs('join-fabric') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                            <a href="#" class="menu-item group">
                                                 Join Fabric
                                             </a>
-                                            <a href="{{ route('maketory') }}"
-                                                class="menu-item group {{ request()->routeIs('maketory') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                            <a href="#" class="menu-item group">
                                                 Maketory
                                             </a>
                                         </li>
@@ -678,14 +712,16 @@
                                 </div>
                                 <!-- Dropdown Menu End -->
                             </li>
+                            @endcanany
                             <!-- Menu Production -->
                             <!-- Menu Quality -->
+                            @canany(['fabric-receiving.view', 'foam-receiving.view', 'scrim-receiving.view'])
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'Quality' ? '' : 'Quality')"
-                                    class="menu-item group {{ request()->routeIs('recieving-fabric', 'recieving-foam', 'recieving-scrim') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    class="menu-item group {{ request()->routeIs('fabric-receiving', 'foam-receiving.index', 'scrim-receiving') ? 'menu-item-active' : 'menu-item-inactive' }}">
 
                                     <!-- Quality Icon -->
-                                    <svg class="{{ request()->routeIs('recieving-fabric', 'recieving-foam', 'recieving-scrim') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                    <svg class="{{ request()->routeIs('fabric-receiving', 'foam-receiving.index', 'scrim-receiving') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
                                         width="24" height="25" viewBox="0 0 24 25" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path fill-rule="evenodd" clip-rule="evenodd"
@@ -717,17 +753,73 @@
 
                                         <!-- Out Flow -->
                                         <li>
-                                            <a href="{{ route('recieving-fabric') }}"
-                                                class="menu-item group {{ request()->routeIs('recieving-fabric') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                Recieving Fabric
+                                            @can('foam-receiving.view')
+                                            <a href="{{ route('foam-receiving.index') }}"
+                                                class="menu-item group {{ request()->routeIs('foam-receiving.index') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Foam Receiving
                                             </a>
-                                            <a href="{{ route('recieving-foam') }}"
-                                                class="menu-item group {{ request()->routeIs('recieving-foam') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                Recieving Foam
+                                            @endcan
+                                            <a href="#" class="menu-item group">
+                                                Fabric Receiving
                                             </a>
-                                            <a href="{{ route('recieving-scrim') }}"
-                                                class="menu-item group {{ request()->routeIs('recieving-scrim') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                Recieving Scrim
+                                            <a href="#" class="menu-item group">
+                                                Scrim Receiving
+                                            </a>
+                                        </li>
+                                    </ul>
+                                </div>
+                                <!-- Dropdown Menu End -->
+                            </li>
+                            @endcanany
+                            <!-- Menu Quality -->
+                            <!-- Menu Warehouse -->
+                            @canany(['warehouse.view', 'warehouse-foam.view', 'warehouse-scrim.view'])
+                            <li>
+                                <a href="#" @click.prevent="selected = (selected === 'Warehouse' ? '' : 'Warehouse')"
+                                    class="menu-item group {{ request()->routeIs('fabric-receiving', 'foam-receiving', 'scrim-receiving') ? 'menu-item-active' : 'menu-item-inactive' }}">
+
+                                    <!-- Warehouse Icon -->
+                                    <svg class="{{ request()->routeIs('foam-receiving', 'fabric-receiving', 'scrim-receiving') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                        width="24" height="24" viewBox="0 0 24 24" fill="none"
+                                        xmlns="http://www.w3.org/2000/svg">
+                                        <path fill-rule="evenodd" clip-rule="evenodd"
+                                            d="M12.45 4.90342C12.1833 4.70342 11.8167 4.70342 11.55 4.90342L5.05 9.77842C4.86115 9.92006 4.75 10.1423 4.75 10.3784V18.4998C4.75 18.9141 5.08579 19.2498 5.5 19.2498H9V16.9998C9 15.343 10.3431 13.9998 12 13.9998C13.6569 13.9998 15 15.343 15 16.9998V19.2498H18.5C18.9142 19.2498 19.25 18.9141 19.25 18.4998V10.3784C19.25 10.1423 19.1389 9.92006 18.95 9.77842L12.45 4.90342ZM10.65 3.70342C11.45 3.10342 12.55 3.10342 13.35 3.70342L19.85 8.57842C20.4166 9.00334 20.75 9.67021 20.75 10.3784V18.4998C20.75 19.7425 19.7426 20.7498 18.5 20.7498H14.25C13.8358 20.7498 13.5 20.4141 13.5 19.9998V16.9998C13.5 16.1714 12.8284 15.4998 12 15.4998C11.1716 15.4998 10.5 16.1714 10.5 16.9998V19.9998C10.5 20.4141 10.1642 20.7498 9.75 20.7498H5.5C4.25736 20.7498 3.25 19.7425 3.25 18.4998V10.3784C3.25 9.67021 3.58344 9.00334 4.15 8.57842L10.65 3.70342Z"
+                                            fill="currentColor" />
+                                    </svg>
+
+
+
+                                    <!-- Text -->
+                                    <span class="menu-item-text" :class="sidebarToggle ? 'xl:hidden' : ''">
+                                        Warehouse
+                                    </span>
+
+                                    <!-- Arrow -->
+                                    <svg class="menu-item-arrow absolute right-2.5 top-1/2 -translate-y-1/2 stroke-current"
+                                        :class="[selected === 'Warehouse' ? 'menu-item-arrow-active' : 'menu-item-arrow-inactive', sidebarToggle ? 'lg:hidden' : '']"
+                                        width="20" height="20" viewBox="0 0 20 20" fill="none"
+                                        xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M4.79175 7.39584L10.0001 12.6042L15.2084 7.39585" stroke="currentColor"
+                                            stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                                    </svg>
+                                </a>
+
+                                <!-- Dropdown Menu Start -->
+                                <div class="overflow-hidden transform translate"
+                                    :class="selected === 'Warehouse' ? 'block' : 'hidden'">
+                                    <ul :class="sidebarToggle ? 'xl:hidden' : 'flex'"
+                                        class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
+
+                                        <!-- Out Flow -->
+                                        <li>
+                                            <a href="#" class="menu-item group">
+                                                Foam
+                                            </a>
+                                            <a href="#" class="menu-item group">
+                                                Fabric
+                                            </a>
+                                            <a href="#" class="menu-item group">
+                                                Scrim
                                             </a>
                                         </li>
                                     </ul>
@@ -735,6 +827,7 @@
                                 <!-- Dropdown Menu End -->
                             </li>
                             <!-- Menu Quality -->
+                            @endcanany
                         </ul>
                     </div>
 
@@ -946,6 +1039,28 @@
 
                         <!-- Application Title -->
 
+                        @php
+                        $dashboardAsakai = request()->routeIs(
+                        'dashboard',
+                        'dashboard.*',
+                        );
+                        $dataAsakai = request()->routeIs(
+                        'attendance',
+                        'attendance.*',
+                        'work-accident',
+                        'work-accident.*',
+                        'ppe',
+                        'ppe.*',
+                        'prod-achiev',
+                        'prod-achiev.*',
+                        'outflow-defect',
+                        'outflow-defect.*',
+                        'internal-reject',
+                        'internal-reject.*'
+                        );
+                        @endphp
+
+                        @if ($dashboardAsakai)
                         <div
                             class="pointer-events-none absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 xl:block">
                             <p style="font-size: 36px !important; line-height: 1.2;"
@@ -953,6 +1068,23 @@
                                 Asakai Flame Laminate
                             </p>
                         </div>
+                        @elseif ($dataAsakai)
+                        <div
+                            class="pointer-events-none absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 xl:block">
+                            <p style="font-size: 18 px !important; line-height: 1.2;"
+                                class="font-semibold text-gray-800 dark:text-white whitespace-nowrap">
+                                Asakai Flame Laminate
+                            </p>
+                        </div>
+                        @else
+                        <div
+                            class="pointer-events-none absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 xl:block">
+                            <p style="font-size: 18px !important; line-height: 1.2;"
+                                class="font-semibold text-gray-800 dark:text-white whitespace-nowrap">
+                                Flame Laminate
+                            </p>
+                        </div>
+                        @endif
 
                     </div>
 
@@ -1067,6 +1199,33 @@
     <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     @vite(['resources/js/app.js'])
     <script>
+        @if (session()->has('success'))
+        document.addEventListener('DOMContentLoaded', () => {
+            const message = @json(session('success'));
+
+            document.querySelectorAll('[role="status"]').forEach(element => {
+                if (element.textContent.trim() === message) {
+                    element.hidden = true;
+                }
+            });
+
+            if (window.Swal) {
+                window.Swal.fire({
+                    icon: 'success',
+                    title: 'Berhasil',
+                    text: message,
+                    confirmButtonText: 'OK',
+                    confirmButtonColor: '#12b76a',
+                    width: 'min(28rem, calc(100vw - 2rem))',
+                    customClass: { popup: 'delete-confirm-popup' },
+                });
+                return;
+            }
+
+            window.alert(message);
+        });
+        @endif
+
         document.addEventListener('submit', event => {
             const form = event.target;
             if (!(form instanceof HTMLFormElement)) return;
@@ -1082,6 +1241,72 @@
                     return;
                 }
 
+                if (form.dataset.saveConfirmationPending === 'true') {
+                    event.preventDefault();
+                    return;
+                }
+
+                if (form.dataset.saveConfirmed !== 'true') {
+                    event.preventDefault();
+                    form.dataset.saveConfirmationPending = 'true';
+                    const submitter = event.submitter;
+                    const isEdit = ['PUT', 'PATCH'].includes(requestMethod);
+                    const submitForm = () => {
+                        delete form.dataset.saveConfirmationPending;
+                        form.dataset.saveConfirmed = 'true';
+
+                        if (submitter instanceof HTMLElement && typeof form.requestSubmit === 'function') {
+                            form.requestSubmit(submitter);
+                        } else if (typeof form.requestSubmit === 'function') {
+                            form.requestSubmit();
+                        } else {
+                            HTMLFormElement.prototype.submit.call(form);
+                        }
+                    };
+                    const cancelSubmit = () => {
+                        delete form.dataset.saveConfirmationPending;
+                    };
+
+                    if (!window.Swal) {
+                        if (window.confirm(isEdit
+                            ? 'Simpan perubahan data?'
+                            : 'Simpan data ini?')) {
+                            submitForm();
+                        } else {
+                            cancelSubmit();
+                        }
+                        return;
+                    }
+
+                    window.Swal.fire({
+                        icon: 'question',
+                        title: isEdit ? 'Simpan perubahan?' : 'Simpan data?',
+                        text: isEdit
+                            ? 'Pastikan perubahan data sudah benar.'
+                            : 'Pastikan data yang dimasukkan sudah benar.',
+                        showCancelButton: true,
+                        confirmButtonText: isEdit ? 'Ya, simpan perubahan' : 'Ya, simpan',
+                        cancelButtonText: 'Batal',
+                        confirmButtonColor: '#465fff',
+                        cancelButtonColor: '#667085',
+                        reverseButtons: true,
+                        focusCancel: true,
+                        width: 'min(28rem, calc(100vw - 2rem))',
+                        customClass: { popup: 'delete-confirm-popup' },
+                    }).then(result => {
+                        if (result.isConfirmed) {
+                            submitForm();
+                            return;
+                        }
+                        cancelSubmit();
+                    }).catch(error => {
+                        cancelSubmit();
+                        console.error('Gagal menampilkan konfirmasi simpan', error);
+                    });
+                    return;
+                }
+
+                delete form.dataset.saveConfirmed;
                 form.dataset.submissionPending = 'true';
                 form.setAttribute('aria-busy', 'true');
                 return;
@@ -1168,13 +1393,148 @@
         });
 
         document.addEventListener('DOMContentLoaded', () => {
-            const start = document.querySelector('[data-date-filter="start_date"]');
-            const end = document.querySelector('[data-date-filter="end_date"]');
+            const initializeDatePickers = (root = document) => {
+                if (typeof window.flatpickr !== 'function') return;
+
+                const inputs = [];
+                if (root instanceof HTMLInputElement && root.matches('input[type="date"]')) {
+                    inputs.push(root);
+                }
+                if (root.querySelectorAll) {
+                    inputs.push(...root.querySelectorAll('input[type="date"]'));
+                }
+
+                inputs.forEach(input => {
+                    if (input.dataset.datePickerInitialized === 'true') return;
+
+                    input.dataset.datePickerInitialized = 'true';
+                    const getDateValue = () => {
+                        const value = input._x_model
+                            ? input._x_model.get()
+                            : input.value;
+                        return typeof value === 'string' ? value.slice(0, 10) : value;
+                    };
+                    window.flatpickr(input, {
+                        allowInput: true,
+                        altInput: true,
+                        altFormat: 'd/m/Y',
+                        dateFormat: 'Y-m-d',
+                        disableMobile: true,
+                        onReady: (_, __, picker) => {
+                            if (picker.altInput) {
+                                picker.altInput.placeholder = 'dd/mm/yyyy';
+                                if (input.id) {
+                                    picker.altInput.id = `${input.id}-display`;
+                                    Array.from(input.labels ?? []).forEach(label => {
+                                        label.htmlFor = picker.altInput.id;
+                                    });
+                                }
+                            }
+
+                            const value = getDateValue();
+                            if (value) picker.setDate(value, false);
+                        },
+                        onOpen: (_, __, picker) => {
+                            const value = getDateValue();
+                            if (value) {
+                                picker.setDate(value, false);
+                            } else {
+                                picker.clear(false);
+                            }
+                        },
+                    });
+                });
+            };
+
+            const syncDialogDatePickers = dialog => {
+                requestAnimationFrame(() => {
+                    if (getComputedStyle(dialog).display === 'none') return;
+
+                    dialog.querySelectorAll('input').forEach(input => {
+                        if (!input._flatpickr) return;
+
+                        const modelValue = input._x_model?.get();
+                        const value = typeof modelValue === 'string'
+                            ? modelValue.slice(0, 10)
+                            : input.value;
+                        input._flatpickr.setDate(value || null, false);
+                    });
+                });
+            };
+
+            initializeDatePickers();
+            new MutationObserver(mutations => {
+                mutations.forEach(mutation => {
+                    mutation.addedNodes.forEach(node => {
+                        if (node instanceof Element) initializeDatePickers(node);
+                    });
+
+                    if (mutation.type === 'attributes' &&
+                        mutation.target instanceof Element &&
+                        mutation.target.matches('[role="dialog"]')) {
+                        syncDialogDatePickers(mutation.target);
+                    }
+                });
+            }).observe(document.body, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                attributeFilter: ['style'],
+            });
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const reportStart = document.querySelector('[data-report-date-filter="start"]');
+            const reportEnd = document.querySelector('[data-report-date-filter="end"]');
+            if (!reportStart || !reportEnd) {
+                const start = document.querySelector('[data-date-filter="start_date"]');
+                const end = document.querySelector('[data-date-filter="end_date"]');
+                if (!start || !end) return;
+
+                const endPicker = flatpickr(end, {
+                    dateFormat: 'Y-m-d',
+                    allowInput: true,
+                    minDate: start.value || null,
+                });
+                flatpickr(start, {
+                    dateFormat: 'Y-m-d',
+                    allowInput: true,
+                    maxDate: end.value || null,
+                    onChange: (_, str) => endPicker.set('minDate', str || null),
+                });
+                return;
+            }
+
+            const start = reportStart;
+            const end = reportEnd;
             if (!start || !end) return;
 
-            const endPicker = flatpickr(end, { dateFormat: 'Y-m-d', allowInput: true, minDate: start.value || null });
+            const indonesianLocale = {
+                weekdays: {
+                    shorthand: ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'],
+                    longhand: ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'],
+                },
+                months: {
+                    shorthand: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'],
+                    longhand: ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'],
+                },
+                firstDayOfWeek: 1,
+            };
+            const pickerOptions = {
+                dateFormat: 'Y-m-d',
+                altInput: true,
+                altFormat: 'j M Y',
+                allowInput: true,
+                disableMobile: true,
+                locale: indonesianLocale,
+            };
+            const endPicker = flatpickr(end, {
+                ...pickerOptions,
+                minDate: start.value || null,
+            });
             flatpickr(start, {
-                dateFormat: 'Y-m-d', allowInput: true, maxDate: end.value || null,
+                ...pickerOptions,
+                maxDate: end.value || null,
                 onChange: (_, str) => endPicker.set('minDate', str || null),
             });
         });

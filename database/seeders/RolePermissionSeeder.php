@@ -66,6 +66,14 @@ class RolePermissionSeeder extends Seeder
             'sch-wip.edit',
             'sch-wip.delete',
 
+            'join-foam.view',
+            'join-foam.scan',
+            'join-foam.scan-delete',
+
+            'foam-receiving.view',
+            'foam-receiving.scan',
+            'foam-receiving.delete',
+
             'user.view',
             'user.create',
             'user.edit',
@@ -127,6 +135,12 @@ class RolePermissionSeeder extends Seeder
 
             'prod-achiev.view',
             'prod-achiev.create',
+            'join-foam.view',
+            'join-foam.scan',
+            'join-foam.scan-delete',
+            'foam-receiving.view',
+            'foam-receiving.scan',
+            'foam-receiving.delete',
         ]);
 
         // Operator
@@ -144,6 +158,10 @@ class RolePermissionSeeder extends Seeder
 
             'prod-achiev.view',
             'prod-achiev.create',
+            'join-foam.view',
+            'join-foam.scan',
+            'foam-receiving.view',
+            'foam-receiving.scan',
         ]);
     }
 }

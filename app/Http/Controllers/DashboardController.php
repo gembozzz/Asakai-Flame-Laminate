@@ -12,8 +12,9 @@ use Illuminate\Support\Str;
 class DashboardController extends Controller
 {
     /**
-     * Default chart harian: kemarin. Kecelakaan kerja Safety memakai bulan berjalan,
-     * sedangkan Work Accident di Ringkasan memakai rentang pekan Senin sampai Minggu.
+     * Default Production Achievement: kemarin sampai hari ini; chart harian lainnya memakai kemarin.
+     * Kecelakaan kerja Safety memakai bulan berjalan, sedangkan Work Accident di Ringkasan
+     * memakai rentang pekan Senin sampai Minggu.
      * Rentang > 62 hari dikelompokkan per bulan, selain itu per hari.
      */
     private function range(Request $request, string $prefix, bool $useRequestRange = true): array
@@ -22,11 +23,13 @@ class DashboardController extends Controller
         $defaultEnd = match ($prefix) {
             'acc' => $today->copy()->endOfMonth()->startOfDay(),
             'acc_summary' => $today->copy()->endOfWeek(Carbon::SUNDAY)->startOfDay(),
+            'prod' => $today->copy()->startOfDay(),
             default => $today->copy()->subDay()->startOfDay(),
         };
         $defaultStart = match ($prefix) {
             'acc' => $today->copy()->startOfMonth(),
             'acc_summary' => $today->copy()->startOfWeek(Carbon::MONDAY)->startOfDay(),
+            'prod' => $defaultEnd->copy()->subDay(),
             default => $defaultEnd->copy(),
         };
         $startInput = $useRequestRange ? $request->input("{$prefix}_start") : null;
@@ -72,8 +75,12 @@ class DashboardController extends Controller
     // 1) Production achievement
     private function prodData(array $range): array
     {
+        $today = now('Asia/Jakarta')->toDateString();
         $rows = DB::table('prod_achievs')
-            ->selectRaw("DATE_FORMAT(prod_date, '{$range['fmt']}') AS k, SUM(prod_target) AS target, SUM(prod_realization) AS realization, SUM(prod_variance) AS variance")
+            ->selectRaw(
+                "DATE_FORMAT(prod_date, '{$range['fmt']}') AS k, SUM(prod_target) AS target, SUM(CASE WHEN prod_date <> ? THEN prod_target ELSE 0 END) AS achievement_target, SUM(CASE WHEN prod_date <> ? THEN prod_realization ELSE 0 END) AS realization, SUM(CASE WHEN prod_date <> ? THEN prod_variance ELSE 0 END) AS variance",
+                [$today, $today, $today]
+            )
             ->whereBetween('prod_date', $range['between'])
             ->groupBy('k')
             ->orderBy('k')
@@ -82,6 +89,7 @@ class DashboardController extends Controller
         return [
             'labels'   => $rows->map(fn($row) => $range['keys'][$row->k] ?? $row->k)->values()->all(),
             'schedule' => $rows->map(fn($row) => (int) $row->target)->values()->all(),
+            'achievementSchedule' => (int) $rows->sum('achievement_target'),
             'actual'   => $rows->map(fn($row) => (int) $row->realization)->values()->all(),
             'variance' => $rows->map(fn($row) => (int) $row->variance)->values()->all(),
         ];
@@ -263,6 +271,241 @@ class DashboardController extends Controller
         return response()->json(
             $this->{$builders[$chart]}($range) + ['perMonth' => $range['perMonth']]
         );
+    }
+
+    private function wipActualExpression(): string
+    {
+        return 'CASE WHEN COALESCE(sch_wips.actual_roll, 0) > 0 '
+            .'THEN COALESCE(sch_wips.actual_meter, 0) '
+            .'ELSE COALESCE(sch_wips.actual, 0) END';
+    }
+
+    private function wipTotals(string $date): object
+    {
+        $actualExpression = $this->wipActualExpression();
+
+        return DB::table('sch_wip_headers')
+            ->leftJoin('sch_wips', 'sch_wips.schwip_id', '=', 'sch_wip_headers.wip_id')
+            ->where('sch_wip_headers.schedule_date', $date)
+            ->selectRaw('COALESCE(SUM(sch_wips.meter), 0) AS schedule')
+            ->selectRaw("COALESCE(SUM($actualExpression), 0) AS actual")
+            ->selectRaw('COUNT(sch_wips.id) AS item_count')
+            ->first();
+    }
+
+    public function productionAchievement()
+    {
+        $today = Carbon::today('Asia/Jakarta');
+        $earliestDate = $today->copy()->subDays(31)->toDateString();
+        $todayDate = $today->toDateString();
+
+        $wipDate = DB::table('sch_wip_headers as headers')
+            ->where('headers.schedule_date', '>=', $earliestDate)
+            ->where('headers.schedule_date', '<', $todayDate)
+            ->whereExists(function ($query) {
+                $query->selectRaw('1')
+                    ->from('sch_wips')
+                    ->whereColumn('sch_wips.schwip_id', 'headers.wip_id')
+                    ->groupBy('sch_wips.schwip_id')
+                    ->havingRaw('SUM(COALESCE(sch_wips.meter, 0)) > 0');
+            })
+            ->max('headers.schedule_date');
+        $achievementDate = DB::table('prod_achievs')
+            ->where('prod_date', '>=', $earliestDate)
+            ->where('prod_date', '<', $todayDate)
+            ->where('prod_target', '>', 0)
+            ->max('prod_date');
+        $date = max(array_filter([$wipDate, $achievementDate]) ?: [null]);
+
+        if ($date === null) {
+            return response()->json([
+                'tanggal' => null,
+                'is_yesterday' => false,
+                'has_data' => false,
+                'schedule' => 0,
+                'actual' => 0,
+                'balance' => 0,
+                'achievement' => 0,
+            ]);
+        }
+
+        $totals = DB::table('prod_achievs')
+            ->whereDate('prod_date', $date)
+            ->selectRaw('COALESCE(SUM(prod_target), 0) AS schedule')
+            ->selectRaw('COALESCE(SUM(prod_realization), 0) AS actual')
+            ->first();
+        $schedule = (float) $totals->schedule;
+        $actual = (float) $totals->actual;
+
+        if ($schedule <= 0) {
+            $wipTotals = $this->wipTotals((string) $date);
+            $schedule = (float) $wipTotals->schedule;
+            $actual = (float) $wipTotals->actual;
+        }
+        $balance = $actual > 0 ? $actual - $schedule : 0;
+
+        return response()->json([
+            'tanggal' => (string) $date,
+            'is_yesterday' => (string) $date === $today->copy()->subDay()->toDateString(),
+            'has_data' => $schedule > 0,
+            'schedule' => $schedule,
+            'actual' => $actual,
+            'balance' => $balance,
+            'achievement' => $schedule > 0 ? ($actual / $schedule) * 100 : 0,
+        ]);
+    }
+
+    public function productionToday()
+    {
+        $today = Carbon::today('Asia/Jakarta')->toDateString();
+        $actualExpression = $this->wipActualExpression();
+
+        $totals = $this->wipTotals($today);
+        $rows = DB::table('sch_wip_headers')
+            ->join('sch_wips', 'sch_wips.schwip_id', '=', 'sch_wip_headers.wip_id')
+            ->where('sch_wip_headers.schedule_date', $today)
+            ->select('sch_wips.id', 'sch_wips.wip_code')
+            ->selectRaw('COALESCE(SUM(sch_wips.meter), 0) AS schedule')
+            ->selectRaw("COALESCE(SUM($actualExpression), 0) AS actual")
+            ->groupBy('sch_wips.id', 'sch_wips.wip_code')
+            ->orderByDesc('schedule')
+            ->orderBy('sch_wips.id')
+            ->limit(8)
+            ->get();
+
+        if ((float) $totals->schedule <= 0) {
+            $achievement = DB::table('prod_achievs')
+                ->whereDate('prod_date', $today)
+                ->selectRaw('COALESCE(SUM(prod_target), 0) AS schedule')
+                ->selectRaw('COALESCE(SUM(prod_realization), 0) AS actual')
+                ->first();
+            $schedule = (float) $achievement->schedule;
+            $actual = (float) $achievement->actual;
+
+            return response()->json([
+                'tanggal' => $today,
+                'has_data' => $schedule > 0,
+                'schedule' => $schedule,
+                'actual' => $actual,
+                'balance' => $actual > 0 ? $actual - $schedule : 0,
+                'items' => $schedule > 0 ? [[
+                    'label' => 'Schedule Produksi',
+                    'schedule' => $schedule,
+                    'actual' => $actual,
+                    'balance' => $actual > 0 ? $actual - $schedule : 0,
+                ]] : [],
+            ]);
+        }
+
+        $items = $rows->map(fn ($row) => [
+            'label' => trim((string) $row->wip_code) !== '' ? $row->wip_code : 'WIP '.$row->id,
+            'schedule' => (float) $row->schedule,
+            'actual' => (float) $row->actual,
+            'balance' => (float) $row->actual > 0
+                ? (float) $row->actual - (float) $row->schedule
+                : 0,
+        ])->values();
+
+        if ((int) $totals->item_count > 8) {
+            $items->push([
+                'label' => 'Lainnya',
+                'schedule' => max(0, (float) $totals->schedule - (float) $rows->sum('schedule')),
+                'actual' => max(0, (float) $totals->actual - (float) $rows->sum('actual')),
+                'balance' => max(0, (float) $totals->actual - (float) $rows->sum('actual')) > 0
+                    ? max(0, (float) $totals->actual - (float) $rows->sum('actual'))
+                        - max(0, (float) $totals->schedule - (float) $rows->sum('schedule'))
+                    : 0,
+            ]);
+        }
+
+        return response()->json([
+            'tanggal' => $today,
+            'has_data' => (float) $totals->schedule > 0,
+            'schedule' => (float) $totals->schedule,
+            'actual' => (float) $totals->actual,
+            'balance' => (float) $totals->actual > 0
+                ? (float) $totals->actual - (float) $totals->schedule
+                : 0,
+            'items' => $items,
+        ]);
+    }
+
+    public function productionMonthly(Request $request)
+    {
+        $validated = $request->validate([
+            'start' => ['required', 'date_format:Y-m-d'],
+            'end' => ['required', 'date_format:Y-m-d', 'after_or_equal:start'],
+        ]);
+        $start = Carbon::createFromFormat('!Y-m-d', $validated['start'], 'Asia/Jakarta');
+        $end = Carbon::createFromFormat('!Y-m-d', $validated['end'], 'Asia/Jakarta');
+
+        if ($start->diffInDays($end) > 365) {
+            return response()->json([
+                'message' => 'Rentang tanggal maksimal 366 hari.',
+                'errors' => ['end' => ['Rentang tanggal maksimal 366 hari.']],
+            ], 422);
+        }
+
+        $today = Carbon::today('Asia/Jakarta')->toDateString();
+        $dailyRows = DB::table('prod_achievs')
+            ->whereBetween('prod_date', [$start->toDateString(), $end->toDateString()])
+            ->select('prod_date')
+            ->selectRaw('COALESCE(SUM(prod_target), 0) AS schedule')
+            ->selectRaw(
+                'COALESCE(SUM(CASE WHEN prod_date <> ? THEN prod_realization ELSE 0 END), 0) AS actual',
+                [$today]
+            )
+            ->groupBy('prod_date')
+            ->orderBy('prod_date')
+            ->get()
+            ->keyBy(fn ($row) => Carbon::parse($row->prod_date)->toDateString());
+        $scheduleTotal = (float) $dailyRows
+            ->reject(fn ($row) => Carbon::parse($row->prod_date)->toDateString() === $today)
+            ->sum('schedule');
+        $actualTotal = (float) $dailyRows->sum('actual');
+        $balanceTotal = $actualTotal - $scheduleTotal;
+        $achievementScheduleTotal = $scheduleTotal;
+
+        $labels = [];
+        $schedule = [];
+        $actual = [];
+        $balance = [];
+        $achievement = [];
+
+        for ($date = $start->copy(); $date->lte($end); $date->addDay()) {
+            $dateKey = $date->toDateString();
+            $row = $dailyRows->get($dateKey);
+            if ($row === null) {
+                continue;
+            }
+
+            $scheduledMeters = (float) ($row->schedule ?? 0);
+            $actualMeters = (float) ($row->actual ?? 0);
+            $labels[] = $dateKey;
+            $schedule[] = $scheduledMeters;
+            $actual[] = $actualMeters;
+            $balance[] = $actualMeters - $scheduledMeters;
+            $achievementSchedule = $dateKey === $today ? 0 : $scheduledMeters;
+            $achievement[] = $achievementSchedule > 0 ? ($actualMeters / $achievementSchedule) * 100 : 0;
+        }
+
+        return response()->json([
+            'start' => $start->toDateString(),
+            'end' => $end->toDateString(),
+            'labels' => $labels,
+            'schedule' => $schedule,
+            'actual' => $actual,
+            'balance' => $balance,
+            'achievement' => $achievement,
+            'totals' => [
+                'schedule' => $scheduleTotal,
+                'actual' => $actualTotal,
+                'balance' => $balanceTotal,
+                'achievement' => $achievementScheduleTotal > 0
+                    ? ($actualTotal / $achievementScheduleTotal) * 100
+                    : 0,
+            ],
+        ]);
     }
 
     public function qualityCalendar(Request $request)

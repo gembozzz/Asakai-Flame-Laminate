@@ -219,6 +219,31 @@ class RoleController extends Controller
                 'backup.restore',
                 'backup.delete',
             ],
+
+            'Wip Schedule' => [
+                'sch-wip.view',
+                'sch-wip.create',
+                'sch-wip.edit',
+                'sch-wip.delete',
+            ],
+
+            'Production Schedule' => [
+                'sch-prod.view',
+                'sch-prod.create',
+                'sch-prod.edit',
+                'sch-prod.delete',
+            ],
+            'Joint Foam' => [
+                'join-foam.view',
+                'join-foam.scan',
+                'join-foam.scan.delete',
+            ],
+
+            'Foam Receiving' => [
+                'foam-receiving.view',
+                'foam-receiving.scan',
+                'foam-receiving.delete',
+            ],
         ];
     }
 }

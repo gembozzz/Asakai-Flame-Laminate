@@ -150,6 +150,7 @@
 
                                     @endif
                                 </td>
+                                @canany(['user.edit', 'user.delete'])
                                 <td class="px-5 py-4 sm:px-6">
                                     @can('user.edit')
                                     @php
@@ -201,6 +202,7 @@
                                     </form>
                                     @endcan
                                 </td>
+                                @endcanany
                             </tr>
                             @empty
                             <tr data-datatable-empty-state>

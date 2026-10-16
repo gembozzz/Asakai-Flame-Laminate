@@ -58,6 +58,14 @@
         const selectedFiles = Array.from(event.target.files || []);
         if (!selectedFiles.length) return;
 
+        if (selectedFiles.some(file => file.size > 10 * 1024 * 1024)) {
+            this.fotoError = 'Ukuran maksimal setiap foto adalah 10 MB.';
+            const retainedFiles = new DataTransfer();
+            this.previewFotos.forEach(foto => retainedFiles.items.add(foto.file));
+            event.target.files = retainedFiles.files;
+            return;
+        }
+
         if (this.previewFotos.length + selectedFiles.length > 10) {
             this.fotoError = 'Maksimal 10 foto dapat dipilih.';
             const retainedFiles = new DataTransfer();
@@ -230,7 +238,7 @@
                 {{-- FORM --}}
                 {{-- ===================================================== --}}
 
-                <form method="POST" action="{{ route('internal-reject.store') }}" enctype="multipart/form-data"
+                <form method="POST" action="{{ route('internal-reject.store') }}" enctype="multipart/form-data" data-image-upload
                     class="min-h-0 flex-1 overflow-y-auto">
 
                     @csrf
@@ -354,7 +362,7 @@
                                         </p>
 
                                         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                            JPG, PNG, WEBP · maks. 10 foto · 2 MB per foto
+                                            JPG, PNG, WEBP · maks. 10 foto · 10 MB per foto · Gambar akan dikecilkan otomatis
                                         </p>
                                     </div>
 

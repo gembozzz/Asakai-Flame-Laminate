@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\PPE;
+use App\Services\ImageUploadService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 
 class PPEController extends Controller
 {
@@ -28,23 +28,33 @@ class PPEController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(Request $request, ImageUploadService $images)
     {
         $validatedData = $request->validate([
             'ppe_name' => 'required|string|max:255',
             'ppe_type' => 'required|string|max:255',
             'ppe_description' => 'nullable|string',
-            'ppe_photo' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg|max:2048',
+            'ppe_photo' => ['nullable', 'mimetypes:image/jpeg,image/png,image/gif,image/webp,image/svg+xml', 'max:10240'],
+        ], [
+            'ppe_photo.mimetypes' => 'Format foto APD harus JPG, JPEG, PNG, WebP, GIF, atau SVG.',
+            'ppe_photo.max' => 'Ukuran foto APD maksimal 10 MB.',
         ]);
 
-        $photoPath = $request->file('ppe_photo') ? $request->file('ppe_photo')->store('ppe', 'public') : null;
+        $photoPath = $request->hasFile('ppe_photo')
+            ? $this->storeImage($request->file('ppe_photo'), 'ppe', 'ppe_photo')
+            : null;
 
-        PPE::create([
-            'ppe_name' => $validatedData['ppe_name'],
-            'ppe_type' => $validatedData['ppe_type'],
-            'ppe_description' => $validatedData['ppe_description'] ?? null,
-            'ppe_photo' => $photoPath,
-        ]);
+        try {
+            PPE::create([
+                'ppe_name' => $validatedData['ppe_name'],
+                'ppe_type' => $validatedData['ppe_type'],
+                'ppe_description' => $validatedData['ppe_description'] ?? null,
+                'ppe_photo' => $photoPath,
+            ]);
+        } catch (\Throwable $exception) {
+            $images->deleteIfUnreferenced($photoPath);
+            throw $exception;
+        }
 
         return redirect()->route('ppe')->with('success', 'APD berhasil dibuat.');
     }
@@ -65,33 +75,34 @@ class PPEController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, PPE $ppe)
+    public function update(Request $request, PPE $ppe, ImageUploadService $images)
     {
         $validatedData = $request->validate([
             'ppe_name' => 'required|string|max:255',
             'ppe_type' => 'required|string|max:255',
             'ppe_description' => 'nullable|string',
-            'ppe_photo' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg|max:2048',
+            'ppe_photo' => ['nullable', 'mimetypes:image/jpeg,image/png,image/gif,image/webp,image/svg+xml', 'max:10240'],
+        ], [
+            'ppe_photo.mimetypes' => 'Format foto APD harus JPG, JPEG, PNG, WebP, GIF, atau SVG.',
+            'ppe_photo.max' => 'Ukuran foto APD maksimal 10 MB.',
         ]);
 
-        // Jika user mengupload foto baru
+        $oldPhotoPath = $ppe->ppe_photo;
+        $newPhotoPath = null;
         if ($request->hasFile('ppe_photo')) {
-
-            // Hapus foto lama dari storage/public
-            if ($ppe->ppe_photo && Storage::disk('public')->exists($ppe->ppe_photo)) {
-                Storage::disk('public')->delete($ppe->ppe_photo);
-            }
-
-            // Simpan foto baru
-            $photoPath = $request->file('ppe_photo')
-                ->store('ppe', 'public');
-
-            // Masukkan path foto baru ke data update
-            $validatedData['ppe_photo'] = $photoPath;
+            $newPhotoPath = $this->storeImage($request->file('ppe_photo'), 'ppe', 'ppe_photo');
+            $validatedData['ppe_photo'] = $newPhotoPath;
         }
 
-        // Update data PPE
-        $ppe->update($validatedData);
+        try {
+            $ppe->update($validatedData);
+        } catch (\Throwable $exception) {
+            $images->deleteIfUnreferenced($newPhotoPath);
+            throw $exception;
+        }
+        if ($newPhotoPath && $oldPhotoPath !== $newPhotoPath) {
+            $images->deleteIfUnreferenced($oldPhotoPath);
+        }
 
         return redirect()
             ->route('ppe')
@@ -103,11 +114,9 @@ class PPEController extends Controller
      */
     public function destroy(PPE $ppe)
     {
-        if ($ppe->ppe_photo) {
-            Storage::disk('public')->delete($ppe->ppe_photo);
-        }
-
+        $photoPath = $ppe->ppe_photo;
         $ppe->delete();
+        $this->deleteImageIfUnreferenced($photoPath);
 
         return redirect()->route('ppe')->with('success', 'APD berhasil dihapus.');
     }

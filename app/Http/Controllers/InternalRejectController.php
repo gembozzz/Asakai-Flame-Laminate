@@ -5,11 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Employee;
 use App\Models\InternalReject;
 use App\Models\ItemMaster;
+use App\Services\ImageUploadService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
-use RuntimeException;
 
 class InternalRejectController extends Controller
 {
@@ -90,7 +89,7 @@ class InternalRejectController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(Request $request, ImageUploadService $images)
     {
         if (is_string($request->input('defect_qty'))) {
             $request->merge([
@@ -106,10 +105,13 @@ class InternalRejectController extends Controller
             'defect_type' => ['required', 'in:curl,deform,dirty,miss process,no bonding,orange skin,foam bantat,wrinkle/fishbone,pin hole,galer,not center,dimensi', 'string', 'max:255'],
             'defect_qty' => ['required', 'numeric', 'min:0'],
             'defect_photos' => ['nullable', 'array', 'max:10'],
-            'defect_photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'defect_photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
             'location' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
-        ]);
+        ], array_merge(
+            $this->imageValidationMessages(['defect_photos.*' => 'Setiap foto']),
+            ['defect_photos.max' => 'Maksimal 10 foto yang dapat diunggah.']
+        ));
 
         $validatedData['user_id'] = auth()->id();
         unset($validatedData['defect_photos']);
@@ -124,7 +126,9 @@ class InternalRejectController extends Controller
                 }
             });
         } catch (\Throwable $exception) {
-            Storage::disk('public')->delete($photoPaths);
+            foreach ($photoPaths as $path) {
+                $images->deleteIfUnreferenced($path);
+            }
             throw $exception;
         }
 
@@ -152,7 +156,7 @@ class InternalRejectController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, InternalReject $internalReject)
+    public function update(Request $request, InternalReject $internalReject, ImageUploadService $images)
     {
         if (is_string($request->input('defect_qty'))) {
             $request->merge([
@@ -168,19 +172,24 @@ class InternalRejectController extends Controller
             'defect_type' => ['required', 'in:curl,deform,dirty,miss process,no bonding,orange skin,foam bantat,wrinkle/fishbone,pin hole,galer,not center,dimensi', 'string', 'max:255'],
             'defect_qty' => ['required', 'numeric', 'min:0'],
             'defect_photos' => ['nullable', 'array', 'max:10'],
-            'defect_photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'defect_photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
             'remove_photos' => ['sometimes', 'array'],
             'remove_photos.*' => ['integer'],
             'location' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
-        ]);
+        ], array_merge(
+            $this->imageValidationMessages(['defect_photos.*' => 'Setiap foto']),
+            ['defect_photos.max' => 'Maksimal 10 foto yang dapat diunggah.']
+        ));
 
         $photoPaths = $this->storeDefectPhotos($request, 'internal-rejects');
         $removeIds = $validatedData['remove_photos'] ?? [];
         unset($validatedData['defect_photos'], $validatedData['remove_photos']);
         $photosToRemove = $internalReject->photos()->whereIn('id', $removeIds)->get();
         if ($photosToRemove->count() !== count($removeIds)) {
-            Storage::disk('public')->delete($photoPaths);
+            foreach ($photoPaths as $path) {
+                $images->deleteIfUnreferenced($path);
+            }
             throw ValidationException::withMessages([
                 'remove_photos' => 'Foto yang dipilih tidak valid.',
             ]);
@@ -201,14 +210,14 @@ class InternalRejectController extends Controller
                 $photosToRemove->each->delete();
             });
         } catch (\Throwable $exception) {
-            Storage::disk('public')->delete($photoPaths);
+            foreach ($photoPaths as $path) {
+                $images->deleteIfUnreferenced($path);
+            }
             throw $exception;
         }
 
         foreach ($photosToRemove as $photo) {
-            if (Storage::disk('public')->exists($photo->path) && !Storage::disk('public')->delete($photo->path)) {
-                throw new RuntimeException('Gagal menghapus foto defect dari penyimpanan.');
-            }
+            $images->deleteIfUnreferenced($photo->path);
         }
 
         return redirect()
@@ -219,15 +228,13 @@ class InternalRejectController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(InternalReject $internalReject)
+    public function destroy(InternalReject $internalReject, ImageUploadService $images)
     {
         $paths = $internalReject->photos()->pluck('path')->push($internalReject->defect_photo)->filter()->unique();
-        foreach ($paths as $path) {
-            if (Storage::disk('public')->exists($path) && !Storage::disk('public')->delete($path)) {
-                throw new RuntimeException('Gagal menghapus foto defect dari penyimpanan.');
-            }
-        }
         $internalReject->delete();
+        foreach ($paths as $path) {
+            $images->deleteIfUnreferenced($path);
+        }
 
         return redirect()
             ->route('internal-reject')

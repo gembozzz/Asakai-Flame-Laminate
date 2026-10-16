@@ -179,10 +179,17 @@ document.addEventListener('DOMContentLoaded', () => {
         const isFullscreen = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
         const chartValueFontSize = () => isFullscreen() ? '18px' : '12px';
         const chartAxisFontSize = () => isFullscreen() ? '14px' : '10px';
+        const isTwoDayRange = name => {
+            const fields = filterForm.elements;
+            const start = Date.parse(fields[name + '_start'].value + 'T00:00:00Z');
+            const end = Date.parse(fields[name + '_end'].value + 'T00:00:00Z');
+            return Number.isFinite(start) && Number.isFinite(end) && end - start === 86400000;
+        };
         const prodDataLabelFontSize = () => {
             const daily = isSingleDayRange('prod');
-            if (isFullscreen()) return daily ? '26px' : '12px';
-            return daily ? '16px' : '9px';
+            const twoDay = isTwoDayRange('prod');
+            if (isFullscreen()) return daily ? '28px' : twoDay ? '24px' : '12px';
+            return daily ? '16px' : twoDay ? '14px' : '9px';
         };
         const textColor = () => (isDark() ? '#98a2b3' : '#667085');
         const gridColor = () => (isDark() ? '#1f2a37' : '#f2f4f7');
@@ -190,6 +197,16 @@ document.addEventListener('DOMContentLoaded', () => {
             style: {
                 colors: textColor(),
                 fontSize: chartAxisFontSize(),
+            },
+        });
+        const prodAxisLabel = chartEl => ({
+            style: {
+                colors: textColor(),
+                fontSize: chartEl.closest('.slide')?.dataset.title === 'Ringkasan'
+                    ? chartAxisFontSize()
+                    : isTwoDayRange('prod')
+                    ? (isFullscreen() ? '20px' : '12px')
+                    : chartAxisFontSize(),
             },
         });
         const isSingleDayRange = name => {
@@ -231,6 +248,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 slide: slideOf(el),
                 render() {
                     if (item.slide !== activeSlide) return;
+                    if (el.dataset.productionChart && el._productionChartReady !== true) return;
                     chart?.destroy();
                     const currentChart = new ApexCharts(el, buildOptions());
                     chart = currentChart;
@@ -320,7 +338,15 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!svg) return;
 
             clearProdSeriesLabels(svg);
+            const seriesDataList = chartEl._prodSeriesData || [
+                prodData.schedule,
+                prodData.actual,
+                prodData.variance,
+            ];
             const slideTitle = chartEl.closest('.slide')?.dataset.title;
+            const valueFontSize = Number.parseFloat(slideTitle === 'Ringkasan'
+                ? chartValueFontSize()
+                : prodDataLabelFontSize());
             const labelLimit = slideTitle === 'Production' ? 10 : 5;
             if (categoryCount > labelLimit) return;
 
@@ -337,11 +363,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const measureContext = measureCanvas.getContext('2d');
             if (!measureContext) return;
 
-            const seriesDataList = [
-                prodData.schedule,
-                prodData.actual,
-                prodData.variance,
-            ];
             const seriesBarsCache = new Map();
             const barLayouts = [...svg.querySelectorAll('.apexcharts-bar-area')].map(bar => {
                 const series = bar.closest('.apexcharts-series');
@@ -368,9 +389,30 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 return { bar, bounds, seriesName, value };
             }).filter(Boolean);
+            const maxFontSize = isDaily
+                ? (isFullscreen() ? 30 : 20)
+                : isTwoDayRange('prod')
+                    ? (isFullscreen() ? 24 : 16)
+                    : (isFullscreen() ? 20 : 14);
+            const minFontSize = 7;
+            const labelFitsAtSize = ({ bounds, seriesName }, fontSize) => {
+                measureContext.font = `600 ${fontSize}px ${fontFamily}`;
+                const metrics = measureContext.measureText(seriesName);
+                const textHeight = (metrics.actualBoundingBoxAscent || fontSize * 0.8) +
+                    (metrics.actualBoundingBoxDescent || fontSize * 0.2);
+                return isDaily
+                    ? metrics.width + 8 <= bounds.width && textHeight + 4 <= bounds.height
+                    : textHeight + 4 <= bounds.width && metrics.width + 8 <= bounds.height;
+            };
+            const labelLayouts = barLayouts.filter(({ bounds }) => bounds.height >= 40)
+                .filter(layout => labelFitsAtSize(layout, minFontSize));
+            let commonFontSize = maxFontSize;
+            for (; commonFontSize >= minFontSize; commonFontSize -= 0.5) {
+                const allLabelsFit = labelLayouts.every(layout => labelFitsAtSize(layout, commonFontSize));
+                if (allLabelsFit) break;
+            }
 
             barLayouts.forEach(({ bar, bounds, seriesName, value }) => {
-                const valueFontSize = Number.parseFloat(prodDataLabelFontSize());
                 const valueLabel = makeSvgElement('text', {
                     x: bounds.x + bounds.width / 2,
                     y: value < 0
@@ -387,25 +429,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 valueLabel.textContent = value.toLocaleString('id-ID', { maximumFractionDigits: 1 });
                 bar.parentNode.appendChild(valueLabel);
 
-                if (bounds.height < 40) return;
+                if (bounds.height < 40 || !labelFitsAtSize({ bounds, seriesName }, commonFontSize)) return;
 
-                const maxFontSize = isDaily
-                    ? (isFullscreen() ? 30 : 20)
-                    : (isFullscreen() ? 16 : 10.5);
-                const minFontSize = 7;
-                let fontSize = maxFontSize;
-                let textMetrics;
-                for (; fontSize >= minFontSize; fontSize -= 0.5) {
-                    measureContext.font = `600 ${fontSize}px ${fontFamily}`;
-                    textMetrics = measureContext.measureText(seriesName);
-                    const textHeight = (textMetrics.actualBoundingBoxAscent || fontSize * 0.8) +
-                        (textMetrics.actualBoundingBoxDescent || fontSize * 0.2);
-                    const fits = isDaily
-                        ? textMetrics.width + 8 <= bounds.width && textHeight + 4 <= bounds.height
-                        : textHeight + 4 <= bounds.width && textMetrics.width + 8 <= bounds.height;
-                    if (fits) break;
-                }
-                if (fontSize < minFontSize) return;
+                if (commonFontSize < minFontSize) return;
 
                 const centerX = bounds.x + bounds.width / 2;
                 const centerY = bounds.y + bounds.height / 2;
@@ -413,7 +439,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     'text-anchor': 'middle',
                     'dominant-baseline': 'central',
                     'font-family': fontFamily,
-                    'font-size': `${fontSize}px`,
+                    'font-size': `${commonFontSize}px`,
                     'font-weight': '600',
                     'pointer-events': 'none',
                 };
@@ -445,7 +471,9 @@ document.addEventListener('DOMContentLoaded', () => {
                             fill: 'black',
                         });
                         text.textContent = seriesName;
-                        if (!isDaily) text.setAttribute('transform', `rotate(-90 ${centerX} ${centerY})`);
+                        if (!isDaily) {
+                            text.setAttribute('transform', `rotate(-90 ${centerX} ${centerY})`);
+                        }
                         mask.appendChild(text);
                         defs.appendChild(mask);
                         bar.setAttribute('mask', `url(#${maskId})`);
@@ -469,7 +497,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     'data-prod-series-label': '',
                 });
                 label.textContent = seriesName;
-                if (!isDaily) label.setAttribute('transform', `rotate(-90 ${centerX} ${centerY})`);
+                if (!isDaily) {
+                    label.setAttribute('transform', `rotate(-90 ${centerX} ${centerY})`);
+                }
                 bar.parentNode.appendChild(label);
             });
         };
@@ -482,6 +512,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const svg = chartEl.querySelector('.apexcharts-canvas > svg');
             if (svg) clearProdSeriesLabels(svg);
 
+            chartEl._prodSeriesData = chartContext.w.config.series.map(series => series.data);
             chartEl._prodLabelSeriesKey = prodSeriesKey(chartContext);
             clearTimeout(chartEl._prodLabelTimer);
             cancelAnimationFrame(chartEl._prodLabelRaf);
@@ -514,7 +545,26 @@ document.addEventListener('DOMContentLoaded', () => {
                 renderProdSeriesLabels(chartEl, categoryCount);
             });
         };
-        const prodOptions = () => ({
+        const productionSeriesLabelEvents = () => ({
+            mounted: chartContext => prepareProdSeriesLabels(
+                chartContext,
+                chartContext.w.config.xaxis.categories.length,
+            ),
+            updated: chartContext => {
+                const categoryCount = chartContext.w.config.xaxis.categories.length;
+                if (chartContext.el._prodLabelSeriesKey !== prodSeriesKey(chartContext)) {
+                    prepareProdSeriesLabels(chartContext, categoryCount);
+                    return;
+                }
+
+                scheduleProdSeriesLabels(chartContext, categoryCount);
+            },
+            animationEnd: chartContext => scheduleProdSeriesLabels(
+                chartContext,
+                chartContext.w.config.xaxis.categories.length,
+            ),
+        });
+        const prodOptions = chartEl => ({
             ...base(),
             chart: {
                 ...base().chart,
@@ -582,13 +632,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 categories: prodData.labels,
                 axisBorder: { show: false },
                 axisTicks: { show: false },
-                labels: axisLabel(),
+                labels: prodAxisLabel(chartEl),
             },
-            yaxis: { labels: axisLabel() },
+            yaxis: { labels: prodAxisLabel(chartEl) },
             tooltip: { y: { formatter: v => v + ' m' } },
         });
         const prodCharts = [...document.querySelectorAll('[data-chart="prod"]')]
-            .map(el => addChart(el, prodOptions));
+            .map(el => addChart(el, () => prodOptions(el)));
 
         const clearScheduledProdSeriesLabels = chartEl => {
             chartEl._prodLabelAnimationEnded = false;
@@ -607,18 +657,225 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
 
-        const updateProdKpis = d => {
-            const sch = sumArr(d.schedule);
-            const act = sumArr(d.actual);
-            const bal = sumArr(d.variance);
-            const pct = sch ? (act / sch) * 100 : 0;
-            setKpi('kProdSchedule', sch, { suf: ' m' });
-            setKpi('kProdActual', act, { suf: ' m' });
-            setKpi('kProdBalance', bal, { suf: ' m' });
-            setKpi('kProdPct', pct, { dec: 1, suf: '%' });
-            const balEl = document.getElementById('kProdBalance');
-            balEl.classList.toggle('neg', bal < 0);
-            balEl.classList.toggle('pos', bal > 0);
+        const productionSlideIndex = slides.findIndex(slide => slide.dataset.title === 'Production');
+        const productionChartElements = {
+            achievement: document.querySelector('[data-production-chart="achievement"]'),
+            today: document.querySelector('[data-production-chart="today"]'),
+            monthly: document.querySelector('[data-production-chart="monthly"]'),
+        };
+        const productionChartData = {
+            achievement: { schedule: 0, actual: 0, balance: 0 },
+            today: { items: [] },
+            monthly: { labels: [], schedule: [], actual: [], achievement: [] },
+        };
+        const productionChartText = value => fmtNum(Number(value) || 0) + ' m';
+        const productionCharts = {
+            achievement: addChart(productionChartElements.achievement, () => {
+                const data = productionChartData.achievement;
+                return {
+                    ...base(),
+                    chart: {
+                        ...base().chart,
+                        type: 'bar',
+                        redrawOnParentResize: true,
+                        events: productionSeriesLabelEvents(),
+                    },
+                    series: [
+                        { name: 'Schedule', data: [data.schedule] },
+                        { name: 'Aktual', data: [data.actual] },
+                        { name: 'Balance', data: [data.balance] },
+                    ],
+                    colors: ['#465fff', '#12b76a', '#f79009'],
+                    stroke: {
+                        show: true,
+                        width: 3,
+                        colors: [getComputedStyle(productionChartElements.achievement.closest('.dash-card')).backgroundColor],
+                    },
+                    plotOptions: {
+                        bar: {
+                            horizontal: false,
+                            columnWidth: '42%',
+                            borderRadius: 4,
+                            distributed: false,
+                            dataLabels: { position: 'top' },
+                        },
+                    },
+                    dataLabels: {
+                        enabled: false,
+                    },
+                    xaxis: {
+                        categories: [''],
+                        labels: { show: false },
+                        axisBorder: { show: false },
+                        axisTicks: { show: false },
+                    },
+                    yaxis: {
+                        labels: {
+                            style: { colors: textColor(), fontSize: isFullscreen() ? '14px' : '11px' },
+                            formatter: value => fmtNum(value),
+                        },
+                    },
+                    legend: { ...base().legend, fontSize: isFullscreen() ? '16px' : '12px' },
+                    tooltip: { y: { formatter: productionChartText } },
+                    grid: { ...base().grid, padding: { left: 8, right: 12, top: 18, bottom: 4 } },
+                };
+            }),
+            today: addChart(productionChartElements.today, () => {
+                const data = productionChartData.today;
+                return {
+                    ...base(),
+                    chart: {
+                        ...base().chart,
+                        type: 'bar',
+                        redrawOnParentResize: true,
+                        events: productionSeriesLabelEvents(),
+                    },
+                    series: [
+                        { name: 'Schedule', data: data.items.map(item => item.schedule) },
+                        { name: 'Aktual', data: data.items.map(item => item.actual) },
+                        { name: 'Balance', data: data.items.map(item => item.balance) },
+                    ],
+                    colors: ['#465fff', '#12b76a', '#f79009'],
+                    stroke: {
+                        show: true,
+                        width: 3,
+                        colors: [getComputedStyle(productionChartElements.today.closest('.dash-card')).backgroundColor],
+                    },
+                    plotOptions: {
+                        bar: {
+                            horizontal: false,
+                            columnWidth: '42%',
+                            borderRadius: 4,
+                            dataLabels: { position: 'top' },
+                        },
+                    },
+                    dataLabels: {
+                        enabled: false,
+                    },
+                    xaxis: {
+                        categories: data.items.map(item => item.label),
+                        labels: {
+                            rotate: -25,
+                            rotateAlways: false,
+                            hideOverlappingLabels: true,
+                            trim: true,
+                            maxHeight: 52,
+                            style: { colors: textColor(), fontSize: isFullscreen() ? '13px' : '10px' },
+                        },
+                        axisBorder: { show: false },
+                        axisTicks: { show: false },
+                    },
+                    yaxis: {
+                        labels: {
+                            style: { colors: textColor(), fontSize: isFullscreen() ? '13px' : '10px' },
+                            formatter: value => fmtNum(value),
+                        },
+                    },
+                    legend: { ...base().legend, fontSize: isFullscreen() ? '15px' : '12px' },
+                    tooltip: { y: { formatter: productionChartText } },
+                    grid: { ...base().grid, padding: { left: 8, right: 12, top: 18, bottom: 0 } },
+                };
+            }),
+            monthly: addChart(productionChartElements.monthly, () => {
+                const data = productionChartData.monthly;
+                return {
+                    ...base(),
+                    chart: { ...base().chart, type: 'line', redrawOnParentResize: true },
+                    series: [
+                        { name: 'Schedule', type: 'column', data: data.schedule },
+                        { name: 'Aktual', type: 'column', data: data.actual },
+                    ],
+                    colors: ['#465fff', '#12b76a'],
+                    plotOptions: { bar: { columnWidth: '58%', borderRadius: 3 } },
+                    stroke: { width: [0, 0] },
+                    dataLabels: { enabled: false },
+                    xaxis: {
+                        categories: data.labels.map(label => label.slice(-2)),
+                        labels: { style: { colors: textColor(), fontSize: isFullscreen() ? '13px' : '10px' } },
+                        axisBorder: { show: false },
+                        axisTicks: { show: false },
+                    },
+                    yaxis: {
+                        labels: { style: { colors: textColor(), fontSize: isFullscreen() ? '13px' : '10px' }, formatter: value => fmtNum(value) },
+                        title: { text: 'Meter', style: { color: textColor() } },
+                    },
+                    legend: { ...base().legend, fontSize: isFullscreen() ? '15px' : '12px' },
+                    tooltip: {
+                        shared: true,
+                        y: { formatter: productionChartText },
+                    },
+                    grid: { ...base().grid, padding: { left: 8, right: 16, top: 0, bottom: 0 } },
+                };
+            }),
+        };
+
+        const productionAchievementDate = document.querySelector('[data-production-achievement-date]');
+        const productionLastWorkdayBadge = document.querySelector('[data-production-last-workday]');
+        const productionAchievementPercent = document.querySelector('[data-production-achievement-percent]');
+        const productionAchievementEmpty = document.querySelector('[data-production-achievement-empty]');
+        const productionTodayDate = document.querySelector('[data-production-today-date]');
+        const productionTodayEmpty = document.querySelector('[data-production-today-empty]');
+        const productionMonthlySub = document.querySelector('[data-production-monthly-sub]');
+        const productionRangeInput = document.querySelector('[data-production-range]');
+        const productionMonthFormatter = new Intl.DateTimeFormat('id-ID', {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+            timeZone: 'UTC',
+        });
+        const productionMonthLabelFormatter = new Intl.DateTimeFormat('id-ID', {
+            month: 'long',
+            year: 'numeric',
+            timeZone: 'UTC',
+        });
+        const productionDateRangeFormatter = new Intl.DateTimeFormat('id-ID', {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+            timeZone: 'UTC',
+        });
+        const productionMonthBounds = month => {
+            const [year, monthNumber] = month.split('-').map(Number);
+            return [
+                dateAtUtc(year, monthNumber, 1),
+                dateAtUtc(year, monthNumber + 1, 0),
+            ];
+        };
+        let productionMonth = today.slice(0, 7);
+        let productionRange = null;
+        let productionRangePicker;
+        let productionPollingTimer;
+        let productionRequestController;
+        let productionMonthlyController;
+
+        const fetchProductionJson = async (url, params = {}, signal) => {
+            const requestUrl = new URL(url, window.location.origin);
+            Object.entries(params).forEach(([key, value]) => requestUrl.searchParams.set(key, value));
+            const response = await fetch(requestUrl, {
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                signal,
+            });
+            if (!response.ok) {
+                throw new Error(`Permintaan data production gagal: ${response.status}`);
+            }
+            return response.json();
+        };
+
+        const updateProductionKpis = totals => {
+            const schedule = Number(totals.schedule) || 0;
+            const actual = Number(totals.actual) || 0;
+            const balance = Number(totals.balance) || actual - schedule;
+            const achievement = Number(totals.achievement) || (schedule > 0 ? actual / schedule * 100 : 0);
+            setKpi('kProdSchedule', schedule, { suf: ' m' });
+            setKpi('kProdActual', actual, { suf: ' m' });
+            setKpi('kProdBalance', balance, { suf: ' m' });
+            setKpi('kProdPct', achievement, { dec: 1, suf: '%' });
+            const balanceElement = document.getElementById('kProdBalance');
+            balanceElement.classList.toggle('neg', balance < 0);
+            balanceElement.classList.toggle('pos', balance > 0);
+            const achievementElement = document.getElementById('kProdPct');
+            achievementElement.classList.toggle('pos', achievement >= 100);
             const statusClasses = [
                 'quality-live-green',
                 'quality-live-amber',
@@ -630,13 +887,179 @@ document.addEventListener('DOMContentLoaded', () => {
                 card.classList.remove(...statusClasses);
                 card.classList.add('quality-live-' + status);
             };
-            setCardStatus(balEl, bal >= 0 ? 'green' : 'red');
-
-            const pctEl = document.getElementById('kProdPct');
-            pctEl.classList.toggle('pos', pct >= 100);
-            setCardStatus(pctEl, pct >= 100 ? 'green' : 'amber');
+            setCardStatus(balanceElement, balance >= 0 ? 'green' : 'red');
+            setCardStatus(achievementElement, achievement >= 100 ? 'green' : 'amber');
         };
-        updateProdKpis(prod);
+
+        const loadProductionAchievement = async signal => {
+            const data = await fetchProductionJson(dashboardConfig.productionAchievementUrl, {}, signal);
+            const hasData = data.has_data === true && Number(data.schedule) > 0;
+            productionChartElements.achievement._productionChartReady = hasData;
+            productionAchievementEmpty.textContent = 'Belum ada data pencapaian sebelumnya';
+            productionAchievementEmpty.hidden = hasData;
+            productionChartElements.achievement.hidden = !hasData;
+            productionLastWorkdayBadge.hidden = !hasData || data.is_yesterday === true;
+            if (!hasData) {
+                productionAchievementDate.textContent = data.tanggal
+                    ? productionMonthFormatter.format(dateAtUtc(...data.tanggal.split('-').map(Number)))
+                    : 'Tidak ada tanggal pencapaian';
+                productionAchievementPercent.textContent = '0%';
+                productionChartData.achievement = { schedule: 0, actual: 0, balance: 0 };
+                return;
+            }
+
+            const [year, month, day] = data.tanggal.split('-').map(Number);
+            productionAchievementDate.textContent = productionMonthFormatter.format(dateAtUtc(year, month, day));
+            productionAchievementPercent.textContent = fmtNum(data.achievement, 1) + '%';
+            productionChartData.achievement = {
+                schedule: Number(data.schedule),
+                actual: Number(data.actual),
+                balance: Number(data.balance),
+            };
+            productionCharts.achievement.render();
+        };
+
+        const loadProductionToday = async signal => {
+            const data = await fetchProductionJson(dashboardConfig.productionTodayUrl, {}, signal);
+            const hasData = data.has_data === true && data.items.length > 0;
+            productionChartElements.today._productionChartReady = hasData;
+            productionTodayEmpty.textContent = 'Belum ada schedule hari ini';
+            productionTodayEmpty.hidden = hasData;
+            productionChartElements.today.hidden = !hasData;
+            productionTodayDate.textContent = data.tanggal
+                ? productionMonthFormatter.format(dateAtUtc(...data.tanggal.split('-').map(Number)))
+                : 'Tanggal tidak tersedia';
+            productionChartData.today = { items: data.items };
+            if (hasData) productionCharts.today.render();
+        };
+
+        const loadProductionMonthly = async (start, end, signal) => {
+            const data = await fetchProductionJson(
+                dashboardConfig.productionMonthlyUrl,
+                { start, end },
+                signal,
+            );
+            if (!Array.isArray(data.labels) || !Array.isArray(data.schedule) ||
+                !Array.isArray(data.actual) || !Array.isArray(data.achievement) ||
+                data.labels.length !== data.schedule.length ||
+                data.labels.length !== data.actual.length ||
+                data.labels.length !== data.achievement.length) {
+                throw new Error('Format data monthly production tidak valid.');
+            }
+
+            productionChartData.monthly = data;
+            productionChartElements.monthly._productionChartReady = true;
+            const startDate = dateAtUtc(...start.split('-').map(Number));
+            const endDate = dateAtUtc(...end.split('-').map(Number));
+            productionMonthlySub.textContent = start.slice(0, 7) === end.slice(0, 7) &&
+                startDate.getUTCDate() === 1 &&
+                endDate.getUTCDate() === productionMonthBounds(start.slice(0, 7))[1].getUTCDate()
+                ? productionMonthLabelFormatter.format(startDate)
+                : productionDateRangeFormatter.format(startDate) + ' - ' + productionDateRangeFormatter.format(endDate);
+            updateProductionKpis(data.totals);
+            productionCharts.monthly.render();
+        };
+
+        const showProductionLoadError = (selector, message) => {
+            const element = document.querySelector(selector);
+            element.textContent = message;
+            element.hidden = false;
+        };
+
+        const activateProduction = () => {
+            productionRequestController?.abort();
+            productionRequestController = new AbortController();
+            const { signal } = productionRequestController;
+            productionMonthlyController?.abort();
+            productionMonthlyController = new AbortController();
+            loadProductionAchievement(signal).catch(error => {
+                if (error.name !== 'AbortError') {
+                    console.error('Gagal memuat pencapaian production', error);
+                    showProductionLoadError('[data-production-achievement-empty]', 'Gagal memuat data pencapaian.');
+                }
+            });
+            const refreshToday = () => loadProductionToday(signal).catch(error => {
+                if (error.name !== 'AbortError') {
+                    console.error('Gagal memuat schedule production hari ini', error);
+                    showProductionLoadError('[data-production-today-empty]', 'Gagal memuat schedule hari ini.');
+                }
+            });
+            refreshToday();
+            clearInterval(productionPollingTimer);
+            productionPollingTimer = setInterval(refreshToday, 60000);
+            const [monthStart, monthEnd] = productionRange || productionMonthBounds(productionMonth);
+            if (productionRangePicker) {
+                productionRangePicker.setDate([monthStart, monthEnd], false);
+            }
+            loadProductionMonthly(
+                flatpickr.formatDate(monthStart, 'Y-m-d'),
+                flatpickr.formatDate(monthEnd, 'Y-m-d'),
+                productionMonthlyController.signal,
+            ).catch(error => {
+                if (error.name !== 'AbortError') {
+                    console.error('Gagal memuat monthly production', error);
+                    productionMonthlySub.textContent = 'Gagal memuat data monthly production.';
+                }
+            });
+        };
+
+        const deactivateProduction = () => {
+            clearInterval(productionPollingTimer);
+            productionPollingTimer = undefined;
+            Object.values(productionChartElements).forEach(chartElement => {
+                chartElement._productionChartReady = false;
+            });
+            productionRequestController?.abort();
+            productionRequestController = undefined;
+            productionMonthlyController?.abort();
+            productionMonthlyController = undefined;
+        };
+
+        productionRangePicker = flatpickr(productionRangeInput, {
+            mode: 'range',
+            dateFormat: 'Y-m-d',
+            allowInput: false,
+            disableMobile: true,
+            altInput: true,
+            altFormat: 'M j, Y',
+            altInputClass: 'range-input',
+            defaultDate: productionMonthBounds(productionMonth),
+            locale: { rangeSeparator: ' - ' },
+            onChange: dates => {
+                if (dates.length !== 2) return;
+                productionMonth = toMonthKey(dates[0]);
+                productionRange = [new Date(dates[0]), new Date(dates[1])];
+                if (activeSlide === productionSlideIndex) {
+                    productionMonthlyController?.abort();
+                    productionMonthlyController = new AbortController();
+                    loadProductionMonthly(
+                        flatpickr.formatDate(dates[0], 'Y-m-d'),
+                        flatpickr.formatDate(dates[1], 'Y-m-d'),
+                        productionMonthlyController.signal,
+                    ).catch(error => {
+                        if (error.name !== 'AbortError') {
+                            console.error('Gagal memuat monthly production', error);
+                            productionMonthlySub.textContent = 'Gagal memuat data monthly production.';
+                        }
+                    });
+                }
+            },
+        });
+        productionRangeInput.closest('.range-box').addEventListener('click', () => productionRangePicker.open());
+        document.querySelector('[data-production-month-previous]').addEventListener('click', () => {
+            const [year, month] = productionMonth.split('-').map(Number);
+            productionMonth = toMonthKey(dateAtUtc(year, month - 1, 1));
+            const [start, end] = productionMonthBounds(productionMonth);
+            productionRange = [start, end];
+            productionRangePicker.setDate([start, end], true);
+        });
+        document.querySelector('[data-production-month-next]').addEventListener('click', () => {
+            const [year, month] = productionMonth.split('-').map(Number);
+            productionMonth = toMonthKey(dateAtUtc(year, month + 1, 1));
+            const [start, end] = productionMonthBounds(productionMonth);
+            productionRange = [start, end];
+            productionRangePicker.setDate([start, end], true);
+        });
 
         /* ================== CHART WORK ACCIDENT (slide 1 & 2) ================== */
         let accData = acc;
@@ -1713,7 +2136,6 @@ document.addEventListener('DOMContentLoaded', () => {
             prod: d => {
                 prodData = d;
                 prodCharts.forEach(c => c.render());
-                updateProdKpis(d);
             },
             flow: d => {
                 flowInstances.forEach(f => f.setData(d));
@@ -1836,17 +2258,24 @@ document.addEventListener('DOMContentLoaded', () => {
             elapsed = 0;
 
             if (previousSlide !== cur) {
+                if (previousSlide === productionSlideIndex) {
+                    deactivateProduction();
+                }
                 if (window.matchMedia('(max-width: 700px)').matches) {
                     const contentArea = document.querySelector('.dashboard-content-area');
                     if (contentArea) contentArea.scrollTop = 0;
                 }
                 registry.filter(c => c.slide === previousSlide).forEach(c => c.destroy());
             }
-            registry.filter(c => c.slide === cur).forEach(c => c.render());
+            registry.filter(c => c.slide === cur && c.slide !== productionSlideIndex)
+                .forEach(c => c.render());
             galleries.filter(g => g.slide === cur).forEach(g => {
                 g.syncBar();
                 g.activate();
             });
+            if (cur === productionSlideIndex) {
+                activateProduction();
+            }
             if (cur === 1 && !safetyRequested) {
                 loadSafety();
             }

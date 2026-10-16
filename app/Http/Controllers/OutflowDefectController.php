@@ -4,11 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\ItemMaster;
 use App\Models\OutflowDefect;
+use App\Services\ImageUploadService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
-use RuntimeException;
 
 class OutflowDefectController extends Controller
 {
@@ -74,7 +73,7 @@ class OutflowDefectController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(Request $request, ImageUploadService $images)
     {
         if (is_string($request->input('defect_qty'))) {
             $request->merge([
@@ -89,11 +88,14 @@ class OutflowDefectController extends Controller
             'defect_type' => ['required', 'in:curl,deform,dirty,miss process,no bonding,orange skin,foam bantat,wrinkle/fishbone,pin hole,galer,not center,dimensi', 'string', 'max:255'],
             'defect_qty' => ['required', 'numeric', 'min:0'],
             'defect_photos' => ['nullable', 'array', 'max:10'],
-            'defect_photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'defect_photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
             'location' => ['nullable', 'string'],
             'status' => ['required', 'in:complain,claim'],
             'notes' => ['nullable', 'string'],
-        ]);
+        ], array_merge(
+            $this->imageValidationMessages(['defect_photos.*' => 'Setiap foto']),
+            ['defect_photos.max' => 'Maksimal 10 foto yang dapat diunggah.']
+        ));
 
         $validatedData['user_id'] = auth()->id();
         unset($validatedData['defect_photos']);
@@ -108,7 +110,9 @@ class OutflowDefectController extends Controller
                 }
             });
         } catch (\Throwable $exception) {
-            Storage::disk('public')->delete($photoPaths);
+            foreach ($photoPaths as $path) {
+                $images->deleteIfUnreferenced($path);
+            }
             throw $exception;
         }
 
@@ -136,7 +140,7 @@ class OutflowDefectController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, OutflowDefect $outflowDefect)
+    public function update(Request $request, OutflowDefect $outflowDefect, ImageUploadService $images)
     {
         if (is_string($request->input('defect_qty'))) {
             $request->merge([
@@ -151,20 +155,25 @@ class OutflowDefectController extends Controller
             'defect_type' => ['required', 'in:curl,deform,dirty,miss process,no bonding,orange skin,foam bantat,wrinkle/fishbone,pin hole,galer,not center,dimensi', 'string', 'max:255'],
             'defect_qty' => ['required', 'numeric', 'min:0'],
             'defect_photos' => ['nullable', 'array', 'max:10'],
-            'defect_photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'defect_photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
             'remove_photos' => ['sometimes', 'array'],
             'remove_photos.*' => ['integer'],
             'location' => ['nullable', 'string'],
             'status' => ['required', 'in:complain,claim'],
             'notes' => ['nullable', 'string'],
-        ]);
+        ], array_merge(
+            $this->imageValidationMessages(['defect_photos.*' => 'Setiap foto']),
+            ['defect_photos.max' => 'Maksimal 10 foto yang dapat diunggah.']
+        ));
 
         $photoPaths = $this->storeDefectPhotos($request, 'outflow-defects');
         $removeIds = $validatedData['remove_photos'] ?? [];
         unset($validatedData['defect_photos'], $validatedData['remove_photos']);
         $photosToRemove = $outflowDefect->photos()->whereIn('id', $removeIds)->get();
         if ($photosToRemove->count() !== count($removeIds)) {
-            Storage::disk('public')->delete($photoPaths);
+            foreach ($photoPaths as $path) {
+                $images->deleteIfUnreferenced($path);
+            }
             throw ValidationException::withMessages([
                 'remove_photos' => 'Foto yang dipilih tidak valid.',
             ]);
@@ -185,14 +194,14 @@ class OutflowDefectController extends Controller
                 $photosToRemove->each->delete();
             });
         } catch (\Throwable $exception) {
-            Storage::disk('public')->delete($photoPaths);
+            foreach ($photoPaths as $path) {
+                $images->deleteIfUnreferenced($path);
+            }
             throw $exception;
         }
 
         foreach ($photosToRemove as $photo) {
-            if (Storage::disk('public')->exists($photo->path) && !Storage::disk('public')->delete($photo->path)) {
-                throw new RuntimeException('Gagal menghapus foto defect dari penyimpanan.');
-            }
+            $images->deleteIfUnreferenced($photo->path);
         }
 
         return redirect()
@@ -203,16 +212,13 @@ class OutflowDefectController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(OutflowDefect $outflowDefect)
+    public function destroy(OutflowDefect $outflowDefect, ImageUploadService $images)
     {
         $paths = $outflowDefect->photos()->pluck('path')->push($outflowDefect->defect_photo)->filter()->unique();
-        foreach ($paths as $path) {
-            if (Storage::disk('public')->exists($path) && !Storage::disk('public')->delete($path)) {
-                throw new RuntimeException('Gagal menghapus foto defect dari penyimpanan.');
-            }
-        }
-
         $outflowDefect->delete();
+        foreach ($paths as $path) {
+            $images->deleteIfUnreferenced($path);
+        }
 
         return redirect()
             ->route('outflow-defect')

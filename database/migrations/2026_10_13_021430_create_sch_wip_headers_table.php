@@ -6,22 +6,17 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
-        Schema::create('sch_prods', function (Blueprint $table) {
+        Schema::create('sch_wip_headers', function (Blueprint $table) {
             $table->id();
+            $table->date('schedule_date')->unique();
             $table->timestamps();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
-        Schema::dropIfExists('sch_prods');
+        Schema::dropIfExists('sch_wip_headers');
     }
 };

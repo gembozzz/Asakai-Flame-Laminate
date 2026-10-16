@@ -37,6 +37,66 @@
     max-width: 100%;
 }
 
+.wip-picker-overlay {
+    padding-left: calc(var(--wip-picker-left-offset, 0px) + 1rem);
+}
+
+@media (min-width: 640px) {
+    .wip-picker-overlay {
+        padding-left: calc(var(--wip-picker-left-offset, 0px) + 1.5rem);
+    }
+}
+
+#wip-picker-table tbody tr {
+    cursor: pointer;
+}
+
+#wip-picker-table tbody tr:hover {
+    background-color: #f9fafb;
+}
+
+.dark #wip-picker-table tbody tr:hover {
+    background-color: #1d2939;
+}
+
+.schedule-wip-table input.schedule-wip-input--wip {
+    width: 5.5rem;
+    min-width: 5.5rem;
+    max-width: 5.5rem;
+}
+
+.schedule-wip-table input.schedule-wip-input--foam-code,
+.schedule-wip-table input.schedule-wip-input--keterangan,
+.schedule-wip-table input.schedule-wip-input--scrim {
+    width: 8rem;
+    min-width: 8rem;
+    max-width: 8rem;
+}
+
+.schedule-wip-table input.schedule-wip-input--type-foam {
+    width: 6rem;
+    min-width: 6rem;
+    max-width: 6rem;
+}
+
+.schedule-wip-table input.schedule-wip-input--qty-foam,
+.schedule-wip-table input.schedule-wip-input--thickness,
+.schedule-wip-table input.schedule-wip-input--wip-ft,
+.schedule-wip-table input.schedule-wip-input--roll {
+    width: 3rem;
+    min-width: 3rem;
+    max-width: 3rem;
+}
+
+.schedule-wip-table input.schedule-wip-input--width,
+.schedule-wip-table input.schedule-wip-input--scrim-width,
+.schedule-wip-table input.schedule-wip-input--meter,
+.schedule-wip-table input.schedule-wip-input--actual {
+    width: 5rem;
+    min-width: 5rem;
+    max-width: 5rem;
+}
+
 .dt-container .dt-scroll {
     width: 100%;
 }
@@ -146,24 +206,33 @@
     padding: 8px 10px;
 }
 
+.dt-container table.dataTable > tbody > tr > td.sticky.right-0 {
+    padding-right: 1.25rem;
+    white-space: nowrap;
+}
+
 .dt-container table.dataTable.display > tbody > tr:nth-child(odd) > * {
-    box-shadow: inset 0 0 0 9999px rgba(var(--dt-row_background-stripe), var(--dt-row_alpha-stripe));
+    box-shadow: inset 0 0 0 9999px
+        rgba(var(--dt-row_background-stripe), var(--dt-row_alpha-stripe));
 }
 
 .dt-container table.dataTable.display > tbody > tr:hover > * {
-    box-shadow: inset 0 0 0 9999px rgba(var(--dt-row_background-hover), var(--dt-row_alpha-hover));
+    box-shadow: inset 0 0 0 9999px
+        rgba(var(--dt-row_background-hover), var(--dt-row_alpha-hover));
 }
 
 .dt-container table.dataTable.display > tbody tr > .sorting_1,
 .dt-container table.dataTable.display > tbody tr > .sorting_2,
 .dt-container table.dataTable.display > tbody tr > .sorting_3 {
-    box-shadow: inset 0 0 0 9999px rgba(var(--dt-column-ordering_background), 0.019);
+    box-shadow: inset 0 0 0 9999px
+        rgba(var(--dt-column-ordering_background), 0.019);
 }
 
 .dt-container table.dataTable.display > tbody > tr:nth-child(odd) > .sorting_1,
 .dt-container table.dataTable.display > tbody > tr:nth-child(odd) > .sorting_2,
 .dt-container table.dataTable.display > tbody > tr:nth-child(odd) > .sorting_3 {
-    box-shadow: inset 0 0 0 9999px rgba(var(--dt-column-ordering_background), 0.042);
+    box-shadow: inset 0 0 0 9999px
+        rgba(var(--dt-column-ordering_background), 0.042);
 }
 
 .dt-container table.dataTable thead th:active,
@@ -207,7 +276,8 @@
 
 .dt-container table.dataTable thead .dt-column-order::before {
     bottom: calc(50% + var(--dt-order-arrow-gap));
-    border-bottom: var(--dt-order-arrow-height) solid var(--dt-order-arrow_color);
+    border-bottom: var(--dt-order-arrow-height) solid
+        var(--dt-order-arrow_color);
 }
 
 .dt-container table.dataTable thead .dt-column-order::after {
@@ -215,12 +285,20 @@
     border-top: var(--dt-order-arrow-height) solid var(--dt-order-arrow_color);
 }
 
-.dt-container table.dataTable thead th.dt-ordering-asc .dt-column-order::before {
+.dt-container
+    table.dataTable
+    thead
+    th.dt-ordering-asc
+    .dt-column-order::before {
     border-bottom-color: var(--dt-order-arrow_color-current);
     opacity: var(--dt-order-arrow_opacity-current);
 }
 
-.dt-container table.dataTable thead th.dt-ordering-desc .dt-column-order::after {
+.dt-container
+    table.dataTable
+    thead
+    th.dt-ordering-desc
+    .dt-column-order::after {
     border-top-color: var(--dt-order-arrow_color-current);
     opacity: var(--dt-order-arrow_opacity-current);
 }
@@ -240,7 +318,10 @@
     color: #d0d5dd;
 }
 
-.dark .dt-container .dt-paging .dt-paging-button:hover:not(.disabled):not(.current) {
+.dark
+    .dt-container
+    .dt-paging
+    .dt-paging-button:hover:not(.disabled):not(.current) {
     border-color: #344054;
     background: #1d2939;
 }
@@ -309,7 +390,7 @@
 }
 
 .dt-container .dt-length select {
-    min-width: 3.0rem;
+    min-width: 3rem;
     height: 2.4rem;
     padding: 0 0.6rem;
     border-radius: 0.625rem;

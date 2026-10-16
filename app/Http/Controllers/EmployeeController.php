@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Employee;
+use App\Services\ImageUploadService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 
 class EmployeeController extends Controller
 {
@@ -29,23 +29,30 @@ class EmployeeController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(Request $request, ImageUploadService $images)
     {
         $validated = $request->validate([
             'nik' => ['required', 'string', 'max:255'],
             'employee_name' => ['required', 'string', 'max:255'],
             'departement' => ['required', 'string', 'max:255'],
-            'employee_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
-        ]);
+            'employee_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+        ], $this->imageValidationMessages(['employee_photo' => 'Foto karyawan']));
 
-        $photoPath = $request->file('employee_photo') ? $request->file('employee_photo')->store('employees', 'public') : null;
+        $photoPath = $request->hasFile('employee_photo')
+            ? $this->storeImage($request->file('employee_photo'), 'employees', 'employee_photo')
+            : null;
 
-        Employee::create([
-            'nik' => $validated['nik'],
-            'employee_name' => $validated['employee_name'],
-            'departement' => $validated['departement'],
-            'employee_photo' => $photoPath,
-        ]);
+        try {
+            Employee::create([
+                'nik' => $validated['nik'],
+                'employee_name' => $validated['employee_name'],
+                'departement' => $validated['departement'],
+                'employee_photo' => $photoPath,
+            ]);
+        } catch (\Throwable $exception) {
+            $images->deleteIfUnreferenced($photoPath);
+            throw $exception;
+        }
 
         return redirect()->route('employee')->with('success', 'Employee berhasil dibuat.');
     }
@@ -69,32 +76,31 @@ class EmployeeController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Employee $employee)
+    public function update(Request $request, Employee $employee, ImageUploadService $images)
     {
         $validated = $request->validate([
             'nik' => ['required', 'string', 'max:255'],
             'employee_name' => ['required', 'string', 'max:255'],
             'departement' => ['required', 'string', 'max:255'],
-            'employee_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
-        ]);
+            'employee_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+        ], $this->imageValidationMessages(['employee_photo' => 'Foto karyawan']));
 
-        // Jika user mengupload foto baru
+        $oldPhotoPath = $employee->employee_photo;
+        $newPhotoPath = null;
         if ($request->hasFile('employee_photo')) {
-
-            // Hapus foto lama dari storage/public
-            if ($employee->employee_photo && Storage::disk('public')->exists($employee->employee_photo)) {
-                Storage::disk('public')->delete($employee->employee_photo);
-            }
-
-            // Simpan foto baru
-            $photoPath = $request->file('employee_photo')
-                ->store('employees', 'public');
-
-            $validated['employee_photo'] = $photoPath;
+            $newPhotoPath = $this->storeImage($request->file('employee_photo'), 'employees', 'employee_photo');
+            $validated['employee_photo'] = $newPhotoPath;
         }
 
-        // Update data employee
-        $employee->update($validated);
+        try {
+            $employee->update($validated);
+        } catch (\Throwable $exception) {
+            $images->deleteIfUnreferenced($newPhotoPath);
+            throw $exception;
+        }
+        if ($newPhotoPath && $oldPhotoPath !== $newPhotoPath) {
+            $images->deleteIfUnreferenced($oldPhotoPath);
+        }
 
         return redirect()->route('employee')->with('success', 'Employee berhasil diperbarui.');
     }
@@ -104,11 +110,9 @@ class EmployeeController extends Controller
      */
     public function destroy(Employee $employee)
     {
-        if ($employee->employee_photo) {
-            Storage::disk('public')->delete($employee->employee_photo);
-        }
-
+        $photoPath = $employee->employee_photo;
         $employee->delete();
+        $this->deleteImageIfUnreferenced($photoPath);
 
         return redirect()->route('employee')->with('success', 'Employee berhasil dihapus.');
     }

@@ -31,8 +31,8 @@ $bag = $errors->updateProfile;
                 return;
             }
 
-            if (file.size > 2 * 1024 * 1024) {
-                alert('Ukuran foto maksimal 2 MB.');
+            if (file.size > 10 * 1024 * 1024) {
+                alert('Ukuran foto maksimal 10 MB.');
                 event.target.value = '';
                 this.previewFoto = null;
                 return;
@@ -82,7 +82,7 @@ $bag = $errors->updateProfile;
                 </div>
 
                 {{-- Form --}}
-                <form method="POST" action="{{ route('profile.update') }}" enctype="multipart/form-data"
+                <form method="POST" action="{{ route('profile.update') }}" enctype="multipart/form-data" data-image-upload
                     class="p-5 sm:p-6">
                     @csrf
                     @method('PUT')
@@ -146,11 +146,11 @@ $bag = $errors->updateProfile;
                                     style="max-height: 160px; max-width: 160px;">
                             </div>
 
-                            <input id="profile-photo" name="photo" type="file" accept="image/png,image/jpeg"
+                            <input id="profile-photo" name="photo" type="file" accept="image/png,image/jpeg,image/webp"
                                 @change="handleFotoChange($event)" class="{{ $fileClass }}">
 
                             <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                                Format JPG, JPEG, PNG. Maksimal 2 MB. Kosongkan jika tidak diganti.
+                                Format JPG, JPEG, PNG, WebP. Maksimal 10 MB. Gambar akan dikecilkan otomatis. Kosongkan jika tidak diganti.
                             </p>
                             @if ($bag->has('photo'))
                             <p class="mt-1.5 text-xs text-error-500">{{ $bag->first('photo') }}</p>

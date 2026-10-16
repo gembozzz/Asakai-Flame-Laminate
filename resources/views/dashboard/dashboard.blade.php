@@ -406,12 +406,8 @@
             {{-- ============================================================ --}}
             <section class="slide" data-title="Production">
                 <div class="slide-section">
-                    <header class="slide-heading">
-                        <h2>Pencapaian Produksi</h2>
-                        <p>Pantauan schedule, aktual, balance, dan pencapaian produksi</p>
-                    </header>
-                    <div class="s-kpi slide-content">
-                        <div class="kpi-row c4">
+                    <div class="production-layout slide-content">
+                        <div class="kpi-row c4 production-kpis">
                             <div
                                 class="dash-card kpi quality-source-card quality-source-internal rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
                                 <p class="kpi-label">Schedule produksi</p>
@@ -438,26 +434,76 @@
                             </div>
                         </div>
 
-                        <div
-                            class="dash-card span12 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                        <article
+                            class="dash-card production-chart-card production-achievement-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
                             <div class="dash-head">
-                                <div>
-                                    <h3 class="dash-title text-gray-800 dark:text-white/90">Production Achievement</h3>
-                                    <p class="dash-sub">Schedule, aktual, dan Balance</p>
+                                <div class="production-chart-heading">
+                                    <h3 class="dash-title text-gray-800 dark:text-white/90">Pencapaian Produksi</h3>
+                                    <p class="dash-sub production-today-summary">
+                                        <span>Tanggal: <strong data-production-achievement-date>Memuat
+                                                tanggal...</strong></span>
+                                        <span class="production-last-workday-badge" data-production-last-workday
+                                            hidden>Hari kerja terakhir</span>
+                                    </p>
                                 </div>
-                                <div class="range-box">
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                        stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                                        <rect x="3" y="5" width="18" height="16" rx="3" />
-                                        <path d="M8 3v4M16 3v4M3 10h18" />
-                                    </svg>
-                                    <input type="text" readonly data-range="prod" placeholder="Pilih tanggal">
+                                <div class="production-achievement-percent" data-production-achievement-percent>0%</div>
+                            </div>
+                            <div class="dash-body production-chart-body">
+                                <div data-production-chart="achievement" class="production-chart"></div>
+                                <p class="production-empty-message" data-production-achievement-empty hidden>Belum ada
+                                    data pencapaian sebelumnya</p>
+                            </div>
+                        </article>
+
+                        <article
+                            class="dash-card production-chart-card production-today-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                            <div class="dash-head">
+                                <div class="production-chart-heading">
+                                    <h3 class="dash-title text-gray-800 dark:text-white/90">Schedule Hari Ini</h3>
+                                    <p class="dash-sub production-today-summary">
+                                        <span>Tanggal: <strong data-production-today-date>Memuat
+                                                tanggal...</strong></span>
+                                    </p>
                                 </div>
                             </div>
-                            <div class="dash-body">
-                                <div data-chart="prod" style="height:100%"></div>
+                            <div class="dash-body production-chart-body">
+                                <div data-production-chart="today" class="production-chart"></div>
+                                <p class="production-empty-message" data-production-today-empty hidden>Belum ada
+                                    schedule hari ini</p>
                             </div>
-                        </div>
+                        </article>
+
+                        <article
+                            class="dash-card production-chart-card production-monthly-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                            <div class="dash-head production-monthly-heading">
+                                <div class="production-chart-heading">
+                                    <h3 class="dash-title text-gray-800 dark:text-white/90">Pencapaian Produksi Bulanan
+                                    </h3>
+                                    <p class="dash-sub production-today-summary">
+                                        <span>Bulan: <strong data-production-monthly-sub>Memuat
+                                                bulan...</strong></span>
+                                    </p>
+                                </div>
+                                <div class="production-month-controls">
+                                    <button type="button" data-production-month-previous
+                                        aria-label="Bulan sebelumnya">‹</button>
+                                    <div class="range-box">
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+                                            stroke-linejoin="round">
+                                            <rect x="3" y="5" width="18" height="16" rx="3" />
+                                            <path d="M8 3v4M16 3v4M3 10h18" />
+                                        </svg>
+                                        <input type="text" readonly data-production-range placeholder="Pilih tanggal">
+                                    </div>
+                                    <button type="button" data-production-month-next
+                                        aria-label="Bulan berikutnya">›</button>
+                                </div>
+                            </div>
+                            <div class="dash-body production-chart-body">
+                                <div data-production-chart="monthly" class="production-chart"></div>
+                            </div>
+                        </article>
                     </div>
                 </div>
             </section>
@@ -564,7 +610,7 @@
 </div>
 
 {{-- Modal foto defect --}}
-<div class="pm" id="photoModal" hidden>
+<div class="pm" id="photoModal" hidden role="dialog" aria-modal="true" aria-label="Foto defect">
     <div class="pm-box">
         <button type="button" class="pm-close" id="pmClose" aria-label="Tutup">&times;</button>
         <div class="pm-photo">
@@ -625,6 +671,9 @@ $dashboardConfig = [
 'safetyAccidentsUrl' => route('dashboard.safety.accidents'),
 'photosUrl' => route('dashboard.photos'),
 'chartUrl' => route('dashboard.chart', ['chart' => '__NAME__']),
+'productionAchievementUrl' => route('dashboard.production.achievement'),
+'productionTodayUrl' => route('dashboard.production.today'),
+'productionMonthlyUrl' => route('dashboard.production.monthly'),
 'absentUrl' => route('dashboard.absent'),
 ];
 @endphp

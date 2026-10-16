@@ -108,6 +108,14 @@
             const selectedFiles = Array.from(event.target.files || []);
             if (!selectedFiles.length) return;
 
+            if (selectedFiles.some(file => file.size > 10 * 1024 * 1024)) {
+                this.fotoError = 'Ukuran maksimal setiap foto adalah 10 MB.';
+                const retainedFiles = new DataTransfer();
+                this.previewFotos.forEach(foto => retainedFiles.items.add(foto.file));
+                event.target.files = retainedFiles.files;
+                return;
+            }
+
             if (this.previewFotos.length + selectedFiles.length > 10) {
                 this.fotoError = 'Maksimal 10 foto baru dapat dipilih.';
                 const retainedFiles = new DataTransfer();
@@ -164,8 +172,8 @@
         openUpdateInternalReject(data) {
             this.updateId = data.id;
 
-            this.lotProduction = data.lot_production ?? '';
-            this.rejectDate = data.finding_date ?? '';
+            this.lotProduction = String(data.lot_production ?? '').slice(0, 10);
+            this.rejectDate = String(data.finding_date ?? '').slice(0, 10);
             this.defectType = data.defect_type ?? '';
             this.defectQty = data.defect_qty ?? '';
 
@@ -281,7 +289,7 @@
                 {{-- FORM --}}
                 <form method="POST" :action="updateId
                 ? '{{ url('internal-reject') }}/' + updateId
-                : '#'" enctype="multipart/form-data" class="min-h-0 flex-1 overflow-y-auto">
+                : '#'                " enctype="multipart/form-data" class="min-h-0 flex-1 overflow-y-auto" data-image-upload>
 
                     @csrf
                     @method('PUT')
@@ -393,7 +401,7 @@
                                         </p>
 
                                         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                            Foto baru akan ditambahkan · JPG, PNG, WEBP · 2 MB per foto
+                                            Foto baru akan ditambahkan · JPG, PNG, WEBP · 10 MB per foto · Gambar akan dikecilkan otomatis
                                         </p>
                                     </div>
 

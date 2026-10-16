@@ -8,15 +8,15 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('outflow_defects', function (Blueprint $table) {
-            $table->enum('status', ['complain', 'claim'])->nullable()->after('location');
+        Schema::table('foam_receiving', function (Blueprint $table): void {
+            $table->unsignedInteger('roll')->default(1)->after('type_foam');
         });
     }
 
     public function down(): void
     {
-        Schema::table('outflow_defects', function (Blueprint $table) {
-            $table->dropColumn('status');
+        Schema::table('foam_receiving', function (Blueprint $table): void {
+            $table->dropColumn('roll');
         });
     }
 };

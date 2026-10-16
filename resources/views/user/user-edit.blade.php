@@ -47,8 +47,8 @@
                 return;
             }
 
-            if (file.size > 2 * 1024 * 1024) {
-                alert('Ukuran foto maksimal 2 MB.');
+            if (file.size > 10 * 1024 * 1024) {
+                alert('Ukuran foto maksimal 10 MB.');
                 event.target.value = '';
                 this.previewFoto = null;
                 return;
@@ -99,7 +99,7 @@
                 </div>
 
                 {{-- Form --}}
-                <form method="POST" :action="form.action" enctype="multipart/form-data" class="p-5 sm:p-6">
+                <form method="POST" :action="form.action" enctype="multipart/form-data" class="p-5 sm:p-6" data-image-upload>
                     @csrf
                     @method('PUT')
                     <input type="hidden" name="user_id" :value="form.id">
@@ -163,12 +163,12 @@
                                         style="max-height: 200px; max-width: 200px;">
                                 </div>
 
-                                <input id="update-user-photo" name="photo" type="file" accept="image/png,image/jpeg"
+                                <input id="update-user-photo" name="photo" type="file" accept="image/png,image/jpeg,image/webp"
                                     @change="handleFotoChange($event)"
                                     class="focus:border-ring-brand-300 shadow-theme-xs h-11 w-full overflow-hidden rounded-lg border border-gray-300 bg-transparent text-sm text-gray-500 transition-colors file:mr-5 file:cursor-pointer file:rounded-l-lg file:border-0 file:border-r file:border-solid file:border-gray-200 file:bg-gray-50 file:py-3 file:pr-3 file:pl-3.5 file:text-sm file:text-gray-700 placeholder:text-gray-400 hover:file:bg-gray-100 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400 dark:file:border-gray-800 dark:file:bg-white/[0.03] dark:file:text-gray-400">
 
                                 <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                                    Format JPG, JPEG, PNG. Maksimal 2 MB. Kosongkan jika tidak diganti.
+                                    Format JPG, JPEG, PNG, WebP. Maksimal 10 MB. Gambar akan dikecilkan otomatis. Kosongkan jika tidak diganti.
                                 </p>
 
                                 @error('photo')

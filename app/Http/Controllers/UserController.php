@@ -3,9 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\ImageUploadService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role;
 
 class UserController extends Controller
@@ -30,7 +31,7 @@ class UserController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(Request $request, ImageUploadService $images)
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -57,8 +58,8 @@ class UserController extends Controller
                 'required',
                 'exists:roles,name',
             ],
-            'photo' => ['nullable', 'image', 'max:2048'],
-        ]);
+            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+        ], $this->imageValidationMessages(['photo' => 'Foto']));
 
         // Simpan role untuk assignment Spatie
         $role = $validated['role'];
@@ -70,17 +71,22 @@ class UserController extends Controller
         $validated['password'] = Hash::make($validated['password']);
 
         // Simpan foto jika diunggah
-        if ($request->hasFile('photo')) {
-            $validated['photo'] = $request
-                ->file('photo')
-                ->store('users', 'public');
+        $photoPath = $request->hasFile('photo')
+            ? $this->storeImage($request->file('photo'), 'users', 'photo', ['max_dimension' => 512])
+            : null;
+        if ($photoPath) {
+            $validated['photo'] = $photoPath;
         }
 
-        // Buat user
-        $user = User::create($validated);
-
-        // Tetapkan role menggunakan Spatie
-        $user->assignRole($role);
+        try {
+            DB::transaction(function () use ($validated, $role) {
+                $user = User::create($validated);
+                $user->assignRole($role);
+            });
+        } catch (\Throwable $exception) {
+            $images->deleteIfUnreferenced($photoPath);
+            throw $exception;
+        }
 
         return redirect()
             ->route('user')
@@ -103,7 +109,7 @@ class UserController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, User $user)
+    public function update(Request $request, User $user, ImageUploadService $images)
     {
         $validated = $request->validate([
             'name' => [
@@ -142,9 +148,10 @@ class UserController extends Controller
             'photo' => [
                 'nullable',
                 'image',
-                'max:2048',
+                'mimes:jpg,jpeg,png,webp',
+                'max:10240',
             ],
-        ]);
+        ], $this->imageValidationMessages(['photo' => 'Foto']));
 
         // Ambil role dari request
         $role = $request->input('role');
@@ -162,23 +169,32 @@ class UserController extends Controller
         }
 
         // Photo
+        $oldPhotoPath = $user->photo;
+        $newPhotoPath = null;
         if ($request->hasFile('photo')) {
-            if ($user->photo) {
-                Storage::disk('public')->delete($user->photo);
-            }
-
-            $validated['photo'] = $request
-                ->file('photo')
-                ->store('users', 'public');
+            $newPhotoPath = $this->storeImage(
+                $request->file('photo'),
+                'users',
+                'photo',
+                ['max_dimension' => 512]
+            );
+            $validated['photo'] = $newPhotoPath;
         } else {
             unset($validated['photo']);
         }
 
-        // Update data user
-        $user->update($validated);
-
-        // Update role menggunakan Spatie
-        $user->syncRoles([$role]);
+        try {
+            DB::transaction(function () use ($user, $validated, $role) {
+                $user->update($validated);
+                $user->syncRoles([$role]);
+            });
+        } catch (\Throwable $exception) {
+            $images->deleteIfUnreferenced($newPhotoPath);
+            throw $exception;
+        }
+        if ($newPhotoPath && $oldPhotoPath !== $newPhotoPath) {
+            $images->deleteIfUnreferenced($oldPhotoPath);
+        }
 
         return redirect()
             ->route('user')
@@ -198,14 +214,10 @@ class UserController extends Controller
                     'Anda tidak dapat menghapus akun Anda sendiri.'
                 );
         }
-        if ($user = User::find($id)) {
-            if ($user->photo) {
-                Storage::disk('public')->delete($user->photo);
-            }
-        }
-
         $user = User::findOrFail($id);
+        $photoPath = $user->photo;
         $user->delete();
+        $this->deleteImageIfUnreferenced($photoPath);
 
         return redirect()->route('user')->with('success', 'User berhasil dihapus.');
     }

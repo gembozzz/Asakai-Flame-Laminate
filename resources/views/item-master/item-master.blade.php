@@ -72,17 +72,20 @@
             <!-- ====== Table Six Start -->
             <div
                 class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
-                <div class="custom-scrollbar max-w-full overflow-x-auto">
-                    <table class="w-full min-w-275.5" data-datatable
+                <div class="custom-scrollbar data-table-scroll-wrapper">
+                    <table class="w-full whitespace-nowrap" style="min-width: 1600px;" data-datatable
+                        data-datatable-scroll
                         data-datatable-ajax="{{ route('item-master.data') }}" data-datatable-page-length="25">
                         <thead>
                             <tr class="border-b border-gray-100 dark:border-gray-800">
-                                <th data-datatable-column="DT_RowIndex" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="DT_RowIndex"
+                                    class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         No.
                                     </p>
                                 </th>
-                                <th data-datatable-column="id_barang" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="id_barang"
+                                    class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Id Barang
                                     </p>
@@ -112,6 +115,18 @@
                                         Foam
                                     </p>
                                 </th>
+                                <th data-datatable-column="foam_code"
+                                    class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
+                                        Foam Code
+                                    </p>
+                                </th>
+                                <th data-datatable-column="scrim_width"
+                                    class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
+                                        Scrim Width
+                                    </p>
+                                </th>
                                 <th data-datatable-column="ft" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         FT
@@ -128,7 +143,8 @@
                                     </p>
                                 </th>
                                 @canany(['item-master.edit', 'item-master.delete'])
-                                <th data-datatable-column="action" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="action"
+                                    class="sticky right-0 z-10 bg-white px-5 py-3 text-left dark:bg-gray-900 sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Action
                                     </p>
@@ -176,6 +192,16 @@
                                 </td>
                                 <td class="px-5 py-3 sm:px-6 rtl:text-right">
                                     <p class="text-theme-sm text-gray-800 dark:text-white/90">
+                                        {{ $itemMaster->foam_code }}
+                                    </p>
+                                </td>
+                                <td class="px-5 py-3 sm:px-6 rtl:text-right">
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">
+                                        {{ $itemMaster->scrim_width }}
+                                    </p>
+                                </td>
+                                <td class="px-5 py-3 sm:px-6 rtl:text-right">
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">
                                         {{ $itemMaster->ft }}
                                     </p>
                                 </td>
@@ -189,7 +215,8 @@
                                         {{ $itemMaster->wip_code }}
                                     </p>
                                 </td>
-                                <td class="px-5 py-3 sm:px-6">
+                                @canany(['item-master.edit', 'item-master.delete'])
+                                <td class="sticky right-0 z-10 bg-white px-5 py-3 dark:bg-gray-900 sm:px-6">
                                     @can('item-master.edit')
                                     @php
                                     $editPayloadJson = json_encode([
@@ -199,6 +226,8 @@
                                     'fabric' => $itemMaster->fabric,
                                     'color' => $itemMaster->color,
                                     'foam' => $itemMaster->foam,
+                                    'foam_code' => $itemMaster->foam_code,
+                                    'scrim_width' => $itemMaster->scrim_width,
                                     'ft' => $itemMaster->ft,
                                     'backing' => $itemMaster->backing,
                                     'wip_code' => $itemMaster->wip_code,
@@ -240,10 +269,12 @@
                                     </form>
                                     @endcan
                                 </td>
+                                @endcanany
                             </tr>
                             @empty
                             <tr data-datatable-empty-state>
-                                <td colspan="10" class="px-5 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
+                                <td colspan="{{ auth()->user()->canAny(['item-master.edit', 'item-master.delete']) ? 13 : 12 }}"
+                                    class="px-5 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
                                     @if (request()->filled('start_date') || request()->filled('end_date'))
                                     Tidak ada Item Master pada rentang tanggal tersebut.
                                     @else

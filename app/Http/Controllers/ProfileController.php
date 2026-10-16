@@ -3,13 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Services\ImageUploadService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Support\Facades\Redirect;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -28,7 +28,7 @@ class ProfileController extends Controller
     /**
      * Update the user's profile information.
      */
-    public function update(Request $request)
+    public function update(Request $request, ImageUploadService $images)
     {
         $user = $request->user();
 
@@ -36,19 +36,32 @@ class ProfileController extends Controller
             'name'     => ['required', 'string', 'max:255'],
             'username' => ['required', 'string', 'max:255', Rule::unique('users', 'username')->ignore($user->id)],
             'email'    => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'photo'    => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
-        ]);
+            'photo'    => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+        ], $this->imageValidationMessages(['photo' => 'Foto']));
 
+        $oldPhotoPath = $user->photo;
+        $newPhotoPath = null;
         if ($request->hasFile('photo')) {
-            if ($user->photo) {
-                Storage::disk('public')->delete($user->photo);
-            }
-            $validated['photo'] = $request->file('photo')->store('users', 'public');
+            $newPhotoPath = $this->storeImage(
+                $request->file('photo'),
+                'users',
+                'photo',
+                ['max_dimension' => 512]
+            );
+            $validated['photo'] = $newPhotoPath;
         } else {
             unset($validated['photo']);
         }
 
-        $user->update($validated);
+        try {
+            $user->update($validated);
+        } catch (\Throwable $exception) {
+            $images->deleteIfUnreferenced($newPhotoPath);
+            throw $exception;
+        }
+        if ($newPhotoPath && $oldPhotoPath !== $newPhotoPath) {
+            $images->deleteIfUnreferenced($oldPhotoPath);
+        }
 
         return redirect()->back()->with('success', 'Profil berhasil diperbarui.');
     }

@@ -1,4 +1,20 @@
 import './bootstrap';
 import './data-tables';
+import './report-excel-download';
 
 import './alpine';
+
+document.addEventListener('submit', (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-image-upload')) {
+        return;
+    }
+
+    const submitButton = form.querySelector('button[type="submit"]');
+    if (!submitButton) {
+        return;
+    }
+
+    submitButton.disabled = true;
+    submitButton.textContent = 'Mengunggah dan memproses gambar...';
+});

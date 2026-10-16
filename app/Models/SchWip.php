@@ -3,8 +3,109 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SchWip extends Model
 {
-    //
+    public const TYPE_REGULAR = 'REGULAR';
+
+    public const TYPE_TRIAL = 'TRIAL';
+
+    protected $fillable = [
+        'schwip_id',
+        'wip_type',
+        'start',
+        'finish',
+        'no_setting',
+        'wip_code',
+        'roll',
+        'meter',
+        'actual',
+        'keterangan',
+        'foam_code',
+        'type_foam',
+        'qty_foam',
+        'width',
+        'thickness',
+        'scrim',
+        'scrim_width',
+        'wip_ft',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'start' => 'datetime',
+            'finish' => 'datetime',
+            'roll' => 'integer',
+            'meter' => 'decimal:3',
+            'actual' => 'decimal:3',
+            'actual_roll' => 'integer',
+            'actual_meter' => 'decimal:3',
+        ];
+    }
+
+    public function getStatusAttribute(): string
+    {
+        $actual = (int) $this->actual_roll > 0
+            ? (float) $this->actual_meter
+            : (float) $this->actual;
+        $target = (float) $this->meter;
+
+        if ($target > 0 && $actual >= $target) {
+            return 'Selesai';
+        }
+
+        if ($actual > 0) {
+            return 'Sedang jalan';
+        }
+
+        if ($this->finish) {
+            return 'Selesai';
+        }
+
+        if ($this->start) {
+            return 'Sedang jalan';
+        }
+
+        return 'Belum jalan';
+    }
+
+    public function getMeterDisplayAttribute(): string
+    {
+        return $this->formatDecimal($this->meter);
+    }
+
+    public function getActualDisplayAttribute(): string
+    {
+        return $this->formatDecimal($this->actual);
+    }
+
+    public function getActualMeterDisplayAttribute(): string
+    {
+        return $this->formatDecimal($this->actual_meter);
+    }
+
+    private function formatDecimal(mixed $value): string
+    {
+        $formatted = rtrim(rtrim(number_format((float) $value, 3, '.', ''), '0'), '.');
+
+        return $formatted === '' ? '0' : $formatted;
+    }
+
+    public function header(): BelongsTo
+    {
+        return $this->belongsTo(SchWipHeader::class, 'schwip_id', 'wip_id');
+    }
+
+    public function scans(): HasMany
+    {
+        return $this->hasMany(JoinFoamScan::class, 'wip_schedule_item_id');
+    }
+
+    public function isTrial(): bool
+    {
+        return $this->wip_type === self::TYPE_TRIAL;
+    }
 }

@@ -32,15 +32,18 @@
             <h3 class="text-base font-medium text-gray-800 dark:text-white/90">
                 Daftar Absensi Karyawan
             </h3>
-            @can('attendance.create')
-            <button type="button" @click="$dispatch('open-create-attendance')"
-                class="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-600">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path d="M12 5v14m-7-7h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-                </svg>
-                Tambah Absensi
-            </button>
-            @endcan
+            <div class="flex flex-wrap items-center gap-3">
+                @can('attendance.create')
+                <button type="button" @click="$dispatch('open-create-attendance')"
+                    class="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-600">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M12 5v14m-7-7h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                    </svg>
+                    Tambah Absensi
+                </button>
+                @endcan
+                <x-report-export-button :url="route('export.attendance')" />
+            </div>
         </div>
         <div class="p-5 border-t border-gray-100 dark:border-gray-800 sm:p-6">
             @if (session('success'))
@@ -50,7 +53,7 @@
             </div>
             @endif
             {{-- FILTER TANGGAL --}}
-            <x-date-filter :action="route('attendance')" />
+            <x-date-filter :action="route('attendance')" :export-url="route('export.attendance')" />
             <!-- ====== Table Six Start -->
             <div
                 class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
@@ -183,6 +186,7 @@
                                         @endif
                                     </p>
                                 </td>
+                                @canany(['attendance.edit', 'attendance.delete'])
                                 <td class="px-5 py-4 sm:px-6">
                                     @can('attendance.edit')
                                     @php
@@ -231,6 +235,7 @@
                                     </form>
                                     @endcan
                                 </td>
+                                @endcanany
                             </tr>
                             @empty
                             <tr data-datatable-empty-state>

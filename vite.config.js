@@ -10,6 +10,7 @@ export default defineConfig({
                 'resources/css/dashboard.css',
                 'resources/js/dashboard.js',
                 'resources/js/alpine.js',
+                'resources/js/foam-receiving.js',
             ],
             refresh: true,
         }),

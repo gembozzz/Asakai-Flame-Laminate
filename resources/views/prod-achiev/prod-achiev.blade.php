@@ -33,15 +33,18 @@
             <h3 class="text-base font-medium text-gray-800 dark:text-white/90">
                 Daftar Pencapaian Produksi
             </h3>
-            @can('prod-achiev.create')
-            <button type="button" @click="$dispatch('open-create-prod-achiev')" aria-label="Tambah Pencapaian Produksi"
-                class="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-600">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path d="M12 5v14m-7-7h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-                </svg>
-                Tambah Pencapaian Produksi
-            </button>
-            @endcan
+            <div class="flex flex-wrap items-center gap-3">
+                @can('prod-achiev.create')
+                <button type="button" @click="$dispatch('open-create-prod-achiev')" aria-label="Tambah Pencapaian Produksi"
+                    class="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-600">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M12 5v14m-7-7h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                    </svg>
+                    Tambah Pencapaian Produksi
+                </button>
+                @endcan
+                <x-report-export-button :url="route('export.production-achievement')" />
+            </div>
         </div>
         <div class="p-5 border-t border-gray-100 dark:border-gray-800 sm:p-6">
             @if (session('success'))
@@ -51,7 +54,7 @@
             </div>
             @endif
             {{-- FILTER TANGGAL --}}
-            <x-date-filter :action="route('prod-achiev')" />
+            <x-date-filter :action="route('prod-achiev')" :export-url="route('export.production-achievement')" />
             <!-- ====== Table Six Start -->
             <div
                 class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
@@ -129,16 +132,17 @@
                                     </p>
                                     @endif
                                 </td>
+                                @canany(['prod-achiev.edit', 'prod-achiev.delete'])
                                 <td class="px-5 py-4 sm:px-6">
                                     @can('prod-achiev.edit')
                                     @php
-                                        $editPayloadJson = json_encode([
-                                            'id' => $prodAchiev->id,
-                                            'prod_date' => $prodAchiev->prod_date,
-                                            'prod_target' => $prodAchiev->prod_target,
-                                            'prod_realization' => $prodAchiev->prod_realization,
-                                            'prod_variance' => $prodAchiev->prod_variance,
-                                        ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP);
+                                    $editPayloadJson = json_encode([
+                                    'id' => $prodAchiev->id,
+                                    'prod_date' => $prodAchiev->prod_date,
+                                    'prod_target' => $prodAchiev->prod_target,
+                                    'prod_realization' => $prodAchiev->prod_realization,
+                                    'prod_variance' => $prodAchiev->prod_variance,
+                                    ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP);
                                     @endphp
                                     <button type="button" data-datatable-edit-event="open-update-prod-achiev"
                                         data-datatable-edit-payload="{{ $editPayloadJson }}"
@@ -176,6 +180,7 @@
                                     </form>
                                     @endcan
                                 </td>
+                                @endcanany
                             </tr>
                             @empty
                             <tr data-datatable-empty-state>

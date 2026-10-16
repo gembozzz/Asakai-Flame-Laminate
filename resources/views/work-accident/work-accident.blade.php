@@ -162,6 +162,7 @@
                                         {{$workAccident->type_of_injury}}
                                     </p>
                                 </td>
+                                @canany(['work-accident.edit', 'work-accident.delete'])
                                 <td class="px-5 py-4 sm:px-6">
                                     @can('work-accident.edit')
                                     @php
@@ -216,6 +217,7 @@
                                     </form>
                                     @endcan
                                 </td>
+                                @endcanany
                             </tr>
                             @empty
                             <tr data-datatable-empty-state>

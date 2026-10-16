@@ -4,8 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Employee;
 use App\Models\WorkAccident;
+use App\Services\ImageUploadService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 
 class WorkAccidentController extends Controller
 {
@@ -63,7 +63,7 @@ class WorkAccidentController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(Request $request, ImageUploadService $images)
     {
         $validated = $request->validate([
             'employee_id' => ['required', 'exists:employees,id',],
@@ -74,16 +74,23 @@ class WorkAccidentController extends Controller
             'type_of_injury' => ['nullable', 'string', 'max:255'],
             'treatment' => ['nullable', 'string', 'max:255'],
             'status' => ['nullable', 'string', 'max:255'],
-            'accident_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
-        ]);
+            'accident_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+        ], $this->imageValidationMessages(['accident_photo' => 'Foto kejadian']));
 
-        if ($request->hasFile('accident_photo')) {
-            $validated['accident_photo'] = $request->file('accident_photo')->store('accident-photos', 'public');
+        $photoPath = $request->hasFile('accident_photo')
+            ? $this->storeImage($request->file('accident_photo'), 'accident-photos', 'accident_photo')
+            : null;
+        if ($photoPath) {
+            $validated['accident_photo'] = $photoPath;
         }
-
         $validated['user_id'] = auth()->id();
 
-        WorkAccident::create($validated);
+        try {
+            WorkAccident::create($validated);
+        } catch (\Throwable $exception) {
+            $images->deleteIfUnreferenced($photoPath);
+            throw $exception;
+        }
 
         return redirect()->route('work-accident')->with('success', 'Work accident report created successfully.');
     }
@@ -107,7 +114,7 @@ class WorkAccidentController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, WorkAccident $workAccident)
+    public function update(Request $request, WorkAccident $workAccident, ImageUploadService $images)
     {
         $validated = $request->validate([
             'employee_id' => ['required', 'exists:employees,id',],
@@ -118,18 +125,25 @@ class WorkAccidentController extends Controller
             'type_of_injury' => ['nullable', 'string', 'max:255'],
             'treatment' => ['nullable', 'string', 'max:255'],
             'status' => ['nullable', 'string', 'max:255'],
-            'accident_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
-        ]);
+            'accident_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+        ], $this->imageValidationMessages(['accident_photo' => 'Foto kejadian']));
 
+        $oldPhotoPath = $workAccident->accident_photo;
+        $newPhotoPath = null;
         if ($request->hasFile('accident_photo')) {
-            if ($workAccident->accident_photo && Storage::disk('public')->exists($workAccident->accident_photo)) {
-                Storage::disk('public')->delete($workAccident->accident_photo);
-            }
-
-            $validated['accident_photo'] = $request->file('accident_photo')->store('accident-photos', 'public');
+            $newPhotoPath = $this->storeImage($request->file('accident_photo'), 'accident-photos', 'accident_photo');
+            $validated['accident_photo'] = $newPhotoPath;
         }
 
-        $workAccident->update($validated);
+        try {
+            $workAccident->update($validated);
+        } catch (\Throwable $exception) {
+            $images->deleteIfUnreferenced($newPhotoPath);
+            throw $exception;
+        }
+        if ($newPhotoPath && $oldPhotoPath !== $newPhotoPath) {
+            $images->deleteIfUnreferenced($oldPhotoPath);
+        }
 
         return redirect()->route('work-accident')->with('success', 'Work accident report updated successfully.');
     }
@@ -139,8 +153,9 @@ class WorkAccidentController extends Controller
      */
     public function destroy(WorkAccident $workAccident)
     {
-        $workAccident->accident_photo && Storage::disk('public')->delete($workAccident->accident_photo);
+        $photoPath = $workAccident->accident_photo;
         $workAccident->delete();
+        $this->deleteImageIfUnreferenced($photoPath);
 
         return redirect()->route('work-accident')->with('success', 'Work accident report deleted successfully.');
     }

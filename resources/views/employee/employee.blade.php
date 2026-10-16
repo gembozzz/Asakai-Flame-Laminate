@@ -129,6 +129,7 @@
                                         {{ $employee->departement }}
                                     </p>
                                 </td>
+                                @canany(['employee.edit', 'employee.delete'])
                                 <td class="px-5 py-4 sm:px-6">
                                     @can('employee.edit')
                                     @php
@@ -138,8 +139,8 @@
                                     'nik' => $employee->nik,
                                     'departement' => $employee->departement,
                                     'employee_photo' => $employee->employee_photo
-                                        ? asset('storage/' . $employee->employee_photo)
-                                        : null,
+                                    ? asset('storage/' . $employee->employee_photo)
+                                    : null,
                                     ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP);
                                     @endphp
                                     <button type="button" data-datatable-edit-event="open-update-employee"
@@ -179,6 +180,7 @@
                                     </form>
                                     @endcan
                                 </td>
+                                @endcanany
                             </tr>
                             @empty
                             <tr data-datatable-empty-state>

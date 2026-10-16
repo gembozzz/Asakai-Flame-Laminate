@@ -197,7 +197,7 @@
                 {{-- FORM --}}
                 {{-- ===================================================== --}}
 
-                <form method="POST" action="{{ route('outflow-defect.store') }}" enctype="multipart/form-data"
+                <form method="POST" action="{{ route('outflow-defect.store') }}" enctype="multipart/form-data" data-image-upload
                     class="min-h-0 flex-1 overflow-y-auto">
 
                     @csrf
@@ -482,7 +482,7 @@
                                         </p>
 
                                         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                            JPG, PNG, WEBP · maks. 10 foto · 2 MB per foto
+                                            JPG, PNG, WEBP · maks. 10 foto · 10 MB per foto · Gambar akan dikecilkan otomatis
                                         </p>
                                     </div>
 

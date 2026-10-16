@@ -118,6 +118,7 @@
                                         {{ $ppe->ppe_description }}
                                     </p>
                                 </td>
+                                @canany(['ppe.edit', 'ppe.delete'])
                                 <td class="px-5 py-4 sm:px-6">
                                     @can('ppe.edit')
                                     @php
@@ -166,6 +167,7 @@
                                     </form>
                                     @endcan
                                 </td>
+                                @endcanany
                             </tr>
                             @empty
                             <tr data-datatable-empty-state>

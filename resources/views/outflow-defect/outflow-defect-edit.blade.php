@@ -128,8 +128,8 @@
 
     openUpdateOutflowDefect(data) {
         this.updateId = data.id;
-        this.lotProduction = data.lot_production ?? '';
-        this.rejectDate = data.finding_date ?? '';
+        this.lotProduction = String(data.lot_production ?? '').slice(0, 10);
+        this.rejectDate = String(data.finding_date ?? '').slice(0, 10);
         this.defectType = data.defect_type ?? '';
         this.defectQty = data.defect_qty ?? '';
         this.status = data.status ?? '';
@@ -217,7 +217,7 @@
                     </div>
                 </div>
 
-                <form method="POST" :action="updateId ? '{{ url('outflow-defect') }}/' + updateId : '#'"
+                <form method="POST" :action="updateId ? '{{ url('outflow-defect') }}/' + updateId : '#'" data-image-upload
                     enctype="multipart/form-data" class="min-h-0 flex-1 overflow-y-auto">
                     @csrf
                     @method('PUT')
@@ -429,7 +429,7 @@
                                         </p>
 
                                         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                            Foto baru akan ditambahkan · JPG, PNG, WEBP · 2 MB per foto
+                                            Foto baru akan ditambahkan · JPG, PNG, WEBP · 10 MB per foto · Gambar akan dikecilkan otomatis
                                         </p>
                                     </div>
 

@@ -1,0 +1,594 @@
+@extends('layouts.app')
+
+@section('title', 'Join Foam | Asakai Flame Laminate')
+
+@section('content')
+<div class="mb-6">
+    <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">Join Foam</h2>
+    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Scan schedule lalu scan barcode foam untuk mencatat hasil
+        produksi.</p>
+</div>
+
+<input id="join-foam-csrf" type="hidden" value="{{ csrf_token() }}">
+
+<div id="join-foam-notice" class="mb-5 hidden rounded-lg border px-4 py-3 text-sm" role="status" aria-live="polite">
+</div>
+
+<section id="schedule-scan-section"
+    class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/3 sm:p-6">
+    <form id="schedule-scan-form" class="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div class="w-full sm:max-w-xl">
+            <label for="schedule-code" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Scan QR
+                Schedule</label>
+            <input id="schedule-code" name="schedule_code" type="text" autofocus autocomplete="off"
+                placeholder="Scan atau masukkan kode schedule, contoh wip-261014"
+                class="h-12 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-base text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+                required>
+        </div>
+        <button id="schedule-submit" type="submit"
+            class="inline-flex h-12 items-center justify-center rounded-lg bg-brand-500 px-5 text-sm font-medium text-white transition hover:bg-brand-600 disabled:cursor-wait disabled:opacity-60">
+            Buka Schedule
+        </button>
+    </form>
+</section>
+
+<section id="schedule-content"
+    class="mt-6 hidden overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
+    <div class="flex flex-wrap items-start justify-between gap-3 px-5 py-4 sm:px-6 sm:py-5">
+        <div>
+            <div class="flex flex-wrap items-center gap-2">
+                <h3 id="schedule-heading" class="text-lg font-semibold capitalize text-gray-800 dark:text-white/90">
+                </h3>
+            </div>
+            <p id="schedule-summary" class="mt-1 text-sm text-gray-500 dark:text-gray-400"></p>
+        </div>
+        <button id="change-schedule" type="button"
+            class="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">
+            Ganti Schedule
+        </button>
+    </div>
+
+    <div id="schedule-empty"
+        class="mx-5 mb-5 hidden rounded-xl border border-dashed border-gray-300 bg-white p-6 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-white/3 dark:text-gray-400 sm:mx-6">
+        Schedule ini belum memiliki baris WIP.
+    </div>
+
+    <div id="schedule-table-container"
+        class="hidden min-w-0 px-5 pb-5 sm:px-6 sm:pb-6">
+        <div
+            class="custom-scrollbar data-table-scroll-wrapper min-w-0 overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
+            <table id="join-foam-table" class="w-full whitespace-nowrap" style="min-width: 1600px;" data-datatable
+                data-datatable-scroll data-datatable-no-search data-datatable-top-end="#join-foam-scan-toolbar"
+                data-datatable-page-length="10">
+                <thead>
+                    <tr class="border-b border-gray-100 dark:border-gray-800">
+                        <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p>
+                        </th>
+                        <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Tipe</p>
+                        </th>
+                        <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">WIP Code</p>
+                        </th>
+                        {{-- <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Foam Code</p>
+                        </th> --}}
+                        <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Type Foam</p>
+                        </th>
+                        <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty Foam</p>
+                        </th>
+                        <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Width</p>
+                        </th>
+                        <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Thickness</p>
+                        </th>
+                        <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Scrim</p>
+                        </th>
+                        <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Scrim Width</p>
+                        </th>
+                        <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">FT</p>
+                        </th>
+                        <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Roll</p>
+                        </th>
+                        <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Meter</p>
+                        </th>
+                        <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aktual</p>
+                        </th>
+                        <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Keterangan</p>
+                        </th>
+                        <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Status</p>
+                        </th>
+                        <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aksi</p>
+                        </th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<div id="join-foam-scan-toolbar" class="w-full min-w-[18rem] sm:w-[26rem]">
+    <form id="foam-scan-form" class="flex items-end gap-2">
+        <div class="min-w-0 flex-1">
+            <label for="foam-barcode" class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Scan
+                Barcode Foam</label>
+            <input id="foam-barcode" name="barcode" type="text" autocomplete="off" disabled
+                placeholder="Scan barcode foam di sini..."
+                class="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 disabled:cursor-not-allowed disabled:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:disabled:bg-gray-800">
+        </div>
+        <button id="foam-scan-submit" type="submit" disabled
+            class="inline-flex h-10 shrink-0 items-center justify-center rounded-lg bg-brand-500 px-3 text-xs font-medium text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50">
+            Scan
+        </button>
+    </form>
+</div>
+
+<div id="join-foam-history-modal"
+    class="fixed inset-0 z-[999999] hidden items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6"
+    role="dialog" aria-modal="true" aria-labelledby="join-foam-history-title">
+    <section
+        class="relative my-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
+        <header
+            class="flex shrink-0 items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
+            <div>
+                <h2 id="join-foam-history-title" class="text-lg font-semibold text-gray-800 dark:text-white/90">Riwayat
+                    Scan</h2>
+                <p id="join-foam-history-subtitle" class="mt-1 text-sm text-gray-500 dark:text-gray-400"></p>
+            </div>
+            <button id="close-join-foam-history" type="button" aria-label="Tutup riwayat scan"
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-white">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                </svg>
+            </button>
+        </header>
+        <div class="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
+            <div class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                <table class="w-full min-w-[34rem] text-left">
+                    <thead class="bg-gray-50 dark:bg-gray-800/50">
+                        <tr>
+                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Produksi</th>
+                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Aktual (m)</th>
+                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Jam Scan</th>
+                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="join-foam-history-rows" class="divide-y divide-gray-100 dark:divide-gray-800"></tbody>
+                </table>
+            </div>
+            <p id="join-foam-history-empty" class="hidden py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                Belum ada scan untuk baris WIP ini.</p>
+        </div>
+    </section>
+</div>
+
+<script>
+    (() => {
+        const csrfToken = document.getElementById('join-foam-csrf').value;
+        const notice = document.getElementById('join-foam-notice');
+        const scheduleSection = document.getElementById('schedule-scan-section');
+        const scheduleForm = document.getElementById('schedule-scan-form');
+        const scheduleInput = document.getElementById('schedule-code');
+        const scheduleSubmit = document.getElementById('schedule-submit');
+        const scheduleContent = document.getElementById('schedule-content');
+        const scheduleHeading = document.getElementById('schedule-heading');
+        const scheduleSummary = document.getElementById('schedule-summary');
+        const scheduleEmpty = document.getElementById('schedule-empty');
+        const tableContainer = document.getElementById('schedule-table-container');
+        const table = document.getElementById('join-foam-table');
+        const scanForm = document.getElementById('foam-scan-form');
+        const scanInput = document.getElementById('foam-barcode');
+        const scanSubmit = document.getElementById('foam-scan-submit');
+        const historyModal = document.getElementById('join-foam-history-modal');
+        const historySubtitle = document.getElementById('join-foam-history-subtitle');
+        const historyRows = document.getElementById('join-foam-history-rows');
+        const historyEmpty = document.getElementById('join-foam-history-empty');
+        const scheduleEndpoint = @json(route('join-foam.schedule'));
+        const scanEndpoint = @json(route('join-foam.scan'));
+        const deleteEndpoint = @json(url('/production/join-foam/scan'));
+        const canDeleteScans = @json(auth()->user()->can('join-foam.scan-delete'));
+        let schedule = null;
+        let summary = null;
+        let itemsById = new Map();
+        let rowIndexesById = new Map();
+        let dataTable = null;
+        let historyItemId = null;
+        let noticeTimeout = null;
+        let focusAfterScanTimer = null;
+
+        table.addEventListener('datatable:initialized', (event) => {
+            dataTable = event.detail.dataTable;
+            dataTable.on('draw', updateVisibleRows);
+        }, { once: true });
+
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, (character) => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            })[character]);
+        }
+
+        function formatNumber(value) {
+            return Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 3 });
+        }
+
+        function statusBadge(status) {
+            if (status === 'Selesai') {
+                return '<span class="inline-flex rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-500/10 dark:text-success-400">Selesai</span>';
+            }
+            if (status === 'Berjalan') {
+                return '<span class="inline-flex rounded-full bg-warning-50 px-2.5 py-1 text-xs font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">Berjalan</span>';
+            }
+            return '<span class="inline-flex rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">Belum mulai</span>';
+        }
+
+        function showNotice(message, type) {
+            window.clearTimeout(noticeTimeout);
+            notice.textContent = message;
+            notice.className = type === 'success'
+                ? 'mb-5 rounded-lg border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-400'
+                : 'mb-5 rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400';
+            noticeTimeout = window.setTimeout(() => notice.classList.add('hidden'), 4500);
+        }
+
+        function flashInput(type) {
+            scanInput.classList.remove('join-foam-scan-success', 'join-foam-scan-error');
+            void scanInput.offsetWidth;
+            scanInput.classList.add(type === 'success' ? 'join-foam-scan-success' : 'join-foam-scan-error');
+            window.setTimeout(() => scanInput.classList.remove('join-foam-scan-success', 'join-foam-scan-error'), 1500);
+        }
+
+        async function sendJson(url, method, payload) {
+            const response = await fetch(url, {
+                method,
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken
+                },
+                body: payload ? JSON.stringify(payload) : undefined
+            });
+            const contentType = response.headers.get('content-type') || '';
+            if (!contentType.includes('application/json')) {
+                throw new Error('Server tidak mengembalikan respons JSON. Periksa sesi login dan konfigurasi endpoint.');
+            }
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data.message || 'Permintaan gagal diproses.');
+            }
+            return data;
+        }
+
+        function renderRow(item) {
+            return [
+                '',
+                item.wip_type === 'TRIAL'
+                    ? '<span class="inline-flex rounded-full bg-warning-50 px-2.5 py-1 text-xs font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">TRIAL</span>'
+                    : '<span class="inline-flex rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-400">REGULAR</span>',
+                `<span class="font-medium text-gray-800 dark:text-white/90">${escapeHtml(item.wip_code || '-')}</span>`,
+                // `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.foam_code || '-')}</span>`,
+                `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.type_foam || '-')}</span>`,
+                `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.qty_foam ?? '-')}</span>`,
+                `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.width ?? '-')}</span>`,
+                `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.thickness ?? '-')}</span>`,
+                `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.scrim || '-')}</span>`,
+                `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.scrim_width ?? '-')}</span>`,
+                `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.ft ?? '-')}</span>`,
+                `<span class="text-gray-800 dark:text-white/90">${formatNumber(item.actual_roll)} / ${formatNumber(item.target_roll)}</span>`,
+                `<span class="text-gray-800 dark:text-white/90">${formatNumber(item.target_meter)}</span>`,
+                `<span class="text-gray-800 dark:text-white/90">${formatNumber(item.actual_meter)}</span>`,
+                `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.keterangan || '-')}</span>`,
+                statusBadge(item.status),
+                `<button type="button" data-history-item-id="${escapeHtml(item.id)}" class="inline-flex items-center rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">Riwayat</button>`
+            ];
+        }
+
+        function updateSummary() {
+            if (!schedule || !summary) {
+                return;
+            }
+            scheduleSummary.textContent = `${schedule.wip_id} · ${summary.wip_count} WIP · Roll scan: ${formatNumber(summary.actual_roll)} / ${formatNumber(summary.target_roll)} · Total meter: ${formatNumber(summary.actual_meter)} / ${formatNumber(summary.target_meter)}`;
+        }
+
+        function updateVisibleRows() {
+            if (!dataTable) {
+                return;
+            }
+            const info = dataTable.page.info();
+            dataTable.rows({ page: 'current' }).nodes().each((row, index) => {
+                const numberCell = row.cells[0];
+                if (numberCell) {
+                    numberCell.textContent = String(info.start + index + 1);
+                }
+                const item = itemsById.get(Number(row.querySelector('[data-history-item-id]')?.dataset.historyItemId));
+                row.classList.toggle('join-foam-row-complete', item?.status === 'Selesai');
+            });
+        }
+
+        function updateTableRow(item, highlight = false) {
+            itemsById.set(Number(item.id), item);
+            const rowIndex = rowIndexesById.get(Number(item.id));
+            if (rowIndex === undefined || !dataTable) {
+                return;
+            }
+
+            dataTable.row(rowIndex).data(renderRow(item));
+            const orderedIndexes = dataTable.rows({ order: 'applied', search: 'applied' }).indexes().toArray();
+            const displayPosition = orderedIndexes.indexOf(rowIndex);
+            if (displayPosition >= 0) {
+                dataTable.page(Math.floor(displayPosition / dataTable.page.len())).draw(false);
+            } else {
+                dataTable.draw(false);
+            }
+
+            if (highlight) {
+                const row = dataTable.row(rowIndex).node();
+                if (row) {
+                    row.classList.remove('join-foam-row-highlight');
+                    void row.offsetWidth;
+                    row.classList.add('join-foam-row-highlight');
+                    window.setTimeout(() => row.classList.remove('join-foam-row-highlight'), 1800);
+                }
+            }
+        }
+
+        function renderHistory(item) {
+            historyRows.innerHTML = item.scans.map((scan) => `
+                <tr>
+                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${escapeHtml(scan.lot_produksi)}</td>
+                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${formatNumber(scan.aktual)}</td>
+                    <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${escapeHtml(scan.scanned_at || '-')}</td>
+                    <td class="px-4 py-3 text-sm">
+                        ${canDeleteScans
+                            ? `<button type="button" data-delete-scan-id="${escapeHtml(scan.id)}" class="inline-flex items-center rounded-lg border border-error-200 px-3 py-1.5 text-xs font-medium text-error-600 transition hover:bg-error-50 dark:border-error-500/30 dark:text-error-400 dark:hover:bg-error-500/10">Hapus</button>`
+                            : '<span class="text-gray-400">-</span>'}
+                    </td>
+                </tr>
+            `).join('');
+            historyEmpty.classList.toggle('hidden', item.scans.length > 0);
+        }
+
+        function openHistory(item) {
+            historyItemId = Number(item.id);
+            historySubtitle.textContent = `${item.wip_code || '-'} · Foam Code ${item.foam_code || '-'}`;
+            renderHistory(item);
+            historyModal.classList.remove('hidden');
+            historyModal.classList.add('flex');
+            document.body.classList.add('overflow-hidden');
+        }
+
+        function closeHistory() {
+            historyModal.classList.add('hidden');
+            historyModal.classList.remove('flex');
+            document.body.classList.remove('overflow-hidden');
+            historyItemId = null;
+        }
+
+        scheduleForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const scheduleCode = scheduleInput.value.trim();
+            if (!scheduleCode) {
+                scheduleInput.focus();
+                return;
+            }
+
+            scheduleSubmit.disabled = true;
+            scheduleSubmit.textContent = 'Memuat...';
+            try {
+                const data = await sendJson(scheduleEndpoint, 'POST', { schedule_code: scheduleCode });
+                schedule = data.schedule;
+                summary = data.summary;
+                itemsById = new Map(data.items.map((item) => [Number(item.id), item]));
+                rowIndexesById.clear();
+                scheduleHeading.textContent = data.schedule.schedule_title || data.schedule.wip_id;
+                updateSummary();
+                scheduleSection.classList.add('hidden');
+                scheduleContent.classList.remove('hidden');
+                scheduleEmpty.classList.toggle('hidden', data.items.length > 0);
+                tableContainer.classList.toggle('hidden', data.items.length === 0);
+
+                if (dataTable) {
+                    dataTable.clear();
+                    data.items.forEach((item) => {
+                        const row = dataTable.row.add(renderRow(item));
+                        rowIndexesById.set(Number(item.id), row.index());
+                    });
+                    dataTable.draw(false);
+                    dataTable.columns.adjust();
+                }
+
+                scanInput.disabled = data.items.length === 0;
+                scanSubmit.disabled = data.items.length === 0;
+                scanInput.value = '';
+                if (data.items.length > 0) {
+                    window.setTimeout(() => scanInput.focus(), 50);
+                }
+                showNotice(`Schedule ${data.schedule.wip_id} berhasil dimuat.`, 'success');
+            } catch (error) {
+                showNotice(error.message, 'error');
+                scheduleInput.select();
+                scheduleInput.focus();
+            } finally {
+                scheduleSubmit.disabled = false;
+                scheduleSubmit.textContent = 'Buka Schedule';
+            }
+        });
+
+        scanForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const barcode = scanInput.value.trim();
+            if (!barcode || !schedule || scanInput.disabled) {
+                return;
+            }
+
+            window.clearTimeout(focusAfterScanTimer);
+            scanInput.disabled = true;
+            scanSubmit.disabled = true;
+            try {
+                const data = await sendJson(scanEndpoint, 'POST', {
+                    schedule_code: schedule.wip_id,
+                    barcode
+                });
+                updateTableRow(data.item, true);
+                summary = data.summary;
+                updateSummary();
+                if (historyItemId === Number(data.item.id)) {
+                    renderHistory(data.item);
+                }
+                showNotice(data.message, 'success');
+                flashInput('success');
+            } catch (error) {
+                showNotice(error.message, 'error');
+                flashInput('error');
+            } finally {
+                scanInput.value = '';
+                scanInput.disabled = false;
+                scanSubmit.disabled = false;
+                focusAfterScanTimer = window.setTimeout(() => scanInput.focus(), 0);
+            }
+        });
+
+        table.addEventListener('click', (event) => {
+            const button = event.target.closest('[data-history-item-id]');
+            if (!button) {
+                return;
+            }
+            const item = itemsById.get(Number(button.dataset.historyItemId));
+            if (item) {
+                openHistory(item);
+            }
+        });
+
+        historyRows.addEventListener('click', async (event) => {
+            const button = event.target.closest('[data-delete-scan-id]');
+            if (!button || !window.confirm('Hapus scan ini dan hitung ulang progres WIP?')) {
+                return;
+            }
+            button.disabled = true;
+            try {
+                const data = await sendJson(`${deleteEndpoint}/${encodeURIComponent(button.dataset.deleteScanId)}`, 'DELETE');
+                updateTableRow(data.item, true);
+                summary = data.summary;
+                updateSummary();
+                renderHistory(data.item);
+                showNotice(data.message, 'success');
+                flashInput('success');
+            } catch (error) {
+                button.disabled = false;
+                showNotice(error.message, 'error');
+                flashInput('error');
+            }
+        });
+
+        document.getElementById('close-join-foam-history').addEventListener('click', closeHistory);
+        historyModal.addEventListener('click', (event) => {
+            if (event.target === historyModal) {
+                closeHistory();
+            }
+        });
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && !historyModal.classList.contains('hidden')) {
+                closeHistory();
+            }
+        });
+
+        document.getElementById('change-schedule').addEventListener('click', () => {
+            schedule = null;
+            summary = null;
+            itemsById.clear();
+            rowIndexesById.clear();
+            closeHistory();
+            if (dataTable) {
+                dataTable.clear().draw(false);
+            }
+            scheduleContent.classList.add('hidden');
+            scheduleTypeBadge.classList.add('hidden');
+            scheduleSection.classList.remove('hidden');
+            scheduleInput.value = '';
+            scanInput.value = '';
+            scanInput.disabled = true;
+            scanSubmit.disabled = true;
+            scheduleInput.focus();
+            notice.classList.add('hidden');
+        });
+    })();
+</script>
+<style>
+    .join-foam-row-highlight td {
+        animation: join-foam-row-flash 1.8s ease-out;
+    }
+
+    .join-foam-row-complete td {
+        background-color: rgb(240 253 244 / 0.75);
+    }
+
+    .dark .join-foam-row-complete td {
+        background-color: rgb(20 83 45 / 0.2);
+    }
+
+    .join-foam-scan-success {
+        animation: join-foam-input-success 1.5s ease-out;
+    }
+
+    .join-foam-scan-error {
+        animation: join-foam-input-error 1.5s ease-out;
+    }
+
+    @keyframes join-foam-row-flash {
+
+        0%,
+        65% {
+            background-color: rgb(187 247 208 / 0.95);
+        }
+
+        100% {
+            background-color: transparent;
+        }
+    }
+
+    @keyframes join-foam-input-success {
+
+        0%,
+        65% {
+            border-color: rgb(34 197 94);
+            box-shadow: 0 0 0 3px rgb(34 197 94 / 0.2);
+        }
+
+        100% {
+            border-color: rgb(209 213 219);
+            box-shadow: none;
+        }
+    }
+
+    @keyframes join-foam-input-error {
+
+        0%,
+        65% {
+            border-color: rgb(239 68 68);
+            box-shadow: 0 0 0 3px rgb(239 68 68 / 0.2);
+        }
+
+        100% {
+            border-color: rgb(209 213 219);
+            box-shadow: none;
+        }
+    }
+</style>
+@endsection
