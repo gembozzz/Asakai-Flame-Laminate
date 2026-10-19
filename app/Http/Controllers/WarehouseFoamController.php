@@ -128,6 +128,8 @@ class WarehouseFoamController extends Controller
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'status' => ['nullable', 'in:in_stock,issued'],
+            'foam_code' => ['nullable', 'string', 'max:255'],
+            'lot_foaming' => ['nullable', 'string', 'max:255'],
         ]);
     }
 
@@ -145,6 +147,14 @@ class WarehouseFoamController extends Controller
 
         if (isset($filters['status'])) {
             $query->where('status', $filters['status']);
+        }
+
+        if (isset($filters['foam_code'])) {
+            $query->where('foam_code', $filters['foam_code']);
+        }
+
+        if (isset($filters['lot_foaming'])) {
+            $query->where('lot_foaming', $filters['lot_foaming']);
         }
 
         return $query;

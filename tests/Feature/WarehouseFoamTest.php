@@ -88,6 +88,22 @@ class WarehouseFoamTest extends TestCase
         $this->assertSame(1, $data['summary']['issued_rolls']);
     }
 
+    public function test_query_string_foam_and_lot_filters_are_applied(): void
+    {
+        $this->createFoam(1, 'in_stock', 'FOAM-A', 'LOOPER-A', 'LOT-A', 10, now());
+        $this->createFoam(2, 'in_stock', 'FOAM-A', 'LOOPER-B', 'LOT-B', 15, now());
+
+        $response = app(\App\Http\Controllers\WarehouseFoamController::class)->data(
+            Request::create('/warehouse-foam/data', 'GET', [
+                'foam_code' => 'FOAM-A',
+                'lot_foaming' => 'LOT-B',
+            ]),
+        );
+
+        $this->assertCount(1, $response->getData(true)['items']);
+        $this->assertSame('LOT-B', $response->getData(true)['items'][0]['lot_foaming']);
+    }
+
     public function test_location_can_be_updated_and_is_limited_to_fifty_characters(): void
     {
         $foam = $this->createFoam(1, 'in_stock', 'FOAM-A', 'LOOPER-A', 'FOAMING-A', 10, now());

@@ -267,6 +267,11 @@ class RoleController extends Controller
                 'warehouse-foam.undo-issue',
                 'warehouse-foam.export',
             ],
+
+            'Warehouse Foam Summary' => [
+                'warehouse-foam-summary.view',
+                'warehouse-foam-summary.export',
+            ],
         ];
     }
 }

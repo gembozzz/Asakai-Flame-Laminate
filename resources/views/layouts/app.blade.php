@@ -214,6 +214,7 @@
                 request()->routeIs('sch-prod', 'sch-wip.*') => 'PPIC',
                 request()->routeIs('join-foam', 'join-foam.*', 'join-wip', 'join-fabric', 'maketory') => 'Production',
                 request()->routeIs('foam-receiving.*') => 'Quality',
+                request()->routeIs('warehouse-foam.summary.*') => 'Summary',
                 request()->routeIs('warehouse-foam.*') => 'Warehouse',
                 request()->routeIs('role.index', 'user', 'backup.index', 'settings.version') => 'Setting',
                 default => '',
@@ -791,10 +792,10 @@
                             @canany(['warehouse-fabric.view', 'warehouse-foam.view', 'warehouse-scrim.view'])
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'Warehouse' ? '' : 'Warehouse')"
-                                    class="menu-item group {{ request()->routeIs('warehouse-foam.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    class="menu-item group {{ request()->routeIs('warehouse-foam.index', 'warehouse-foam.data', 'warehouse-foam.update-location', 'warehouse-foam.issue', 'warehouse-foam.undo-issue', 'warehouse-foam.export') ? 'menu-item-active' : 'menu-item-inactive' }}">
 
                                     <!-- Warehouse Icon -->
-                                    <svg class="{{ request()->routeIs('warehouse-foam.*') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                    <svg class="{{ request()->routeIs('warehouse-foam.index', 'warehouse-foam.data', 'warehouse-foam.update-location', 'warehouse-foam.issue', 'warehouse-foam.undo-issue', 'warehouse-foam.export') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
                                         width="24" height="24" viewBox="0 0 24 24" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path fill-rule="evenodd" clip-rule="evenodd"
@@ -829,7 +830,7 @@
                                         <li>
                                             @can('warehouse-foam.view')
                                             <a href="{{ route('warehouse-foam.index') }}"
-                                                class="menu-item group {{ request()->routeIs('warehouse-foam.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                class="menu-item group {{ request()->routeIs('warehouse-foam.index') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Foam
                                             </a>
                                             @endcan
@@ -845,6 +846,43 @@
                                 <!-- Dropdown Menu End -->
                             </li>
                             <!-- Menu Quality -->
+                            @endcanany
+                            @canany(['warehouse-foam-summary.view'])
+                            <li>
+                                <a href="#" @click.prevent="selected = (selected === 'Summary' ? '' : 'Summary')"
+                                    class="menu-item group {{ request()->routeIs('warehouse-foam.summary.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    <svg class="{{ request()->routeIs('warehouse-foam.summary.*') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                        width="24" height="24" viewBox="0 0 24 24" fill="none"
+                                        xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M4 19V5m0 14h16M8 15l3-4 3 2 5-6" stroke="currentColor"
+                                            stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                                    </svg>
+                                    <span class="menu-item-text" :class="sidebarToggle ? 'xl:hidden' : ''">
+                                        Summary
+                                    </span>
+                                    <svg class="menu-item-arrow absolute right-2.5 top-1/2 -translate-y-1/2 stroke-current"
+                                        :class="[selected === 'Summary' ? 'menu-item-arrow-active' : 'menu-item-arrow-inactive', sidebarToggle ? 'lg:hidden' : '']"
+                                        width="20" height="20" viewBox="0 0 20 20" fill="none"
+                                        xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M4.79175 7.39584L10.0001 12.6042L15.2084 7.39585" stroke="currentColor"
+                                            stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                                    </svg>
+                                </a>
+                                <div class="overflow-hidden transform translate"
+                                    :class="selected === 'Summary' ? 'block' : 'hidden'">
+                                    <ul :class="sidebarToggle ? 'xl:hidden' : 'flex'"
+                                        class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
+                                        <li>
+                                            @can('warehouse-foam-summary.view')
+                                            <a href="{{ route('warehouse-foam.summary.index') }}"
+                                                class="menu-item group {{ request()->routeIs('warehouse-foam.summary.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Foam Summary
+                                            </a>
+                                            @endcan
+                                        </li>
+                                    </ul>
+                                </div>
+                            </li>
                             @endcanany
                         </ul>
                     </div>

@@ -20,6 +20,7 @@ use App\Http\Controllers\SchWipController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VersionController;
 use App\Http\Controllers\WarehouseFoamController;
+use App\Http\Controllers\WarehouseFoamSummaryController;
 use App\Http\Controllers\WorkAccidentController;
 use Illuminate\Support\Facades\Route;
 
@@ -198,6 +199,12 @@ Route::middleware('auth')->group(function () {
         Route::post('/{id}/issue', [WarehouseFoamController::class, 'issue'])->middleware('permission:warehouse-foam.issue')->whereNumber('id')->name('issue');
         Route::post('/{id}/undo-issue', [WarehouseFoamController::class, 'undoIssue'])->middleware('permission:warehouse-foam.undo-issue')->whereNumber('id')->name('undo-issue');
         Route::get('/export', [WarehouseFoamController::class, 'export'])->middleware('permission:warehouse-foam.export')->name('export');
+    });
+    Route::prefix('warehouse-foam/summary')->name('warehouse-foam.summary.')->group(function (): void {
+        Route::get('/', [WarehouseFoamSummaryController::class, 'index'])->middleware('permission:warehouse-foam-summary.view')->name('index');
+        Route::get('/data', [WarehouseFoamSummaryController::class, 'data'])->middleware('permission:warehouse-foam-summary.view')->name('data');
+        Route::get('/detail', [WarehouseFoamSummaryController::class, 'detail'])->middleware('permission:warehouse-foam-summary.view')->name('detail');
+        Route::get('/export', [WarehouseFoamSummaryController::class, 'export'])->middleware('permission:warehouse-foam-summary.export')->name('export');
     });
     // join-wip
     Route::get('/join-wip', [SchWipController::class, 'index'])->middleware('permission:join-wip.view')->name('join-wip');

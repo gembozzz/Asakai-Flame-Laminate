@@ -1,0 +1,177 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Exports\WarehouseFoamSummaryExport;
+use App\Models\WarehouseFoam;
+use Carbon\Carbon;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+class WarehouseFoamSummaryController extends Controller
+{
+    public function index(): View
+    {
+        return view('warehouse-foam.summary');
+    }
+
+    public function data(Request $request): JsonResponse
+    {
+        $filters = $this->validatedFilters($request);
+        $rows = $this->summaryQuery($filters)
+            ->orderBy('foam_code')
+            ->orderBy('type_foam')
+            ->orderBy('size_foam')
+            ->get();
+
+        if (! ($filters['show_zero'] ?? false)) {
+            $rows = $rows->filter(fn (object $row): bool => (int) $row->roll_in_stock > 0)->values();
+        }
+
+        return response()->json([
+            'items' => $rows->map(fn (object $row): array => $this->serializeSummary($row))->values(),
+            'types' => $this->typeOptions(),
+            'summary' => [
+                'foam_types' => $rows->filter(fn (object $row): bool => (int) $row->roll_in_stock > 0)->count(),
+                'in_stock_rolls' => (int) $rows->sum(fn (object $row): int => (int) $row->roll_in_stock),
+                'in_stock_qty' => (float) $rows->sum(fn (object $row): float => (float) $row->qty_in_stock),
+            ],
+        ]);
+    }
+
+    public function detail(Request $request): JsonResponse
+    {
+        $filters = $this->validatedFilters($request);
+        $validated = $request->validate([
+            'foam_code' => ['required', 'string', 'max:255'],
+            'type_foam' => ['nullable', 'string', 'max:255'],
+            'size_foam' => ['required', 'string', 'max:255'],
+        ]);
+
+        $query = $this->filteredRowsQuery($filters)
+            ->where('foam_code', $validated['foam_code'])
+            ->where('size_foam', $validated['size_foam']);
+
+        if (($validated['type_foam'] ?? null) === '__empty__' || ! isset($validated['type_foam'])) {
+            $query->whereNull('type_foam');
+        } else {
+            $query->where('type_foam', $validated['type_foam']);
+        }
+
+        $rows = $query
+            ->select('lot_foaming')
+            ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) as roll_in_stock', [WarehouseFoam::STATUS_IN_STOCK])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN qty ELSE 0 END) as qty_in_stock', [WarehouseFoam::STATUS_IN_STOCK])
+            ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) as roll_issued', [WarehouseFoam::STATUS_ISSUED])
+            ->selectRaw('MIN(CASE WHEN status = ? THEN received_at END) as oldest_received_at', [WarehouseFoam::STATUS_IN_STOCK])
+            ->selectRaw('MIN(received_at) as fifo_received_at')
+            ->groupBy('lot_foaming')
+            ->orderBy('fifo_received_at')
+            ->get()
+            ->map(fn (object $row): array => [
+                'lot_foaming' => $row->lot_foaming,
+                'roll_in_stock' => (int) $row->roll_in_stock,
+                'qty_in_stock' => (float) $row->qty_in_stock,
+                'roll_issued' => (int) $row->roll_issued,
+                'oldest_received_at' => $row->oldest_received_at
+                    ? Carbon::parse($row->oldest_received_at)->timezone('Asia/Jakarta')->format('d/m/Y H:i:s')
+                    : '',
+            ])
+            ->values();
+
+        return response()->json(['lots' => $rows]);
+    }
+
+    public function export(Request $request): BinaryFileResponse
+    {
+        $filters = $this->validatedFilters($request);
+
+        return Excel::download(
+            new WarehouseFoamSummaryExport($filters),
+            'warehouse-foam-summary.xlsx',
+        );
+    }
+
+    private function validatedFilters(Request $request): array
+    {
+        $validated = $request->validate([
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
+            'type_foam' => ['nullable', 'string', 'max:255'],
+            'show_zero' => ['nullable', 'boolean'],
+        ]);
+        $validated['show_zero'] = (bool) ($validated['show_zero'] ?? false);
+
+        return $validated;
+    }
+
+    private function summaryQuery(array $filters): Builder
+    {
+        return $this->filteredRowsQuery($filters)
+            ->select('foam_code', 'type_foam', 'size_foam')
+            ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) as roll_in_stock', [WarehouseFoam::STATUS_IN_STOCK])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN qty ELSE 0 END) as qty_in_stock', [WarehouseFoam::STATUS_IN_STOCK])
+            ->selectRaw('COUNT(DISTINCT CASE WHEN status = ? THEN lot_foaming END) as lot_count', [WarehouseFoam::STATUS_IN_STOCK])
+            ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) as roll_issued', [WarehouseFoam::STATUS_ISSUED])
+            ->selectRaw('MIN(CASE WHEN status = ? THEN received_at END) as oldest_received_at', [WarehouseFoam::STATUS_IN_STOCK])
+            ->selectRaw('MAX(CASE WHEN status = ? THEN received_at END) as newest_received_at', [WarehouseFoam::STATUS_IN_STOCK])
+            ->groupBy('foam_code', 'type_foam', 'size_foam');
+    }
+
+    private function filteredRowsQuery(array $filters): Builder
+    {
+        $query = DB::table('warehouse_foams');
+
+        if (isset($filters['start_date'])) {
+            $query->whereDate('received_at', '>=', $filters['start_date']);
+        }
+
+        if (isset($filters['end_date'])) {
+            $query->whereDate('received_at', '<=', $filters['end_date']);
+        }
+
+        if (isset($filters['type_foam'])) {
+            if ($filters['type_foam'] === '__empty__') {
+                $query->whereNull('type_foam');
+            } else {
+                $query->where('type_foam', $filters['type_foam']);
+            }
+        }
+
+        return $query;
+    }
+
+    private function typeOptions(): Collection
+    {
+        return DB::table('warehouse_foams')
+            ->select('type_foam')
+            ->distinct()
+            ->orderBy('type_foam')
+            ->pluck('type_foam');
+    }
+
+    private function serializeSummary(object $row): array
+    {
+        return [
+            'foam_code' => $row->foam_code,
+            'type_foam' => $row->type_foam,
+            'size_foam' => $row->size_foam,
+            'lot_count' => (int) $row->lot_count,
+            'roll_in_stock' => (int) $row->roll_in_stock,
+            'qty_in_stock' => (float) $row->qty_in_stock,
+            'roll_issued' => (int) $row->roll_issued,
+            'oldest_received_at' => $row->oldest_received_at
+                ? Carbon::parse($row->oldest_received_at)->timezone('Asia/Jakarta')->format('d/m/Y H:i:s')
+                : '',
+            'newest_received_at' => $row->newest_received_at
+                ? Carbon::parse($row->newest_received_at)->timezone('Asia/Jakarta')->format('d/m/Y H:i:s')
+                : '',
+        ];
+    }
+}

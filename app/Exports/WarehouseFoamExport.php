@@ -39,6 +39,14 @@ class WarehouseFoamExport extends DefaultValueBinder implements FromCollection, 
             $query->where('status', $this->filters['status']);
         }
 
+        if (isset($this->filters['foam_code'])) {
+            $query->where('foam_code', $this->filters['foam_code']);
+        }
+
+        if (isset($this->filters['lot_foaming'])) {
+            $query->where('lot_foaming', $this->filters['lot_foaming']);
+        }
+
         return $query
             ->orderByDesc('received_at')
             ->orderByDesc('id')

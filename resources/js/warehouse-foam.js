@@ -10,6 +10,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const startDateInput = document.getElementById('warehouse-foam-start-date');
     const endDateInput = document.getElementById('warehouse-foam-end-date');
     const statusInput = document.getElementById('warehouse-foam-status');
+    const foamCodeInput = document.getElementById('warehouse-foam-foam-code');
+    const lotFoamingInput = document.getElementById('warehouse-foam-lot-foaming');
     const resetButton = document.getElementById('warehouse-foam-reset-filter');
     const notice = document.getElementById('warehouse-foam-notice');
     const table = document.getElementById('warehouse-foam-table');
@@ -106,6 +108,7 @@ document.addEventListener('DOMContentLoaded', () => {
             },
         ],
         autoWidth: false,
+        scrollX: true,
         order: [[9, 'desc']],
         pageLength: 10,
         lengthMenu: [10, 25, 50, 100],
@@ -162,6 +165,8 @@ document.addEventListener('DOMContentLoaded', () => {
             start_date: startDateInput.value,
             end_date: endDateInput.value,
             status: statusInput.value,
+            foam_code: foamCodeInput.value,
+            lot_foaming: lotFoamingInput.value,
         };
     }
 
@@ -300,6 +305,8 @@ document.addEventListener('DOMContentLoaded', () => {
         startDateInput.value = '';
         endDateInput.value = '';
         statusInput.value = '';
+        foamCodeInput.value = '';
+        lotFoamingInput.value = '';
         void loadData();
     });
 

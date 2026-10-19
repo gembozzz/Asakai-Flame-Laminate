@@ -85,6 +85,9 @@ class RolePermissionSeeder extends Seeder
             'warehouse-foam.undo-issue',
             'warehouse-foam.export',
 
+            'warehouse-foam-summary.view',
+            'warehouse-foam-summary.export',
+
             'user.view',
             'user.create',
             'user.edit',
