@@ -1,7 +1,7 @@
 document.addEventListener('DOMContentLoaded', () => {
 /* ================== DATA AWAL DARI CONTROLLER ================== */
         const dashboardConfig = JSON.parse(document.getElementById('dashboard-config').textContent);
-        const { prod, flow, acc, accSummary, today, absentInit } = dashboardConfig;
+        const { prod, flow, acc, accSummary, today, absentInit, moralityAbsentInit } = dashboardConfig;
         const filterForm = document.getElementById('filterForm');
         const qualityCalendarCache = new Map();
         const weekdayLabels = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
@@ -344,9 +344,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 prodData.variance,
             ];
             const slideTitle = chartEl.closest('.slide')?.dataset.title;
-            const valueFontSize = Number.parseFloat(slideTitle === 'Ringkasan'
-                ? chartValueFontSize()
-                : prodDataLabelFontSize());
+            const emphasizeValueLabels = ['achievement', 'today'].includes(chartEl.dataset.productionChart);
+            const valueFontSize = Number.parseFloat(emphasizeValueLabels
+                ? '20px'
+                : slideTitle === 'Ringkasan'
+                    ? chartValueFontSize()
+                    : prodDataLabelFontSize());
             const labelLimit = slideTitle === 'Production' ? 10 : 5;
             if (categoryCount > labelLimit) return;
 
@@ -390,7 +393,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return { bar, bounds, seriesName, value };
             }).filter(Boolean);
             const maxFontSize = isDaily
-                ? (isFullscreen() ? 30 : 20)
+                ? 20
                 : isTwoDayRange('prod')
                     ? (isFullscreen() ? 24 : 16)
                     : (isFullscreen() ? 20 : 14);
@@ -564,6 +567,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 chartContext.w.config.xaxis.categories.length,
             ),
         });
+        const productionAxisMinimum = minimum => minimum < 0 ? minimum * 1.50 : minimum;
         const prodOptions = chartEl => ({
             ...base(),
             chart: {
@@ -634,7 +638,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 axisTicks: { show: false },
                 labels: prodAxisLabel(chartEl),
             },
-            yaxis: { labels: prodAxisLabel(chartEl) },
+            yaxis: {
+                min: productionAxisMinimum,
+                labels: prodAxisLabel(chartEl),
+            },
             tooltip: { y: { formatter: v => v + ' m' } },
         });
         const prodCharts = [...document.querySelectorAll('[data-chart="prod"]')]
@@ -694,7 +701,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     plotOptions: {
                         bar: {
                             horizontal: false,
-                            columnWidth: '42%',
+                            columnWidth: '68%',
                             borderRadius: 4,
                             distributed: false,
                             dataLabels: { position: 'top' },
@@ -710,6 +717,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         axisTicks: { show: false },
                     },
                     yaxis: {
+                        min: productionAxisMinimum,
                         labels: {
                             style: { colors: textColor(), fontSize: isFullscreen() ? '14px' : '11px' },
                             formatter: value => fmtNum(value),
@@ -744,7 +752,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     plotOptions: {
                         bar: {
                             horizontal: false,
-                            columnWidth: '42%',
+                            columnWidth: '68%',
                             borderRadius: 4,
                             dataLabels: { position: 'top' },
                         },
@@ -766,6 +774,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         axisTicks: { show: false },
                     },
                     yaxis: {
+                        min: productionAxisMinimum,
                         labels: {
                             style: { colors: textColor(), fontSize: isFullscreen() ? '13px' : '10px' },
                             formatter: value => fmtNum(value),
@@ -810,11 +819,24 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         const productionAchievementDate = document.querySelector('[data-production-achievement-date]');
+        const productionAchievementDateInput = document.querySelector('[data-production-achievement-date-picker]');
         const productionLastWorkdayBadge = document.querySelector('[data-production-last-workday]');
         const productionAchievementPercent = document.querySelector('[data-production-achievement-percent]');
         const productionAchievementEmpty = document.querySelector('[data-production-achievement-empty]');
         const productionTodayDate = document.querySelector('[data-production-today-date]');
+        const productionTodayDateInput = document.querySelector('[data-production-today-date-picker]');
         const productionTodayEmpty = document.querySelector('[data-production-today-empty]');
+        const productionMonthlyEmpty = document.querySelector('[data-production-monthly-empty]');
+        const productionDowntimeCard = document.querySelector('[data-production-downtime-card]');
+        const productionDowntimeDate = document.querySelector('[data-production-downtime-date]');
+        const productionDowntimeDateInput = document.querySelector('[data-production-downtime-date-picker]');
+        const productionDowntimeFallback = document.querySelector('[data-production-downtime-fallback]');
+        const productionDowntimeTotal = document.querySelector('[data-production-downtime-total]');
+        const productionDowntimeCount = document.querySelector('[data-production-downtime-count]');
+        const productionDowntimeFactors = document.querySelector('[data-production-downtime-factors]');
+        const productionDowntimeList = document.querySelector('[data-production-downtime-list]');
+        const productionDowntimeLoading = document.querySelector('[data-production-downtime-loading]');
+        const productionDowntimeEmpty = document.querySelector('[data-production-downtime-empty]');
         const productionMonthlySub = document.querySelector('[data-production-monthly-sub]');
         const productionRangeInput = document.querySelector('[data-production-range]');
         const productionMonthFormatter = new Intl.DateTimeFormat('id-ID', {
@@ -845,9 +867,133 @@ document.addEventListener('DOMContentLoaded', () => {
         let productionMonth = today.slice(0, 7);
         let productionRange = null;
         let productionRangePicker;
+        let productionAchievementDatePicker;
+        let productionTodayDatePicker;
+        let productionDowntimeDatePicker;
+        let productionAchievementSelectedDate = null;
+        let productionTodaySelectedDate = null;
+        let productionDowntimeSelectedDate = null;
         let productionPollingTimer;
         let productionRequestController;
         let productionMonthlyController;
+        let productionAchievementController;
+        let productionTodayController;
+        let productionDowntimeController;
+        let productionDowntimeScrollTimer;
+
+        const setProductionDowntimeState = (state, message) => {
+            productionDowntimeList.replaceChildren(productionDowntimeLoading, productionDowntimeEmpty);
+            productionDowntimeLoading.hidden = state !== 'loading' && state !== 'error';
+            productionDowntimeEmpty.hidden = state !== 'empty';
+            if (message) productionDowntimeLoading.textContent = message;
+        };
+
+        const startProductionDowntimeAutoScroll = () => {
+            clearInterval(productionDowntimeScrollTimer);
+            productionDowntimeScrollTimer = undefined;
+            if (activeSlide !== productionSlideIndex ||
+                productionDowntimeCard.matches(':hover') ||
+                productionDowntimeList.scrollHeight <= productionDowntimeList.clientHeight) {
+                return;
+            }
+
+            let direction = 1;
+            productionDowntimeScrollTimer = setInterval(() => {
+                const maxScroll = productionDowntimeList.scrollHeight - productionDowntimeList.clientHeight;
+                if (maxScroll <= 0) {
+                    clearInterval(productionDowntimeScrollTimer);
+                    productionDowntimeScrollTimer = undefined;
+                    return;
+                }
+                productionDowntimeList.scrollTop += direction * 0.45;
+                if (productionDowntimeList.scrollTop >= maxScroll) direction = -1;
+                if (productionDowntimeList.scrollTop <= 0) direction = 1;
+            }, 40);
+        };
+
+        productionDowntimeCard.addEventListener('mouseenter', () => {
+            clearInterval(productionDowntimeScrollTimer);
+            productionDowntimeScrollTimer = undefined;
+        });
+        productionDowntimeCard.addEventListener('mouseleave', startProductionDowntimeAutoScroll);
+
+        const escapeDowntimeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;',
+        })[character]);
+
+        const loadProductionDowntime = async (date, signal) => {
+            const data = await fetchProductionJson(
+                dashboardConfig.productionDowntimeUrl,
+                date ? { tanggal: date } : {},
+                signal,
+            );
+            const items = Array.isArray(data.items) ? data.items : [];
+            productionDowntimeDate.textContent = data.tanggal
+                ? productionMonthFormatter.format(dateAtUtc(...data.tanggal.split('-').map(Number)))
+                : 'Tanggal tidak tersedia';
+            if (data.tanggal) productionDowntimeDatePicker.setDate(data.tanggal, false);
+            productionDowntimeFallback.hidden = data.is_fallback !== true || date !== null;
+            productionDowntimeTotal.textContent =
+                fmtNum(Number(data.total_duration_minutes) || 0) + ' mnt';
+            productionDowntimeCount.textContent =
+                (Number(data.incident_count) || 0) + ' kejadian';
+
+            const factors = Object.entries(data.factor_totals || {})
+                .filter(([, minutes]) => Number(minutes) > 0);
+            productionDowntimeFactors.innerHTML = factors.map(([factor, minutes]) =>
+                `<span class="production-downtime-factor" data-factor="${escapeDowntimeHtml(factor)}">` +
+                `${escapeDowntimeHtml(factor)}: ${escapeDowntimeHtml(fmtNum(Number(minutes)))} mnt</span>`
+            ).join('');
+
+            productionDowntimeEmpty.textContent = 'Belum ada downtime pada tanggal ini';
+            setProductionDowntimeState(items.length ? 'ready' : 'empty');
+            if (!items.length) {
+                startProductionDowntimeAutoScroll();
+                return;
+            }
+
+            items.forEach(item => {
+                const machine = String(item.machine || '-');
+                const factor = item.faktor_4m1e || '';
+                const dateLabel = item.tanggal
+                    ? productionDateRangeFormatter.format(dateAtUtc(...item.tanggal.split('-').map(Number)))
+                    : '-';
+                const timeLabel = (item.start || '--:--') + '-' + (item.end || '--:--');
+                const status = item.duration === null
+                    ? (item.end ? 'durasi belum tersedia' : 'downtime masih berlangsung')
+                    : `berhenti selama ${escapeDowntimeHtml(fmtNum(Number(item.duration) || 0))} menit`;
+                const factorBadge = factor
+                    ? `<span class="production-downtime-factor-badge" data-factor="${escapeDowntimeHtml(factor)}">` +
+                        `${escapeDowntimeHtml(factor)}</span>`
+                    : '';
+                productionDowntimeList.insertAdjacentHTML('beforeend',
+                    `<article class="production-downtime-item" role="listitem">` +
+                        `<span class="production-downtime-avatar-wrap">` +
+                            `<span class="production-downtime-avatar" aria-hidden="true">` +
+                                `${escapeDowntimeHtml(machine.trim().slice(0, 2).toUpperCase() || '?')}` +
+                            `</span>` +
+                            `<span class="production-downtime-dot" data-factor="${escapeDowntimeHtml(factor)}" aria-hidden="true"></span>` +
+                        `</span>` +
+                        `<div class="production-downtime-item-content">` +
+                            `<p class="production-downtime-item-heading">` +
+                                `<strong>${escapeDowntimeHtml(machine)}</strong>` +
+                                `<span>${status}</span>${factorBadge}` +
+                            `</p>` +
+                            `<p class="production-downtime-item-time">` +
+                                `${escapeDowntimeHtml(dateLabel)} • ${escapeDowntimeHtml(timeLabel)}` +
+                            `</p>` +
+                            `<p class="production-downtime-item-problem">Problem: ` +
+                                `${escapeDowntimeHtml(item.problem || '-')}</p>` +
+                        `</div>` +
+                    `</article>`
+                );
+            });
+            startProductionDowntimeAutoScroll();
+        };
 
         const fetchProductionJson = async (url, params = {}, signal) => {
             const requestUrl = new URL(url, window.location.origin);
@@ -891,14 +1037,19 @@ document.addEventListener('DOMContentLoaded', () => {
             setCardStatus(achievementElement, achievement >= 100 ? 'green' : 'amber');
         };
 
-        const loadProductionAchievement = async signal => {
-            const data = await fetchProductionJson(dashboardConfig.productionAchievementUrl, {}, signal);
+        const loadProductionAchievement = async (date, signal) => {
+            const data = await fetchProductionJson(
+                dashboardConfig.productionAchievementUrl,
+                date ? { tanggal: date } : {},
+                signal,
+            );
             const hasData = data.has_data === true && Number(data.schedule) > 0;
             productionChartElements.achievement._productionChartReady = hasData;
             productionAchievementEmpty.textContent = 'Belum ada data pencapaian sebelumnya';
             productionAchievementEmpty.hidden = hasData;
             productionChartElements.achievement.hidden = !hasData;
-            productionLastWorkdayBadge.hidden = !hasData || data.is_yesterday === true;
+            productionLastWorkdayBadge.hidden = !hasData || date !== null || data.is_yesterday === true;
+            if (data.tanggal) productionAchievementDatePicker.setDate(data.tanggal, false);
             if (!hasData) {
                 productionAchievementDate.textContent = data.tanggal
                     ? productionMonthFormatter.format(dateAtUtc(...data.tanggal.split('-').map(Number)))
@@ -919,16 +1070,21 @@ document.addEventListener('DOMContentLoaded', () => {
             productionCharts.achievement.render();
         };
 
-        const loadProductionToday = async signal => {
-            const data = await fetchProductionJson(dashboardConfig.productionTodayUrl, {}, signal);
+        const loadProductionToday = async (date, signal) => {
+            const data = await fetchProductionJson(
+                dashboardConfig.productionTodayUrl,
+                date ? { tanggal: date } : {},
+                signal,
+            );
             const hasData = data.has_data === true && data.items.length > 0;
             productionChartElements.today._productionChartReady = hasData;
-            productionTodayEmpty.textContent = 'Belum ada schedule hari ini';
+            productionTodayEmpty.textContent = 'Belum ada schedule pada tanggal ini';
             productionTodayEmpty.hidden = hasData;
             productionChartElements.today.hidden = !hasData;
             productionTodayDate.textContent = data.tanggal
                 ? productionMonthFormatter.format(dateAtUtc(...data.tanggal.split('-').map(Number)))
                 : 'Tanggal tidak tersedia';
+            if (data.tanggal) productionTodayDatePicker.setDate(data.tanggal, false);
             productionChartData.today = { items: data.items };
             if (hasData) productionCharts.today.render();
         };
@@ -948,7 +1104,10 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             productionChartData.monthly = data;
-            productionChartElements.monthly._productionChartReady = true;
+            const hasData = Number(data.totals?.schedule) > 0 || Number(data.totals?.actual) > 0;
+            productionChartElements.monthly._productionChartReady = hasData;
+            productionChartElements.monthly.hidden = !hasData;
+            productionMonthlyEmpty.hidden = hasData;
             const startDate = dateAtUtc(...start.split('-').map(Number));
             const endDate = dateAtUtc(...end.split('-').map(Number));
             productionMonthlySub.textContent = start.slice(0, 7) === end.slice(0, 7) &&
@@ -957,7 +1116,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? productionMonthLabelFormatter.format(startDate)
                 : productionDateRangeFormatter.format(startDate) + ' - ' + productionDateRangeFormatter.format(endDate);
             updateProductionKpis(data.totals);
-            productionCharts.monthly.render();
+            if (hasData) productionCharts.monthly.render();
         };
 
         const showProductionLoadError = (selector, message) => {
@@ -966,27 +1125,59 @@ document.addEventListener('DOMContentLoaded', () => {
             element.hidden = false;
         };
 
-        const activateProduction = () => {
-            productionRequestController?.abort();
-            productionRequestController = new AbortController();
-            const { signal } = productionRequestController;
-            productionMonthlyController?.abort();
-            productionMonthlyController = new AbortController();
-            loadProductionAchievement(signal).catch(error => {
+        const refreshProductionAchievement = date => {
+            productionAchievementController?.abort();
+            productionAchievementController = new AbortController();
+            loadProductionAchievement(date, productionAchievementController.signal).catch(error => {
                 if (error.name !== 'AbortError') {
                     console.error('Gagal memuat pencapaian production', error);
                     showProductionLoadError('[data-production-achievement-empty]', 'Gagal memuat data pencapaian.');
                 }
             });
-            const refreshToday = () => loadProductionToday(signal).catch(error => {
+        };
+
+        const refreshProductionToday = () => {
+            productionTodayController?.abort();
+            productionTodayController = new AbortController();
+            loadProductionToday(productionTodaySelectedDate, productionTodayController.signal).catch(error => {
                 if (error.name !== 'AbortError') {
-                    console.error('Gagal memuat schedule production hari ini', error);
-                    showProductionLoadError('[data-production-today-empty]', 'Gagal memuat schedule hari ini.');
+                    console.error('Gagal memuat schedule production', error);
+                    showProductionLoadError('[data-production-today-empty]', 'Gagal memuat schedule production.');
                 }
             });
-            refreshToday();
+        };
+
+        const refreshProductionDowntime = date => {
+            productionDowntimeController?.abort();
+            productionDowntimeController = new AbortController();
+            clearInterval(productionDowntimeScrollTimer);
+            productionDowntimeScrollTimer = undefined;
+            productionDowntimeList.scrollTop = 0;
+            setProductionDowntimeState('loading', 'Memuat data downtime...');
+            loadProductionDowntime(date, productionDowntimeController.signal).catch(error => {
+                if (error.name !== 'AbortError') {
+                    console.error('Gagal memuat downtime production', error);
+                    setProductionDowntimeState('error', 'Gagal memuat data downtime.');
+                }
+            });
+        };
+
+        const activateProduction = () => {
+            productionRequestController?.abort();
+            productionRequestController = new AbortController();
+            const { signal } = productionRequestController;
+            setProductionDowntimeState('loading', 'Memuat data downtime...');
+            productionMonthlyController?.abort();
+            productionMonthlyController = new AbortController();
+            refreshProductionAchievement(productionAchievementSelectedDate);
+            const refreshToday = refreshProductionToday;
+            const refreshProductionLive = () => {
+                refreshToday();
+                refreshProductionDowntime(productionDowntimeSelectedDate);
+            };
+            refreshProductionLive();
             clearInterval(productionPollingTimer);
-            productionPollingTimer = setInterval(refreshToday, 60000);
+            productionPollingTimer = setInterval(refreshProductionLive, 60000);
             const [monthStart, monthEnd] = productionRange || productionMonthBounds(productionMonth);
             if (productionRangePicker) {
                 productionRangePicker.setDate([monthStart, monthEnd], false);
@@ -1006,14 +1197,64 @@ document.addEventListener('DOMContentLoaded', () => {
         const deactivateProduction = () => {
             clearInterval(productionPollingTimer);
             productionPollingTimer = undefined;
+            clearInterval(productionDowntimeScrollTimer);
+            productionDowntimeScrollTimer = undefined;
             Object.values(productionChartElements).forEach(chartElement => {
                 chartElement._productionChartReady = false;
             });
             productionRequestController?.abort();
             productionRequestController = undefined;
+            productionAchievementController?.abort();
+            productionAchievementController = undefined;
+            productionTodayController?.abort();
+            productionTodayController = undefined;
+            productionDowntimeController?.abort();
+            productionDowntimeController = undefined;
             productionMonthlyController?.abort();
             productionMonthlyController = undefined;
         };
+
+        const productionSingleDateOptions = {
+            mode: 'single',
+            dateFormat: 'Y-m-d',
+            allowInput: false,
+            disableMobile: true,
+            altInput: true,
+            altFormat: 'M j, Y',
+            altInputClass: 'range-input',
+        };
+        const previousProductionDate = dateAtUtc(...today.split('-').map(Number));
+        previousProductionDate.setUTCDate(previousProductionDate.getUTCDate() - 1);
+        productionAchievementDatePicker = flatpickr(productionAchievementDateInput, {
+            ...productionSingleDateOptions,
+            defaultDate: previousProductionDate.toISOString().slice(0, 10),
+            onChange: dates => {
+                if (!dates.length) return;
+                productionAchievementSelectedDate = flatpickr.formatDate(dates[0], 'Y-m-d');
+                if (activeSlide === productionSlideIndex) {
+                    refreshProductionAchievement(productionAchievementSelectedDate);
+                }
+            },
+        });
+        productionTodayDatePicker = flatpickr(productionTodayDateInput, {
+            ...productionSingleDateOptions,
+            defaultDate: today,
+            onChange: dates => {
+                if (!dates.length) return;
+                productionTodaySelectedDate = flatpickr.formatDate(dates[0], 'Y-m-d');
+                if (activeSlide === productionSlideIndex) refreshProductionToday();
+            },
+        });
+        productionDowntimeDatePicker = flatpickr(productionDowntimeDateInput, {
+            ...productionSingleDateOptions,
+            onChange: dates => {
+                if (!dates.length) return;
+                productionDowntimeSelectedDate = flatpickr.formatDate(dates[0], 'Y-m-d');
+                if (activeSlide === productionSlideIndex) {
+                    refreshProductionDowntime(productionDowntimeSelectedDate);
+                }
+            },
+        });
 
         productionRangePicker = flatpickr(productionRangeInput, {
             mode: 'range',
@@ -1159,11 +1400,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const createFlow = root => {
             const el = root.querySelector('[data-flow-chart]');
             const fixedSource = root.dataset.flowSource || null;
+            const rangeName = root.dataset.flowRange || 'flow';
             const state = {
-                data: flow,
-                perMonth: dashboardConfig.flowPerMonth,
+                data: dashboardConfig[rangeName],
+                perMonth: dashboardConfig[rangeName + 'PerMonth'],
                 view: 'total', // 'total' | 'daily'
                 src: fixedSource || 'internal', // khusus 'daily': 'internal' | 'outflow'
+                visibleSources: new Set(['internal', 'outflow']),
             };
 
             // Klik batang/segmen -> galeri foto ikut disaring
@@ -1199,8 +1442,18 @@ document.addEventListener('DOMContentLoaded', () => {
                             data: (fixedSource === 'internal' ? data.internal : data.outflow).map(sumArr),
                         }]
                         : [
-                            { name: 'Internal Reject', data: data.internal.map(sumArr) },
-                            { name: 'External', data: data.outflow.map(sumArr) },
+                            {
+                                name: 'Internal Reject',
+                                data: state.visibleSources.has('internal')
+                                    ? data.internal.map(sumArr)
+                                    : data.internal.map(() => null),
+                            },
+                            {
+                                name: 'External',
+                                data: state.visibleSources.has('outflow')
+                                    ? data.outflow.map(sumArr)
+                                    : data.outflow.map(() => null),
+                            },
                         ];
                     return {
                         ...base(),
@@ -1351,7 +1604,16 @@ document.addEventListener('DOMContentLoaded', () => {
             const syncBar = () => {
                 const { view, src, perMonth } = state;
                 root.querySelectorAll('[data-flow-view] button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
-                root.querySelectorAll('[data-flow-src] button').forEach(b => b.classList.toggle('on', b.dataset.src === src));
+                root.querySelectorAll('[data-flow-src] button').forEach(button => {
+                    const isActive = button.dataset.src === src;
+                    button.classList.toggle('on', isActive);
+                    button.setAttribute('aria-pressed', String(isActive));
+                });
+                root.querySelectorAll('[data-flow-series]').forEach(button => {
+                    const isVisible = state.visibleSources.has(button.dataset.flowSeries);
+                    button.classList.toggle('off', !isVisible);
+                    button.setAttribute('aria-pressed', String(isVisible));
+                });
                 root.querySelector('[data-flow-src]').style.display =
                     !fixedSource && view === 'daily' ? 'flex' : 'none';
                 const legend = root.querySelector('[data-flow-legend]');
@@ -1389,6 +1651,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 refreshGalleries();
                 render();
             }));
+            root.querySelectorAll('[data-flow-series]').forEach(button => button.addEventListener('click', () => {
+                const source = button.dataset.flowSeries;
+                if (state.visibleSources.has(source)) {
+                    state.visibleSources.delete(source);
+                } else {
+                    state.visibleSources.add(source);
+                }
+                render();
+            }));
 
             registry.push({
                 slide,
@@ -1407,7 +1678,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     render();
                 },
             };
-            flowInstances.push(instance);
+            flowInstances.push({ rangeName, instance });
             return instance;
         };
         document.querySelectorAll('[data-flow]').forEach(createFlow);
@@ -1439,10 +1710,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 document.getElementById(subId).textContent = qty ? fmtQty(qty) + ' m pada rentang terpilih' : 'Tidak ada data';
             });
         };
-        updateQualityKpis(flow);
+        updateQualityKpis(dashboardConfig.quality);
 
         /* ================== DAFTAR KARYAWAN TIDAK HADIR (slide 1 & 5) ================== */
-        const renderAbsent = d => {
+        const renderAbsent = (d, scope) => {
             const createAvatar = r => {
                 const avatar = document.createElement('span');
                 avatar.className = 'employee-avatar';
@@ -1465,7 +1736,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return avatar;
             };
 
-            document.querySelectorAll('[data-absent-body]').forEach(body => {
+            document.querySelectorAll('[data-absent-body="' + scope + '"]').forEach(body => {
                 const isMorality = body.dataset.absentBody === 'morality';
                 const department = body.dataset.department;
                 const rows = department ? d.rows.filter(row => row.departement === department) : d.rows;
@@ -1554,23 +1825,26 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             });
 
-            document.querySelectorAll('[data-absent-sub]').forEach(p => {
+            document.querySelectorAll('[data-absent-sub="' + scope + '"]').forEach(p => {
                 p.textContent = d.label + ' · ' + d.count + ' orang';
             });
 
-            document.querySelectorAll('[data-absent-count]').forEach(p => {
-                const department = p.dataset.absentCount;
-                const count = d.rows.filter(row => row.departement === department).length;
-                p.textContent = count + ' orang';
-            });
+            if (scope === 'morality') {
+                document.querySelectorAll('[data-absent-count]').forEach(p => {
+                    const department = p.dataset.absentCount;
+                    const count = d.rows.filter(row => row.departement === department).length;
+                    p.textContent = count + ' orang';
+                });
 
-            const countBy = label => d.rows.filter(r => r.label === label).length;
-            setKpi('kMorTotal', d.rows.length);
-            setKpi('kMorSakit', countBy('Sakit'));
-            setKpi('kMorCuti', countBy('Cuti'));
-            setKpi('kMorDispen', countBy('Dispen'));
+                const countBy = label => d.rows.filter(r => r.label === label).length;
+                setKpi('kMorTotal', d.rows.length);
+                setKpi('kMorSakit', countBy('Sakit'));
+                setKpi('kMorCuti', countBy('Cuti'));
+                setKpi('kMorDispen', countBy('Dispen'));
+            }
         };
-        renderAbsent(absentInit);
+        renderAbsent(absentInit, 'summary');
+        renderAbsent(moralityAbsentInit, 'morality');
 
         /* ================== SAFETY: KPI DARI SERVER ================== */
         const safetyUrl = dashboardConfig.safetyUrl;
@@ -1929,8 +2203,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 try {
                     const res = await fetch(photosUrl + '?' + new URLSearchParams({
-                        flow_start: f['flow_start'].value,
-                        flow_end: f['flow_end'].value,
+                        quality_start: f['quality_start'].value,
+                        quality_end: f['quality_end'].value,
                         source: fixedSource || photoState.src,
                         type: photoState.type,
                         offset: reset ? 0 : items.length,
@@ -2125,12 +2399,19 @@ document.addEventListener('DOMContentLoaded', () => {
         const chartUrl = name => dashboardConfig.chartUrl.replace('__NAME__', name);
 
         // Daftar kartu yang di-"redupkan" saat data sedang dimuat
-        const bodiesOf = name => {
-            if (name === 'flow') return [...document.querySelectorAll('[data-flow] .dash-body')];
-            if (name === 'abs') return [...document.querySelectorAll('[data-absent-body]')].map(b => b.closest('.dash-body'));
+        const bodiesOf = (name, scope = null) => {
+            if (name === 'flow' || name === 'quality') {
+                return [...document.querySelectorAll('[data-flow]')]
+                    .filter(root => (root.dataset.flowRange || 'flow') === name)
+                    .map(root => root.querySelector('.dash-body'));
+            }
+            if (name === 'abs') {
+                const selector = scope ? '[data-absent-body="' + scope + '"]' : '[data-absent-body]';
+                return [...document.querySelectorAll(selector)].map(b => b.closest('.dash-body'));
+            }
             return [...document.querySelectorAll('[data-chart="' + name + '"]')].map(c => c.closest('.dash-body'));
         };
-        const dim = (name, v) => bodiesOf(name).forEach(b => { b.style.opacity = v; });
+        const dim = (name, v, scope = null) => bodiesOf(name, scope).forEach(b => { b.style.opacity = v; });
 
         const targets = {
             prod: d => {
@@ -2138,9 +2419,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 prodCharts.forEach(c => c.render());
             },
             flow: d => {
-                flowInstances.forEach(f => f.setData(d));
+                flowInstances
+                    .filter(({ rangeName }) => rangeName === 'flow')
+                    .forEach(({ instance }) => instance.setData(d));
+            },
+            quality: d => {
+                flowInstances
+                    .filter(({ rangeName }) => rangeName === 'quality')
+                    .forEach(({ instance }) => instance.setData(d));
                 updateQualityKpis(d);
-                galleries.forEach(g => g.reload()); // galeri foto mengikuti rentang chart ini
+                galleries.forEach(g => g.reload());
             },
             acc: d => {
                 accData = d;
@@ -2201,35 +2489,66 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         const absentUrl = dashboardConfig.absentUrl;
-        let absentCtrl;
-        const loadAbsent = async (start, end, remember = false) => {
-            if (remember) saveRange('abs', start, end);
+        const absentCtrls = {};
+        const loadAbsent = async (start, end, remember = false, scope = 'summary') => {
+            if (remember) saveRange(scope === 'morality' ? 'morality' : 'abs', start, end);
 
-            absentCtrl?.abort();
-            const ctrl = absentCtrl = new AbortController();
-            dim('abs', .5);
+            absentCtrls[scope]?.abort();
+            const ctrl = absentCtrls[scope] = new AbortController();
+            dim('abs', .5, scope);
 
             try {
-                const res = await fetch(absentUrl + '?' + new URLSearchParams({ abs_start: start, abs_end: end }), {
+                const params = scope === 'morality'
+                    ? new URLSearchParams({
+                        scope: 'morality',
+                        morality_start: start,
+                        morality_end: end,
+                    })
+                    : new URLSearchParams({ abs_start: start, abs_end: end });
+                const res = await fetch(absentUrl + '?' + params, {
                     headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                     signal: ctrl.signal,
                 });
                 if (!res.ok) throw new Error('HTTP ' + res.status);
-                renderAbsent(await res.json());
-                dim('abs', 1);
+                renderAbsent(await res.json(), scope);
+                dim('abs', 1, scope);
             } catch (err) {
                 if (err.name === 'AbortError') return;
                 console.error('Gagal memuat tabel absensi', err);
-                dim('abs', 1);
+                dim('abs', 1, scope);
             }
         };
 
         // Penghubung: semua filter rentang lewat satu pintu
         const loadRange = (name, start, end, remember = false) =>
-            name === 'abs' ? loadAbsent(start, end, remember) : loadChart(name, start, end, remember);
+            name === 'abs'
+                ? loadAbsent(start, end, remember)
+                : name === 'morality'
+                    ? loadAbsent(start, end, remember, 'morality')
+                    : loadChart(name, start, end, remember);
 
         const refreshPart = name => {
             const f = filterForm.elements;
+            if (name === 'prod') {
+                if (activeSlide === productionSlideIndex) {
+                    refreshProductionAchievement(productionAchievementSelectedDate);
+                }
+                return loadRange(name, f[name + '_start'].value, f[name + '_end'].value);
+            }
+            if (name === 'abs') {
+                return Promise.all([
+                    loadAbsent(f['abs_start'].value, f['abs_end'].value),
+                    loadAbsent(f['morality_start'].value, f['morality_end'].value, false, 'morality'),
+                ]);
+            }
+            if (name === 'morality') {
+                return loadAbsent(
+                    f['morality_start'].value,
+                    f['morality_end'].value,
+                    false,
+                    'morality',
+                );
+            }
             return loadRange(name, f[name + '_start'].value, f[name + '_end'].value);
         };
 
@@ -2275,6 +2594,15 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             if (cur === productionSlideIndex) {
                 activateProduction();
+            }
+            if (slides[cur].dataset.title === 'Morality') {
+                const fields = filterForm.elements;
+                loadAbsent(
+                    fields['morality_start'].value,
+                    fields['morality_end'].value,
+                    false,
+                    'morality',
+                );
             }
             if (cur === 1 && !safetyRequested) {
                 loadSafety();
@@ -2378,7 +2706,7 @@ document.addEventListener('DOMContentLoaded', () => {
             let wasConnected = false;
             window.Echo.connector.pusher.connection.bind('state_change', ({ current }) => {
                 if (current !== 'connected') return;
-                if (wasConnected) ['prod', 'flow', 'acc', 'abs'].forEach(queueRefresh);
+                if (wasConnected) ['prod', 'flow', 'quality', 'acc', 'abs', 'morality'].forEach(queueRefresh);
                 wasConnected = true;
             });
         }

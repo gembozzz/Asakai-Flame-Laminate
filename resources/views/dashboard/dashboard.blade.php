@@ -8,10 +8,14 @@
 <form id="filterForm" method="GET" action="{{ route('dashboard') }}" style="display:none">
     <input type="hidden" name="abs_start" value="{{ $absR['start']->toDateString() }}">
     <input type="hidden" name="abs_end" value="{{ $absR['end']->toDateString() }}">
+    <input type="hidden" name="morality_start" value="{{ $moralityR['start']->toDateString() }}">
+    <input type="hidden" name="morality_end" value="{{ $moralityR['end']->toDateString() }}">
     <input type="hidden" name="prod_start" value="{{ $prodR['start']->toDateString() }}">
     <input type="hidden" name="prod_end" value="{{ $prodR['end']->toDateString() }}">
     <input type="hidden" name="flow_start" value="{{ $flowR['start']->toDateString() }}">
     <input type="hidden" name="flow_end" value="{{ $flowR['end']->toDateString() }}">
+    <input type="hidden" name="quality_start" value="{{ $qualityR['start']->toDateString() }}">
+    <input type="hidden" name="quality_end" value="{{ $qualityR['end']->toDateString() }}">
     <input type="hidden" name="acc_start" value="{{ $accR['start']->toDateString() }}">
     <input type="hidden" name="acc_end" value="{{ $accR['end']->toDateString() }}">
     <input type="hidden" name="acc_summary_start" value="{{ $accSummaryR['start']->toDateString() }}">
@@ -60,7 +64,7 @@
                             <div class="dash-head">
                                 <div>
                                     <h3 class="dash-title text-gray-800 dark:text-white/90">Karyawan Tidak Hadir</h3>
-                                    <p class="dash-sub" data-absent-sub></p>
+                                    <p class="dash-sub" data-absent-sub="summary"></p>
                                 </div>
                                 <div class="range-box">
                                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -109,13 +113,21 @@
                                     <button type="button" data-view="total" class="on">Total per defect</button>
                                     <button type="button" data-view="daily">Tren harian</button>
                                 </div>
-                                <div class="seg" data-flow-src style="display:none">
-                                    <button type="button" data-src="internal" class="on">Internal</button>
-                                    <button type="button" data-src="outflow">External</button>
+                                <div class="flow-legend flow-source-legend" data-flow-src style="display:none">
+                                    <button type="button" data-src="internal" class="on" aria-pressed="true">
+                                        <i style="background:#465fff"></i>Internal
+                                    </button>
+                                    <button type="button" data-src="outflow" aria-pressed="false">
+                                        <i style="background:#f04438"></i>External
+                                    </button>
                                 </div>
                                 <div class="flow-legend" data-flow-legend>
-                                    <span><i style="background:#465fff"></i>Internal</span>
-                                    <span><i style="background:#f04438"></i>External</span>
+                                    <button type="button" data-flow-series="internal" aria-pressed="true">
+                                        <i style="background:#465fff"></i>Internal
+                                    </button>
+                                    <button type="button" data-flow-series="outflow" aria-pressed="true">
+                                        <i style="background:#f04438"></i>External
+                                    </button>
                                 </div>
                             </div>
                             <div class="dash-body">
@@ -259,7 +271,7 @@
                         </div>
 
                         <div class="dash-card span8 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
-                            data-flow data-flow-source="internal">
+                            data-flow data-flow-source="internal" data-flow-range="quality">
                             <div class="dash-head">
                                 <div>
                                     <h3 class="dash-title text-gray-800 dark:text-white/90">Internal Reject</h3>
@@ -271,7 +283,7 @@
                                         <rect x="3" y="5" width="18" height="16" rx="3" />
                                         <path d="M8 3v4M16 3v4M3 10h18" />
                                     </svg>
-                                    <input type="text" readonly data-range="flow" placeholder="Pilih tanggal">
+                                    <input type="text" readonly data-range="quality" placeholder="Pilih tanggal">
                                 </div>
                             </div>
                             <div class="flow-bar">
@@ -343,7 +355,7 @@
                         </div>
 
                         <div class="dash-card span8 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
-                            data-flow data-flow-source="outflow">
+                            data-flow data-flow-source="outflow" data-flow-range="quality">
                             <div class="dash-head">
                                 <div>
                                     <h3 class="dash-title text-gray-800 dark:text-white/90">External Defect</h3>
@@ -355,7 +367,7 @@
                                         <rect x="3" y="5" width="18" height="16" rx="3" />
                                         <path d="M8 3v4M16 3v4M3 10h18" />
                                     </svg>
-                                    <input type="text" readonly data-range="flow" placeholder="Pilih tanggal">
+                                    <input type="text" readonly data-range="quality" placeholder="Pilih tanggal">
                                 </div>
                             </div>
                             <div class="flow-bar">
@@ -446,7 +458,20 @@
                                             hidden>Hari kerja terakhir</span>
                                     </p>
                                 </div>
-                                <div class="production-achievement-percent" data-production-achievement-percent>0%</div>
+                                <div class="production-card-controls">
+                                    <div class="range-box production-date-picker">
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <rect x="3" y="5" width="18" height="16" rx="3" />
+                                            <path d="M8 3v4M16 3v4M3 10h18" />
+                                        </svg>
+                                        <input type="text" readonly data-production-achievement-date-picker
+                                            aria-label="Pilih tanggal pencapaian produksi" placeholder="Pilih tanggal">
+                                    </div>
+                                    <div class="production-achievement-percent" data-production-achievement-percent>0%
+                                    </div>
+                                </div>
                             </div>
                             <div class="dash-body production-chart-body">
                                 <div data-production-chart="achievement" class="production-chart"></div>
@@ -465,11 +490,63 @@
                                                 tanggal...</strong></span>
                                     </p>
                                 </div>
+                                <div class="range-box production-date-picker">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+                                        stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+                                        stroke-linejoin="round" aria-hidden="true">
+                                        <rect x="3" y="5" width="18" height="16" rx="3" />
+                                        <path d="M8 3v4M16 3v4M3 10h18" />
+                                    </svg>
+                                    <input type="text" readonly data-production-today-date-picker
+                                        aria-label="Pilih tanggal schedule produksi" placeholder="Pilih tanggal">
+                                </div>
                             </div>
                             <div class="dash-body production-chart-body">
                                 <div data-production-chart="today" class="production-chart"></div>
                                 <p class="production-empty-message" data-production-today-empty hidden>Belum ada
                                     schedule hari ini</p>
+                            </div>
+                        </article>
+
+                        <article
+                            class="dash-card production-chart-card production-downtime-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
+                            data-production-downtime-card>
+                            <div class="dash-head">
+                                <div class="production-chart-heading">
+                                    <h3 class="dash-title text-gray-800 dark:text-white/90">Downtime</h3>
+                                    <p class="dash-sub production-today-summary">
+                                        <span>Tanggal: <strong data-production-downtime-date>Memuat tanggal...</strong></span>
+                                        <span class="production-last-workday-badge" data-production-downtime-fallback
+                                            hidden>Hari kerja terakhir</span>
+                                    </p>
+                                </div>
+                                <div class="production-downtime-controls">
+                                    <div class="range-box production-date-picker production-downtime-date-picker">
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <rect x="3" y="5" width="18" height="16" rx="3" />
+                                            <path d="M8 3v4M16 3v4M3 10h18" />
+                                        </svg>
+                                        <input type="text" readonly data-production-downtime-date-picker
+                                            aria-label="Pilih tanggal downtime" placeholder="Pilih tanggal">
+                                    </div>
+                                    <div class="production-downtime-total">
+                                        <strong data-production-downtime-total>0 mnt</strong>
+                                        <span data-production-downtime-count>0 kejadian</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="dash-body production-downtime-body">
+                                <div class="production-downtime-factors" data-production-downtime-factors
+                                    aria-label="Rekap downtime per faktor 4M1E"></div>
+                                <div class="production-downtime-list" data-production-downtime-list role="list"
+                                    aria-live="polite">
+                                    <p class="production-downtime-state" data-production-downtime-loading>Memuat data
+                                        downtime...</p>
+                                    <p class="production-downtime-state" data-production-downtime-empty hidden>Tidak ada
+                                        downtime</p>
+                                </div>
                             </div>
                         </article>
 
@@ -502,6 +579,9 @@
                             </div>
                             <div class="dash-body production-chart-body">
                                 <div data-production-chart="monthly" class="production-chart"></div>
+                                <p class="production-empty-message" data-production-monthly-empty hidden>
+                                    Belum ada data pencapaian pada periode ini
+                                </p>
                             </div>
                         </article>
                     </div>
@@ -549,7 +629,7 @@
                             <div class="dash-head morality-table-head">
                                 <div>
                                     <h3 class="dash-title text-gray-800 dark:text-white/90">Karyawan Tidak Hadir</h3>
-                                    <p class="dash-sub" data-absent-sub></p>
+                                    <p class="dash-sub" data-absent-sub="morality"></p>
                                 </div>
                                 <div class="range-box">
                                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -557,7 +637,7 @@
                                         <rect x="3" y="5" width="18" height="16" rx="3" />
                                         <path d="M8 3v4M16 3v4M3 10h18" />
                                     </svg>
-                                    <input type="text" readonly data-range="abs" placeholder="Pilih tanggal">
+                                    <input type="text" readonly data-range="morality" placeholder="Pilih tanggal">
                                 </div>
                             </div>
                             <div class="morality-table-grid">
@@ -658,6 +738,7 @@
 $dashboardConfig = [
 'prod' => $prod,
 'flow' => $flow,
+'quality' => $quality,
 'acc' => $acc,
 'accSummary' => $accSummary,
 'today' => now('Asia/Jakarta')->toDateString(),
@@ -666,13 +747,20 @@ $dashboardConfig = [
 'label' => $absLabel,
 'count' => $absent->count(),
 ],
+'moralityAbsentInit' => [
+'rows' => $moralityAbsent->values(),
+'label' => $moralityAbsLabel,
+'count' => $moralityAbsent->count(),
+],
 'flowPerMonth' => $flowR['perMonth'],
+'qualityPerMonth' => $qualityR['perMonth'],
 'safetyUrl' => route('dashboard.safety'),
 'safetyAccidentsUrl' => route('dashboard.safety.accidents'),
 'photosUrl' => route('dashboard.photos'),
 'chartUrl' => route('dashboard.chart', ['chart' => '__NAME__']),
 'productionAchievementUrl' => route('dashboard.production.achievement'),
 'productionTodayUrl' => route('dashboard.production.today'),
+'productionDowntimeUrl' => route('dashboard.production.downtime'),
 'productionMonthlyUrl' => route('dashboard.production.monthly'),
 'absentUrl' => route('dashboard.absent'),
 ];

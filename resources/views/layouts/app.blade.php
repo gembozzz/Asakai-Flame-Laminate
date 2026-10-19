@@ -147,6 +147,11 @@
                 max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
                 margin-block: 0 !important;
             }
+
+            [role="dialog"].downtime-modal>div:not(.fixed) {
+                flex: 0 1 auto;
+                max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+            }
         }
     </style>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">
@@ -204,12 +209,12 @@
                 $selectedMenu = match (true) {
                 request()->routeIs('attendance') => 'Morality',
                 request()->routeIs('ppe', 'work-accident') => 'Safety',
-                request()->routeIs('prod-achiev') => 'Production A',
+                request()->routeIs('prod-achiev', 'downtime', 'downtime.*') => 'Production A',
                 request()->routeIs('internal-reject', 'outflow-defect') => 'Quality A',
                 request()->routeIs('sch-prod', 'sch-wip.*') => 'PPIC',
                 request()->routeIs('join-foam', 'join-foam.*', 'join-wip', 'join-fabric', 'maketory') => 'Production',
                 request()->routeIs('foam-receiving.*') => 'Quality',
-                request()->routeIs('role.index', 'user', 'backup.index') => 'Setting',
+                request()->routeIs('role.index', 'user', 'backup.index', 'settings.version') => 'Setting',
                 default => '',
                 };
                 @endphp
@@ -376,15 +381,15 @@
                             <!-- Menu Quality -->
                             @endcanany
 
-                            @can('prod-achiev.view')
+                            @canany(['prod-achiev.view', 'downtime.view'])
                             <!-- Menu Production -->
                             <li>
                                 <a href="#"
                                     @click.prevent="selected = (selected === 'Production A' ? '' : 'Production A')"
-                                    class="menu-item group {{ request()->routeIs('prod-achiev') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    class="menu-item group {{ request()->routeIs('prod-achiev', 'downtime', 'downtime.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
 
                                     <!-- Production Icon -->
-                                    <svg class="{{ request()->routeIs('prod-achiev') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                    <svg class="{{ request()->routeIs('prod-achiev', 'downtime', 'downtime.*') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
                                         width="24" height="25" viewBox="0 0 24 25" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path
@@ -422,19 +427,28 @@
                                     <ul :class="sidebarToggle ? 'xl:hidden' : 'flex'"
                                         class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
 
-                                        <!-- Production Achievement -->
+                                        @can('prod-achiev.view')
                                         <li>
                                             <a href="{{ route('prod-achiev') }}"
                                                 class="menu-item group {{ request()->routeIs('prod-achiev') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Production Achievement
                                             </a>
                                         </li>
+                                        @endcan
+                                        @can('downtime.view')
+                                        <li>
+                                            <a href="{{ route('downtime') }}"
+                                                class="menu-item group {{ request()->routeIs('downtime', 'downtime.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Downtime
+                                            </a>
+                                        </li>
+                                        @endcan
                                     </ul>
                                 </div>
                                 <!-- Dropdown Menu End -->
                             </li>
                             <!-- Menu Production -->
-                            @endcan
+                            @endcanany
 
                             @canany(['ppe.view','work-accident.view'])
                             <!-- Menu Safety -->
@@ -831,7 +845,7 @@
                         </ul>
                     </div>
 
-                    @canany(['role.view', 'user.view', 'backup.view'])
+                    @canany(['role.view', 'user.view', 'backup.view', 'version.view'])
                     <!-- Menu Group 4-->
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
@@ -850,10 +864,10 @@
                             <!-- Menu Setting -->
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'Setting' ? '' : 'Setting')"
-                                    class="menu-item group {{ request()->routeIs('role.index', 'user', 'backup.index') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    class="menu-item group {{ request()->routeIs('role.index', 'user', 'backup.index', 'settings.version') ? 'menu-item-active' : 'menu-item-inactive' }}">
 
                                     <!-- Setting Icon -->
-                                    <svg class="{{ request()->routeIs('role.index', 'user', 'backup.index') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                    <svg class="{{ request()->routeIs('role.index', 'user', 'backup.index', 'settings.version') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
                                         width="24" height="25" viewBox="0 0 24 25" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path fill-rule="evenodd" clip-rule="evenodd"
@@ -906,6 +920,12 @@
                                                 Backup Data
                                             </a>
                                             @endcan
+                                            @can('version.view')
+                                            <a href="{{ route('settings.version') }}"
+                                                class="menu-item group {{ request()->routeIs('settings.version') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Version
+                                            </a>
+                                            @endcan
                                         </li>
                                     </ul>
                                 </div>
@@ -917,6 +937,13 @@
                     @endcanany
                 </nav>
                 <!-- Sidebar Menu -->
+            </div>
+            <div class="mt-auto border-t border-gray-200 py-4 dark:border-gray-800">
+                <a href="{{ route('settings.version') }}"
+                    class="flex items-center justify-center text-xs font-medium text-gray-500 transition hover:text-brand-500 dark:text-gray-400 dark:hover:text-brand-400"
+                    :class="sidebarToggle ? 'xl:hidden' : ''">
+                    {{ config('version.number') }}
+                </a>
             </div>
         </aside>
 
@@ -1053,6 +1080,8 @@
                         'ppe.*',
                         'prod-achiev',
                         'prod-achiev.*',
+                        'downtime',
+                        'downtime.*',
                         'outflow-defect',
                         'outflow-defect.*',
                         'internal-reject',
@@ -1159,7 +1188,7 @@
                                         </a>
                                     </li>
                                 </ul>
-                                <form method="POST" action="{{ route('logout') }}">
+                                <form method="POST" action="{{ route('logout') }}" data-logout-confirmation>
                                     @csrf
                                     <button type="submit"
                                         class="group text-theme-sm mt-3 flex items-center gap-3 rounded-lg px-3 py-2 font-medium text-gray-700 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-gray-300">
@@ -1229,6 +1258,66 @@
         document.addEventListener('submit', event => {
             const form = event.target;
             if (!(form instanceof HTMLFormElement)) return;
+            if (form.hasAttribute('data-logout-confirmation')) {
+                if (form.dataset.logoutConfirmed === 'true') {
+                    delete form.dataset.logoutConfirmed;
+                    return;
+                }
+                if (form.dataset.logoutConfirmationPending === 'true') {
+                    event.preventDefault();
+                    return;
+                }
+
+                event.preventDefault();
+                form.dataset.logoutConfirmationPending = 'true';
+                const submitLogout = () => {
+                    delete form.dataset.logoutConfirmationPending;
+                    form.dataset.logoutConfirmed = 'true';
+
+                    if (typeof form.requestSubmit === 'function') {
+                        form.requestSubmit();
+                    } else {
+                        HTMLFormElement.prototype.submit.call(form);
+                    }
+                };
+                const cancelLogout = () => {
+                    delete form.dataset.logoutConfirmationPending;
+                };
+
+                if (!window.Swal) {
+                    if (window.confirm('Anda yakin ingin keluar dari aplikasi?')) {
+                        submitLogout();
+                    } else {
+                        cancelLogout();
+                    }
+                    return;
+                }
+
+                window.Swal.fire({
+                    icon: 'question',
+                    title: 'Keluar dari aplikasi?',
+                    text: 'Anda akan keluar dari akun ini.',
+                    showCancelButton: true,
+                    confirmButtonText: 'Ya, logout',
+                    cancelButtonText: 'Batal',
+                    confirmButtonColor: '#465fff',
+                    cancelButtonColor: '#667085',
+                    reverseButtons: true,
+                    focusCancel: true,
+                    width: 'min(28rem, calc(100vw - 2rem))',
+                    customClass: { popup: 'delete-confirm-popup' },
+                }).then(result => {
+                    if (result.isConfirmed) {
+                        submitLogout();
+                        return;
+                    }
+                    cancelLogout();
+                }).catch(error => {
+                    cancelLogout();
+                    console.error('Gagal menampilkan konfirmasi logout', error);
+                });
+                return;
+            }
 
             const method = form.querySelector('input[name="_method"]')?.value;
             const requestMethod = (method || form.method).toUpperCase();

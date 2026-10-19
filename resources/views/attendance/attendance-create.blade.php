@@ -127,7 +127,7 @@
                             </label>
 
                             <input id="create-attendance-date" name="attendance_date" type="date"
-                                value="{{ old('attendance_date', date('Y-m-d')) }}" required
+                                x-model="attendanceDate" value="{{ old('attendance_date', date('Y-m-d')) }}" required
                                 class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
 
                             @error('attendance_date')
@@ -286,6 +286,11 @@
                             </p>
                             @enderror
 
+                            <p x-show="selectedEmployee && hasAttendance(selectedEmployee.id)"
+                                class="mt-1.5 text-xs text-error-500">
+                                Karyawan ini sudah memiliki data absensi pada tanggal tersebut.
+                            </p>
+
                         </div>
 
 
@@ -358,7 +363,8 @@
                             Batal
                         </button>
 
-                        <button type="submit" :disabled="!selectedEmployee"
+                        <button type="submit"
+                            :disabled="!selectedEmployee || hasAttendance(selectedEmployee.id)"
                             class="inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-medium text-white shadow-theme-xs transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50">
 
                             <svg class="mr-1.5" width="18" height="18" viewBox="0 0 24 24" fill="none">

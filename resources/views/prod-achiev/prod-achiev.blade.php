@@ -138,7 +138,7 @@
                                     @php
                                     $editPayloadJson = json_encode([
                                     'id' => $prodAchiev->id,
-                                    'prod_date' => $prodAchiev->prod_date,
+                                    'prod_date' => $prodAchiev->prod_date->format('Y-m-d'),
                                     'prod_target' => $prodAchiev->prod_target,
                                     'prod_realization' => $prodAchiev->prod_realization,
                                     'prod_variance' => $prodAchiev->prod_variance,

@@ -3,6 +3,7 @@
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DowntimeController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\FoamReceivingController;
 use App\Http\Controllers\InternalRejectController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SchProdController;
 use App\Http\Controllers\SchWipController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\VersionController;
 use App\Http\Controllers\WorkAccidentController;
 use Illuminate\Support\Facades\Route;
 
@@ -33,7 +35,7 @@ Route::middleware('auth')->group(function () {
     Route::redirect('/', '/dashboard')->name('home');
     Route::get('/dashboard', [DashboardController::class, 'index'])->middleware('permission:dashboard.view')->name('dashboard');
     Route::get('/dashboard/chart/{chart}', [DashboardController::class, 'chart'])
-        ->whereIn('chart', ['prod', 'flow', 'acc', 'acc_summary'])
+        ->whereIn('chart', ['prod', 'flow', 'quality', 'acc', 'acc_summary'])
         ->name('dashboard.chart');
     Route::get('/dashboard/production/achievement', [DashboardController::class, 'productionAchievement'])
         ->middleware('permission:dashboard.view')
@@ -41,6 +43,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard/production/today', [DashboardController::class, 'productionToday'])
         ->middleware('permission:dashboard.view')
         ->name('dashboard.production.today');
+    Route::get('/dashboard/production/downtime', [DashboardController::class, 'productionDowntime'])
+        ->middleware('permission:dashboard.view')
+        ->name('dashboard.production.downtime');
     Route::get('/dashboard/production/monthly', [DashboardController::class, 'productionMonthly'])
         ->middleware('permission:dashboard.view')
         ->name('dashboard.production.monthly');
@@ -63,6 +68,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/export/production-achievement', [ReportExportController::class, 'productionAchievement'])
         ->middleware('permission:prod-achiev.view')
         ->name('export.production-achievement');
+    Route::get('/export/downtime', [ReportExportController::class, 'downtime'])
+        ->middleware('permission:downtime.view')
+        ->name('export.downtime');
     Route::get('/export/attendance', [ReportExportController::class, 'attendance'])
         ->middleware('permission:attendance.view')
         ->name('export.attendance');
@@ -124,6 +132,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/prod-achiev/{prodAchiev}/edit', [ProdAchievController::class, 'edit'])->middleware('permission:prod-achiev.edit')->name('prod-achiev.edit');
     Route::put('/prod-achiev/{prodAchiev}', [ProdAchievController::class, 'update'])->middleware('permission:prod-achiev.edit')->name('prod-achiev.update');
     Route::delete('/prod-achiev/{prodAchiev}', [ProdAchievController::class, 'destroy'])->middleware('permission:prod-achiev.delete')->name('prod-achiev.destroy');
+
+    Route::get('/downtime', [DowntimeController::class, 'index'])->middleware('permission:downtime.view')->name('downtime');
+    Route::get('/downtime/data', [DowntimeController::class, 'data'])->middleware('permission:downtime.view')->name('downtime.data');
+    Route::post('/downtime', [DowntimeController::class, 'store'])->middleware('permission:downtime.create')->name('downtime.store');
+    Route::get('/downtime/{id}', [DowntimeController::class, 'show'])->middleware('permission:downtime.view')->whereNumber('id')->name('downtime.show');
+    Route::put('/downtime/{id}', [DowntimeController::class, 'update'])->middleware('permission:downtime.edit')->whereNumber('id')->name('downtime.update');
+    Route::delete('/downtime/{id}', [DowntimeController::class, 'destroy'])->middleware('permission:downtime.delete')->whereNumber('id')->name('downtime.destroy');
 
     // outflow
     Route::get('/outflow-defect', [OutflowDefectController::class, 'index'])->middleware('permission:outflow-defect.view')->name('outflow-defect');
@@ -204,6 +219,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/backup/run', [BackupController::class, 'run'])->middleware('permission:backup.backup')->name('backup.run');
     Route::post('/backup/restore/{name}', [BackupController::class, 'restore'])->middleware('permission:backup.restore')->name('backup.restore');
     Route::delete('/backup/{name}', [BackupController::class, 'destroy'])->middleware('permission:backup.delete')->name('backup.destroy');
+    Route::get('/version', [VersionController::class, 'index'])
+        ->middleware('permission:version.view')
+        ->name('settings.version');
 });
 
 require __DIR__ . '/auth.php';

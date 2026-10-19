@@ -207,7 +207,7 @@
     height: 100%;
     min-height: 0;
     gap: 0.75rem;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-columns: repeat(20, minmax(0, 1fr));
     grid-template-rows: auto minmax(0, 0.48fr) minmax(0, 0.52fr);
 }
 
@@ -228,7 +228,24 @@
 
 .production-achievement-card,
 .production-today-card {
+    grid-column: span 7;
+}
+
+.production-downtime-card {
     grid-column: span 6;
+    --downtime-man: #b54708;
+    --downtime-machine: #175cd3;
+    --downtime-material: #b42318;
+    --downtime-method: #6941c6;
+    --downtime-environment: #027a48;
+}
+
+.dark .production-downtime-card {
+    --downtime-man: #fdb022;
+    --downtime-machine: #84adff;
+    --downtime-material: #f97066;
+    --downtime-method: #bdb4fe;
+    --downtime-environment: #6ce9a6;
 }
 
 .production-monthly-card {
@@ -277,6 +294,24 @@
     font-weight: 700;
     line-height: 1;
     white-space: nowrap;
+}
+
+.production-card-controls {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.production-date-picker {
+    height: 1.8rem;
+    gap: 0.3rem;
+    padding: 0 0.4rem;
+}
+
+.production-date-picker svg {
+    width: 0.85rem;
+    height: 0.85rem;
 }
 
 .dark .production-achievement-percent {
@@ -368,6 +403,261 @@
 }
 
 .production-empty-message[hidden] {
+    display: none;
+}
+
+.production-downtime-card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.production-downtime-card > .dash-head {
+    align-items: flex-start;
+}
+
+.production-downtime-controls {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: flex-start;
+    gap: 0.45rem;
+}
+
+.production-downtime-date-picker {
+    margin-top: 0.05rem;
+}
+
+.production-downtime-date-picker .range-input,
+.production-downtime-date-picker .range-input:focus,
+.production-downtime-date-picker .range-input:focus-visible {
+    width: 5.1rem;
+    font-size: 0.62rem;
+}
+
+.production-downtime-total {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.15rem;
+    white-space: nowrap;
+}
+
+.production-downtime-total strong {
+    color: #12b76a;
+    font-size: clamp(1rem, 1.5vw, 1.7rem);
+    line-height: 1;
+}
+
+.dark .production-downtime-total strong {
+    color: #32d583;
+}
+
+.production-downtime-total span {
+    color: #667085;
+    font-size: 12px;
+}
+
+.dark .production-downtime-total span {
+    color: #98a2b3;
+}
+
+.production-downtime-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.4rem;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.production-downtime-factors {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.production-downtime-factor,
+.production-downtime-factor-badge {
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    color: #475467;
+    font-size: 0.71rem;
+    font-weight: 600;
+    line-height: 1.25;
+    padding: 0.16rem 0.5rem;
+    white-space: nowrap;
+}
+
+.production-downtime-factor[data-factor="Man"],
+.production-downtime-factor-badge[data-factor="Man"] {
+    color: var(--downtime-man);
+}
+
+.production-downtime-factor[data-factor="Machine"],
+.production-downtime-factor-badge[data-factor="Machine"] {
+    color: var(--downtime-machine);
+}
+
+.production-downtime-factor[data-factor="Material"],
+.production-downtime-factor-badge[data-factor="Material"] {
+    color: var(--downtime-material);
+}
+
+.production-downtime-factor[data-factor="Method"],
+.production-downtime-factor-badge[data-factor="Method"] {
+    color: var(--downtime-method);
+}
+
+.production-downtime-factor[data-factor="Environment"],
+.production-downtime-factor-badge[data-factor="Environment"] {
+    color: var(--downtime-environment);
+}
+
+.production-downtime-list {
+    flex: 1;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 0.15rem 0.1rem 0.15rem 0;
+    scrollbar-width: thin;
+}
+
+.production-downtime-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    margin-bottom: 0.45rem;
+    padding: 0.6rem;
+    border: 1px solid #eaecf0;
+    border-radius: 0.75rem;
+    background: #fff;
+}
+
+.dark .production-downtime-item {
+    border-color: #1f2a37;
+    background: #101828;
+}
+
+.production-downtime-avatar-wrap {
+    position: relative;
+    flex: 0 0 2.4rem;
+    width: 2.4rem;
+    height: 2.4rem;
+}
+
+.production-downtime-avatar {
+    display: grid;
+    width: 2.4rem;
+    height: 2.4rem;
+    place-items: center;
+    border-radius: 50%;
+    background: #eff4ff;
+    color: #344054;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.dark .production-downtime-avatar {
+    background: #1d2939;
+    color: #f2f4f7;
+}
+
+.production-downtime-dot {
+    position: absolute;
+    right: -0.05rem;
+    bottom: -0.05rem;
+    width: 0.62rem;
+    height: 0.62rem;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: #98a2b3;
+}
+
+.dark .production-downtime-dot {
+    border-color: #101828;
+}
+
+.production-downtime-dot[data-factor="Man"] {
+    background: var(--downtime-man);
+}
+
+.production-downtime-dot[data-factor="Machine"] {
+    background: var(--downtime-machine);
+}
+
+.production-downtime-dot[data-factor="Material"] {
+    background: var(--downtime-material);
+}
+
+.production-downtime-dot[data-factor="Method"] {
+    background: var(--downtime-method);
+}
+
+.production-downtime-dot[data-factor="Environment"] {
+    background: var(--downtime-environment);
+}
+
+.production-downtime-item-content {
+    flex: 1;
+    min-width: 0;
+    color: #667085;
+    font-size: 0.76rem;
+    line-height: 1.4;
+}
+
+.dark .production-downtime-item-content {
+    color: #98a2b3;
+}
+
+.production-downtime-item-heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.35rem;
+    margin: 0;
+}
+
+.production-downtime-item-heading strong {
+    color: #1d2939;
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+.dark .production-downtime-item-heading strong {
+    color: #f2f4f7;
+}
+
+.production-downtime-item-time,
+.production-downtime-item-problem {
+    margin: 0.18rem 0 0;
+}
+
+.production-downtime-item-problem {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+}
+
+.production-downtime-state {
+    display: grid;
+    min-height: 100%;
+    place-items: center;
+    margin: 0;
+    color: #667085;
+    font-size: clamp(1rem, 1.2vw, 1.35rem);
+    font-weight: 600;
+    text-align: center;
+}
+
+.dark .production-downtime-state {
+    color: #98a2b3;
+}
+
+.production-downtime-state[hidden] {
     display: none;
 }
 
@@ -1194,6 +1484,13 @@
     font-size: 0.75rem;
     font-weight: 500;
     cursor: pointer;
+}
+
+.production-date-picker .range-input,
+.production-date-picker .range-input:focus,
+.production-date-picker .range-input:focus-visible {
+    width: 5.8rem;
+    font-size: 0.65rem;
 }
 
 .flow-bar {
@@ -2128,6 +2425,7 @@
     .production-layout > .production-kpis,
     .production-achievement-card,
     .production-today-card,
+    .production-downtime-card,
     .production-monthly-card {
         grid-column: 1 / -1;
     }
@@ -2223,10 +2521,36 @@
     color: #667085;
 }
 
+.flow-legend button {
+    display: inline-flex;
+    align-items: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.flow-legend button.off {
+    opacity: 0.45;
+    text-decoration: line-through;
+}
+
+.flow-source-legend button:not(.on) {
+    opacity: 0.55;
+}
+
+.flow-legend button:focus-visible {
+    border-radius: 0.2rem;
+    outline: 2px solid #465fff;
+    outline-offset: 2px;
+}
+
 .flow-legend i {
     display: inline-block;
-    width: 0.6rem;
-    height: 0.6rem;
+    width: 0.75rem;
+    height: 0.75rem;
     margin-right: 0.3rem;
     border-radius: 2px;
 }
@@ -2511,6 +2835,7 @@ html.fs-mode .dashboard-main-content .quality-calendar-legend {
     .production-layout > .production-kpis,
     .production-achievement-card,
     .production-today-card,
+    .production-downtime-card,
     .production-monthly-card {
         grid-column: 1 / -1;
     }
@@ -2528,6 +2853,10 @@ html.fs-mode .dashboard-main-content .quality-calendar-legend {
     .production-monthly-heading,
     .production-month-controls {
         flex-wrap: wrap;
+    }
+
+    .production-card-controls {
+        max-width: 100%;
     }
 
     .s-sum .dash-card {

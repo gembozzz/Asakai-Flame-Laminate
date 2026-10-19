@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+class Downtime extends Model
+{
+    use SoftDeletes;
+
+    public const MACHINES = [
+        'join kain',
+        'join foam',
+        'burner',
+        'auto trimming',
+        'join wip',
+        'maketory',
+    ];
+
+    public const FAKTOR_4M1E = [
+        'Man',
+        'Machine',
+        'Material',
+        'Method',
+        'Environment',
+    ];
+
+    public const STATUS_PENDING = 'PENDING';
+
+    public const STATUS_RESOLVED = 'RESOLVED';
+
+    protected $fillable = [
+        'report_no',
+        'tanggal',
+        'machine',
+        'faktor_4m1e',
+        'problem',
+        'start_time',
+        'end_time',
+        'duration_minutes',
+        'status',
+        'action_taken',
+        'loss_meter',
+        'reported_by',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'tanggal' => 'date',
+            'duration_minutes' => 'integer',
+            'loss_meter' => 'decimal:2',
+        ];
+    }
+
+    public function reporter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reported_by');
+    }
+}

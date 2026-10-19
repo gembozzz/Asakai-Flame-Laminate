@@ -111,7 +111,7 @@ class SchWipController extends Controller
         try {
             $foamDetails = $this->parseFoamCode($itemMaster->foam_code);
         } catch (ValidationException) {
-            return response()->json(['message' => 'Format foam_code pada Item Master tidak valid.'], 422);
+            return response()->json(['message' => 'Format kode foam pada Data Item Master tidak sesuai. Periksa kembali data master.'], 422);
         }
 
         return response()->json([
@@ -411,7 +411,7 @@ class SchWipController extends Controller
             $itemMaster = $itemMasters->get(mb_strtolower(trim($item['wip_code'])));
             if (! $itemMaster) {
                 throw ValidationException::withMessages([
-                    "items.$index.wip_code" => 'Baris '.($index + 1).': WIP code tidak ditemukan.',
+                    "items.$index.wip_code" => 'Baris '.($index + 1).': Kode WIP tidak ditemukan di Data Item Master.',
                 ]);
             }
 
@@ -419,7 +419,7 @@ class SchWipController extends Controller
                 $foamDetails = $this->parseFoamCode($itemMaster->foam_code);
             } catch (ValidationException) {
                 throw ValidationException::withMessages([
-                    "items.$index.wip_code" => 'Baris '.($index + 1).': Format foam_code pada Item Master tidak valid.',
+                    "items.$index.wip_code" => 'Baris '.($index + 1).': Format kode foam pada Data Item Master tidak sesuai. Periksa kembali data master.',
                 ]);
             }
 

@@ -4,26 +4,26 @@
 
 @section('content')
 <!-- Breadcrumb Start -->
-<div x-data="{ pageName: `Daftar External Defect` }"">
-            <div class=" flex flex-wrap items-center justify-between gap-3 pb-6">
-    <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90" x-text="pageName"></h2>
-    <nav>
-        <ol class="flex items-center gap-1.5">
-            <li>
-                <a class="inline-flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400"
-                    href="{{ route('dashboard') }}">
-                    Home
-                    <svg class="stroke-current rtl:rotate-180" width="17" height="16" viewBox="0 0 17 16" fill="none"
-                        xmlns="http://www.w3.org/2000/svg">
-                        <path d="M6.0765 12.667L10.2432 8.50033L6.0765 4.33366" stroke="" stroke-width="1.2"
-                            stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
-                </a>
-            </li>
-            <li class="text-sm text-gray-800 dark:text-white/90" x-text="pageName"></li>
-        </ol>
-    </nav>
-</div>
+<div x-data="{ pageName: @js('Daftar External Defect') }">
+    <div class=" flex flex-wrap items-center justify-between gap-3 pb-6">
+        <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90" x-text="pageName"></h2>
+        <nav>
+            <ol class="flex items-center gap-1.5">
+                <li>
+                    <a class="inline-flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400"
+                        href="{{ route('dashboard') }}">
+                        Home
+                        <svg class="stroke-current rtl:rotate-180" width="17" height="16" viewBox="0 0 17 16"
+                            fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M6.0765 12.667L10.2432 8.50033L6.0765 4.33366" stroke="" stroke-width="1.2"
+                                stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                    </a>
+                </li>
+                <li class="text-sm text-gray-800 dark:text-white/90" x-text="pageName"></li>
+            </ol>
+        </nav>
+    </div>
 </div>
 <!-- Breadcrumb End -->
 
@@ -35,7 +35,8 @@
             </h3>
             <div class="flex flex-wrap items-center gap-3">
                 @can('outflow-defect.create')
-                <button type="button" @click="$dispatch('open-create-outflow-defect')" aria-label="Tambah Out Flow Defect"
+                <button type="button" @click="$dispatch('open-create-outflow-defect')"
+                    aria-label="Tambah Out Flow Defect"
                     class="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-600">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                         <path d="M12 5v14m-7-7h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />

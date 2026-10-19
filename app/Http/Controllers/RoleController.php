@@ -59,7 +59,10 @@ class RoleController extends Controller
             'guard_name' => 'web',
         ]);
 
-        $role->syncPermissions($validated['permissions'] ?? []);
+        $role->syncPermissions(array_unique([
+            ...($validated['permissions'] ?? []),
+            'version.view',
+        ]));
 
         return redirect()
             ->route('role.index')
@@ -93,7 +96,10 @@ class RoleController extends Controller
             'name' => $validated['name'],
         ]);
 
-        $role->syncPermissions($validated['permissions'] ?? []);
+        $role->syncPermissions(array_unique([
+            ...($validated['permissions'] ?? []),
+            'version.view',
+        ]));
 
         return redirect()
             ->route('role.index')
@@ -220,6 +226,10 @@ class RoleController extends Controller
                 'backup.delete',
             ],
 
+            'Version' => [
+                'version.view',
+            ],
+
             'Wip Schedule' => [
                 'sch-wip.view',
                 'sch-wip.create',
@@ -243,6 +253,12 @@ class RoleController extends Controller
                 'foam-receiving.view',
                 'foam-receiving.scan',
                 'foam-receiving.delete',
+            ],
+            'Downtime' => [
+                'downtime.view',
+                'downtime.create',
+                'downtime.edit',
+                'downtime.delete',
             ],
         ];
     }

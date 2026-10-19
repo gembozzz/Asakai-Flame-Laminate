@@ -64,6 +64,11 @@ const initializeDataTables = () => {
             ? document.querySelector(topEndSelector)
             : (table.hasAttribute('data-datatable-no-search') ? null : 'search');
 
+        const configEvent = new CustomEvent('datatable:configuring', {
+            detail: { options: {} },
+        });
+        table.dispatchEvent(configEvent);
+
         const dataTable = new DataTable(table, {
             autoWidth: false,
             order: [],
@@ -112,6 +117,7 @@ const initializeDataTables = () => {
                     row.cells[numberColumn].textContent = String(start + index + 1);
                 });
             },
+            ...configEvent.detail.options,
         });
         table.dispatchEvent(new CustomEvent('datatable:initialized', {
             detail: { dataTable },

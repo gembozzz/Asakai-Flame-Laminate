@@ -59,7 +59,7 @@
         if (!selectedFiles.length) return;
 
         if (selectedFiles.some(file => file.size > 10 * 1024 * 1024)) {
-            this.fotoError = 'Ukuran maksimal setiap foto adalah 10 MB.';
+            this.fotoError = @js('Ukuran maksimal setiap foto adalah 10 MB.');
             const retainedFiles = new DataTransfer();
             this.previewFotos.forEach(foto => retainedFiles.items.add(foto.file));
             event.target.files = retainedFiles.files;
@@ -67,7 +67,7 @@
         }
 
         if (this.previewFotos.length + selectedFiles.length > 10) {
-            this.fotoError = 'Maksimal 10 foto dapat dipilih.';
+            this.fotoError = @js('Maksimal 10 foto dapat dipilih.');
             const retainedFiles = new DataTransfer();
             this.previewFotos.forEach(foto => retainedFiles.items.add(foto.file));
             event.target.files = retainedFiles.files;

@@ -3,16 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Exports\AttendanceExport;
+use App\Exports\DowntimeExport;
 use App\Exports\ProductionAchievementExport;
 use App\Exports\QualityExternalExport;
 use App\Exports\QualityInternalExport;
 use App\Models\Attendance;
+use App\Models\Downtime;
 use App\Models\InternalReject;
 use App\Models\OutflowDefect;
 use App\Models\ProdAchiev;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -56,17 +57,12 @@ class ReportExportController extends Controller
         $hasProductionData = ProdAchiev::query()
             ->whereBetween('prod_date', [$start, $end])
             ->exists();
-        $hasWipData = DB::table('sch_wip_headers as headers')
-            ->join('sch_wips', 'sch_wips.schwip_id', '=', 'headers.wip_id')
-            ->whereBetween('headers.schedule_date', [$start, $end])
-            ->exists();
-
         $export = new ProductionAchievementExport(
             $start,
             $end,
             $request->user()->name,
             $this->printedAt(),
-            $hasProductionData || $hasWipData
+            $hasProductionData
         );
 
         if ($request->boolean('preview')) {
@@ -74,6 +70,33 @@ class ReportExportController extends Controller
         }
 
         return Excel::download($export, "production-achievement_{$start}_{$end}.xlsx");
+    }
+
+    public function downtime(Request $request)
+    {
+        [$start, $end] = $this->validatedPeriod($request);
+        $query = Downtime::query()
+            ->whereBetween('tanggal', [$start, $end]);
+        $hasData = (clone $query)->exists();
+        $export = new DowntimeExport(
+            $start,
+            $end,
+            $request->user()->name,
+            $this->printedAt(),
+            $hasData
+        );
+
+        if ($request->boolean('preview')) {
+            return response()->json([
+                'headings' => $export->headings(),
+                'rows' => $query->with('reporter:id,name')->limit(10)->get()->map(
+                    fn (Downtime $downtime): array => $export->map($downtime)
+                ),
+                'total' => (clone $query)->count(),
+            ]);
+        }
+
+        return Excel::download($export, "downtime_{$start}_{$end}.xlsx");
     }
 
     public function attendance(Request $request)

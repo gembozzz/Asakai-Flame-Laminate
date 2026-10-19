@@ -57,7 +57,7 @@ class ItemMasterImport implements SkipsEmptyRows, ToCollection, WithHeadingRow, 
     public function customValidationMessages()
     {
         return [
-            'id_barang.required' => 'Kolom id_barang wajib diisi.',
+            'id_barang.required' => 'Kolom ID Barang wajib diisi.',
             'customer.required' => 'Kolom customer wajib diisi.',
         ];
     }

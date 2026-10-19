@@ -16,21 +16,6 @@ class DashboardProductionTest extends TestCase
     {
         parent::setUp();
 
-        Schema::create('sch_wip_headers', function (Blueprint $table): void {
-            $table->string('wip_id')->primary();
-            $table->date('schedule_date')->unique();
-        });
-
-        Schema::create('sch_wips', function (Blueprint $table): void {
-            $table->id();
-            $table->string('schwip_id');
-            $table->string('wip_code')->nullable();
-            $table->decimal('meter', 12, 3)->nullable();
-            $table->decimal('actual', 12, 3)->nullable();
-            $table->unsignedInteger('actual_roll')->default(0);
-            $table->decimal('actual_meter', 12, 3)->default(0);
-        });
-
         Schema::create('prod_achievs', function (Blueprint $table): void {
             $table->id();
             $table->date('prod_date');
@@ -38,34 +23,34 @@ class DashboardProductionTest extends TestCase
             $table->unsignedInteger('prod_realization');
             $table->integer('prod_variance');
         });
+
+        Schema::create('downtimes', function (Blueprint $table): void {
+            $table->id();
+            $table->date('tanggal');
+            $table->string('machine');
+            $table->string('faktor_4m1e')->nullable();
+            $table->text('problem');
+            $table->time('start_time');
+            $table->time('end_time')->nullable();
+            $table->unsignedInteger('duration_minutes')->nullable();
+            $table->softDeletes();
+        });
     }
 
     protected function tearDown(): void
     {
         Carbon::setTestNow();
+        Schema::dropIfExists('downtimes');
         Schema::dropIfExists('prod_achievs');
-        Schema::dropIfExists('sch_wips');
-        Schema::dropIfExists('sch_wip_headers');
-
         parent::tearDown();
     }
 
     public function test_achievement_uses_latest_positive_schedule_before_today_and_scan_actuals(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-10-19 10:00:00', 'Asia/Jakarta'));
-        $this->createSchedule('friday', '2026-10-16', [
-            ['wip_code' => 'A', 'meter' => 60, 'actual' => 15],
-            ['wip_code' => 'B', 'meter' => 40, 'actual' => 999, 'actual_roll' => 2, 'actual_meter' => 60],
-        ]);
-        $this->createSchedule('sunday', '2026-10-18', [
-            ['wip_code' => 'C', 'meter' => 0, 'actual' => 0],
-        ]);
-        $this->createSchedule('today', '2026-10-19', [
-            ['wip_code' => 'D', 'meter' => 500, 'actual' => 500],
-        ]);
         $this->createProductionAchievement('2026-10-16', 8503, 7816, -687);
 
-        $response = app(DashboardController::class)->productionAchievement()->getData(true);
+        $response = app(DashboardController::class)->productionAchievement(Request::create('/dashboard/production/achievement'))->getData(true);
 
         $this->assertSame('2026-10-16', $response['tanggal']);
         $this->assertFalse($response['is_yesterday']);
@@ -78,12 +63,9 @@ class DashboardProductionTest extends TestCase
     public function test_achievement_uses_newer_schedule_only_production_achievement_date(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-10-16 10:00:00', 'Asia/Jakarta'));
-        $this->createSchedule('older', '2026-10-14', [
-            ['wip_code' => 'A', 'meter' => 100, 'actual' => 75],
-        ]);
         $this->createProductionAchievement('2026-10-15', 300, 0, -300);
 
-        $response = app(DashboardController::class)->productionAchievement()->getData(true);
+        $response = app(DashboardController::class)->productionAchievement(Request::create('/dashboard/production/achievement'))->getData(true);
 
         $this->assertSame('2026-10-15', $response['tanggal']);
         $this->assertTrue($response['has_data']);
@@ -93,30 +75,95 @@ class DashboardProductionTest extends TestCase
         $this->assertEquals(0, $response['achievement']);
     }
 
-    public function test_today_groups_lower_ranked_wips_as_other(): void
+    public function test_achievement_calendar_selects_the_requested_date(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-10-19 10:00:00', 'Asia/Jakarta'));
-        $items = [];
-        for ($index = 1; $index <= 10; $index++) {
-            $items[] = [
-                'wip_code' => 'WIP-'.$index,
-                'meter' => 110 - $index,
-                'actual' => $index === 1 ? 0 : $index,
-            ];
-        }
-        $this->createSchedule('today', '2026-10-19', $items);
+        $this->createProductionAchievement('2026-10-15', 500, 400, -100);
+        $this->createProductionAchievement('2026-10-16', 900, 800, -100);
+        $request = Request::create('/dashboard/production/achievement', 'GET', [
+            'tanggal' => '2026-10-15',
+        ]);
 
-        $response = app(DashboardController::class)->productionToday()->getData(true);
+        $response = app(DashboardController::class)->productionAchievement($request)->getData(true);
 
-        $this->assertCount(9, $response['items']);
-        $this->assertSame('WIP-1', $response['items'][0]['label']);
-        $this->assertEquals(0, $response['items'][0]['balance']);
-        $this->assertSame('WIP-8', $response['items'][7]['label']);
-        $this->assertSame('Lainnya', $response['items'][8]['label']);
-        $this->assertEquals(201.0, $response['items'][8]['schedule']);
-        $this->assertEquals(19.0, $response['items'][8]['actual']);
-        $this->assertEquals(-182.0, $response['items'][8]['balance']);
-        $this->assertEquals($response['actual'] - $response['schedule'], $response['balance']);
+        $this->assertSame('2026-10-15', $response['tanggal']);
+        $this->assertEquals(500, $response['schedule']);
+        $this->assertEquals(400, $response['actual']);
+    }
+
+    public function test_today_calendar_selects_the_requested_schedule_date(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-10-19 10:00:00', 'Asia/Jakarta'));
+        $this->createProductionAchievement('2026-10-15', 500, 400, -100);
+        $this->createProductionAchievement('2026-10-19', 900, 800, -100);
+        $request = Request::create('/dashboard/production/today', 'GET', [
+            'tanggal' => '2026-10-15',
+        ]);
+
+        $response = app(DashboardController::class)->productionToday($request)->getData(true);
+
+        $this->assertSame('2026-10-15', $response['tanggal']);
+        $this->assertEquals(500, $response['schedule']);
+        $this->assertEquals(400, $response['actual']);
+        $this->assertTrue($response['has_data']);
+    }
+
+    public function test_downtime_uses_production_achievement_date_and_aggregates_factors(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-10-19 10:00:00', 'Asia/Jakarta'));
+        $this->createProductionAchievement('2026-10-16', 100, 90, -10);
+        $this->createDowntime('2026-10-16', 'join kain', 'Man', '08:30:00', 20);
+        $this->createDowntime('2026-10-16', 'burner', 'Machine', '10:00:00', 10);
+        $this->createDowntime('2026-10-16', 'join foam', null, '09:00:00', null, null);
+        $this->createDowntime('2026-10-15', 'burner', 'Method', '11:00:00', 99);
+
+        $response = app(DashboardController::class)->productionDowntime(Request::create('/dashboard/production/downtime'))->getData(true);
+
+        $this->assertSame('2026-10-16', $response['tanggal']);
+        $this->assertFalse($response['is_fallback']);
+        $this->assertSame(30, $response['total_duration_minutes']);
+        $this->assertSame(3, $response['incident_count']);
+        $this->assertSame(20, $response['factor_totals']['Man']);
+        $this->assertSame(10, $response['factor_totals']['Machine']);
+        $this->assertSame(0, $response['factor_totals']['Material']);
+        $this->assertSame(0, $response['factor_totals']['Method']);
+        $this->assertSame(0, $response['factor_totals']['Environment']);
+        $this->assertSame('10:00', $response['items'][0]['start']);
+        $this->assertNull($response['items'][1]['duration']);
+    }
+
+    public function test_downtime_falls_back_to_latest_day_with_records(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-10-19 10:00:00', 'Asia/Jakarta'));
+        $this->createProductionAchievement('2026-10-16', 100, 90, -10);
+        $this->createDowntime('2026-10-15', 'join kain', 'Material', '08:30:00', 35);
+        $this->createDowntime('2026-10-14', 'burner', 'Machine', '11:00:00', 99);
+
+        $response = app(DashboardController::class)->productionDowntime(Request::create('/dashboard/production/downtime'))->getData(true);
+
+        $this->assertSame('2026-10-15', $response['tanggal']);
+        $this->assertTrue($response['is_fallback']);
+        $this->assertSame(35, $response['total_duration_minutes']);
+        $this->assertSame(1, $response['incident_count']);
+        $this->assertSame(35, $response['factor_totals']['Material']);
+    }
+
+    public function test_downtime_date_filter_returns_selected_date_without_default_fallback(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-10-19 10:00:00', 'Asia/Jakarta'));
+        $this->createProductionAchievement('2026-10-16', 100, 90, -10);
+        $this->createDowntime('2026-10-16', 'join kain', 'Man', '08:30:00', 20);
+        $request = Request::create('/dashboard/production/downtime', 'GET', [
+            'tanggal' => '2026-10-15',
+        ]);
+
+        $response = app(DashboardController::class)->productionDowntime($request)->getData(true);
+
+        $this->assertSame('2026-10-15', $response['tanggal']);
+        $this->assertFalse($response['is_fallback']);
+        $this->assertSame(0, $response['total_duration_minutes']);
+        $this->assertSame(0, $response['incident_count']);
+        $this->assertSame([], $response['items']);
     }
 
     public function test_monthly_returns_daily_series_and_matching_totals(): void
@@ -149,40 +196,6 @@ class DashboardProductionTest extends TestCase
         $this->assertEquals(72.5, $response['totals']['achievement']);
     }
 
-    public function test_today_falls_back_to_production_achievement_when_no_wip_schedule_exists(): void
-    {
-        Carbon::setTestNow(Carbon::parse('2026-10-15 10:00:00', 'Asia/Jakarta'));
-        $this->createProductionAchievement('2026-10-15', 8520, 0, -8520);
-
-        $response = app(DashboardController::class)->productionToday()->getData(true);
-
-        $this->assertTrue($response['has_data']);
-        $this->assertEquals(8520, $response['schedule']);
-        $this->assertEquals(0, $response['actual']);
-        $this->assertEquals(0, $response['balance']);
-        $this->assertSame('Schedule Produksi', $response['items'][0]['label']);
-        $this->assertEquals(0, $response['items'][0]['balance']);
-    }
-
-    private function createSchedule(string $id, string $date, array $items): void
-    {
-        DB::table('sch_wip_headers')->insert([
-            'wip_id' => $id,
-            'schedule_date' => $date,
-        ]);
-
-        foreach ($items as $item) {
-            DB::table('sch_wips')->insert([
-                'schwip_id' => $id,
-                'wip_code' => $item['wip_code'],
-                'meter' => $item['meter'],
-                'actual' => $item['actual'],
-                'actual_roll' => $item['actual_roll'] ?? 0,
-                'actual_meter' => $item['actual_meter'] ?? 0,
-            ]);
-        }
-    }
-
     private function createProductionAchievement(string $date, int $target, int $realization, int $variance): void
     {
         DB::table('prod_achievs')->insert([
@@ -190,6 +203,25 @@ class DashboardProductionTest extends TestCase
             'prod_target' => $target,
             'prod_realization' => $realization,
             'prod_variance' => $variance,
+        ]);
+    }
+
+    private function createDowntime(
+        string $date,
+        string $machine,
+        ?string $factor,
+        string $start,
+        ?int $duration,
+        ?string $end = '09:00:00',
+    ): void {
+        DB::table('downtimes')->insert([
+            'tanggal' => $date,
+            'machine' => $machine,
+            'faktor_4m1e' => $factor,
+            'problem' => 'Test issue',
+            'start_time' => $start,
+            'end_time' => $end,
+            'duration_minutes' => $duration,
         ]);
     }
 }

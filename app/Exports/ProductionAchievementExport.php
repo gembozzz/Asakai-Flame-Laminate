@@ -59,19 +59,6 @@ class ProductionAchievementExport extends DefaultValueBinder implements FromColl
             ->get()
             ->keyBy('prod_date');
 
-        $wipRows = DB::table('sch_wip_headers as headers')
-            ->join('sch_wips', 'sch_wips.schwip_id', '=', 'headers.wip_id')
-            ->whereBetween('headers.schedule_date', [$this->start, $this->end])
-            ->select('headers.schedule_date')
-            ->selectRaw('COALESCE(SUM(sch_wips.meter), 0) AS schedule')
-            ->selectRaw(
-                'COALESCE(SUM(CASE WHEN COALESCE(sch_wips.actual_roll, 0) > 0 '
-                .'THEN COALESCE(sch_wips.actual_meter, 0) ELSE COALESCE(sch_wips.actual, 0) END), 0) AS actual'
-            )
-            ->groupBy('headers.schedule_date')
-            ->get()
-            ->keyBy('schedule_date');
-
         $start = CarbonImmutable::createFromFormat('!Y-m-d', $this->start, 'Asia/Jakarta');
         $end = CarbonImmutable::createFromFormat('!Y-m-d', $this->end, 'Asia/Jakarta');
         $rows = collect();
@@ -79,12 +66,8 @@ class ProductionAchievementExport extends DefaultValueBinder implements FromColl
         foreach (CarbonPeriod::create($start, $end) as $date) {
             $dateString = $date->format('Y-m-d');
             $production = $productionRows->get($dateString);
-            $wip = $wipRows->get($dateString);
-            $selected = $production !== null && (float) $production->schedule > 0
-                ? $production
-                : $wip;
-            $schedule = $selected === null ? 0.0 : (float) $selected->schedule;
-            $actual = $selected === null ? 0.0 : (float) $selected->actual;
+            $schedule = $production === null ? 0.0 : (float) $production->schedule;
+            $actual = $production === null ? 0.0 : (float) $production->actual;
 
             $rows->push((object) [
                 'date' => $dateString,

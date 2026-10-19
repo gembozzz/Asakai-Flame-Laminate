@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Downtime;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,7 +13,8 @@ use Illuminate\Support\Str;
 class DashboardController extends Controller
 {
     /**
-     * Default Production Achievement: kemarin sampai hari ini; chart harian lainnya memakai kemarin.
+     * Production, External/Internal Ringkasan, attendance, and Safety default to the current calendar month.
+     * Quality Internal/External detail defaults to the previous working day.
      * Kecelakaan kerja Safety memakai bulan berjalan, sedangkan Work Accident di Ringkasan
      * memakai rentang pekan Senin sampai Minggu.
      * Rentang > 62 hari dikelompokkan per bulan, selain itu per hari.
@@ -21,15 +23,22 @@ class DashboardController extends Controller
     {
         $today = now('Asia/Jakarta');
         $defaultEnd = match ($prefix) {
-            'acc' => $today->copy()->endOfMonth()->startOfDay(),
+            'prod', 'flow', 'acc', 'abs' => $today->copy()->endOfMonth()->startOfDay(),
+            'quality' => $today->copy()->subDay()->startOfDay(),
+            'morality' => $today->copy()->startOfDay(),
             'acc_summary' => $today->copy()->endOfWeek(Carbon::SUNDAY)->startOfDay(),
-            'prod' => $today->copy()->startOfDay(),
             default => $today->copy()->subDay()->startOfDay(),
         };
+        if ($prefix === 'quality') {
+            while ($defaultEnd->isSunday()) {
+                $defaultEnd->subDay();
+            }
+        }
         $defaultStart = match ($prefix) {
-            'acc' => $today->copy()->startOfMonth(),
+            'prod', 'flow', 'acc', 'abs' => $today->copy()->startOfMonth(),
+            'quality' => $defaultEnd->copy(),
+            'morality' => $defaultEnd->copy(),
             'acc_summary' => $today->copy()->startOfWeek(Carbon::MONDAY)->startOfDay(),
-            'prod' => $defaultEnd->copy()->subDay(),
             default => $defaultEnd->copy(),
         };
         $startInput = $useRequestRange ? $request->input("{$prefix}_start") : null;
@@ -222,6 +231,17 @@ class DashboardController extends Controller
             : $range['start']->translatedFormat('d M Y') . ' - ' . $range['end']->translatedFormat('d M Y');
     }
 
+    private function todayRange(): array
+    {
+        $today = Carbon::today('Asia/Jakarta');
+
+        return [
+            'start' => $today,
+            'end' => $today->copy(),
+            'between' => [$today->toDateString(), $today->toDateString()],
+        ];
+    }
+
     /* ===================== HALAMAN & ENDPOINT ===================== */
 
     public function index(Request $request)
@@ -231,20 +251,25 @@ class DashboardController extends Controller
 
         $prodR = $this->range($request, 'prod', $hasCustomRange('prod'));
         $flowR = $this->range($request, 'flow', $hasCustomRange('flow'));
+        $qualityR = $this->range($request, 'quality', $hasCustomRange('quality'));
         $accR  = $this->range($request, 'acc', $hasCustomRange('acc'));
         $accSummaryR = $this->range($request, 'acc_summary', $hasCustomRange('acc_summary'));
         $absR  = $this->range($request, 'abs', $hasCustomRange('abs'));
+        $moralityR = $this->range($request, 'morality', $hasCustomRange('morality'));
 
         $prod = $this->prodData($prodR);
         $flow = $this->flowData($flowR);
+        $quality = $this->flowData($qualityR);
         $acc  = $this->accData($accR);
         $accSummary = $this->accData($accSummaryR);
 
         // 4) Karyawan tidak hadir pada tanggal terpilih
         $absent   = $this->absentData($absR);
         $absLabel = $this->rangeLabel($absR);
+        $moralityAbsent = $this->absentData($moralityR);
+        $moralityAbsLabel = $this->rangeLabel($moralityR);
 
-        return view('dashboard.dashboard', compact('absR', 'absLabel', 'prodR', 'flowR', 'accR', 'accSummaryR', 'prod', 'flow', 'acc', 'accSummary', 'absent'));
+        return view('dashboard.dashboard', compact('absR', 'absLabel', 'moralityR', 'moralityAbsLabel', 'moralityAbsent', 'prodR', 'flowR', 'qualityR', 'accR', 'accSummaryR', 'prod', 'flow', 'quality', 'acc', 'accSummary', 'absent'));
     }
 
     /**
@@ -256,6 +281,7 @@ class DashboardController extends Controller
         $builders = [
             'prod' => 'prodData',
             'flow' => 'flowData',
+            'quality' => 'flowData',
             'acc'  => 'accData',
             'acc_summary' => 'accData',
         ];
@@ -273,53 +299,24 @@ class DashboardController extends Controller
         );
     }
 
-    private function wipActualExpression(): string
+    public function productionAchievement(Request $request)
     {
-        return 'CASE WHEN COALESCE(sch_wips.actual_roll, 0) > 0 '
-            .'THEN COALESCE(sch_wips.actual_meter, 0) '
-            .'ELSE COALESCE(sch_wips.actual, 0) END';
-    }
-
-    private function wipTotals(string $date): object
-    {
-        $actualExpression = $this->wipActualExpression();
-
-        return DB::table('sch_wip_headers')
-            ->leftJoin('sch_wips', 'sch_wips.schwip_id', '=', 'sch_wip_headers.wip_id')
-            ->where('sch_wip_headers.schedule_date', $date)
-            ->selectRaw('COALESCE(SUM(sch_wips.meter), 0) AS schedule')
-            ->selectRaw("COALESCE(SUM($actualExpression), 0) AS actual")
-            ->selectRaw('COUNT(sch_wips.id) AS item_count')
-            ->first();
-    }
-
-    public function productionAchievement()
-    {
+        $validated = $request->validate([
+            'tanggal' => ['nullable', 'date_format:Y-m-d'],
+        ]);
         $today = Carbon::today('Asia/Jakarta');
         $earliestDate = $today->copy()->subDays(31)->toDateString();
         $todayDate = $today->toDateString();
 
-        $wipDate = DB::table('sch_wip_headers as headers')
-            ->where('headers.schedule_date', '>=', $earliestDate)
-            ->where('headers.schedule_date', '<', $todayDate)
-            ->whereExists(function ($query) {
-                $query->selectRaw('1')
-                    ->from('sch_wips')
-                    ->whereColumn('sch_wips.schwip_id', 'headers.wip_id')
-                    ->groupBy('sch_wips.schwip_id')
-                    ->havingRaw('SUM(COALESCE(sch_wips.meter, 0)) > 0');
-            })
-            ->max('headers.schedule_date');
-        $achievementDate = DB::table('prod_achievs')
-            ->where('prod_date', '>=', $earliestDate)
-            ->where('prod_date', '<', $todayDate)
-            ->where('prod_target', '>', 0)
-            ->max('prod_date');
-        $date = max(array_filter([$wipDate, $achievementDate]) ?: [null]);
+        $date = $validated['tanggal'] ?? DB::table('prod_achievs')
+                ->where('prod_date', '>=', $earliestDate)
+                ->where('prod_date', '<', $todayDate)
+                ->where('prod_target', '>', 0)
+                ->max('prod_date');
 
         if ($date === null) {
             return response()->json([
-                'tanggal' => null,
+                'tanggal' => $validated['tanggal'] ?? null,
                 'is_yesterday' => false,
                 'has_data' => false,
                 'schedule' => 0,
@@ -337,11 +334,6 @@ class DashboardController extends Controller
         $schedule = (float) $totals->schedule;
         $actual = (float) $totals->actual;
 
-        if ($schedule <= 0) {
-            $wipTotals = $this->wipTotals((string) $date);
-            $schedule = (float) $wipTotals->schedule;
-            $actual = (float) $wipTotals->actual;
-        }
         $balance = $actual > 0 ? $actual - $schedule : 0;
 
         return response()->json([
@@ -355,78 +347,118 @@ class DashboardController extends Controller
         ]);
     }
 
-    public function productionToday()
+    public function productionToday(Request $request)
     {
-        $today = Carbon::today('Asia/Jakarta')->toDateString();
-        $actualExpression = $this->wipActualExpression();
+        $validated = $request->validate([
+            'tanggal' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        $today = $validated['tanggal'] ?? Carbon::today('Asia/Jakarta')->toDateString();
 
-        $totals = $this->wipTotals($today);
-        $rows = DB::table('sch_wip_headers')
-            ->join('sch_wips', 'sch_wips.schwip_id', '=', 'sch_wip_headers.wip_id')
-            ->where('sch_wip_headers.schedule_date', $today)
-            ->select('sch_wips.id', 'sch_wips.wip_code')
-            ->selectRaw('COALESCE(SUM(sch_wips.meter), 0) AS schedule')
-            ->selectRaw("COALESCE(SUM($actualExpression), 0) AS actual")
-            ->groupBy('sch_wips.id', 'sch_wips.wip_code')
-            ->orderByDesc('schedule')
-            ->orderBy('sch_wips.id')
-            ->limit(8)
-            ->get();
-
-        if ((float) $totals->schedule <= 0) {
-            $achievement = DB::table('prod_achievs')
-                ->whereDate('prod_date', $today)
-                ->selectRaw('COALESCE(SUM(prod_target), 0) AS schedule')
-                ->selectRaw('COALESCE(SUM(prod_realization), 0) AS actual')
-                ->first();
-            $schedule = (float) $achievement->schedule;
-            $actual = (float) $achievement->actual;
-
-            return response()->json([
-                'tanggal' => $today,
-                'has_data' => $schedule > 0,
-                'schedule' => $schedule,
-                'actual' => $actual,
-                'balance' => $actual > 0 ? $actual - $schedule : 0,
-                'items' => $schedule > 0 ? [[
-                    'label' => 'Schedule Produksi',
-                    'schedule' => $schedule,
-                    'actual' => $actual,
-                    'balance' => $actual > 0 ? $actual - $schedule : 0,
-                ]] : [],
-            ]);
-        }
-
-        $items = $rows->map(fn ($row) => [
-            'label' => trim((string) $row->wip_code) !== '' ? $row->wip_code : 'WIP '.$row->id,
-            'schedule' => (float) $row->schedule,
-            'actual' => (float) $row->actual,
-            'balance' => (float) $row->actual > 0
-                ? (float) $row->actual - (float) $row->schedule
-                : 0,
-        ])->values();
-
-        if ((int) $totals->item_count > 8) {
-            $items->push([
-                'label' => 'Lainnya',
-                'schedule' => max(0, (float) $totals->schedule - (float) $rows->sum('schedule')),
-                'actual' => max(0, (float) $totals->actual - (float) $rows->sum('actual')),
-                'balance' => max(0, (float) $totals->actual - (float) $rows->sum('actual')) > 0
-                    ? max(0, (float) $totals->actual - (float) $rows->sum('actual'))
-                        - max(0, (float) $totals->schedule - (float) $rows->sum('schedule'))
-                    : 0,
-            ]);
-        }
+        $totals = DB::table('prod_achievs')
+            ->whereDate('prod_date', $today)
+            ->selectRaw('COALESCE(SUM(prod_target), 0) AS schedule')
+            ->selectRaw('COALESCE(SUM(prod_realization), 0) AS actual')
+            ->first();
+        $schedule = (float) $totals->schedule;
+        $actual = (float) $totals->actual;
+        $hasData = $schedule > 0;
 
         return response()->json([
             'tanggal' => $today,
-            'has_data' => (float) $totals->schedule > 0,
-            'schedule' => (float) $totals->schedule,
-            'actual' => (float) $totals->actual,
-            'balance' => (float) $totals->actual > 0
-                ? (float) $totals->actual - (float) $totals->schedule
-                : 0,
-            'items' => $items,
+            'has_data' => $hasData,
+            'schedule' => $schedule,
+            'actual' => $actual,
+            'balance' => $actual > 0 ? $actual - $schedule : 0,
+            'items' => $hasData ? [[
+                'label' => 'Pencapaian Produksi',
+                'schedule' => $schedule,
+                'actual' => $actual,
+                'balance' => $actual > 0 ? $actual - $schedule : 0,
+            ]] : [],
+        ]);
+    }
+
+    public function productionDowntime(Request $request)
+    {
+        $validated = $request->validate([
+            'tanggal' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        $today = Carbon::today('Asia/Jakarta');
+        $todayDate = $today->toDateString();
+        $isDateSelected = isset($validated['tanggal']);
+        $usedDate = $validated['tanggal'] ?? null;
+        $isFallback = false;
+
+        if (! $isDateSelected) {
+            $achievementDate = DB::table('prod_achievs')
+                ->where('prod_date', '>=', $today->copy()->subDays(31)->toDateString())
+                ->where('prod_date', '<', $todayDate)
+                ->where('prod_target', '>', 0)
+                ->max('prod_date');
+
+            $usedDate = $achievementDate === null ? null : (string) $achievementDate;
+
+            if ($usedDate !== null && ! Downtime::query()->whereDate('tanggal', $usedDate)->exists()) {
+                $usedDate = null;
+                $isFallback = true;
+            }
+
+            if ($usedDate === null) {
+                $usedDate = Downtime::query()
+                    ->whereDate('tanggal', '<', $todayDate)
+                    ->max('tanggal');
+                $isFallback = true;
+            }
+        }
+
+        if ($usedDate === null) {
+            return response()->json([
+                'tanggal' => $validated['tanggal'] ?? null,
+                'is_fallback' => false,
+                'total_duration_minutes' => 0,
+                'incident_count' => 0,
+                'factor_totals' => [],
+                'items' => [],
+            ]);
+        }
+
+        $downtimes = Downtime::query()
+            ->whereDate('tanggal', $usedDate)
+            ->orderByDesc('start_time')
+            ->orderByDesc('id')
+            ->get([
+                'machine',
+                'faktor_4m1e',
+                'problem',
+                'start_time',
+                'end_time',
+                'duration_minutes',
+                'tanggal',
+            ]);
+
+        $factorTotals = collect(Downtime::FAKTOR_4M1E)
+            ->mapWithKeys(fn (string $factor): array => [
+                $factor => (int) $downtimes
+                    ->where('faktor_4m1e', $factor)
+                    ->sum('duration_minutes'),
+            ])
+            ->all();
+
+        return response()->json([
+            'tanggal' => Carbon::parse($usedDate, 'Asia/Jakarta')->toDateString(),
+            'is_fallback' => $isFallback,
+            'total_duration_minutes' => (int) $downtimes->sum('duration_minutes'),
+            'incident_count' => $downtimes->count(),
+            'factor_totals' => $factorTotals,
+            'items' => $downtimes->map(fn (Downtime $downtime): array => [
+                'machine' => $downtime->machine,
+                'faktor_4m1e' => $downtime->faktor_4m1e,
+                'problem' => $downtime->problem,
+                'start' => $downtime->start_time === null ? null : substr((string) $downtime->start_time, 0, 5),
+                'end' => $downtime->end_time === null ? null : substr((string) $downtime->end_time, 0, 5),
+                'duration' => $downtime->duration_minutes,
+                'tanggal' => $downtime->tanggal->toDateString(),
+            ])->all(),
         ]);
     }
 
@@ -599,9 +631,13 @@ class DashboardController extends Controller
         $request->validate([
             'abs_start' => 'nullable|date',
             'abs_end'   => 'nullable|date',
+            'morality_start' => 'nullable|date',
+            'morality_end'   => 'nullable|date|after_or_equal:morality_start',
+            'scope' => 'nullable|in:morality',
         ]);
 
-        $range = $this->range($request, 'abs');
+        $isMorality = $request->input('scope') === 'morality';
+        $range = $this->range($request, $isMorality ? 'morality' : 'abs');
         $rows  = $this->absentData($range);
 
         return response()->json([
@@ -613,7 +649,7 @@ class DashboardController extends Controller
 
     public function photos(Request $request)
     {
-        $range = $this->range($request, 'flow');
+        $range = $this->range($request, 'quality');
         [$start, $end] = $range['between'];
 
         $source = in_array($request->input('source'), ['internal', 'outflow']) ? $request->input('source') : 'all';

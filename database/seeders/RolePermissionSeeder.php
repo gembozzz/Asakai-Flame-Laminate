@@ -41,6 +41,11 @@ class RolePermissionSeeder extends Seeder
             'prod-achiev.edit',
             'prod-achiev.delete',
 
+            'downtime.view',
+            'downtime.create',
+            'downtime.edit',
+            'downtime.delete',
+
             'ppe.view',
             'ppe.create',
             'ppe.edit',
@@ -88,6 +93,8 @@ class RolePermissionSeeder extends Seeder
             'backup.backup',
             'backup.restore',
             'backup.delete',
+
+            'version.view',
         ];
 
         foreach ($permissions as $permission) {
@@ -135,6 +142,10 @@ class RolePermissionSeeder extends Seeder
 
             'prod-achiev.view',
             'prod-achiev.create',
+            'downtime.view',
+            'downtime.create',
+            'downtime.edit',
+            'downtime.delete',
             'join-foam.view',
             'join-foam.scan',
             'join-foam.scan-delete',
@@ -158,10 +169,16 @@ class RolePermissionSeeder extends Seeder
 
             'prod-achiev.view',
             'prod-achiev.create',
+            'downtime.view',
+            'downtime.create',
             'join-foam.view',
             'join-foam.scan',
             'foam-receiving.view',
             'foam-receiving.scan',
         ]);
+
+        Role::where('guard_name', 'web')->get()->each(
+            fn (Role $role) => $role->givePermissionTo('version.view')
+        );
     }
 }

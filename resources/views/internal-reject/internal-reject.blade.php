@@ -4,26 +4,26 @@
 
 @section('content')
 <!-- Breadcrumb Start -->
-<div x-data="{ pageName: `Daftar Internal Reject` }"">
-            <div class=" flex flex-wrap items-center justify-between gap-3 pb-6">
-    <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90" x-text="pageName"></h2>
-    <nav>
-        <ol class="flex items-center gap-1.5">
-            <li>
-                <a class="inline-flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400"
-                    href="{{ route('dashboard') }}">
-                    Home
-                    <svg class="stroke-current rtl:rotate-180" width="17" height="16" viewBox="0 0 17 16" fill="none"
-                        xmlns="http://www.w3.org/2000/svg">
-                        <path d="M6.0765 12.667L10.2432 8.50033L6.0765 4.33366" stroke="" stroke-width="1.2"
-                            stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
-                </a>
-            </li>
-            <li class="text-sm text-gray-800 dark:text-white/90" x-text="pageName"></li>
-        </ol>
-    </nav>
-</div>
+<div x-data="{ pageName: @js('Daftar Internal Reject') }">
+    <div class=" flex flex-wrap items-center justify-between gap-3 pb-6">
+        <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90" x-text="pageName"></h2>
+        <nav>
+            <ol class="flex items-center gap-1.5">
+                <li>
+                    <a class="inline-flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400"
+                        href="{{ route('dashboard') }}">
+                        Home
+                        <svg class="stroke-current rtl:rotate-180" width="17" height="16" viewBox="0 0 17 16"
+                            fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M6.0765 12.667L10.2432 8.50033L6.0765 4.33366" stroke="" stroke-width="1.2"
+                                stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                    </a>
+                </li>
+                <li class="text-sm text-gray-800 dark:text-white/90" x-text="pageName"></li>
+            </ol>
+        </nav>
+    </div>
 </div>
 <!-- Breadcrumb End -->
 
@@ -35,7 +35,8 @@
             </h3>
             <div class="flex flex-wrap items-center gap-3">
                 @can('internal-reject.create')
-                <button type="button" @click="$dispatch('open-create-internal-reject')" aria-label="Tambah Internal Reject"
+                <button type="button" @click="$dispatch('open-create-internal-reject')"
+                    aria-label="Tambah Internal Reject"
                     class="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-600">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                         <path d="M12 5v14m-7-7h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
@@ -63,15 +64,43 @@
                         data-datatable-scroll>
                         <thead>
                             <tr class="border-b border-gray-100 dark:border-gray-800">
-                                @foreach (['No.', 'Lot Produksi', 'Tanggal Temuan', 'Karyawan', 'Id Barang', 'Customer',
-                                'Model',
-                                'Fabric', 'Defect Type', 'Defect Qty', 'Foto'] as $heading)
+                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p>
+                                </th>
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
-                                        {{ $heading }}
+                                        Lot Produksi
                                     </p>
                                 </th>
-                                @endforeach
+                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Tanggal Temuan
+                                    </p>
+                                </th>
+                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Karyawan</p>
+                                </th>
+                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Id Barang</p>
+                                </th>
+                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Customer</p>
+                                </th>
+                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Model</p>
+                                </th>
+                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Fabric</p>
+                                </th>
+                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Defect Type
+                                    </p>
+                                </th>
+                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Defect Qty</p>
+                                </th>
+                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Foto</p>
+                                </th>
 
                                 {{-- Action (sticky di kanan) --}}
                                 @canany(['internal-reject.edit', 'internal-reject.delete'])
