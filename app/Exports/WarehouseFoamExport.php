@@ -61,6 +61,7 @@ class WarehouseFoamExport extends DefaultValueBinder implements FromCollection, 
             'Lot Looper',
             'Type Foam',
             'Qty Foam',
+            'Qty Sisa',
             'Size Foam',
             'Lot Foaming',
             'Lokasi',
@@ -82,6 +83,7 @@ class WarehouseFoamExport extends DefaultValueBinder implements FromCollection, 
             $foam->lot_looper,
             $foam->type_foam,
             $foam->qty,
+            $foam->qty_remaining,
             $foam->size_foam,
             $foam->lot_foaming,
             $foam->location,
@@ -95,13 +97,13 @@ class WarehouseFoamExport extends DefaultValueBinder implements FromCollection, 
     {
         return [
             'C' => NumberFormat::FORMAT_TEXT,
-            'G' => NumberFormat::FORMAT_TEXT,
+            'H' => NumberFormat::FORMAT_TEXT,
         ];
     }
 
     public function bindValue(Cell $cell, mixed $value): bool
     {
-        if (in_array($cell->getColumn(), ['C', 'G'], true) && $cell->getRow() > 1) {
+        if (in_array($cell->getColumn(), ['C', 'H'], true) && $cell->getRow() > 1) {
             $cell->setValueExplicit((string) $value, DataType::TYPE_STRING);
 
             return true;

@@ -131,7 +131,9 @@
                 readonly></td>
         <td class="px-3 py-3"><input type="text"
                 class="f-qty_foam schedule-wip-input--qty-foam rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-                readonly></td>
+                readonly>
+            <input type="hidden" class="locked-qty-foam">
+        </td>
         <td class="px-3 py-3"><input type="text"
                 class="f-width schedule-wip-input--width rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
                 readonly></td>
@@ -336,6 +338,7 @@
         const tr = fragment.querySelector('tr');
         const rowType = values.wip_type === 'TRIAL' ? 'TRIAL' : 'REGULAR';
         const hasScans = Boolean(values.has_scans);
+        const hasActivity = hasScans || Boolean(values.has_trial_usages);
 
         tr.querySelector('.in-id').name = `items[${index}][id]`;
         tr.querySelector('.in-type').value = rowType;
@@ -346,6 +349,7 @@
         tr.querySelector('.locked-foam-code').name = `items[${index}][foam_code]`;
         tr.querySelector('.f-type_foam').name = `items[${index}][type_foam]`;
         tr.querySelector('.f-qty_foam').name = `items[${index}][qty_foam]`;
+        tr.querySelector('.locked-qty-foam').name = `items[${index}][qty_foam]`;
         tr.querySelector('.f-width').name = `items[${index}][width]`;
         tr.querySelector('.f-thickness').name = `items[${index}][thickness]`;
         tr.querySelector('.f-scrim').name = `items[${index}][scrim]`;
@@ -370,12 +374,13 @@
         tr.querySelector('.f-scrim_width').value = values.scrim_width ?? '';
         tr.querySelector('.f-wip_ft').value = values.wip_ft ?? '';
         tr.dataset.hasScans = hasScans ? 'true' : 'false';
+        tr.dataset.hasActivity = hasActivity ? 'true' : 'false';
         tr.dataset.wipType = rowType;
 
         rows.appendChild(fragment);
         const addedRow = rows.lastElementChild;
         applyRowType(addedRow);
-        if (hasScans) {
+        if (hasActivity) {
             const typeInput = addedRow.querySelector('.in-type');
             typeInput.disabled = true;
             addedRow.querySelector('.locked-type').value = rowType;
@@ -384,9 +389,14 @@
             foamInput.disabled = true;
             addedRow.querySelector('.locked-foam-code').value = foamInput.value;
             addedRow.querySelector('.locked-foam-code').disabled = false;
+            const qtyInput = addedRow.querySelector('.f-qty_foam');
+            qtyInput.disabled = true;
+            addedRow.querySelector('.locked-qty-foam').value = qtyInput.value;
+            addedRow.querySelector('.locked-qty-foam').disabled = false;
         } else {
             addedRow.querySelector('.locked-type').disabled = true;
             addedRow.querySelector('.locked-foam-code').disabled = true;
+            addedRow.querySelector('.locked-qty-foam').disabled = true;
         }
         if (rowType === 'TRIAL') {
             addedRow.querySelector('.in-wip').value = 'TRIAL';
@@ -423,16 +433,18 @@
         [foamCode, typeFoam, qtyFoam, width, thickness, scrim, scrimWidth, ft].forEach((field) => {
             field.readOnly = !isTrial;
             field.required = isTrial && (field === foamCode || field === typeFoam);
-            field.disabled = tr.dataset.hasScans === 'true' && field === foamCode;
+            field.disabled = tr.dataset.hasActivity === 'true' && (field === foamCode || field === qtyFoam);
             field.classList.toggle('bg-gray-50', !isTrial);
             field.classList.toggle('dark:bg-gray-800', !isTrial);
             field.classList.toggle('bg-transparent', isTrial);
         });
-        if (tr.dataset.hasScans === 'true') {
+        if (tr.dataset.hasActivity === 'true') {
             tr.querySelector('.locked-foam-code').value = foamCode.value;
+            tr.querySelector('.locked-qty-foam').value = qtyFoam.value;
         }
-        roll.required = isTrial;
-        roll.min = isTrial ? '1' : '0';
+        roll.required = false;
+        roll.min = '0';
+        meter.required = isTrial;
         meter.readOnly = !isTrial;
         meter.classList.toggle('cursor-not-allowed', !isTrial);
         meter.classList.toggle('bg-gray-100', !isTrial);
@@ -535,4 +547,29 @@
     rows.querySelectorAll('tr').forEach(applyRowType);
 })();
 </script>
+@endsection
+
+@section('script')
+@if (session()->has('stockWarning'))
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const warning = @json(session('stockWarning'));
+        const list = document.createElement('ul');
+        list.className = 'mt-3 space-y-1 text-left';
+
+        warning.items.forEach((item) => {
+            const entry = document.createElement('li');
+            entry.textContent = `${item.foam_code} (${item.wip_code || 'WIP'}) — ${item.label}`;
+            list.appendChild(entry);
+        });
+
+        window.Swal.fire({
+            icon: 'warning',
+            title: 'Jadwal tersimpan, stok foam kurang',
+            html: list,
+            confirmButtonText: 'Mengerti',
+        });
+    });
+</script>
+@endif
 @endsection

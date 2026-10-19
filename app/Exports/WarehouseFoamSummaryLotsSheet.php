@@ -26,7 +26,8 @@ class WarehouseFoamSummaryLotsSheet extends DefaultValueBinder implements FromCo
         $query = DB::table('warehouse_foams as foam_lots')
             ->select('foam_lots.foam_code', 'foam_lots.type_foam', 'foam_lots.size_foam', 'foam_lots.lot_foaming')
             ->selectRaw("COUNT(CASE WHEN foam_lots.status = 'in_stock' THEN 1 END) as roll_in_stock")
-            ->selectRaw("SUM(CASE WHEN foam_lots.status = 'in_stock' THEN foam_lots.qty ELSE 0 END) as qty_in_stock")
+            ->selectRaw("COUNT(CASE WHEN foam_lots.status = 'in_stock' AND foam_lots.qty_remaining < foam_lots.qty THEN 1 END) as roll_partial")
+            ->selectRaw("SUM(CASE WHEN foam_lots.status = 'in_stock' THEN foam_lots.qty_remaining ELSE 0 END) as qty_in_stock")
             ->selectRaw("COUNT(CASE WHEN foam_lots.status = 'issued' THEN 1 END) as roll_issued")
             ->selectRaw("MIN(CASE WHEN foam_lots.status = 'in_stock' THEN foam_lots.received_at END) as oldest_received_at")
             ->selectRaw('MIN(foam_lots.received_at) as fifo_received_at');
@@ -99,6 +100,7 @@ class WarehouseFoamSummaryLotsSheet extends DefaultValueBinder implements FromCo
             'Size Foam',
             'Lot Foaming',
             'Roll In Stock',
+            'Roll Sisa',
             'Qty In Stock',
             'Roll Issued',
             'Masuk Terlama',
@@ -113,6 +115,7 @@ class WarehouseFoamSummaryLotsSheet extends DefaultValueBinder implements FromCo
             $row->size_foam,
             $row->lot_foaming,
             (int) $row->roll_in_stock,
+            (int) $row->roll_partial,
             (float) $row->qty_in_stock,
             (int) $row->roll_issued,
             $row->oldest_received_at

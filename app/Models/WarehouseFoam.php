@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class WarehouseFoam extends Model
 {
@@ -19,8 +20,8 @@ class WarehouseFoam extends Model
         'type_foam',
         'size_foam',
         'qty',
+        'qty_remaining',
         'location',
-        'status',
         'received_at',
         'issued_at',
         'issued_by',
@@ -31,9 +32,25 @@ class WarehouseFoam extends Model
     {
         return [
             'qty' => 'decimal:3',
+            'qty_remaining' => 'decimal:2',
             'received_at' => 'datetime',
             'issued_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (WarehouseFoam $foam): void {
+            $remaining = (float) ($foam->qty_remaining ?? 0);
+            $foam->status = $remaining > 0
+                ? self::STATUS_IN_STOCK
+                : self::STATUS_ISSUED;
+        });
+    }
+
+    public function setRemainingQuantity(string|int|float $quantity): void
+    {
+        $this->qty_remaining = number_format((float) $quantity, 2, '.', '');
     }
 
     public function foamReceiving(): BelongsTo
@@ -49,5 +66,10 @@ class WarehouseFoam extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function movements(): HasMany
+    {
+        return $this->hasMany(WarehouseFoamMovement::class);
     }
 }

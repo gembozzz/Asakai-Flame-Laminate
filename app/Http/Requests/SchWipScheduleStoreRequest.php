@@ -36,8 +36,10 @@ class SchWipScheduleStoreRequest extends FormRequest
             $rules["$prefix.wip_code"] = $trial ? ['nullable', 'string'] : ['required', 'string'];
             $rules["$prefix.foam_code"] = $trial ? ['required', 'string', 'max:255'] : ['nullable', 'string'];
             $rules["$prefix.type_foam"] = $trial ? ['required', 'string', 'max:255'] : ['nullable', 'string'];
-            $rules["$prefix.roll"] = $trial ? ['required', 'integer', 'min:1'] : ['nullable', 'integer', 'min:0'];
-            $rules["$prefix.meter"] = ['nullable', 'numeric', 'min:0'];
+            $rules["$prefix.roll"] = ['nullable', 'integer', 'min:0'];
+            $rules["$prefix.meter"] = $trial
+                ? ['required', 'numeric', 'min:0.01']
+                : ['nullable', 'numeric', 'min:0'];
             $rules["$prefix.actual"] = ['nullable', 'numeric', 'min:0'];
             $rules["$prefix.qty_foam"] = $trial ? ['nullable', 'numeric'] : ['nullable'];
             $rules["$prefix.width"] = $trial ? ['nullable', 'numeric'] : ['nullable'];
@@ -84,10 +86,10 @@ class SchWipScheduleStoreRequest extends FormRequest
             $messages["$prefix.type_foam.required"] = "Baris $line: Type Foam wajib diisi untuk TRIAL.";
             $messages["$prefix.type_foam.string"] = "Baris $line: Type Foam harus berupa teks.";
             $messages["$prefix.type_foam.max"] = "Baris $line: Type Foam terlalu panjang.";
-            $messages["$prefix.roll.required"] = "Baris $line: Roll wajib diisi untuk TRIAL.";
             $messages["$prefix.roll.integer"] = "Baris $line: Roll harus berupa bilangan bulat.";
-            $messages["$prefix.roll.min"] = "Baris $line: Roll harus lebih dari 0 untuk TRIAL.";
             $messages["$prefix.meter.numeric"] = "Baris $line: Meter harus berupa angka.";
+            $messages["$prefix.meter.required"] = "Baris $line: Meter wajib diisi untuk TRIAL.";
+            $messages["$prefix.meter.min"] = "Baris $line: Meter minimal 0,01 untuk TRIAL.";
             $messages["$prefix.actual.numeric"] = "Baris $line: Aktual harus berupa angka.";
             $messages["$prefix.qty_foam.numeric"] = "Baris $line: Qty Foam harus berupa angka.";
             $messages["$prefix.width.numeric"] = "Baris $line: Width harus berupa angka.";

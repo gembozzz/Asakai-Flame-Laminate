@@ -4,8 +4,11 @@ namespace Tests\Feature;
 
 use App\Exports\WarehouseFoamExport;
 use App\Http\Controllers\WarehouseFoamController;
+use App\Models\JoinFoamScan;
+use App\Models\SchWipHeader;
 use App\Models\User;
 use App\Models\WarehouseFoam;
+use App\Services\WarehouseFoamStockService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
@@ -41,12 +44,56 @@ class WarehouseFoamTest extends TestCase
             $table->string('type_foam')->nullable();
             $table->string('size_foam');
             $table->decimal('qty', 12, 3);
+            $table->decimal('qty_remaining', 10, 2)->default(0);
             $table->string('location', 50)->nullable();
             $table->string('status')->default('in_stock');
             $table->timestamp('received_at');
             $table->timestamp('issued_at')->nullable();
             $table->unsignedBigInteger('issued_by')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('warehouse_foam_movements', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('warehouse_foam_id');
+            $table->string('type', 20);
+            $table->decimal('qty', 10, 2);
+            $table->decimal('qty_before', 10, 2);
+            $table->decimal('qty_after', 10, 2);
+            $table->string('reference_type')->nullable();
+            $table->unsignedBigInteger('reference_id')->nullable();
+            $table->text('note')->nullable();
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->timestamp('created_at');
+        });
+
+        Schema::create('sch_wip_headers', function (Blueprint $table): void {
+            $table->string('wip_id')->primary();
+            $table->date('schedule_date')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('sch_wips', function (Blueprint $table): void {
+            $table->id();
+            $table->string('schwip_id');
+            $table->string('wip_code')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('join_foam_scans', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('wip_schedule_item_id');
+            $table->string('barcode_raw');
+            $table->string('foam_code_scan');
+            $table->decimal('aktual', 10, 3);
+            $table->string('lot_produksi')->nullable();
+            $table->unsignedBigInteger('scanned_by')->nullable();
+            $table->timestamp('scanned_at')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('join_foam_trial_usages', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('wip_schedule_item_id');
+            $table->decimal('meter', 10, 2);
             $table->timestamps();
         });
 
@@ -60,6 +107,11 @@ class WarehouseFoamTest extends TestCase
 
     protected function tearDown(): void
     {
+        Schema::dropIfExists('warehouse_foam_movements');
+        Schema::dropIfExists('join_foam_trial_usages');
+        Schema::dropIfExists('join_foam_scans');
+        Schema::dropIfExists('sch_wips');
+        Schema::dropIfExists('sch_wip_headers');
         Schema::dropIfExists('warehouse_foams');
         Schema::dropIfExists('users');
 
@@ -131,6 +183,7 @@ class WarehouseFoamTest extends TestCase
         $this->assertDatabaseHas('warehouse_foams', [
             'id' => $foam->id,
             'status' => 'issued',
+            'qty_remaining' => 0,
             'issued_by' => $this->operator->id,
         ]);
 
@@ -141,21 +194,162 @@ class WarehouseFoamTest extends TestCase
             $this->assertArrayHasKey('status', $exception->errors());
         }
 
-        $returned = $controller->undoIssue($foam->id);
+        $returned = $controller->undoIssue($this->request(), $foam->id);
         $this->assertSame(200, $returned->getStatusCode());
         $this->assertDatabaseHas('warehouse_foams', [
             'id' => $foam->id,
             'status' => 'in_stock',
+            'qty_remaining' => 10,
             'issued_at' => null,
             'issued_by' => null,
         ]);
+        $this->assertDatabaseHas('warehouse_foam_movements', [
+            'warehouse_foam_id' => $foam->id,
+            'type' => 'out',
+            'qty' => 10,
+            'qty_before' => 10,
+            'qty_after' => 0,
+        ]);
+        $this->assertDatabaseHas('warehouse_foam_movements', [
+            'warehouse_foam_id' => $foam->id,
+            'type' => 'reverse',
+            'qty' => 10,
+            'qty_before' => 0,
+            'qty_after' => 10,
+        ]);
 
         try {
-            $controller->undoIssue($foam->id);
+            $controller->undoIssue($this->request(), $foam->id);
             $this->fail('Expected undoing a non-issued roll to fail.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('status', $exception->errors());
         }
+    }
+
+    public function test_partial_stock_is_reflected_in_the_total_and_row_data(): void
+    {
+        $foam = $this->createFoam(1, 'in_stock', 'FOAM-A', 'LOOPER-A', 'FOAMING-A', 10, now());
+        $foam->setRemainingQuantity(3.5);
+        $foam->save();
+
+        $data = app(WarehouseFoamController::class)
+            ->data(Request::create('/warehouse-foam/data', 'GET'))
+            ->getData(true);
+
+        $this->assertEquals(3.5, $data['summary']['in_stock_qty']);
+        $this->assertEquals(3.5, $data['items'][0]['qty_remaining']);
+        $this->assertTrue($data['items'][0]['is_partial']);
+    }
+
+    public function test_stock_service_consumes_partial_qty_and_rejects_overconsumption(): void
+    {
+        $foam = $this->createFoam(1, 'in_stock', 'FOAM-A', 'LOOPER-A', 'FOAMING-A', 10, now());
+        $service = app(WarehouseFoamStockService::class);
+
+        $movement = $service->consume($foam->id, 3.25, userId: $this->operator->id);
+
+        $this->assertSame('out', $movement->type);
+        $this->assertEquals(10, $movement->qty_before);
+        $this->assertEquals(6.75, $movement->qty_after);
+        $this->assertDatabaseHas('warehouse_foams', [
+            'id' => $foam->id,
+            'status' => 'in_stock',
+            'qty_remaining' => 6.75,
+        ]);
+
+        try {
+            $service->consume($foam->id, 6.76, userId: $this->operator->id);
+            $this->fail('Expected consuming more than the remaining qty to fail.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('qty', $exception->errors());
+        }
+    }
+
+    public function test_stock_service_reverses_a_movement_only_once(): void
+    {
+        $foam = $this->createFoam(1, 'in_stock', 'FOAM-A', 'LOOPER-A', 'FOAMING-A', 10, now());
+        $service = app(WarehouseFoamStockService::class);
+        $movement = $service->consume($foam->id, 4, userId: $this->operator->id);
+
+        $reverse = $service->reverse($movement->id, $this->operator->id);
+
+        $this->assertSame('reverse', $reverse->type);
+        $this->assertDatabaseHas('warehouse_foams', [
+            'id' => $foam->id,
+            'status' => 'in_stock',
+            'qty_remaining' => 10,
+        ]);
+
+        try {
+            $service->reverse($movement->id, $this->operator->id);
+            $this->fail('Expected reversing a movement twice to fail.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('movement', $exception->errors());
+        }
+
+        try {
+            $movement->update(['note' => 'edited']);
+            $this->fail('Expected stock movements to be immutable.');
+        } catch (\LogicException) {
+        }
+
+        try {
+            $movement->delete();
+            $this->fail('Expected stock movements to be immutable.');
+        } catch (\LogicException) {
+        }
+
+        $this->assertDatabaseHas('warehouse_foam_movements', [
+            'id' => $movement->id,
+            'type' => 'out',
+            'note' => null,
+        ]);
+    }
+
+    public function test_movement_history_formats_join_foam_reference_and_hides_unknown_references(): void
+    {
+        $foam = $this->createFoam(1, 'in_stock', 'FOAM-A', 'LOOPER-A', 'FOAMING-A', 10, now());
+        $header = SchWipHeader::query()->create(['schedule_date' => '2026-10-19']);
+        $item = $header->items()->create(['wip_code' => 'WIP-TEST']);
+        $scan = JoinFoamScan::query()->create([
+            'wip_schedule_item_id' => $item->id,
+            'barcode_raw' => 'K|LOOPER-A|FOAM-A|240|B|C|10|FOAMING-A',
+            'foam_code_scan' => 'FOAM-A',
+            'aktual' => 10,
+            'scanned_by' => $this->operator->id,
+            'scanned_at' => now(),
+        ]);
+
+        \DB::table('warehouse_foam_movements')->insert([
+            [
+                'warehouse_foam_id' => $foam->id,
+                'type' => 'out',
+                'qty' => 2,
+                'qty_before' => 10,
+                'qty_after' => 8,
+                'reference_type' => $scan->getMorphClass(),
+                'reference_id' => $scan->id,
+                'user_id' => $this->operator->id,
+                'created_at' => now(),
+            ],
+            [
+                'warehouse_foam_id' => $foam->id,
+                'type' => 'adjustment',
+                'qty' => 1,
+                'qty_before' => 8,
+                'qty_after' => 9,
+                'reference_type' => null,
+                'reference_id' => null,
+                'user_id' => $this->operator->id,
+                'created_at' => now()->subSecond(),
+            ],
+        ]);
+
+        $response = app(WarehouseFoamController::class)->movements($foam->id);
+        $movements = $response->getData(true)['movements'];
+
+        $this->assertSame("Join Foam · {$header->wip_id} · WIP-TEST", $movements[0]['reference_label']);
+        $this->assertSame('-', $movements[1]['reference_label']);
     }
 
     public function test_export_uses_table_column_order_and_preserves_lot_codes_as_text(): void
@@ -176,15 +370,16 @@ class WarehouseFoamTest extends TestCase
 
             $this->assertSame('Foam Code', $sheet->getCell('B1')->getValue());
             $this->assertSame('Lot Looper', $sheet->getCell('C1')->getValue());
-            $this->assertSame('Lot Foaming', $sheet->getCell('G1')->getValue());
-            $this->assertSame('Lokasi', $sheet->getCell('H1')->getValue());
-            $this->assertSame('Tanggal Masuk', $sheet->getCell('J1')->getValue());
-            $this->assertSame('Aksi', $sheet->getCell('K1')->getValue());
+            $this->assertSame('Qty Sisa', $sheet->getCell('F1')->getValue());
+            $this->assertSame('Lot Foaming', $sheet->getCell('H1')->getValue());
+            $this->assertSame('Lokasi', $sheet->getCell('I1')->getValue());
+            $this->assertSame('Tanggal Masuk', $sheet->getCell('K1')->getValue());
+            $this->assertSame('Aksi', $sheet->getCell('L1')->getValue());
             $this->assertSame('00001234', $sheet->getCell('C2')->getValue());
             $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('C2')->getDataType());
-            $this->assertSame('00005678', $sheet->getCell('G2')->getValue());
-            $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('G2')->getDataType());
-            $this->assertSame('K', $sheet->getHighestColumn());
+            $this->assertSame('00005678', $sheet->getCell('H2')->getValue());
+            $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('H2')->getDataType());
+            $this->assertSame('L', $sheet->getHighestColumn());
             $this->assertSame(2, $sheet->getHighestRow());
         } finally {
             if (is_file($filePath)) {
@@ -218,6 +413,7 @@ class WarehouseFoamTest extends TestCase
             'type_foam' => 'Type Foam',
             'size_foam' => '240000X1450X3.1',
             'qty' => $qty,
+            'qty_remaining' => $status === 'in_stock' ? $qty : 0,
             'status' => $status,
             'received_at' => $receivedAt,
             'created_by' => $this->operator->id,

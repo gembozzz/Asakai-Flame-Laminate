@@ -3,7 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Exports\WarehouseFoamExport;
+use App\Models\JoinFoamScan;
+use App\Models\JoinFoamTrialUsage;
 use App\Models\WarehouseFoam;
+use App\Models\WarehouseFoamMovement;
+use App\Services\WarehouseFoamStockService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,10 +45,106 @@ class WarehouseFoamController extends Controller
             'items' => $items,
             'summary' => [
                 'in_stock_rolls' => (clone $inStock)->count(),
-                'in_stock_qty' => (float) (clone $inStock)->sum('qty'),
+                'in_stock_qty' => (float) (clone $inStock)->sum('qty_remaining'),
                 'issued_rolls' => $issuedCount,
             ],
         ]);
+    }
+
+    public function movements(int $id): JsonResponse
+    {
+        $foam = WarehouseFoam::query()->findOrFail($id);
+        $movements = $foam->movements()
+            ->with('user:id,name')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $scanIds = $movements
+            ->where('reference_type', (new JoinFoamScan())->getMorphClass())
+            ->pluck('reference_id')
+            ->filter()
+            ->unique()
+            ->values();
+        $scanReferences = $scanIds->isEmpty()
+            ? collect()
+            : JoinFoamScan::query()
+                ->with('wipScheduleItem.header')
+                ->whereIn('id', $scanIds)
+                ->get()
+                ->keyBy('id');
+
+        $trialUsageType = (new JoinFoamTrialUsage())->getMorphClass();
+        $trialUsageIds = $movements
+            ->where('reference_type', $trialUsageType)
+            ->pluck('reference_id')
+            ->filter()
+            ->unique()
+            ->values();
+        $trialUsageReferences = $trialUsageIds->isEmpty()
+            ? collect()
+            : JoinFoamTrialUsage::query()
+                ->with('wipScheduleItem.header')
+                ->whereIn('id', $trialUsageIds)
+                ->get()
+                ->keyBy('id');
+
+        $movements = $movements
+            ->map(fn (WarehouseFoamMovement $movement): array => [
+                'id' => $movement->id,
+                'created_at' => $movement->created_at
+                    ? $movement->created_at->timezone('Asia/Jakarta')->format('d/m/Y H:i:s')
+                    : '',
+                'type' => $movement->type,
+                'qty' => (float) $movement->qty,
+                'qty_before' => (float) $movement->qty_before,
+                'qty_after' => (float) $movement->qty_after,
+                'reference_type' => $movement->reference_type,
+                'reference_id' => $movement->reference_id,
+                'reference_label' => $this->movementReferenceLabel(
+                    $movement,
+                    $scanReferences->get($movement->reference_id),
+                    $trialUsageReferences->get($movement->reference_id),
+                ),
+                'note' => $movement->note,
+                'user' => $movement->user?->name ?? '-',
+            ])
+            ->values();
+
+        return response()->json([
+            'foam' => [
+                'foam_code' => $foam->foam_code,
+                'lot_looper' => $foam->lot_looper,
+                'lot_foaming' => $foam->lot_foaming,
+            ],
+            'movements' => $movements,
+        ]);
+    }
+
+    private function movementReferenceLabel(
+        WarehouseFoamMovement $movement,
+        ?JoinFoamScan $scan,
+        ?JoinFoamTrialUsage $trialUsage,
+    ): string {
+        if ($movement->reference_type === (new JoinFoamScan())->getMorphClass()) {
+            $item = $scan?->wipScheduleItem;
+            $wipId = $item?->header?->wip_id;
+
+            return $item && $wipId
+                ? "Join Foam · {$wipId} · {$item->wip_code}"
+                : '-';
+        }
+
+        if ($movement->reference_type === (new JoinFoamTrialUsage())->getMorphClass()) {
+            $item = $trialUsage?->wipScheduleItem;
+            $wipId = $item?->header?->wip_id;
+
+            return $item && $wipId
+                ? "Trial · {$wipId} · {$item->wip_code}"
+                : '-';
+        }
+
+        return '-';
     }
 
     public function updateLocation(Request $request, int $id): JsonResponse
@@ -69,21 +169,21 @@ class WarehouseFoamController extends Controller
 
     public function issue(Request $request, int $id): JsonResponse
     {
-        $foam = DB::transaction(function () use ($request, $id): WarehouseFoam {
-            $foam = WarehouseFoam::query()->lockForUpdate()->findOrFail($id);
-            if ($foam->status !== WarehouseFoam::STATUS_IN_STOCK) {
-                throw ValidationException::withMessages([
-                    'status' => 'Roll ini sudah dikeluarkan dari stok.',
-                ]);
-            }
+        $foam = WarehouseFoam::query()->findOrFail($id);
+        if ($foam->status !== WarehouseFoam::STATUS_IN_STOCK) {
+            throw ValidationException::withMessages([
+                'status' => 'Roll ini tidak memiliki stok yang bisa dikeluarkan.',
+            ]);
+        }
 
-            $foam->status = WarehouseFoam::STATUS_ISSUED;
-            $foam->issued_at = now();
-            $foam->issued_by = $request->user()->getAuthIdentifier();
-            $foam->save();
-
-            return $foam;
-        });
+        $movement = app(WarehouseFoamStockService::class)->consume(
+            $foam->id,
+            (string) $foam->qty_remaining,
+            null,
+            $request->user()->getAuthIdentifier(),
+            'Pengeluaran manual dari Warehouse Foam.',
+        );
+        $foam = $movement->warehouseFoam()->firstOrFail();
 
         return response()->json([
             'message' => 'Roll berhasil dikeluarkan.',
@@ -91,28 +191,67 @@ class WarehouseFoamController extends Controller
         ]);
     }
 
-    public function undoIssue(int $id): JsonResponse
+    public function undoIssue(Request $request, int $id): JsonResponse
     {
-        $foam = DB::transaction(function () use ($id): WarehouseFoam {
-            $foam = WarehouseFoam::query()->lockForUpdate()->findOrFail($id);
-            if ($foam->status !== WarehouseFoam::STATUS_ISSUED) {
-                throw ValidationException::withMessages([
-                    'status' => 'Roll ini belum berstatus issued.',
-                ]);
-            }
+        $foam = WarehouseFoam::query()->findOrFail($id);
+        if ($foam->status !== WarehouseFoam::STATUS_ISSUED) {
+            throw ValidationException::withMessages([
+                'status' => 'Roll ini belum berstatus issued.',
+            ]);
+        }
 
-            $foam->status = WarehouseFoam::STATUS_IN_STOCK;
-            $foam->issued_at = null;
-            $foam->issued_by = null;
-            $foam->save();
+        $movement = $foam->movements()
+            ->where('type', WarehouseFoamMovement::TYPE_OUT)
+            ->whereNull('reference_type')
+            ->whereNull('reference_id')
+            ->whereNotExists(function ($query): void {
+                $query->selectRaw('1')
+                    ->from('warehouse_foam_movements as reversals')
+                    ->where('reversals.type', WarehouseFoamMovement::TYPE_REVERSE)
+                    ->where('reversals.reference_type', WarehouseFoamMovement::REFERENCE_MOVEMENT)
+                    ->whereColumn('reversals.reference_id', 'warehouse_foam_movements.id');
+            })
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->first();
+        if (! $movement) {
+            throw ValidationException::withMessages([
+                'status' => 'Tidak ditemukan pengeluaran manual yang bisa dibatalkan untuk roll ini.',
+            ]);
+        }
 
-            return $foam;
-        });
+        $reversal = app(WarehouseFoamStockService::class)->reverse(
+            $movement->id,
+            $request->user()->getAuthIdentifier(),
+        );
+        $foam = $reversal->warehouseFoam()->firstOrFail();
 
         return response()->json([
             'message' => 'Roll berhasil dikembalikan ke stok.',
             'item' => $this->serializeFoam($foam),
         ]);
+    }
+
+    private function serializeFoam(WarehouseFoam $foam): array
+    {
+        $partial = (float) $foam->qty_remaining < (float) $foam->qty;
+
+        return [
+            'id' => $foam->id,
+            'DT_RowId' => "warehouse-foam-row-{$foam->id}",
+            'foam_code' => $foam->foam_code,
+            'lot_looper' => $foam->lot_looper,
+            'type_foam' => $foam->type_foam,
+            'qty' => (float) $foam->qty,
+            'qty_remaining' => (float) $foam->qty_remaining,
+            'is_partial' => $partial,
+            'size_foam' => $foam->size_foam,
+            'lot_foaming' => $foam->lot_foaming,
+            'location' => $foam->location,
+            'status' => $foam->status,
+            'received_at' => $foam->received_at->timestamp * 1000,
+            'received_at_display' => $foam->received_at->timezone('Asia/Jakarta')->format('d/m/Y H:i:s'),
+        ];
     }
 
     public function export(Request $request): BinaryFileResponse
@@ -160,21 +299,4 @@ class WarehouseFoamController extends Controller
         return $query;
     }
 
-    private function serializeFoam(WarehouseFoam $foam): array
-    {
-        return [
-            'id' => $foam->id,
-            'DT_RowId' => "warehouse-foam-row-{$foam->id}",
-            'foam_code' => $foam->foam_code,
-            'lot_looper' => $foam->lot_looper,
-            'type_foam' => $foam->type_foam,
-            'qty' => $foam->qty,
-            'size_foam' => $foam->size_foam,
-            'lot_foaming' => $foam->lot_foaming,
-            'location' => $foam->location,
-            'status' => $foam->status,
-            'received_at' => $foam->received_at->timestamp * 1000,
-            'received_at_display' => $foam->received_at->timezone('Asia/Jakarta')->format('d/m/Y H:i:s'),
-        ];
-    }
 }

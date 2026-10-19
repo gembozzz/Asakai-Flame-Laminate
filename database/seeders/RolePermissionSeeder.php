@@ -74,6 +74,7 @@ class RolePermissionSeeder extends Seeder
             'join-foam.view',
             'join-foam.scan',
             'join-foam.scan-delete',
+            'join-foam.trial-input',
 
             'foam-receiving.view',
             'foam-receiving.scan',

@@ -24,7 +24,8 @@ class WarehouseFoamSummarySheet implements FromCollection, ShouldAutoSize, WithH
         $query = $this->baseQuery()
             ->select('foam_code', 'type_foam', 'size_foam')
             ->selectRaw("COUNT(CASE WHEN status = 'in_stock' THEN 1 END) as roll_in_stock")
-            ->selectRaw("SUM(CASE WHEN status = 'in_stock' THEN qty ELSE 0 END) as qty_in_stock")
+            ->selectRaw("COUNT(CASE WHEN status = 'in_stock' AND qty_remaining < qty THEN 1 END) as roll_partial")
+            ->selectRaw("SUM(CASE WHEN status = 'in_stock' THEN qty_remaining ELSE 0 END) as qty_in_stock")
             ->selectRaw("COUNT(DISTINCT CASE WHEN status = 'in_stock' THEN lot_foaming END) as lot_count")
             ->selectRaw("COUNT(CASE WHEN status = 'issued' THEN 1 END) as roll_issued")
             ->selectRaw("MIN(CASE WHEN status = 'in_stock' THEN received_at END) as oldest_received_at")
@@ -51,6 +52,7 @@ class WarehouseFoamSummarySheet implements FromCollection, ShouldAutoSize, WithH
             'Size Foam',
             'Jumlah Lot',
             'Roll In Stock',
+            'Roll Sisa',
             'Qty In Stock',
             'Roll Issued',
             'Masuk Terlama',
@@ -68,6 +70,7 @@ class WarehouseFoamSummarySheet implements FromCollection, ShouldAutoSize, WithH
             $row->size_foam,
             (int) $row->lot_count,
             (int) $row->roll_in_stock,
+            (int) $row->roll_partial,
             (float) $row->qty_in_stock,
             (int) $row->roll_issued,
             $this->formatDate($row->oldest_received_at),

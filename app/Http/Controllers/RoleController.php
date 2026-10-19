@@ -246,7 +246,8 @@ class RoleController extends Controller
             'Joint Foam' => [
                 'join-foam.view',
                 'join-foam.scan',
-                'join-foam.scan.delete',
+                'join-foam.scan-delete',
+                'join-foam.trial-input',
             ],
 
             'Foam Receiving' => [

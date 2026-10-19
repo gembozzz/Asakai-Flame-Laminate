@@ -6,6 +6,7 @@ use App\Exports\FoamReceivingExport;
 use App\Models\FoamReceiving;
 use App\Models\ItemMaster;
 use App\Models\WarehouseFoam;
+use App\Services\WarehouseFoamStockService;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -148,7 +149,7 @@ class FoamReceivingController extends Controller
                     'received_at' => $receivedAt,
                 ]);
 
-                WarehouseFoam::query()->create([
+                $warehouseFoam = new WarehouseFoam([
                     'foam_receiving_id' => $receiving->id,
                     'foam_code' => $receiving->foam_code,
                     'lot_looper' => $receiving->lot_looper,
@@ -156,10 +157,15 @@ class FoamReceivingController extends Controller
                     'type_foam' => $receiving->type_foam,
                     'size_foam' => $receiving->size_foam,
                     'qty' => $receiving->qty_foam,
-                    'status' => WarehouseFoam::STATUS_IN_STOCK,
                     'received_at' => $receiving->received_at,
                     'created_by' => $request->user()->getAuthIdentifier(),
                 ]);
+                $warehouseFoam->setRemainingQuantity($receiving->qty_foam);
+                $warehouseFoam->save();
+                app(WarehouseFoamStockService::class)->recordInbound(
+                    $warehouseFoam,
+                    $request->user()->getAuthIdentifier(),
+                );
 
                 return $receiving;
             });
@@ -202,7 +208,11 @@ class FoamReceivingController extends Controller
                 ->lockForUpdate()
                 ->first();
 
-            if ($warehouseFoam?->status === WarehouseFoam::STATUS_ISSUED) {
+            if ($warehouseFoam && (
+                $warehouseFoam->movements()->exists()
+                || $warehouseFoam->status === WarehouseFoam::STATUS_ISSUED
+                || (float) $warehouseFoam->qty_remaining < (float) $warehouseFoam->qty
+            )) {
                 return [
                     'blocked' => true,
                     'date' => null,
@@ -210,7 +220,12 @@ class FoamReceivingController extends Controller
             }
 
             $date = $receiving->receiving_date->toDateString();
-            $warehouseFoam?->delete();
+            if ($warehouseFoam) {
+                return [
+                    'blocked' => true,
+                    'date' => null,
+                ];
+            }
             $receiving->delete();
 
             return [
@@ -221,7 +236,7 @@ class FoamReceivingController extends Controller
 
         if ($result['blocked']) {
             return response()->json([
-                'message' => 'Data receiving tidak dapat dihapus karena roll sudah dikeluarkan dari Warehouse Foam.',
+                'message' => 'Data receiving tidak dapat dihapus karena histori pergerakan stok roll harus dipertahankan.',
             ], 422);
         }
 

@@ -4,12 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Models\ItemMaster;
 use App\Models\JoinFoamScan;
+use App\Models\JoinFoamTrialUsage;
 use App\Models\SchWip;
 use App\Models\SchWipHeader;
-use Illuminate\Database\QueryException;
+use App\Models\WarehouseFoam;
+use App\Services\WarehouseFoamStockService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class JoinFoamController extends Controller
@@ -28,7 +32,11 @@ class JoinFoamController extends Controller
 
         $header = SchWipHeader::query()
             ->whereRaw('LOWER(TRIM(wip_id)) = ?', [$scheduleCode])
-            ->with(['items.scans' => fn ($query) => $query->orderByDesc('scanned_at')->orderByDesc('id')])
+            ->with([
+                'items.scans' => fn ($query) => $query->orderByDesc('scanned_at')->orderByDesc('id'),
+                'items.trialUsages.user',
+                'items.trialUsages.warehouseFoam',
+            ])
             ->first();
 
         if (! $header) {
@@ -62,13 +70,8 @@ class JoinFoamController extends Controller
         if (count($segments) !== 8) {
             return response()->json(['message' => 'Format barcode tidak valid.'], 422);
         }
-
-        if (! is_numeric($segments[6]) || (float) $segments[6] <= 0) {
-            return response()->json(['message' => 'Nilai aktual tidak valid.'], 422);
-        }
-
-        if (JoinFoamScan::query()->where('barcode_raw', $barcode)->exists()) {
-            return response()->json(['message' => 'Barcode ini sudah pernah di-scan.'], 422);
+        if (trim($segments[1]) === '' || trim($segments[2]) === '' || trim($segments[7]) === '') {
+            return response()->json(['message' => 'Lot Looper, Foam Code, dan Lot Foaming wajib tersedia pada barcode.'], 422);
         }
 
         $scheduleCode = mb_strtolower(trim($validated['schedule_code']));
@@ -81,99 +84,370 @@ class JoinFoamController extends Controller
         }
 
         try {
-            return DB::transaction(function () use ($header, $barcode, $segments, $request): JsonResponse {
-                $itemIds = $header->items()->orderBy('id')->pluck('id');
-                $matchingItemFound = false;
+            $result = DB::transaction(function () use ($header, $barcode, $segments, $request): array {
                 $item = null;
+                $matchingRegularFound = false;
+                $matchingTrialFound = false;
+                $candidates = $header->items()->orderBy('id')->lockForUpdate()->get();
 
-                foreach ($itemIds as $itemId) {
-                    $candidate = SchWip::query()->lockForUpdate()->find($itemId);
-
-                    if (! $candidate) {
-                        continue;
-                    }
-
+                foreach ($candidates as $candidate) {
                     $foamCode = $this->resolveFoamCode($candidate);
-
-                    if ($foamCode === '') {
+                    if ($foamCode === '' || mb_strtoupper(trim($segments[2])) !== mb_strtoupper($foamCode)) {
                         continue;
                     }
 
-                    if (mb_strtoupper(trim($segments[2])) !== mb_strtoupper($foamCode)) {
+                    if ($candidate->isTrial()) {
+                        $matchingTrialFound = true;
+
                         continue;
                     }
 
-                    $matchingItemFound = true;
-
+                    $matchingRegularFound = true;
                     if (! is_numeric($candidate->roll) || (int) $candidate->roll <= 0) {
-                        return response()->json(['message' => 'Target roll WIP belum diisi.'], 422);
+                        throw ValidationException::withMessages([
+                            'barcode' => 'Target roll WIP belum diisi.',
+                        ]);
                     }
 
                     if ($candidate->scans()->count() < (int) $candidate->roll) {
                         $item = $candidate;
+
                         break;
                     }
                 }
 
-                if (! $matchingItemFound) {
-                    return response()->json(['message' => 'Foam code barcode tidak ada di jadwal ini.'], 422);
+                if (! $matchingRegularFound && $matchingTrialFound) {
+                    throw ValidationException::withMessages([
+                        'barcode' => 'Foam ini hanya ada di baris TRIAL. Isi pemakaian trial secara manual.',
+                    ]);
                 }
-
+                if (! $matchingRegularFound) {
+                    throw ValidationException::withMessages([
+                        'barcode' => 'Foam code barcode tidak ada di jadwal ini.',
+                    ]);
+                }
                 if (! $item) {
-                    return response()->json(['message' => 'Semua WIP dengan foam ini sudah terpenuhi.'], 422);
+                    throw ValidationException::withMessages([
+                        'barcode' => 'Semua WIP dengan foam ini sudah terpenuhi.',
+                    ]);
                 }
 
-                $item->scans()->create([
+                $stockService = app(WarehouseFoamStockService::class);
+                $matchingRolls = $stockService->matchingRollsForBarcode($barcode, $segments, true);
+                if ($matchingRolls->count() > 1) {
+                    throw ValidationException::withMessages([
+                        'barcode' => 'Terdapat lebih dari satu roll Warehouse Foam yang cocok. Periksa data penerimaan.',
+                    ]);
+                }
+                $roll = $matchingRolls->first();
+                if (! $roll && config('warehouse.join_foam_require_receiving', true)) {
+                    throw ValidationException::withMessages([
+                        'barcode' => 'Roll belum tercatat di Foam Receiving.',
+                    ]);
+                }
+                if ($roll && ($roll->status !== WarehouseFoam::STATUS_IN_STOCK || (float) $roll->qty_remaining <= 0)) {
+                    throw ValidationException::withMessages([
+                        'barcode' => 'Roll ini sudah habis dipakai.',
+                    ]);
+                }
+
+                if ($roll) {
+                    $actual = (float) $roll->qty_remaining;
+                } else {
+                    if (! is_numeric($segments[6]) || (float) $segments[6] <= 0) {
+                        throw ValidationException::withMessages([
+                            'barcode' => 'Nilai aktual barcode tidak valid untuk scan tanpa receiving.',
+                        ]);
+                    }
+                    $actual = (float) $segments[6];
+                }
+
+                $scan = $item->scans()->create([
                     'barcode_raw' => $barcode,
                     'foam_code_scan' => trim($segments[2]),
-                    'aktual' => (float) $segments[6],
+                    'aktual' => $actual,
+                    'lot_looper' => trim($segments[1]),
                     'lot_produksi' => trim($segments[7]),
                     'scanned_by' => $request->user()->getKey(),
                     'scanned_at' => now(),
                 ]);
 
-                $this->refreshTotals($item);
-                $header->load('items.scans');
+                if ($roll) {
+                    $movement = $stockService->consume(
+                        $roll->id,
+                        $actual,
+                        $scan,
+                        $request->user()->getKey(),
+                        'Pemakaian roll pada Join Foam.',
+                    );
+                    $scan->forceFill([
+                        'warehouse_foam_id' => $roll->id,
+                        'warehouse_foam_movement_id' => $movement->id,
+                    ])->save();
+                }
 
-                return response()->json([
-                    'message' => 'Scan berhasil disimpan.',
+                $this->refreshTotals($item);
+                $header->load([
+                    'items.scans' => fn ($query) => $query->orderByDesc('scanned_at')->orderByDesc('id'),
+                    'items.trialUsages.user',
+                    'items.trialUsages.warehouseFoam',
+                ]);
+
+                $message = (string) $item->wip_code.' · roll '.$item->scans()->count().'/'.(int) $item->roll
+                    .' · '.$this->formatMeters($actual).' m tercatat. Sisa roll: '
+                    .$this->formatMeters($roll ? (float) $roll->qty_remaining - $actual : 0).' m.';
+                if ($roll && $actual < (float) $item->qty_foam) {
+                    $message .= ' Roll sisa '.$this->formatMeters($actual).' m lebih pendek dari Qty Foam '
+                        .$this->formatMeters((float) $item->qty_foam).' m.';
+                }
+                if (! $roll) {
+                    $message .= ' Peringatan: roll belum tercatat di Warehouse Foam; stok tidak berubah.';
+                }
+
+                return [
+                    'message' => $message,
                     'item' => $this->loadAndFormatItem($item),
                     'summary' => $this->formatSummary($header->items),
-                ]);
+                ];
             }, attempts: 3);
-        } catch (QueryException $exception) {
-            if ($this->isDuplicateBarcodeViolation($exception)) {
-                return response()->json(['message' => 'Barcode ini sudah pernah di-scan.'], 422);
-            }
-
-            throw $exception;
+        } catch (ValidationException $exception) {
+            return response()->json([
+                'message' => collect($exception->errors())->flatten()->first(),
+                'errors' => $exception->errors(),
+            ], 422);
+        } catch (ModelNotFoundException) {
+            return response()->json([
+                'message' => 'Roll atau movement tidak ditemukan; transaksi Join Foam dibatalkan.',
+            ], 422);
         }
+
+        return response()->json($result);
     }
 
-    public function destroyScan(JoinFoamScan $scan): JsonResponse
+    public function destroyScan(Request $request, JoinFoamScan $scan): JsonResponse
     {
         $itemId = $scan->wip_schedule_item_id;
 
-        $item = DB::transaction(function () use ($scan, $itemId): SchWip {
+        try {
+            $item = DB::transaction(function () use ($request, $scan, $itemId): SchWip {
             $item = SchWip::query()->lockForUpdate()->findOrFail($itemId);
             $lockedScan = JoinFoamScan::query()->lockForUpdate()->findOrFail($scan->getKey());
+            if ($lockedScan->warehouse_foam_movement_id) {
+                app(WarehouseFoamStockService::class)->reverse(
+                    $lockedScan->warehouse_foam_movement_id,
+                    $request->user()->getKey(),
+                );
+                $lockedScan->forceFill([
+                    'warehouse_foam_id' => null,
+                    'warehouse_foam_movement_id' => null,
+                ])->save();
+            }
             $lockedScan->delete();
 
             $this->refreshTotals($item);
 
             return $item;
-        }, attempts: 3);
-        $header = $item->header()->with('items.scans')->firstOrFail();
+            }, attempts: 3);
+        } catch (ValidationException $exception) {
+            return response()->json([
+                'message' => collect($exception->errors())->flatten()->first(),
+                'errors' => $exception->errors(),
+            ], 422);
+        } catch (ModelNotFoundException) {
+            return response()->json([
+                'message' => 'Roll atau movement tidak ditemukan; penghapusan dibatalkan.',
+            ], 422);
+        }
+        $header = $item->header()->with(['items.scans', 'items.trialUsages.user', 'items.trialUsages.warehouseFoam'])->firstOrFail();
 
         return response()->json([
-            'message' => 'Scan berhasil dihapus.',
+            'message' => 'Scan berhasil dihapus dan stok roll dikembalikan.',
             'item' => $this->loadAndFormatItem($item),
             'summary' => $this->formatSummary($header->items),
         ]);
     }
 
+    public function trialUsageRolls(int $id): JsonResponse
+    {
+        $item = SchWip::query()->findOrFail($id);
+        if (! $item->isTrial()) {
+            return response()->json(['message' => 'Input manual hanya tersedia untuk baris TRIAL.'], 422);
+        }
+
+        $foamCode = mb_strtoupper(trim($this->resolveFoamCode($item)));
+        $rolls = WarehouseFoam::query()
+            ->whereRaw('UPPER(TRIM(foam_code)) = ?', [$foamCode])
+            ->where('status', WarehouseFoam::STATUS_IN_STOCK)
+            ->where('qty_remaining', '>', 0)
+            ->orderByRaw('CASE WHEN qty_remaining < qty THEN 0 ELSE 1 END')
+            ->orderBy('received_at')
+            ->orderBy('id')
+            ->get(['id', 'lot_looper', 'qty_remaining', 'received_at'])
+            ->map(fn (WarehouseFoam $roll): array => [
+                'id' => $roll->id,
+                'lot_looper' => $roll->lot_looper,
+                'qty_remaining' => (float) $roll->qty_remaining,
+                'received_at' => $roll->received_at?->timezone('Asia/Jakarta')->format('d/m/Y'),
+            ])
+            ->values();
+
+        return response()->json(['rolls' => $rolls]);
+    }
+
+    public function trialUsageStore(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'meter' => ['required', 'numeric', 'min:0.01', 'regex:/^\d+(?:\.\d{1,2})?$/'],
+            'warehouse_foam_id' => ['nullable', 'integer', 'min:1'],
+        ], [
+            'meter.required' => 'Meter terpakai wajib diisi.',
+            'meter.numeric' => 'Meter terpakai harus berupa angka.',
+            'meter.min' => 'Meter terpakai minimal 0,01 m.',
+            'meter.regex' => 'Meter terpakai maksimal 2 angka desimal.',
+        ]);
+
+        try {
+            $result = DB::transaction(function () use ($request, $id, $validated): array {
+                $item = SchWip::query()->lockForUpdate()->findOrFail($id);
+                if (! $item->isTrial()) {
+                    throw ValidationException::withMessages([
+                        'item' => 'Input manual hanya tersedia untuk baris TRIAL.',
+                    ]);
+                }
+
+                $warehouseFoamId = $validated['warehouse_foam_id'] ?? null;
+                $movementId = null;
+                if ($warehouseFoamId !== null) {
+                    $roll = WarehouseFoam::query()->lockForUpdate()->find($warehouseFoamId);
+                    if (! $roll) {
+                        throw ValidationException::withMessages([
+                            'warehouse_foam_id' => 'Roll Warehouse Foam tidak ditemukan.',
+                        ]);
+                    }
+
+                    if (mb_strtoupper(trim($roll->foam_code)) !== mb_strtoupper(trim($this->resolveFoamCode($item)))) {
+                        throw ValidationException::withMessages([
+                            'warehouse_foam_id' => 'Foam Code roll tidak sesuai dengan baris TRIAL.',
+                        ]);
+                    }
+                    if ($roll->status !== WarehouseFoam::STATUS_IN_STOCK || (float) $roll->qty_remaining <= 0) {
+                        throw ValidationException::withMessages([
+                            'warehouse_foam_id' => 'Roll ini sudah habis dipakai.',
+                        ]);
+                    }
+                    if ((float) $validated['meter'] > (float) $roll->qty_remaining) {
+                        throw ValidationException::withMessages([
+                            'meter' => 'Meter terpakai melebihi qty sisa roll foam.',
+                        ]);
+                    }
+
+                    $movement = app(WarehouseFoamStockService::class)->consume(
+                        $roll->id,
+                        $validated['meter'],
+                        $item,
+                        $request->user()->getKey(),
+                        'Pemakaian manual pada Join Foam TRIAL.',
+                    );
+                    $movementId = $movement->id;
+                }
+
+                $usage = $item->trialUsages()->create([
+                    'meter' => $validated['meter'],
+                    'warehouse_foam_id' => $warehouseFoamId,
+                    'warehouse_foam_movement_id' => $movementId,
+                    'user_id' => $request->user()->getKey(),
+                ]);
+                $this->refreshTotals($item);
+                $header = $item->header()->firstOrFail();
+                $header->load([
+                    'items.scans',
+                    'items.trialUsages.user',
+                    'items.trialUsages.warehouseFoam',
+                ]);
+
+                return [
+                    'message' => 'Pemakaian trial '.$this->formatMeters((float) $usage->meter).' m berhasil dicatat.',
+                    'item' => $this->loadAndFormatItem($item),
+                    'summary' => $this->formatSummary($header->items),
+                ];
+            }, attempts: 3);
+        } catch (ValidationException $exception) {
+            return response()->json([
+                'message' => collect($exception->errors())->flatten()->first(),
+                'errors' => $exception->errors(),
+            ], 422);
+        } catch (ModelNotFoundException) {
+            return response()->json([
+                'message' => 'Baris WIP atau roll tidak ditemukan; transaksi input trial dibatalkan.',
+            ], 422);
+        }
+
+        return response()->json($result);
+    }
+
+    public function trialUsageDestroy(Request $request, JoinFoamTrialUsage $usage): JsonResponse
+    {
+        try {
+            $result = DB::transaction(function () use ($request, $usage): array {
+                $item = SchWip::query()->lockForUpdate()->findOrFail($usage->wip_schedule_item_id);
+                if (! $item->isTrial()) {
+                    throw ValidationException::withMessages([
+                        'item' => 'Input trial tidak lagi terhubung dengan baris TRIAL.',
+                    ]);
+                }
+                $lockedUsage = JoinFoamTrialUsage::query()->lockForUpdate()->findOrFail($usage->getKey());
+
+                if ($lockedUsage->warehouse_foam_movement_id) {
+                    app(WarehouseFoamStockService::class)->reverse(
+                        $lockedUsage->warehouse_foam_movement_id,
+                        $request->user()->getKey(),
+                    );
+                    $lockedUsage->forceFill([
+                        'warehouse_foam_id' => null,
+                        'warehouse_foam_movement_id' => null,
+                    ])->save();
+                }
+
+                $lockedUsage->delete();
+                $this->refreshTotals($item);
+                $header = $item->header()->firstOrFail();
+                $header->load([
+                    'items.scans',
+                    'items.trialUsages.user',
+                    'items.trialUsages.warehouseFoam',
+                ]);
+
+                return [
+                    'message' => 'Input trial dibatalkan dan stok roll dikembalikan.',
+                    'item' => $this->loadAndFormatItem($item),
+                    'summary' => $this->formatSummary($header->items),
+                ];
+            }, attempts: 3);
+        } catch (ValidationException $exception) {
+            return response()->json([
+                'message' => collect($exception->errors())->flatten()->first(),
+                'errors' => $exception->errors(),
+            ], 422);
+        } catch (ModelNotFoundException) {
+            return response()->json([
+                'message' => 'Movement stok tidak ditemukan; pembatalan input trial dibatalkan.',
+            ], 422);
+        }
+
+        return response()->json($result);
+    }
+
     private function refreshTotals(SchWip $item): void
     {
+        if ($item->isTrial()) {
+            $item->forceFill([
+                'actual_roll' => 0,
+                'actual_meter' => $item->trialUsages()->sum('meter'),
+            ])->save();
+
+            return;
+        }
+
         $item->forceFill([
             'actual_roll' => $item->scans()->count(),
             'actual_meter' => $item->scans()->sum('aktual'),
@@ -185,6 +459,7 @@ class JoinFoamController extends Controller
         $item->load([
             'header',
             'scans' => fn ($query) => $query->orderByDesc('scanned_at')->orderByDesc('id'),
+            'trialUsages' => fn ($query) => $query->with(['user:id,name', 'warehouseFoam:id,lot_looper'])->orderByDesc('created_at')->orderByDesc('id'),
         ]);
 
         return $this->formatItem($item);
@@ -194,11 +469,19 @@ class JoinFoamController extends Controller
     {
         $foamCode = $this->resolveFoamCode($item);
 
-        $actualRoll = (int) $item->actual_roll;
+        $actualRoll = $item->isTrial() ? 0 : (int) $item->actual_roll;
         $targetRoll = is_numeric($item->roll) ? (int) $item->roll : 0;
-        $status = $targetRoll > 0 && $actualRoll >= $targetRoll
-            ? 'Selesai'
-            : ($actualRoll > 0 ? 'Berjalan' : 'Belum mulai');
+        $actualMeter = $item->isTrial()
+            ? (float) $item->trialUsages->sum(fn (JoinFoamTrialUsage $usage): float => (float) $usage->meter)
+            : (float) $item->actual_meter;
+        $targetMeter = (float) $item->meter;
+        $status = $item->isTrial()
+            ? ($targetMeter > 0 && $actualMeter >= $targetMeter
+                ? 'Selesai'
+                : ($actualMeter > 0 ? 'Berjalan' : 'Belum mulai'))
+            : ($targetRoll > 0 && $actualRoll >= $targetRoll
+                ? 'Selesai'
+                : ($actualRoll > 0 ? 'Berjalan' : 'Belum mulai'));
 
         return [
             'id' => $item->getKey(),
@@ -215,14 +498,23 @@ class JoinFoamController extends Controller
             'target_roll' => $targetRoll,
             'target_meter' => $item->meter,
             'actual_roll' => $actualRoll,
-            'actual_meter' => $item->actual_meter,
+            'actual_meter' => $actualMeter,
             'status' => $status,
             'keterangan' => $item->keterangan,
             'scans' => $item->scans->map(fn (JoinFoamScan $scan): array => [
                 'id' => $scan->getKey(),
+                'lot_looper' => $scan->lot_looper,
                 'lot_produksi' => $scan->lot_produksi,
+                'lot_foaming' => $scan->lot_produksi,
                 'aktual' => $scan->aktual,
                 'scanned_at' => $scan->scanned_at?->format('H:i:s'),
+            ])->values(),
+            'trial_usages' => $item->trialUsages->map(fn (JoinFoamTrialUsage $usage): array => [
+                'id' => $usage->getKey(),
+                'meter' => (float) $usage->meter,
+                'lot_looper' => $usage->warehouseFoam?->lot_looper,
+                'created_at' => $usage->created_at?->format('H:i:s'),
+                'user' => $usage->user?->name ?? '-',
             ])->values(),
         ];
     }
@@ -253,21 +545,17 @@ class JoinFoamController extends Controller
 
         return [
             'wip_count' => $items->count(),
-            'target_roll' => $items->sum(fn (SchWip $item): int => is_numeric($item->roll) ? (int) $item->roll : 0),
-            'actual_roll' => $items->sum(fn (SchWip $item): int => (int) $item->actual_roll),
+            'target_roll' => $items->sum(fn (SchWip $item): int => ! $item->isTrial() && is_numeric($item->roll) ? (int) $item->roll : 0),
+            'actual_roll' => $items->sum(fn (SchWip $item): int => $item->isTrial() ? 0 : (int) $item->actual_roll),
             'target_meter' => $items->sum(fn (SchWip $item): float => (float) $item->meter),
-            'actual_meter' => $items->sum(fn (SchWip $item): float => (float) $item->actual_meter),
+            'actual_meter' => $items->sum(fn (SchWip $item): float => $item->isTrial()
+                ? (float) $item->trialUsages->sum(fn (JoinFoamTrialUsage $usage): float => (float) $usage->meter)
+                : (float) $item->actual_meter),
         ];
     }
 
-    private function isDuplicateBarcodeViolation(QueryException $exception): bool
+    private function formatMeters(float $quantity): string
     {
-        $sqlState = $exception->errorInfo[0] ?? null;
-        $driverCode = $exception->errorInfo[1] ?? null;
-
-        return $sqlState === '23505'
-            || ($sqlState === '23000'
-                && (in_array($driverCode, [19, 1062], true)
-                    || str_contains(mb_strtolower($exception->getMessage()), 'join_foam_scans.barcode_raw')));
+        return rtrim(rtrim(number_format($quantity, 2, '.', ''), '0'), '.') ?: '0';
     }
 }

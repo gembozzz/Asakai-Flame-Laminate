@@ -61,6 +61,12 @@
                     <span class="mx-1">·</span> Total roll: {{ $header->items_sum_roll ?? 0 }}
                     <span class="mx-1">·</span> Total meter: {{ rtrim(rtrim(number_format((float)
                     ($header->items_sum_meter ?? 0), 3, '.', ''), '0'), '.') ?: '0' }}
+                    @if ($header->stock_shortage_count > 0)
+                    <span class="mx-1">·</span>
+                    <span class="font-medium text-error-600 dark:text-error-400">
+                        Stok kurang: {{ $header->stock_shortage_count }} baris
+                    </span>
+                    @endif
                 </p>
             </div>
             <div class="flex items-center gap-2">
@@ -158,6 +164,9 @@
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Status</p>
                                 </th>
+                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Stok</p>
+                                </th>
                             </tr>
                         </thead>
                         <tbody>
@@ -245,7 +254,31 @@
                                         jalan</span>
                                     @endif
                                 </td>
-
+                                <td class="px-5 py-3 sm:px-6">
+                                    @if (($stockIndicators[$item->id]['state'] ?? 'finished') === 'finished')
+                                    <span class="text-theme-sm text-gray-500 dark:text-gray-400">-</span>
+                                    @elseif (($stockIndicators[$item->id]['state'] ?? '') === 'sufficient')
+                                    <span title="{{ $stockIndicators[$item->id]['title'] }}"
+                                        class="inline-flex whitespace-nowrap rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-500/10 dark:text-success-400">
+                                        {{ $stockIndicators[$item->id]['label'] }}
+                                    </span>
+                                    @elseif (($stockIndicators[$item->id]['state'] ?? '') === 'shortage')
+                                    <span title="{{ $stockIndicators[$item->id]['title'] }}"
+                                        class="inline-flex whitespace-nowrap rounded-full bg-error-50 px-2.5 py-1 text-xs font-medium text-error-700 dark:bg-error-500/10 dark:text-error-400">
+                                        {{ $stockIndicators[$item->id]['label'] }}
+                                    </span>
+                                    @elseif (($stockIndicators[$item->id]['state'] ?? '') === 'no_stock')
+                                    <span title="{{ $stockIndicators[$item->id]['title'] }}"
+                                        class="inline-flex whitespace-nowrap rounded-full bg-error-50 px-2.5 py-1 text-xs font-medium text-error-700 dark:bg-error-500/10 dark:text-error-400">
+                                        {{ $stockIndicators[$item->id]['label'] }}
+                                    </span>
+                                    @else
+                                    <span title="{{ $stockIndicators[$item->id]['title'] ?? '' }}"
+                                        class="inline-flex whitespace-nowrap rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                                        {{ $stockIndicators[$item->id]['label'] ?? 'Roll belum diisi' }}
+                                    </span>
+                                    @endif
+                                </td>
                             </tr>
                             @endforeach
                         </tbody>
@@ -263,4 +296,29 @@
 
     <div>{{ $headers->links() }}</div>
 </div>
+@endsection
+
+@section('script')
+@if (session()->has('stockWarning'))
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const warning = @json(session('stockWarning'));
+        const list = document.createElement('ul');
+        list.className = 'mt-3 space-y-1 text-left';
+
+        warning.items.forEach((item) => {
+            const entry = document.createElement('li');
+            entry.textContent = `${item.foam_code} (${item.wip_code || 'WIP'}) — ${item.label}`;
+            list.appendChild(entry);
+        });
+
+        window.Swal.fire({
+            icon: 'warning',
+            title: 'Jadwal tersimpan, stok foam kurang',
+            html: list,
+            confirmButtonText: 'Mengerti',
+        });
+    });
+</script>
+@endif
 @endsection

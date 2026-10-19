@@ -61,6 +61,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 render: (value, type) => type === 'display' ? formatNumber(value) : Number(value),
             },
             {
+                data: 'roll_partial',
+                render: (value, type) => type === 'display' ? formatNumber(value) : Number(value),
+            },
+            {
                 data: 'qty_in_stock',
                 render: (value, type) => type === 'display' ? formatNumber(value) : Number(value),
             },
@@ -110,7 +114,7 @@ document.addEventListener('DOMContentLoaded', () => {
             },
         },
         columnDefs: [
-            { targets: [0, 10], orderable: false, searchable: false },
+            { targets: [0, 11], orderable: false, searchable: false },
         ],
         drawCallback() {
             const api = this.api();
@@ -226,6 +230,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return `<tr class="border-b border-gray-100 dark:border-gray-800">
                 <td class="px-4 py-3 text-gray-800 dark:text-white/90">${escapeHtml(lot.lot_foaming)}</td>
                 <td class="px-4 py-3 text-gray-800 dark:text-white/90">${formatNumber(lot.roll_in_stock)}</td>
+                <td class="px-4 py-3 text-gray-800 dark:text-white/90">${formatNumber(lot.roll_partial)}</td>
                 <td class="px-4 py-3 text-gray-800 dark:text-white/90">${formatNumber(lot.qty_in_stock)}</td>
                 <td class="px-4 py-3 text-gray-800 dark:text-white/90">${formatNumber(lot.roll_issued)}</td>
                 <td class="px-4 py-3 text-gray-800 dark:text-white/90">${escapeHtml(lot.oldest_received_at || '-')}</td>
@@ -240,13 +245,14 @@ document.addEventListener('DOMContentLoaded', () => {
                         <tr class="border-b border-gray-200 dark:border-gray-700">
                             <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming</th>
                             <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll In Stock</th>
+                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Sisa</th>
                             <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Qty In Stock</th>
                             <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Issued</th>
                             <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Masuk Terlama</th>
                             <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Warehouse Foam</th>
                         </tr>
                     </thead>
-                    <tbody>${rows || '<tr><td colspan="6" class="px-4 py-5 text-center text-gray-500 dark:text-gray-400">Tidak ada rincian lot.</td></tr>'}</tbody>
+                    <tbody>${rows || '<tr>                    <td colspan="7" class="px-4 py-5 text-center text-gray-500 dark:text-gray-400">Tidak ada rincian lot.</td></tr>'}</tbody>
                 </table>
             </div>
         </div>`;

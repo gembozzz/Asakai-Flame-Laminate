@@ -67,7 +67,8 @@ class WarehouseFoamSummaryController extends Controller
         $rows = $query
             ->select('lot_foaming')
             ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) as roll_in_stock', [WarehouseFoam::STATUS_IN_STOCK])
-            ->selectRaw('SUM(CASE WHEN status = ? THEN qty ELSE 0 END) as qty_in_stock', [WarehouseFoam::STATUS_IN_STOCK])
+            ->selectRaw('COUNT(CASE WHEN status = ? AND qty_remaining < qty THEN 1 END) as roll_partial', [WarehouseFoam::STATUS_IN_STOCK])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN qty_remaining ELSE 0 END) as qty_in_stock', [WarehouseFoam::STATUS_IN_STOCK])
             ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) as roll_issued', [WarehouseFoam::STATUS_ISSUED])
             ->selectRaw('MIN(CASE WHEN status = ? THEN received_at END) as oldest_received_at', [WarehouseFoam::STATUS_IN_STOCK])
             ->selectRaw('MIN(received_at) as fifo_received_at')
@@ -77,6 +78,7 @@ class WarehouseFoamSummaryController extends Controller
             ->map(fn (object $row): array => [
                 'lot_foaming' => $row->lot_foaming,
                 'roll_in_stock' => (int) $row->roll_in_stock,
+                'roll_partial' => (int) $row->roll_partial,
                 'qty_in_stock' => (float) $row->qty_in_stock,
                 'roll_issued' => (int) $row->roll_issued,
                 'oldest_received_at' => $row->oldest_received_at
@@ -116,7 +118,8 @@ class WarehouseFoamSummaryController extends Controller
         return $this->filteredRowsQuery($filters)
             ->select('foam_code', 'type_foam', 'size_foam')
             ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) as roll_in_stock', [WarehouseFoam::STATUS_IN_STOCK])
-            ->selectRaw('SUM(CASE WHEN status = ? THEN qty ELSE 0 END) as qty_in_stock', [WarehouseFoam::STATUS_IN_STOCK])
+            ->selectRaw('COUNT(CASE WHEN status = ? AND qty_remaining < qty THEN 1 END) as roll_partial', [WarehouseFoam::STATUS_IN_STOCK])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN qty_remaining ELSE 0 END) as qty_in_stock', [WarehouseFoam::STATUS_IN_STOCK])
             ->selectRaw('COUNT(DISTINCT CASE WHEN status = ? THEN lot_foaming END) as lot_count', [WarehouseFoam::STATUS_IN_STOCK])
             ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) as roll_issued', [WarehouseFoam::STATUS_ISSUED])
             ->selectRaw('MIN(CASE WHEN status = ? THEN received_at END) as oldest_received_at', [WarehouseFoam::STATUS_IN_STOCK])
@@ -164,6 +167,7 @@ class WarehouseFoamSummaryController extends Controller
             'size_foam' => $row->size_foam,
             'lot_count' => (int) $row->lot_count,
             'roll_in_stock' => (int) $row->roll_in_stock,
+            'roll_partial' => (int) $row->roll_partial,
             'qty_in_stock' => (float) $row->qty_in_stock,
             'roll_issued' => (int) $row->roll_issued,
             'oldest_received_at' => $row->oldest_received_at

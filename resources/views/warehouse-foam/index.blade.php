@@ -13,6 +13,7 @@
     data-update-url="{{ url('/warehouse-foam') }}"
     data-issue-url="{{ url('/warehouse-foam') }}"
     data-undo-issue-url="{{ url('/warehouse-foam') }}"
+    data-movements-url="{{ url('/warehouse-foam') }}"
     data-export-url="{{ route('warehouse-foam.export') }}"
     data-can-update="{{ auth()->user()->can('warehouse-foam.update') ? '1' : '0' }}"
     data-can-issue="{{ auth()->user()->can('warehouse-foam.issue') ? '1' : '0' }}"
@@ -155,6 +156,7 @@
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lot Looper</p></th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Type Foam</p></th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty Foam</p></th>
+                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty Sisa</p></th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Size Foam</p></th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming</p></th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lokasi</p></th>
@@ -167,6 +169,32 @@
             </table>
         </div>
     </section>
+</div>
+
+<div id="warehouse-foam-movements-modal"
+    class="warehouse-foam-detail-modal fixed inset-0 z-[99999] hidden items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="warehouse-foam-movements-title">
+    <div class="relative my-auto flex w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
+        <div class="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
+            <div class="min-w-0">
+                <h3 id="warehouse-foam-movements-title" class="text-lg font-semibold text-gray-800 dark:text-white/90">Riwayat Stok Foam</h3>
+                <p id="warehouse-foam-movements-subtitle" class="mt-1 text-sm text-gray-500 dark:text-gray-400"></p>
+            </div>
+            <button type="button"
+                data-close-warehouse-foam-movements
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-white"
+                aria-label="Tutup modal">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                </svg>
+            </button>
+        </div>
+        <div id="warehouse-foam-movements-content" class="max-h-[70vh] overflow-y-auto p-4 sm:p-6" aria-live="polite">
+            <p class="text-sm text-gray-500 dark:text-gray-400">Memuat riwayat stok...</p>
+        </div>
+    </div>
 </div>
 
 @vite(['resources/js/warehouse-foam.js'])

@@ -104,6 +104,11 @@ class SchWip extends Model
         return $this->hasMany(JoinFoamScan::class, 'wip_schedule_item_id');
     }
 
+    public function trialUsages(): HasMany
+    {
+        return $this->hasMany(JoinFoamTrialUsage::class, 'wip_schedule_item_id');
+    }
+
     public function isTrial(): bool
     {
         return $this->wip_type === self::TYPE_TRIAL;

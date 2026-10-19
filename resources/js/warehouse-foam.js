@@ -19,6 +19,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const inStockQty = document.getElementById('warehouse-foam-in-stock-qty');
     const issuedRolls = document.getElementById('warehouse-foam-issued-rolls');
     const exportLink = document.getElementById('warehouse-foam-export');
+    const movementsModal = document.getElementById('warehouse-foam-movements-modal');
+    const movementsSubtitle = document.getElementById('warehouse-foam-movements-subtitle');
+    const movementsContent = document.getElementById('warehouse-foam-movements-content');
+    const movementsClose = movementsModal.querySelector('[data-close-warehouse-foam-movements]');
+    let movementRequestSequence = 0;
+    let previousBodyOverflow = '';
     const canUpdate = app.dataset.canUpdate === '1';
     const canIssue = app.dataset.canIssue === '1';
     const canUndoIssue = app.dataset.canUndoIssue === '1';
@@ -57,6 +63,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     : Number(value),
             },
             {
+                data: 'qty_remaining',
+                render: (value, type, row) => type === 'display'
+                    ? `<div class="flex items-center gap-2"><span class="text-gray-800 dark:text-white/90">${formatNumber(value)}</span>${row.is_partial ? '<span class="inline-flex rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">Sisa</span>' : ''}</div>`
+                    : Number(value),
+            },
+            {
                 data: 'size_foam',
                 render: (value, type) => type === 'display'
                     ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(value)}</span>`
@@ -80,7 +92,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (type !== 'display') return value;
 
                     return value === 'in_stock'
-                        ? '<span class="inline-flex rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-500/15 dark:text-success-400">In Stock</span>'
+                        ? `<span class="inline-flex rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-500/15 dark:text-success-400">In Stock</span>`
                         : '<span class="inline-flex rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 dark:bg-gray-700 dark:text-gray-300">Issued</span>';
                 },
             },
@@ -96,20 +108,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 searchable: false,
                 render: (value, type, row) => {
                     if (type !== 'display') return '';
+                    let statusAction = '';
                     if (row.status === 'in_stock' && canIssue) {
-                        return `<button type="button" data-warehouse-foam-issue="${escapeHtml(row.id)}" class="rounded-lg border border-warning-200 px-3 py-1.5 text-xs font-medium text-warning-700 transition hover:bg-warning-50 dark:border-warning-500/30 dark:text-warning-400 dark:hover:bg-warning-500/10">Keluarkan</button>`;
-                    }
-                    if (row.status === 'issued' && canUndoIssue) {
-                        return `<button type="button" data-warehouse-foam-undo="${escapeHtml(row.id)}" class="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">Batalkan Keluar</button>`;
+                        statusAction = `<button type="button" data-warehouse-foam-issue="${escapeHtml(row.id)}" class="rounded-lg border border-warning-200 px-3 py-1.5 text-xs font-medium text-warning-700 transition hover:bg-warning-50 dark:border-warning-500/30 dark:text-warning-400 dark:hover:bg-warning-500/10">Keluarkan</button>`;
+                    } else if (row.status === 'issued' && canUndoIssue) {
+                        statusAction = `<button type="button" data-warehouse-foam-undo="${escapeHtml(row.id)}" class="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">Batalkan Keluar</button>`;
                     }
 
-                    return '<span class="text-gray-400">-</span>';
+                    return `<div class="flex items-center gap-2 whitespace-nowrap">${statusAction}<button type="button" data-warehouse-foam-movements="${escapeHtml(row.id)}" class="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" aria-label="Riwayat stok"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Riwayat</span></button></div>`;
                 },
             },
         ],
         autoWidth: false,
         scrollX: true,
-        order: [[9, 'desc']],
+        order: [[10, 'desc']],
         pageLength: 10,
         lengthMenu: [10, 25, 50, 100],
         layout: {
@@ -134,7 +146,7 @@ document.addEventListener('DOMContentLoaded', () => {
             },
         },
         columnDefs: [
-            { targets: [0, 10], orderable: false, searchable: false },
+            { targets: [0, 11], orderable: false, searchable: false },
         ],
         drawCallback() {
             const api = this.api();
@@ -294,6 +306,77 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function renderMovements(movements) {
+        const typeLabels = {
+            in: 'Masuk',
+            out: 'Keluar',
+            reverse: 'Pembatalan',
+            adjustment: 'Penyesuaian',
+        };
+        const rows = movements.map((movement) => `<tr class="border-b border-gray-100 dark:border-gray-800">
+            <td class="whitespace-nowrap px-4 py-3 text-gray-800 dark:text-white/90">${escapeHtml(movement.created_at || '-')}</td>
+            <td class="whitespace-nowrap px-4 py-3 text-gray-800 dark:text-white/90">${typeLabels[movement.type] || escapeHtml(movement.type)}</td>
+            <td class="whitespace-nowrap px-4 py-3 text-gray-800 dark:text-white/90">${formatNumber(movement.qty)}</td>
+            <td class="whitespace-nowrap px-4 py-3 text-gray-800 dark:text-white/90">${formatNumber(movement.qty_before)}</td>
+            <td class="whitespace-nowrap px-4 py-3 text-gray-800 dark:text-white/90">${formatNumber(movement.qty_after)}</td>
+            <td class="px-4 py-3 text-gray-800 dark:text-white/90">${escapeHtml(movement.reference_label || '-')}</td>
+            <td class="whitespace-nowrap px-4 py-3 text-gray-800 dark:text-white/90">${escapeHtml(movement.user || '-')}</td>
+            <td class="min-w-48 px-4 py-3 text-gray-500 dark:text-gray-400">${escapeHtml(movement.note || '-')}</td>
+        </tr>`).join('');
+
+        return `<div class="custom-scrollbar overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+            <table class="w-full min-w-[1050px] text-left text-sm">
+                <thead class="bg-gray-50 dark:bg-gray-800/60">
+                    <tr class="border-b border-gray-200 dark:border-gray-700">
+                        <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Waktu</th>
+                        <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Tipe</th>
+                        <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Qty</th>
+                        <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Sebelum</th>
+                        <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Sesudah</th>
+                        <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Referensi</th>
+                        <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">User</th>
+                        <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Catatan</th>
+                    </tr>
+                </thead>
+                <tbody>${rows || '<tr><td colspan="8" class="px-4 py-5 text-center text-gray-500 dark:text-gray-400">Belum ada riwayat pergerakan stok.</td></tr>'}</tbody>
+            </table>
+        </div>`;
+    }
+
+    function closeMovementsModal() {
+        movementRequestSequence += 1;
+        movementsModal.classList.add('hidden');
+        movementsModal.classList.remove('flex');
+        document.body.style.overflow = previousBodyOverflow;
+    }
+
+    async function showMovements(button) {
+        const row = dataTable.row(button.closest('tr')).data();
+        const requestSequence = ++movementRequestSequence;
+        if (movementsModal.classList.contains('hidden')) {
+            previousBodyOverflow = document.body.style.overflow;
+        }
+        movementsSubtitle.textContent = `${row.foam_code} · Lot Looper ${row.lot_looper || '-'} · Lot Foaming ${row.lot_foaming}`;
+        movementsContent.innerHTML = '<p class="text-sm text-gray-500 dark:text-gray-400">Memuat riwayat stok...</p>';
+        movementsModal.classList.remove('hidden');
+        movementsModal.classList.add('flex');
+        document.body.style.overflow = 'hidden';
+        movementsClose.focus();
+
+        try {
+            const data = await requestJson(
+                `${app.dataset.movementsUrl}/${encodeURIComponent(row.id)}/movements`,
+            );
+            if (requestSequence === movementRequestSequence && !movementsModal.classList.contains('hidden')) {
+                movementsContent.innerHTML = renderMovements(data.movements);
+            }
+        } catch (error) {
+            if (requestSequence === movementRequestSequence && !movementsModal.classList.contains('hidden')) {
+                movementsContent.innerHTML = `<p class="text-sm text-error-600 dark:text-error-400">${escapeHtml(error.message)}</p>`;
+            }
+        }
+    }
+
     filterForm.addEventListener('submit', (event) => {
         event.preventDefault();
         void loadData();
@@ -316,9 +399,24 @@ document.addEventListener('DOMContentLoaded', () => {
         const locationButton = event.target.closest('[data-warehouse-foam-location]');
         const issueButton = event.target.closest('[data-warehouse-foam-issue]');
         const undoButton = event.target.closest('[data-warehouse-foam-undo]');
+        const movementsButton = event.target.closest('[data-warehouse-foam-movements]');
         if (locationButton instanceof HTMLButtonElement) void saveLocation(locationButton);
         if (issueButton instanceof HTMLButtonElement) void changeIssueStatus(issueButton);
         if (undoButton instanceof HTMLButtonElement) void changeIssueStatus(undoButton, true);
+        if (movementsButton instanceof HTMLButtonElement) void showMovements(movementsButton);
+    });
+
+    movementsModal.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) return;
+        if (event.target === movementsModal || event.target.closest('[data-close-warehouse-foam-movements]')) {
+            closeMovementsModal();
+        }
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !movementsModal.classList.contains('hidden')) {
+            closeMovementsModal();
+        }
     });
 
     void loadData();

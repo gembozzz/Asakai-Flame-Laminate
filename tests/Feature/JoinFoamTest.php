@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\JoinFoamController;
 use App\Models\JoinFoamScan;
+use App\Models\JoinFoamTrialUsage;
 use App\Models\SchWip;
 use App\Models\SchWipHeader;
 use App\Models\User;
+use App\Models\WarehouseFoam;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
@@ -35,6 +37,11 @@ class JoinFoamTest extends TestCase
             $table->string('foam_code')->nullable();
         });
 
+        Schema::create('foam_receiving', function (Blueprint $table): void {
+            $table->id();
+            $table->string('barcode_raw')->unique();
+        });
+
         Schema::create('sch_wip_headers', function (Blueprint $table): void {
             $table->string('wip_id')->primary();
             $table->date('schedule_date')->nullable();
@@ -48,6 +55,7 @@ class JoinFoamTest extends TestCase
             $table->string('wip_code')->nullable();
             $table->string('foam_code')->nullable();
             $table->string('type_foam')->nullable();
+            $table->decimal('qty_foam', 10, 2)->nullable();
             $table->unsignedInteger('roll')->nullable();
             $table->decimal('meter', 12, 3)->nullable();
             $table->unsignedInteger('actual_roll')->default(0);
@@ -57,13 +65,55 @@ class JoinFoamTest extends TestCase
 
         Schema::create('join_foam_scans', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('wip_schedule_item_id')->constrained('sch_wips')->cascadeOnDelete();
-            $table->string('barcode_raw')->unique();
+            $table->foreignId('wip_schedule_item_id')->constrained('sch_wips');
+            $table->string('barcode_raw')->index();
+            $table->unsignedBigInteger('warehouse_foam_id')->nullable();
+            $table->unsignedBigInteger('warehouse_foam_movement_id')->nullable();
             $table->string('foam_code_scan');
             $table->decimal('aktual', 12, 3);
+            $table->string('lot_looper')->nullable();
             $table->string('lot_produksi');
             $table->foreignId('scanned_by')->constrained('users');
             $table->timestamp('scanned_at');
+            $table->timestamps();
+        });
+
+        Schema::create('warehouse_foams', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('foam_receiving_id')->unique();
+            $table->string('foam_code');
+            $table->string('lot_looper')->nullable();
+            $table->string('lot_foaming');
+            $table->decimal('qty', 12, 3);
+            $table->decimal('qty_remaining', 10, 2);
+            $table->string('status');
+            $table->timestamp('received_at');
+            $table->timestamp('issued_at')->nullable();
+            $table->unsignedBigInteger('issued_by')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('warehouse_foam_movements', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('warehouse_foam_id');
+            $table->string('type');
+            $table->decimal('qty', 10, 2);
+            $table->decimal('qty_before', 10, 2);
+            $table->decimal('qty_after', 10, 2);
+            $table->string('reference_type')->nullable();
+            $table->unsignedBigInteger('reference_id')->nullable();
+            $table->text('note')->nullable();
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->timestamp('created_at');
+        });
+
+        Schema::create('join_foam_trial_usages', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('wip_schedule_item_id');
+            $table->decimal('meter', 10, 2);
+            $table->unsignedBigInteger('warehouse_foam_id')->nullable();
+            $table->unsignedBigInteger('warehouse_foam_movement_id')->nullable();
+            $table->unsignedBigInteger('user_id')->nullable();
             $table->timestamps();
         });
 
@@ -78,6 +128,10 @@ class JoinFoamTest extends TestCase
     protected function tearDown(): void
     {
         Schema::dropIfExists('join_foam_scans');
+        Schema::dropIfExists('join_foam_trial_usages');
+        Schema::dropIfExists('warehouse_foam_movements');
+        Schema::dropIfExists('warehouse_foams');
+        Schema::dropIfExists('foam_receiving');
         Schema::dropIfExists('sch_wips');
         Schema::dropIfExists('sch_wip_headers');
         Schema::dropIfExists('item_masters');
@@ -125,13 +179,21 @@ class JoinFoamTest extends TestCase
         );
 
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertSame('Scan berhasil disimpan.', $response->getData(true)['message']);
+        $this->assertStringContainsString('240 m tercatat.', $response->getData(true)['message']);
         $this->assertDatabaseHas('join_foam_scans', [
             'wip_schedule_item_id' => $item->id,
             'barcode_raw' => 'K|GR60923566|grulghgr24014503.1|240|GFGTK|240000X1450X3.1|240|0809261026',
             'lot_produksi' => '0809261026',
+            'lot_looper' => 'GR60923566',
             'aktual' => 240,
             'scanned_by' => $this->operator->id,
+        ]);
+        $scan = JoinFoamScan::query()->firstOrFail();
+        $this->assertNotNull($scan->warehouse_foam_movement_id);
+        $this->assertDatabaseHas('warehouse_foams', [
+            'id' => $scan->warehouse_foam_id,
+            'qty_remaining' => 0,
+            'status' => 'issued',
         ]);
         $this->assertDatabaseHas('sch_wips', [
             'id' => $item->id,
@@ -143,23 +205,27 @@ class JoinFoamTest extends TestCase
 
     public function test_scan_validates_barcode_format_and_actual_before_foam_matching(): void
     {
-        $item = $this->createWipItem(['foam_code' => null]);
+        $item = $this->createWipItem(['foam_code' => 'FOAM-01']);
 
         $formatResponse = app(JoinFoamController::class)->scan($this->scanRequest($item, 'wrong'));
+        config()->set('warehouse.join_foam_require_receiving', false);
         $actualResponse = app(JoinFoamController::class)->scan(
-            $this->scanRequest($item, 'K|A|FOAM|240|B|C|zero|LOT'),
+            $this->scanRequest($item, 'K|A|FOAM-01|240|B|C|zero|LOT'),
         );
         $foamResponse = app(JoinFoamController::class)->scan(
             $this->scanRequest($item, 'K|A|FOAM|240|B|C|1|LOT'),
         );
 
         $this->assertSame('Format barcode tidak valid.', $formatResponse->getData(true)['message']);
-        $this->assertSame('Nilai aktual tidak valid.', $actualResponse->getData(true)['message']);
+        $this->assertSame(
+            'Nilai aktual barcode tidak valid untuk scan tanpa receiving.',
+            $actualResponse->getData(true)['message'],
+        );
         $this->assertSame('Foam code barcode tidak ada di jadwal ini.', $foamResponse->getData(true)['message']);
         $this->assertSame(0, JoinFoamScan::query()->count());
     }
 
-    public function test_duplicate_barcode_is_rejected_and_roll_target_is_enforced(): void
+    public function test_consumed_barcode_cannot_be_scanned_again_and_roll_target_is_enforced(): void
     {
         $item = $this->createWipItem(['foam_code' => 'FOAM-01', 'roll' => 1]);
         $barcode = 'K|A|FOAM-01|240|B|C|240|LOT0001';
@@ -170,7 +236,7 @@ class JoinFoamTest extends TestCase
         );
 
         $this->assertSame(200, $firstResponse->getStatusCode());
-        $this->assertSame('Barcode ini sudah pernah di-scan.', $duplicateResponse->getData(true)['message']);
+        $this->assertSame('Semua WIP dengan foam ini sudah terpenuhi.', $duplicateResponse->getData(true)['message']);
         $this->assertSame('Semua WIP dengan foam ini sudah terpenuhi.', $extraResponse->getData(true)['message']);
         $this->assertSame('Selesai', $firstResponse->getData(true)['item']['status']);
         $this->assertSame(1, JoinFoamScan::query()->count());
@@ -200,11 +266,13 @@ class JoinFoamTest extends TestCase
         app(JoinFoamController::class)->scan($this->scanRequest($item, 'K|A|FOAM-01|240|B|C|120|LOT0002'));
         $scan = JoinFoamScan::query()->firstOrFail();
 
-        $response = app(JoinFoamController::class)->destroyScan($scan);
+        $request = Request::create('/production/join-foam/scan/'.$scan->id, 'DELETE');
+        $request->setUserResolver(fn (): User => $this->operator);
+        $response = app(JoinFoamController::class)->destroyScan($request, $scan);
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame(1, $response->getData(true)['item']['actual_roll']);
-        $this->assertSame('120.000', $response->getData(true)['item']['actual_meter']);
+        $this->assertEquals(120, $response->getData(true)['item']['actual_meter']);
         $this->assertDatabaseHas('sch_wips', [
             'id' => $item->id,
             'actual_roll' => 1,
@@ -212,6 +280,15 @@ class JoinFoamTest extends TestCase
         ]);
         $this->assertSame(1, $response->getData(true)['summary']['actual_roll']);
         $this->assertEquals(120, $response->getData(true)['summary']['actual_meter']);
+        $this->assertDatabaseHas('warehouse_foams', [
+            'id' => $scan->warehouse_foam_id,
+            'qty_remaining' => 100,
+            'status' => 'in_stock',
+        ]);
+        $this->assertDatabaseHas('warehouse_foam_movements', [
+            'warehouse_foam_id' => $scan->warehouse_foam_id,
+            'type' => 'reverse',
+        ]);
     }
 
     public function test_scan_automatically_assigns_first_matching_wip_with_capacity(): void
@@ -237,7 +314,7 @@ class JoinFoamTest extends TestCase
         $this->assertEquals(220, $secondResponse->getData(true)['summary']['actual_meter']);
     }
 
-    public function test_trial_schedule_matches_duplicate_foam_codes_in_row_order_without_master_fallback(): void
+    public function test_regular_scan_never_assigns_trial_rows_and_trial_only_foam_requires_manual_input(): void
     {
         $first = $this->createWipItem([
             'wip_type' => 'TRIAL',
@@ -257,12 +334,12 @@ class JoinFoamTest extends TestCase
         $firstScan = app(JoinFoamController::class)->scan(
             $this->scanRequest($first, 'K|A|FOAM-TRIAL|240|B|C|100|LOT0001'),
         );
-        $secondScan = app(JoinFoamController::class)->scan(
-            $this->scanRequest($first, 'K|A|foam-trial|240|B|C|120|LOT0002'),
-        );
 
-        $this->assertSame($first->id, $firstScan->getData(true)['item']['id']);
-        $this->assertSame($second->id, $secondScan->getData(true)['item']['id']);
+        $this->assertSame(422, $firstScan->getStatusCode());
+        $this->assertSame(
+            'Foam ini hanya ada di baris TRIAL. Isi pemakaian trial secara manual.',
+            $firstScan->getData(true)['message'],
+        );
 
         $missing = $first->header->items()->create([
             'wip_type' => 'TRIAL',
@@ -279,7 +356,148 @@ class JoinFoamTest extends TestCase
             $this->scanRequest($missing, 'K|A|OTHER-FOAM|240|B|C|100|LOT0003'),
         );
 
-        $this->assertSame('Foam code barcode tidak ada di jadwal ini.', $missingResponse->getData(true)['message']);
+        $this->assertSame(
+            'Foam code barcode tidak ada di jadwal ini.',
+            $missingResponse->getData(true)['message'],
+        );
+    }
+
+    public function test_partial_regular_roll_uses_the_whole_remaining_quantity_and_returns_warning(): void
+    {
+        $item = $this->createWipItem(['foam_code' => 'FOAM-01', 'roll' => 1, 'qty_foam' => 100]);
+        $barcode = 'K|A|FOAM-01|240|B|C|999|LOT0001';
+        $this->createWarehouseRoll('FOAM-01', 'A', 'LOT0001', 40, $barcode);
+
+        $response = app(JoinFoamController::class)->scan($this->scanRequest($item, $barcode));
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(40.0, (float) $response->getData(true)['item']['actual_meter']);
+        $this->assertStringContainsString('Roll sisa 40 m lebih pendek dari Qty Foam 100 m.', $response->getData(true)['message']);
+        $this->assertDatabaseHas('warehouse_foams', [
+            'foam_code' => 'FOAM-01',
+            'qty_remaining' => 0,
+            'status' => 'issued',
+        ]);
+    }
+
+    public function test_missing_receiving_is_rejected_by_default_and_warns_when_requirement_is_disabled(): void
+    {
+        $item = $this->createWipItem(['foam_code' => 'FOAM-01', 'roll' => 1]);
+        $barcode = 'K|A|FOAM-01|240|B|C|60|LOT0001';
+        $request = Request::create('/production/join-foam/scan', 'POST', [
+            'schedule_code' => $item->schwip_id,
+            'barcode' => $barcode,
+        ]);
+        $request->setUserResolver(fn (): User => $this->operator);
+
+        $requiredResponse = app(JoinFoamController::class)->scan($request);
+        $this->assertSame(422, $requiredResponse->getStatusCode());
+        $this->assertSame('Roll belum tercatat di Foam Receiving.', $requiredResponse->getData(true)['message']);
+
+        config()->set('warehouse.join_foam_require_receiving', false);
+        $fallbackRequest = Request::create('/production/join-foam/scan', 'POST', [
+            'schedule_code' => $item->schwip_id,
+            'barcode' => $barcode,
+        ]);
+        $fallbackRequest->setUserResolver(fn (): User => $this->operator);
+        $fallbackResponse = app(JoinFoamController::class)->scan($fallbackRequest);
+
+        $this->assertSame(200, $fallbackResponse->getStatusCode());
+        $this->assertSame(60.0, (float) $fallbackResponse->getData(true)['item']['actual_meter']);
+        $this->assertStringContainsString('stok tidak berubah.', $fallbackResponse->getData(true)['message']);
+        $this->assertNull(JoinFoamScan::query()->firstOrFail()->warehouse_foam_id);
+    }
+
+    public function test_trial_usage_is_accumulative_and_cancel_reverses_optional_stock_consumption(): void
+    {
+        $item = $this->createWipItem([
+            'wip_type' => 'TRIAL',
+            'wip_code' => 'TRIAL',
+            'foam_code' => 'FOAM-TRIAL',
+            'roll' => null,
+            'meter' => 30,
+        ]);
+        $roll = $this->createWarehouseRoll('FOAM-TRIAL', 'LOOP-1', 'FOAM-LOT-1', 60);
+        $this->actingAs($this->operator);
+        $controller = app(JoinFoamController::class);
+
+        $first = $controller->trialUsageStore($this->trialRequest(['meter' => 20, 'warehouse_foam_id' => $roll->id]), $item->id);
+        $overRemaining = $controller->trialUsageStore(
+            $this->trialRequest(['meter' => 41, 'warehouse_foam_id' => $roll->id]),
+            $item->id,
+        );
+        $second = $controller->trialUsageStore($this->trialRequest(['meter' => 15]), $item->id);
+
+        $this->assertSame(200, $first->getStatusCode());
+        $this->assertSame(422, $overRemaining->getStatusCode());
+        $this->assertSame('Meter terpakai melebihi qty sisa roll foam.', $overRemaining->getData(true)['message']);
+        $this->assertSame(200, $second->getStatusCode());
+        $this->assertSame(35.0, (float) $second->getData(true)['item']['actual_meter']);
+        $this->assertSame('Selesai', $second->getData(true)['item']['status']);
+        $this->assertDatabaseHas('warehouse_foams', [
+            'id' => $roll->id,
+            'qty_remaining' => 40,
+            'status' => 'in_stock',
+        ]);
+        $this->assertSame(1, \DB::table('warehouse_foam_movements')->where('type', 'out')->count());
+        $this->assertDatabaseHas('join_foam_trial_usages', [
+            'wip_schedule_item_id' => $item->id,
+            'warehouse_foam_id' => null,
+            'meter' => 15,
+        ]);
+
+        $usage = JoinFoamTrialUsage::query()->whereNotNull('warehouse_foam_movement_id')->firstOrFail();
+        $cancel = Request::create('/production/join-foam/trial-usage/'.$usage->id, 'DELETE');
+        $cancel->setUserResolver(fn (): User => $this->operator);
+        $cancelResponse = $controller->trialUsageDestroy($cancel, $usage);
+
+        $this->assertSame(200, $cancelResponse->getStatusCode());
+        $this->assertSame(15.0, (float) $cancelResponse->getData(true)['item']['actual_meter']);
+        $this->assertDatabaseHas('warehouse_foams', [
+            'id' => $roll->id,
+            'qty_remaining' => 60,
+            'status' => 'in_stock',
+        ]);
+        $this->assertDatabaseHas('warehouse_foam_movements', [
+            'warehouse_foam_id' => $roll->id,
+            'type' => 'reverse',
+        ]);
+    }
+
+    public function test_reconcile_command_is_dry_run_safe_and_idempotent(): void
+    {
+        $item = $this->createWipItem(['foam_code' => 'FOAM-01']);
+        $barcode = 'K|A|FOAM-01|240|B|C|50|LOT0001';
+        $this->ensureWarehouseRollForBarcode($barcode);
+        $scan = $item->scans()->create([
+            'barcode_raw' => $barcode,
+            'foam_code_scan' => 'FOAM-01',
+            'aktual' => 30,
+            'lot_produksi' => 'LOT0001',
+            'scanned_by' => $this->operator->id,
+            'scanned_at' => now(),
+        ]);
+
+        $this->artisan('warehouse:reconcile-join-foam', ['--dry-run' => true])
+            ->expectsOutputToContain('Dry-run selesai. Berhasil: 1')
+            ->assertExitCode(0);
+        $this->assertNull($scan->fresh()->warehouse_foam_movement_id);
+        $this->assertDatabaseHas('warehouse_foams', ['qty_remaining' => 50]);
+
+        $this->artisan('warehouse:reconcile-join-foam')
+            ->expectsOutputToContain('Rekonsiliasi selesai. Berhasil: 1')
+            ->assertExitCode(0);
+        $reconciled = $scan->fresh();
+        $this->assertNotNull($reconciled->warehouse_foam_id);
+        $this->assertNotNull($reconciled->warehouse_foam_movement_id);
+        $this->assertDatabaseHas('warehouse_foams', [
+            'id' => $reconciled->warehouse_foam_id,
+            'qty_remaining' => 20,
+        ]);
+
+        $movementCount = \DB::table('warehouse_foam_movements')->count();
+        $this->artisan('warehouse:reconcile-join-foam')->assertExitCode(0);
+        $this->assertSame($movementCount, \DB::table('warehouse_foam_movements')->count());
     }
 
     private function createWipItem(array $attributes = []): SchWip
@@ -300,6 +518,7 @@ class JoinFoamTest extends TestCase
 
     private function scanRequest(SchWip $item, string $barcode): Request
     {
+        $this->ensureWarehouseRollForBarcode($barcode);
         $request = Request::create('/production/join-foam/scan', 'POST', [
             'schedule_code' => $item->schwip_id,
             'barcode' => $barcode,
@@ -307,5 +526,56 @@ class JoinFoamTest extends TestCase
         $request->setUserResolver(fn (): User => $this->operator);
 
         return $request;
+    }
+
+    private function trialRequest(array $input): Request
+    {
+        $request = Request::create('/production/join-foam/trial-usage', 'POST', $input);
+        $request->setUserResolver(fn (): User => $this->operator);
+
+        return $request;
+    }
+
+    private function ensureWarehouseRollForBarcode(string $barcode): void
+    {
+        $segments = explode('|', $barcode);
+        if (count($segments) !== 8 || ! is_numeric($segments[6]) || (float) $segments[6] <= 0) {
+            return;
+        }
+
+        if (\DB::table('foam_receiving')->where('barcode_raw', $barcode)->exists()) {
+            return;
+        }
+
+        $this->createWarehouseRoll(
+            trim($segments[2]),
+            trim($segments[1]),
+            trim($segments[7]),
+            (float) $segments[6],
+            $barcode,
+        );
+    }
+
+    private function createWarehouseRoll(
+        string $foamCode,
+        string $lotLooper,
+        string $lotFoaming,
+        float $quantity,
+        ?string $barcode = null,
+    ): WarehouseFoam {
+        $receivingId = \DB::table('foam_receiving')->insertGetId([
+            'barcode_raw' => $barcode ?? 'TEST|'.$foamCode.'|'.uniqid('', true),
+        ]);
+
+        return WarehouseFoam::query()->create([
+            'foam_receiving_id' => $receivingId,
+            'foam_code' => $foamCode,
+            'lot_looper' => $lotLooper,
+            'lot_foaming' => $lotFoaming,
+            'qty' => $quantity,
+            'qty_remaining' => $quantity,
+            'status' => 'in_stock',
+            'received_at' => now(),
+        ]);
     }
 }

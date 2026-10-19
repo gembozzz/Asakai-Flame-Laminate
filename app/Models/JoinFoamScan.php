@@ -10,8 +10,11 @@ class JoinFoamScan extends Model
     protected $fillable = [
         'wip_schedule_item_id',
         'barcode_raw',
+        'warehouse_foam_id',
+        'warehouse_foam_movement_id',
         'foam_code_scan',
         'aktual',
+        'lot_looper',
         'lot_produksi',
         'scanned_by',
         'scanned_at',
@@ -33,5 +36,15 @@ class JoinFoamScan extends Model
     public function scannedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'scanned_by');
+    }
+
+    public function warehouseFoam(): BelongsTo
+    {
+        return $this->belongsTo(WarehouseFoam::class);
+    }
+
+    public function movement(): BelongsTo
+    {
+        return $this->belongsTo(WarehouseFoamMovement::class, 'warehouse_foam_movement_id');
     }
 }

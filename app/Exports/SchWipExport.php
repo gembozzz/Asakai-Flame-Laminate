@@ -21,12 +21,16 @@ use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 class SchWipExport implements FromView, ShouldAutoSize, WithDrawings, WithEvents
 {
     public function __construct(
-        private readonly SchWipHeader $header
+        private readonly SchWipHeader $header,
+        private readonly array $stockIndicators,
     ) {}
 
     public function view(): View
     {
-        return view('sch-wip.export', ['header' => $this->header]);
+        return view('sch-wip.export', [
+            'header' => $this->header,
+            'stockIndicators' => $this->stockIndicators,
+        ]);
     }
 
     public function drawings(): array
@@ -51,7 +55,7 @@ class SchWipExport implements FromView, ShouldAutoSize, WithDrawings, WithEvents
         $drawing->setDescription('QR code '.$this->header->wip_id);
         $drawing->setPath($path);
         $drawing->setHeight(110);
-        $drawing->setCoordinates('O1');
+        $drawing->setCoordinates('R1');
 
         return [$drawing];
     }
@@ -69,7 +73,7 @@ class SchWipExport implements FromView, ShouldAutoSize, WithDrawings, WithEvents
                     ->setFitToHeight(0);
                 $sheet->getPageSetup()->setFitToPage(true);
 
-                $sheet->getStyle("A6:O{$lastRow}")->applyFromArray([
+                $sheet->getStyle("A6:Q{$lastRow}")->applyFromArray([
                     'borders' => [
                         'allBorders' => [
                             'borderStyle' => Border::BORDER_THIN,
@@ -78,7 +82,7 @@ class SchWipExport implements FromView, ShouldAutoSize, WithDrawings, WithEvents
                     ],
                 ]);
 
-                $sheet->getStyle('A6:O6')->applyFromArray([
+                $sheet->getStyle('A6:Q6')->applyFromArray([
                     'font' => ['bold' => true],
                     'fill' => [
                         'fillType' => Fill::FILL_SOLID,
@@ -90,14 +94,14 @@ class SchWipExport implements FromView, ShouldAutoSize, WithDrawings, WithEvents
                     ],
                 ]);
 
-                $sheet->getStyle('A1:N1')->applyFromArray([
+                $sheet->getStyle('A1:Q1')->applyFromArray([
                     'font' => ['bold' => true, 'size' => 16],
                     'alignment' => [
                         'horizontal' => Alignment::HORIZONTAL_LEFT,
                         'vertical' => Alignment::VERTICAL_CENTER,
                     ],
                 ]);
-                $sheet->getStyle('A2:N3')->applyFromArray([
+                $sheet->getStyle('A2:Q3')->applyFromArray([
                     'font' => ['size' => 11],
                     'alignment' => [
                         'horizontal' => Alignment::HORIZONTAL_LEFT,

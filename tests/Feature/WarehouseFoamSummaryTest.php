@@ -39,6 +39,7 @@ class WarehouseFoamSummaryTest extends TestCase
             $table->string('type_foam')->nullable();
             $table->string('size_foam');
             $table->decimal('qty', 12, 3);
+            $table->decimal('qty_remaining', 10, 2)->default(0);
             $table->string('location', 50)->nullable();
             $table->string('status')->default('in_stock');
             $table->timestamp('received_at');
@@ -69,7 +70,7 @@ class WarehouseFoamSummaryTest extends TestCase
         $oldest = now()->subDays(4);
         $latest = now()->subDay();
         $this->createFoam(1, 'FOAM-A', 'Type A', 'SIZE-A', 'LOT-1', 'in_stock', 10, $oldest);
-        $this->createFoam(2, 'FOAM-A', 'Type A', 'SIZE-A', 'LOT-1', 'in_stock', 12, $latest);
+        $this->createFoam(2, 'FOAM-A', 'Type A', 'SIZE-A', 'LOT-1', 'in_stock', 12, $latest, 5);
         $this->createFoam(3, 'FOAM-A', 'Type A', 'SIZE-A', 'LOT-2', 'issued', 7, now()->subDays(2));
         $this->createFoam(4, 'FOAM-B', 'Type B', 'SIZE-B', 'LOT-3', 'issued', 15, now());
 
@@ -81,11 +82,12 @@ class WarehouseFoamSummaryTest extends TestCase
         $this->assertSame('FOAM-A', $data['items'][0]['foam_code']);
         $this->assertSame(1, $data['items'][0]['lot_count']);
         $this->assertSame(2, $data['items'][0]['roll_in_stock']);
-        $this->assertEquals(22.0, $data['items'][0]['qty_in_stock']);
+        $this->assertSame(1, $data['items'][0]['roll_partial']);
+        $this->assertEquals(15.0, $data['items'][0]['qty_in_stock']);
         $this->assertSame(1, $data['items'][0]['roll_issued']);
         $this->assertSame(1, $data['summary']['foam_types']);
         $this->assertSame(2, $data['summary']['in_stock_rolls']);
-        $this->assertEquals(22.0, $data['summary']['in_stock_qty']);
+        $this->assertEquals(15.0, $data['summary']['in_stock_qty']);
         $this->assertCount(2, $data['types']);
 
         $includingZero = $controller->data(Request::create('/warehouse-foam/summary/data', 'GET', [
@@ -146,7 +148,7 @@ class WarehouseFoamSummaryTest extends TestCase
 
     public function test_export_contains_summary_and_fifo_lot_sheets_with_filters(): void
     {
-        $this->createFoam(1, 'FOAM-A', 'Type A', 'SIZE-A', '00001234', 'in_stock', 10, now());
+        $this->createFoam(1, 'FOAM-A', 'Type A', 'SIZE-A', '00001234', 'in_stock', 10, now(), 5);
         $this->createFoam(3, 'FOAM-A', 'Type A', 'SIZE-A', '00005678', 'issued', 5, now()->subDays(2));
         $this->createFoam(2, 'FOAM-B', 'Type B', 'SIZE-B', 'LOT-B', 'in_stock', 20, now());
 
@@ -165,8 +167,10 @@ class WarehouseFoamSummaryTest extends TestCase
             $main = $spreadsheet->getSheet(0);
             $this->assertSame('Foam Code', $main->getCell('B1')->getValue());
             $this->assertSame('Roll In Stock', $main->getCell('F1')->getValue());
-            $this->assertSame('Aksi', $main->getCell('K1')->getValue());
+            $this->assertSame('Roll Sisa', $main->getCell('G1')->getValue());
+            $this->assertSame('Aksi', $main->getCell('L1')->getValue());
             $this->assertSame('FOAM-A', $main->getCell('B2')->getValue());
+            $this->assertSame(1, $main->getCell('G2')->getValue());
             $this->assertSame(2, $main->getHighestRow());
 
             $lots = $spreadsheet->getSheet(1);
@@ -204,6 +208,7 @@ class WarehouseFoamSummaryTest extends TestCase
         string $status,
         float $qty,
         \DateTimeInterface $receivedAt,
+        ?float $qtyRemaining = null,
     ): WarehouseFoam {
         return WarehouseFoam::query()->create([
             'foam_receiving_id' => $receivingId,
@@ -213,6 +218,7 @@ class WarehouseFoamSummaryTest extends TestCase
             'type_foam' => $type,
             'size_foam' => $size,
             'qty' => $qty,
+            'qty_remaining' => $qtyRemaining ?? ($status === 'in_stock' ? $qty : 0),
             'status' => $status,
             'received_at' => $receivedAt,
             'created_by' => $this->operator->id,

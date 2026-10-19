@@ -53,8 +53,7 @@
         Schedule ini belum memiliki baris WIP.
     </div>
 
-    <div id="schedule-table-container"
-        class="hidden min-w-0 px-5 pb-5 sm:px-6 sm:pb-6">
+    <div id="schedule-table-container" class="hidden min-w-0 px-5 pb-5 sm:px-6 sm:pb-6">
         <div
             class="custom-scrollbar data-table-scroll-wrapper min-w-0 overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
             <table id="join-foam-table" class="w-full whitespace-nowrap" style="min-width: 1600px;" data-datatable
@@ -138,10 +137,10 @@
 </div>
 
 <div id="join-foam-history-modal"
-    class="fixed inset-0 z-[999999] hidden items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6"
+    class="join-foam-detail-modal fixed inset-0 z-[999999] hidden items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6"
     role="dialog" aria-modal="true" aria-labelledby="join-foam-history-title">
-    <section
-        class="relative my-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
+    <div
+        class="relative my-auto flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
         <header
             class="flex shrink-0 items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
             <div>
@@ -158,10 +157,11 @@
         </header>
         <div class="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
             <div class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
-                <table class="w-full min-w-[34rem] text-left">
+                <table class="w-full min-w-[42rem] text-left">
                     <thead class="bg-gray-50 dark:bg-gray-800/50">
                         <tr>
-                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Produksi</th>
+                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Looper</th>
+                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming</th>
                             <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Aktual (m)</th>
                             <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Jam Scan</th>
                             <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Aksi</th>
@@ -172,8 +172,82 @@
             </div>
             <p id="join-foam-history-empty" class="hidden py-6 text-center text-sm text-gray-500 dark:text-gray-400">
                 Belum ada scan untuk baris WIP ini.</p>
+            <div id="join-foam-trial-history-panel" class="hidden">
+                <h3 class="mb-3 mt-6 text-sm font-semibold text-gray-800 dark:text-white/90">Riwayat Input Trial</h3>
+                <div class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                    <table class="w-full min-w-[36rem] text-left">
+                        <thead class="bg-gray-50 dark:bg-gray-800/50">
+                            <tr>
+                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Waktu</th>
+                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Meter</th>
+                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Looper
+                                </th>
+                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">User</th>
+                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="join-foam-trial-history-rows" class="divide-y divide-gray-100 dark:divide-gray-800">
+                        </tbody>
+                    </table>
+                </div>
+                <p id="join-foam-trial-history-empty"
+                    class="hidden py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                    Belum ada input trial untuk baris WIP ini.</p>
+            </div>
         </div>
-    </section>
+    </div>
+</div>
+
+<div id="join-foam-trial-modal"
+    class="join-foam-detail-modal fixed inset-0 z-[999999] hidden items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6"
+    role="dialog" aria-modal="true" aria-labelledby="join-foam-trial-title">
+    <div
+        class="relative my-auto flex w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
+        <header
+            class="flex shrink-0 items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
+            <div>
+                <h2 id="join-foam-trial-title" class="text-lg font-semibold text-gray-800 dark:text-white/90">Isi Trial
+                </h2>
+                <p id="join-foam-trial-subtitle" class="mt-1 text-sm text-gray-500 dark:text-gray-400"></p>
+            </div>
+            <button id="close-join-foam-trial" type="button" aria-label="Tutup input trial"
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-white">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                </svg>
+            </button>
+        </header>
+        <form id="join-foam-trial-form" class="space-y-4 p-5 sm:p-6">
+            <div>
+                <label for="join-foam-trial-meter"
+                    class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Meter terpakai
+                </label>
+                <input id="join-foam-trial-meter" name="meter" type="number" min="0.01" step="0.01" required
+                    class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+            </div>
+            <div>
+                <label for="join-foam-trial-roll"
+                    class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Roll yang dipakai <span class="font-normal text-gray-500 dark:text-gray-400">(opsional)</span>
+                </label>
+                <select id="join-foam-trial-roll" name="warehouse_foam_id"
+                    class="h-11 w-full rounded-lg border border-gray-300 bg-white px-4 text-sm text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                    <option value="">Tidak dipilih, hanya catat Aktual</option>
+                </select>
+            </div>
+            <div class="flex justify-end gap-3">
+                <button type="button" id="cancel-join-foam-trial"
+                    class="inline-flex h-10 items-center justify-center rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">
+                    Batal
+                </button>
+                <button type="submit" id="save-join-foam-trial"
+                    class="inline-flex h-10 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600 disabled:cursor-wait disabled:opacity-60">
+                    Simpan
+                </button>
+            </div>
+        </form>
+    </div>
 </div>
 
 <script>
@@ -197,16 +271,30 @@
         const historySubtitle = document.getElementById('join-foam-history-subtitle');
         const historyRows = document.getElementById('join-foam-history-rows');
         const historyEmpty = document.getElementById('join-foam-history-empty');
+        const trialHistoryPanel = document.getElementById('join-foam-trial-history-panel');
+        const trialHistoryRows = document.getElementById('join-foam-trial-history-rows');
+        const trialHistoryEmpty = document.getElementById('join-foam-trial-history-empty');
+        const trialModal = document.getElementById('join-foam-trial-modal');
+        const trialForm = document.getElementById('join-foam-trial-form');
+        const trialMeter = document.getElementById('join-foam-trial-meter');
+        const trialRoll = document.getElementById('join-foam-trial-roll');
+        const trialSubtitle = document.getElementById('join-foam-trial-subtitle');
+        document.body.append(historyModal, trialModal);
         const scheduleEndpoint = @json(route('join-foam.schedule'));
         const scanEndpoint = @json(route('join-foam.scan'));
         const deleteEndpoint = @json(url('/production/join-foam/scan'));
+        const trialRollsEndpoint = @json(route('join-foam.trial-usage.rolls', ['id' => '__ID__']));
+        const trialStoreEndpoint = @json(route('join-foam.trial-usage.store', ['id' => '__ID__']));
+        const trialDeleteEndpoint = @json(route('join-foam.trial-usage.destroy', ['usage' => '__ID__']));
         const canDeleteScans = @json(auth()->user()->can('join-foam.scan-delete'));
+        const canInputTrial = @json(auth()->user()->can('join-foam.trial-input'));
         let schedule = null;
         let summary = null;
         let itemsById = new Map();
         let rowIndexesById = new Map();
         let dataTable = null;
         let historyItemId = null;
+        let trialItemId = null;
         let noticeTimeout = null;
         let focusAfterScanTimer = null;
 
@@ -223,6 +311,41 @@
                 '"': '&quot;',
                 "'": '&#039;'
             })[character]);
+        }
+
+        function closeTrialModal() {
+            trialModal.classList.add('hidden');
+            trialModal.classList.remove('flex');
+            document.body.classList.remove('overflow-hidden');
+            trialItemId = null;
+        }
+
+        async function openTrialModal(item) {
+            trialItemId = Number(item.id);
+            trialSubtitle.textContent = `${item.wip_code || '-'} · Foam Code ${item.foam_code || '-'}`;
+            trialMeter.value = '';
+            trialRoll.innerHTML = '<option value="">Tidak dipilih, hanya catat Aktual</option>';
+            try {
+                const response = await fetch(trialRollsEndpoint.replace('__ID__', encodeURIComponent(item.id)), {
+                    headers: { Accept: 'application/json' },
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.message || 'Gagal memuat daftar roll.');
+                }
+                data.rolls.forEach((roll) => {
+                    const option = document.createElement('option');
+                    option.value = String(roll.id);
+                    option.textContent = `${roll.lot_looper || '-'} · sisa ${formatNumber(roll.qty_remaining)} m · masuk ${roll.received_at || '-'}`;
+                    trialRoll.appendChild(option);
+                });
+                trialModal.classList.remove('hidden');
+                trialModal.classList.add('flex');
+                document.body.classList.add('overflow-hidden');
+                trialMeter.focus();
+            } catch (error) {
+                showNotice(error.message, 'error');
+            }
         }
 
         function formatNumber(value) {
@@ -265,6 +388,7 @@
                 },
                 body: payload ? JSON.stringify(payload) : undefined
             });
+
             const contentType = response.headers.get('content-type') || '';
             if (!contentType.includes('application/json')) {
                 throw new Error('Server tidak mengembalikan respons JSON. Periksa sesi login dan konfigurasi endpoint.');
@@ -275,6 +399,72 @@
             }
             return data;
         }
+
+        trialForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (!trialItemId) {
+                return;
+            }
+            const saveButton = document.getElementById('save-join-foam-trial');
+            saveButton.disabled = true;
+            try {
+                const payload = {
+                    meter: trialMeter.value,
+                    warehouse_foam_id: trialRoll.value || null,
+                };
+                const data = await sendJson(
+                    trialStoreEndpoint.replace('__ID__', encodeURIComponent(trialItemId)),
+                    'POST',
+                    payload,
+                );
+                updateTableRow(data.item, true);
+                summary = data.summary;
+                updateSummary();
+                if (historyItemId === Number(data.item.id)) {
+                    renderHistory(data.item);
+                }
+                closeTrialModal();
+                showNotice(data.message, 'success');
+            } catch (error) {
+                showNotice(error.message, 'error');
+            } finally {
+                saveButton.disabled = false;
+            }
+        });
+
+        trialHistoryRows.addEventListener('click', async (event) => {
+            const button = event.target.closest('[data-delete-trial-usage-id]');
+            if (!button) {
+                return;
+            }
+            const confirmation = await window.Swal.fire({
+                icon: 'warning',
+                title: 'Batalkan input trial?',
+                text: 'Stok roll yang digunakan akan dikembalikan.',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, batalkan',
+                cancelButtonText: 'Kembali',
+                confirmButtonColor: '#f04438',
+            });
+            if (!confirmation.isConfirmed) {
+                return;
+            }
+            button.disabled = true;
+            try {
+                const data = await sendJson(
+                    trialDeleteEndpoint.replace('__ID__', encodeURIComponent(button.dataset.deleteTrialUsageId)),
+                    'DELETE',
+                );
+                updateTableRow(data.item, true);
+                summary = data.summary;
+                updateSummary();
+                renderHistory(data.item);
+                showNotice(data.message, 'success');
+            } catch (error) {
+                button.disabled = false;
+                showNotice(error.message, 'error');
+            }
+        });
 
         function renderRow(item) {
             return [
@@ -291,12 +481,12 @@
                 `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.scrim || '-')}</span>`,
                 `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.scrim_width ?? '-')}</span>`,
                 `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.ft ?? '-')}</span>`,
-                `<span class="text-gray-800 dark:text-white/90">${formatNumber(item.actual_roll)} / ${formatNumber(item.target_roll)}</span>`,
+                `<span class="text-gray-800 dark:text-white/90">${item.wip_type === 'TRIAL' && !item.target_roll ? '-' : `${formatNumber(item.actual_roll)} / ${formatNumber(item.target_roll)}`}</span>`,
                 `<span class="text-gray-800 dark:text-white/90">${formatNumber(item.target_meter)}</span>`,
                 `<span class="text-gray-800 dark:text-white/90">${formatNumber(item.actual_meter)}</span>`,
                 `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.keterangan || '-')}</span>`,
                 statusBadge(item.status),
-                `<button type="button" data-history-item-id="${escapeHtml(item.id)}" class="inline-flex items-center rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">Riwayat</button>`
+                `<div class="flex items-center gap-2"><button type="button" data-history-item-id="${escapeHtml(item.id)}" class="inline-flex items-center rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">Riwayat</button>${canInputTrial && item.wip_type === 'TRIAL' ? `<button type="button" data-trial-item-id="${escapeHtml(item.id)}" class="inline-flex items-center rounded-lg border border-brand-200 px-3 py-1.5 text-xs font-medium text-brand-600 transition hover:bg-brand-50 dark:border-brand-500/30 dark:text-brand-400 dark:hover:bg-brand-500/10">Isi Trial</button>` : ''}</div>`
             ];
         }
 
@@ -352,7 +542,8 @@
         function renderHistory(item) {
             historyRows.innerHTML = item.scans.map((scan) => `
                 <tr>
-                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${escapeHtml(scan.lot_produksi)}</td>
+                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${escapeHtml(scan.lot_looper || '-')}</td>
+                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${escapeHtml(scan.lot_foaming || '-')}</td>
                     <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${formatNumber(scan.aktual)}</td>
                     <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${escapeHtml(scan.scanned_at || '-')}</td>
                     <td class="px-4 py-3 text-sm">
@@ -363,6 +554,17 @@
                 </tr>
             `).join('');
             historyEmpty.classList.toggle('hidden', item.scans.length > 0);
+            trialHistoryPanel.classList.toggle('hidden', item.wip_type !== 'TRIAL');
+            trialHistoryRows.innerHTML = item.trial_usages.map((usage) => `
+                <tr>
+                    <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${escapeHtml(usage.created_at || '-')}</td>
+                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${formatNumber(usage.meter)} m</td>
+                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${escapeHtml(usage.lot_looper || '-')}</td>
+                    <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${escapeHtml(usage.user || '-')}</td>
+                    <td class="px-4 py-3 text-sm">${canInputTrial ? `<button type="button" data-delete-trial-usage-id="${escapeHtml(usage.id)}" class="inline-flex items-center rounded-lg border border-error-200 px-3 py-1.5 text-xs font-medium text-error-600 transition hover:bg-error-50 dark:border-error-500/30 dark:text-error-400 dark:hover:bg-error-500/10">Batalkan</button>` : '<span class="text-gray-400">-</span>'}</td>
+                </tr>
+            `).join('');
+            trialHistoryEmpty.classList.toggle('hidden', item.trial_usages.length > 0);
         }
 
         function openHistory(item) {
@@ -466,6 +668,14 @@
         });
 
         table.addEventListener('click', (event) => {
+            const trialButton = event.target.closest('[data-trial-item-id]');
+            if (trialButton) {
+                const item = itemsById.get(Number(trialButton.dataset.trialItemId));
+                if (item) {
+                    openTrialModal(item);
+                }
+                return;
+            }
             const button = event.target.closest('[data-history-item-id]');
             if (!button) {
                 return;
@@ -478,7 +688,19 @@
 
         historyRows.addEventListener('click', async (event) => {
             const button = event.target.closest('[data-delete-scan-id]');
-            if (!button || !window.confirm('Hapus scan ini dan hitung ulang progres WIP?')) {
+            if (!button) {
+                return;
+            }
+            const confirmation = await window.Swal.fire({
+                icon: 'warning',
+                title: 'Hapus scan ini?',
+                text: 'Stok roll akan dikembalikan dan progres WIP dihitung ulang.',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, hapus',
+                cancelButtonText: 'Kembali',
+                confirmButtonColor: '#f04438',
+            });
+            if (!confirmation.isConfirmed) {
                 return;
             }
             button.disabled = true;
@@ -498,13 +720,22 @@
         });
 
         document.getElementById('close-join-foam-history').addEventListener('click', closeHistory);
+        document.getElementById('close-join-foam-trial').addEventListener('click', closeTrialModal);
+        document.getElementById('cancel-join-foam-trial').addEventListener('click', closeTrialModal);
+        trialModal.addEventListener('click', (event) => {
+            if (event.target === trialModal) {
+                closeTrialModal();
+            }
+        });
         historyModal.addEventListener('click', (event) => {
             if (event.target === historyModal) {
                 closeHistory();
             }
         });
         document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape' && !historyModal.classList.contains('hidden')) {
+            if (event.key === 'Escape' && !trialModal.classList.contains('hidden')) {
+                closeTrialModal();
+            } else if (event.key === 'Escape' && !historyModal.classList.contains('hidden')) {
                 closeHistory();
             }
         });
@@ -519,7 +750,6 @@
                 dataTable.clear().draw(false);
             }
             scheduleContent.classList.add('hidden');
-            scheduleTypeBadge.classList.add('hidden');
             scheduleSection.classList.remove('hidden');
             scheduleInput.value = '';
             scanInput.value = '';
@@ -531,6 +761,15 @@
     })();
 </script>
 <style>
+    .join-foam-detail-modal {
+        z-index: 999999;
+        box-sizing: border-box;
+    }
+
+    .join-foam-detail-modal>div {
+        max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    }
+
     .join-foam-row-highlight td {
         animation: join-foam-row-flash 1.8s ease-out;
     }

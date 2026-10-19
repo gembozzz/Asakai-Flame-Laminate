@@ -185,6 +185,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/production/join-foam/schedule', [JoinFoamController::class, 'schedule'])->middleware('permission:join-foam.view')->name('join-foam.schedule');
     Route::post('/production/join-foam/scan', [JoinFoamController::class, 'scan'])->middleware('permission:join-foam.scan')->name('join-foam.scan');
     Route::delete('/production/join-foam/scan/{scan}', [JoinFoamController::class, 'destroyScan'])->middleware('permission:join-foam.scan-delete')->name('join-foam.scan.destroy');
+    Route::get('/production/join-foam/trial-usage/{id}/rolls', [JoinFoamController::class, 'trialUsageRolls'])->middleware('permission:join-foam.trial-input')->whereNumber('id')->name('join-foam.trial-usage.rolls');
+    Route::post('/production/join-foam/trial-usage/{id}', [JoinFoamController::class, 'trialUsageStore'])->middleware('permission:join-foam.trial-input')->whereNumber('id')->name('join-foam.trial-usage.store');
+    Route::delete('/production/join-foam/trial-usage/{usage}', [JoinFoamController::class, 'trialUsageDestroy'])->middleware('permission:join-foam.trial-input')->whereNumber('usage')->name('join-foam.trial-usage.destroy');
     Route::redirect('/join-foam', '/production/join-foam')->middleware('permission:join-foam.view');
     // foam receiving
     Route::get('/foam-receiving', [FoamReceivingController::class, 'index'])->middleware('permission:foam-receiving.view')->name('foam-receiving.index');
@@ -195,6 +198,7 @@ Route::middleware('auth')->group(function () {
     Route::prefix('warehouse-foam')->name('warehouse-foam.')->group(function (): void {
         Route::get('/', [WarehouseFoamController::class, 'index'])->middleware('permission:warehouse-foam.view')->name('index');
         Route::get('/data', [WarehouseFoamController::class, 'data'])->middleware('permission:warehouse-foam.view')->name('data');
+        Route::get('/{id}/movements', [WarehouseFoamController::class, 'movements'])->middleware('permission:warehouse-foam.view')->whereNumber('id')->name('movements');
         Route::put('/{id}/location', [WarehouseFoamController::class, 'updateLocation'])->middleware('permission:warehouse-foam.update')->whereNumber('id')->name('update-location');
         Route::post('/{id}/issue', [WarehouseFoamController::class, 'issue'])->middleware('permission:warehouse-foam.issue')->whereNumber('id')->name('issue');
         Route::post('/{id}/undo-issue', [WarehouseFoamController::class, 'undoIssue'])->middleware('permission:warehouse-foam.undo-issue')->whereNumber('id')->name('undo-issue');

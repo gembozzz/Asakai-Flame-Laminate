@@ -1,25 +1,25 @@
 <table>
     <tbody>
         <tr>
-            <td colspan="14"><strong>PT Inoac Polytechno Indonesia</strong></td>
+            <td colspan="17"><strong>PT Inoac Polytechno Indonesia</strong></td>
         </tr>
         <tr>
-            <td colspan="14">ID Jadwal: {{ $header->wip_id }} | Tipe WIP ditentukan per baris</td>
+            <td colspan="17">ID Jadwal: {{ $header->wip_id }} | Tipe WIP ditentukan per baris</td>
         </tr>
         <tr>
-            <td colspan="14">Tanggal: {{ $header->schedule_date->translatedFormat('l, d F Y') }}</td>
-        </tr>
-        <tr>
-            <td></td>
-            <td></td>
-            <td></td>
-            <td colspan="12"></td>
+            <td colspan="17">Tanggal: {{ $header->schedule_date->translatedFormat('l, d F Y') }}</td>
         </tr>
         <tr>
             <td></td>
             <td></td>
             <td></td>
-            <td colspan="12"></td>
+            <td colspan="14"></td>
+        </tr>
+        <tr>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td colspan="14"></td>
         </tr>
         <tr>
             <th>No</th>
@@ -37,6 +37,8 @@
             <th>Meter</th>
             <th>Aktual</th>
             <th>Keterangan</th>
+            <th>Status</th>
+            <th>Stok</th>
         </tr>
         @foreach ($header->items as $item)
         <tr>
@@ -55,6 +57,8 @@
             <td>{{ $item->meter }}</td>
             <td></td>
             <td>{{ $item->keterangan }}</td>
+            <td>{{ $item->status }}</td>
+            <td>{{ $stockIndicators[$item->id]['label'] ?? '-' }}</td>
         </tr>
         @endforeach
     </tbody>

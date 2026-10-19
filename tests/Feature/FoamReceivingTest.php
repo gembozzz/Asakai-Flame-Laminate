@@ -64,6 +64,7 @@ class FoamReceivingTest extends TestCase
             $table->string('type_foam')->nullable();
             $table->string('size_foam');
             $table->decimal('qty', 12, 3);
+            $table->decimal('qty_remaining', 10, 2)->default(0);
             $table->string('location', 50)->nullable();
             $table->string('status')->default('in_stock');
             $table->timestamp('received_at');
@@ -71,6 +72,20 @@ class FoamReceivingTest extends TestCase
             $table->unsignedBigInteger('issued_by')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
             $table->timestamps();
+        });
+
+        Schema::create('warehouse_foam_movements', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('warehouse_foam_id');
+            $table->string('type', 20);
+            $table->decimal('qty', 10, 2);
+            $table->decimal('qty_before', 10, 2);
+            $table->decimal('qty_after', 10, 2);
+            $table->string('reference_type')->nullable();
+            $table->unsignedBigInteger('reference_id')->nullable();
+            $table->text('note')->nullable();
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->timestamp('created_at');
         });
 
         $this->operator = User::query()->create([
@@ -84,6 +99,7 @@ class FoamReceivingTest extends TestCase
     protected function tearDown(): void
     {
         Schema::dropIfExists('foam_receiving');
+        Schema::dropIfExists('warehouse_foam_movements');
         Schema::dropIfExists('warehouse_foams');
         Schema::dropIfExists('item_masters');
         Schema::dropIfExists('users');
@@ -129,9 +145,18 @@ class FoamReceivingTest extends TestCase
             'lot_looper' => 'GR60923566',
             'lot_foaming' => '0809261026',
             'qty' => 240,
+            'qty_remaining' => 240,
             'status' => 'in_stock',
             'location' => null,
             'created_by' => $this->operator->id,
+        ]);
+        $this->assertDatabaseHas('warehouse_foam_movements', [
+            'warehouse_foam_id' => 1,
+            'type' => 'in',
+            'qty' => 240,
+            'qty_before' => 0,
+            'qty_after' => 240,
+            'user_id' => $this->operator->id,
         ]);
         $this->assertSame(
             now('Asia/Jakarta')->toDateString(),
@@ -256,6 +281,70 @@ class FoamReceivingTest extends TestCase
         $this->assertFalse(Schema::hasTable('warehouse_foams'));
     }
 
+    public function test_remaining_stock_migration_backfills_stock_and_movement_history(): void
+    {
+        Schema::dropIfExists('warehouse_foam_movements');
+        Schema::dropIfExists('warehouse_foams');
+        Schema::create('warehouse_foams', function (Blueprint $table): void {
+            $table->id();
+            $table->decimal('qty', 12, 3);
+            $table->string('status');
+            $table->timestamp('received_at');
+            $table->unsignedBigInteger('created_by')->nullable();
+        });
+
+        $receivedAt = now()->subDays(2)->startOfSecond();
+        DB::table('warehouse_foams')->insert([
+            [
+                'id' => 1,
+                'qty' => 10,
+                'status' => 'in_stock',
+                'received_at' => $receivedAt,
+                'created_by' => $this->operator->id,
+            ],
+            [
+                'id' => 2,
+                'qty' => 12,
+                'status' => 'issued',
+                'received_at' => $receivedAt,
+                'created_by' => $this->operator->id,
+            ],
+        ]);
+
+        $migration = require database_path('migrations/2026_10_19_110000_add_remaining_stock_and_movements_to_warehouse_foams.php');
+        $migration->up();
+
+        $this->assertDatabaseHas('warehouse_foams', [
+            'id' => 1,
+            'qty_remaining' => 10,
+            'status' => 'in_stock',
+        ]);
+        $this->assertDatabaseHas('warehouse_foams', [
+            'id' => 2,
+            'qty_remaining' => 0,
+            'status' => 'issued',
+        ]);
+        $this->assertDatabaseHas('warehouse_foam_movements', [
+            'warehouse_foam_id' => 1,
+            'type' => 'in',
+            'qty' => 10,
+            'qty_before' => 0,
+            'qty_after' => 10,
+            'created_at' => $receivedAt,
+        ]);
+        $this->assertDatabaseHas('warehouse_foam_movements', [
+            'warehouse_foam_id' => 2,
+            'type' => 'in',
+            'qty' => 12,
+            'created_at' => $receivedAt,
+        ]);
+
+        $migration->down();
+        $this->assertSame(2, DB::table('warehouse_foams')->count());
+        $this->assertFalse(Schema::hasColumn('warehouse_foams', 'qty_remaining'));
+        $this->assertFalse(Schema::hasTable('warehouse_foam_movements'));
+    }
+
     public function test_data_returns_seven_latest_date_groups_and_supports_date_filters(): void
     {
         $today = now('Asia/Jakarta')->startOfDay();
@@ -321,14 +410,15 @@ class FoamReceivingTest extends TestCase
         $this->assertDatabaseMissing('foam_receiving', ['id' => $receiving->id]);
     }
 
-    public function test_delete_removes_in_stock_warehouse_record_and_rejects_issued_record(): void
+    public function test_delete_preserves_warehouse_history_and_rejects_receivings_with_rolls(): void
     {
         $inStockReceiving = $this->createReceiving('BARCODE-STOCK-DELETE');
         $inStockWarehouse = $this->createWarehouseFoam($inStockReceiving, 'in_stock');
 
         $response = app(FoamReceivingController::class)->destroy($inStockReceiving->id);
-        $this->assertSame(200, $response->getStatusCode());
-        $this->assertDatabaseMissing('warehouse_foams', ['id' => $inStockWarehouse->id]);
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertDatabaseHas('warehouse_foams', ['id' => $inStockWarehouse->id]);
+        $this->assertDatabaseHas('foam_receiving', ['id' => $inStockReceiving->id]);
 
         $issuedReceiving = $this->createReceiving('BARCODE-ISSUED-DELETE');
         $issuedWarehouse = $this->createWarehouseFoam($issuedReceiving, 'issued');
@@ -336,7 +426,7 @@ class FoamReceivingTest extends TestCase
 
         $this->assertSame(422, $blocked->getStatusCode());
         $this->assertSame(
-            'Data receiving tidak dapat dihapus karena roll sudah dikeluarkan dari Warehouse Foam.',
+            'Data receiving tidak dapat dihapus karena histori pergerakan stok roll harus dipertahankan.',
             $blocked->getData(true)['message'],
         );
         $this->assertDatabaseHas('foam_receiving', ['id' => $issuedReceiving->id]);
@@ -417,6 +507,7 @@ class FoamReceivingTest extends TestCase
             'type_foam' => $receiving->type_foam,
             'size_foam' => $receiving->size_foam,
             'qty' => $receiving->qty_foam,
+            'qty_remaining' => $status === 'in_stock' ? $receiving->qty_foam : 0,
             'status' => $status,
             'received_at' => $receiving->received_at,
             'created_by' => $receiving->received_by,
