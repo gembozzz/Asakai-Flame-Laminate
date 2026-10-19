@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Exports\FoamReceivingExport;
 use App\Http\Controllers\FoamReceivingController;
 use App\Models\FoamReceiving;
+use App\Models\WarehouseFoam;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
@@ -42,14 +43,33 @@ class FoamReceivingTest extends TestCase
             $table->id();
             $table->string('barcode_raw')->unique();
             $table->string('foam_code')->index();
+            $table->string('lot_looper')->nullable();
             $table->string('type_foam')->nullable();
             $table->unsignedInteger('roll')->default(1);
             $table->decimal('qty_foam', 12, 3);
             $table->string('size_foam');
-            $table->string('lot_production');
+            $table->string('lot_foaming');
             $table->date('receiving_date')->index();
             $table->foreignId('received_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamp('received_at');
+            $table->timestamps();
+        });
+
+        Schema::create('warehouse_foams', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('foam_receiving_id')->unique();
+            $table->string('foam_code');
+            $table->string('lot_looper')->nullable();
+            $table->string('lot_foaming');
+            $table->string('type_foam')->nullable();
+            $table->string('size_foam');
+            $table->decimal('qty', 12, 3);
+            $table->string('location', 50)->nullable();
+            $table->string('status')->default('in_stock');
+            $table->timestamp('received_at');
+            $table->timestamp('issued_at')->nullable();
+            $table->unsignedBigInteger('issued_by')->nullable();
+            $table->unsignedBigInteger('created_by')->nullable();
             $table->timestamps();
         });
 
@@ -64,6 +84,7 @@ class FoamReceivingTest extends TestCase
     protected function tearDown(): void
     {
         Schema::dropIfExists('foam_receiving');
+        Schema::dropIfExists('warehouse_foams');
         Schema::dropIfExists('item_masters');
         Schema::dropIfExists('users');
 
@@ -94,12 +115,23 @@ class FoamReceivingTest extends TestCase
         $this->assertDatabaseHas('foam_receiving', [
             'barcode_raw' => 'K|GR60923566|grulghgr24014503.1|240|GFGTK|240000X1450X3.1|240|0809261026',
             'foam_code' => 'GRULGHGR24014503.1',
+            'lot_looper' => 'GR60923566',
             'type_foam' => 'GFGTK',
             'roll' => 1,
             'qty_foam' => 240,
             'size_foam' => '240000X1450X3.1',
-            'lot_production' => '0809261026',
+            'lot_foaming' => '0809261026',
             'received_by' => $this->operator->id,
+        ]);
+        $this->assertDatabaseHas('warehouse_foams', [
+            'foam_receiving_id' => FoamReceiving::query()->value('id'),
+            'foam_code' => 'GRULGHGR24014503.1',
+            'lot_looper' => 'GR60923566',
+            'lot_foaming' => '0809261026',
+            'qty' => 240,
+            'status' => 'in_stock',
+            'location' => null,
+            'created_by' => $this->operator->id,
         ]);
         $this->assertSame(
             now('Asia/Jakarta')->toDateString(),
@@ -107,6 +139,8 @@ class FoamReceivingTest extends TestCase
         );
         $this->assertSame(1, $response->getData(true)['item']['roll']);
         $this->assertSame(1, $response->getData(true)['group']['roll_total']);
+        $this->assertSame('GR60923566', $response->getData(true)['item']['lot_looper']);
+        $this->assertSame('0809261026', $response->getData(true)['item']['lot_foaming']);
     }
 
     public function test_scan_saves_without_master_type_and_returns_warning(): void
@@ -128,6 +162,7 @@ class FoamReceivingTest extends TestCase
     {
         $controller = app(FoamReceivingController::class);
         $format = $controller->scan($this->scanRequest('wrong|barcode'));
+        $emptyLooper = $controller->scan($this->scanRequest('K||FOAM|240|B|C|240|LOT'));
         $emptyFoam = $controller->scan($this->scanRequest('K|A||240|B|C|240|LOT'));
         $badQty = $controller->scan($this->scanRequest('K|A|FOAM|0|B|C|240|LOT'));
         $emptyLot = $controller->scan($this->scanRequest('K|A|FOAM|240|B|C|240|  '));
@@ -135,12 +170,90 @@ class FoamReceivingTest extends TestCase
         $controller->scan($this->scanRequest($barcode));
         $duplicate = $controller->scan($this->scanRequest($barcode));
 
-        $this->assertSame('Format barcode tidak valid', $format->getData(true)['message']);
+        $this->assertSame('Format barcode tidak valid. Barcode harus terdiri dari 8 segmen yang dipisahkan tanda "|".', $format->getData(true)['message']);
+        $this->assertSame('Lot looper tidak valid', $emptyLooper->getData(true)['message']);
         $this->assertSame('Foam code tidak valid', $emptyFoam->getData(true)['message']);
         $this->assertSame('Qty foam tidak valid', $badQty->getData(true)['message']);
-        $this->assertSame('Lot production tidak valid', $emptyLot->getData(true)['message']);
+        $this->assertSame('Lot foaming tidak valid', $emptyLot->getData(true)['message']);
         $this->assertSame('Barcode ini sudah pernah di-receiving', $duplicate->getData(true)['message']);
         $this->assertSame(1, FoamReceiving::query()->count());
+    }
+
+    public function test_lot_column_migration_preserves_existing_values_and_rolls_back(): void
+    {
+        Schema::dropIfExists('warehouse_foams');
+        Schema::drop('foam_receiving');
+        Schema::create('foam_receiving', function (Blueprint $table): void {
+            $table->id();
+            $table->string('foam_code');
+            $table->string('lot_production');
+        });
+        DB::table('foam_receiving')->insert([
+            'foam_code' => 'FOAM-OLD',
+            'lot_production' => '00001234',
+        ]);
+
+        $migration = require database_path('migrations/2026_10_19_000000_update_foam_receiving_lot_columns.php');
+        $migration->up();
+        $this->assertDatabaseHas('foam_receiving', [
+            'foam_code' => 'FOAM-OLD',
+            'lot_looper' => null,
+            'lot_foaming' => '00001234',
+        ]);
+        $this->assertFalse(Schema::hasColumn('foam_receiving', 'lot_production'));
+
+        $migration->down();
+        $this->assertDatabaseHas('foam_receiving', [
+            'foam_code' => 'FOAM-OLD',
+            'lot_production' => '00001234',
+        ]);
+        $this->assertFalse(Schema::hasColumn('foam_receiving', 'lot_looper'));
+        $this->assertFalse(Schema::hasColumn('foam_receiving', 'lot_foaming'));
+    }
+
+    public function test_warehouse_migration_backfills_existing_receivings_and_rolls_back_without_deleting_them(): void
+    {
+        Schema::dropIfExists('warehouse_foams');
+        Schema::drop('foam_receiving');
+        Schema::create('foam_receiving', function (Blueprint $table): void {
+            $table->id();
+            $table->string('foam_code');
+            $table->string('lot_looper')->nullable();
+            $table->string('lot_foaming');
+            $table->string('type_foam')->nullable();
+            $table->string('size_foam');
+            $table->decimal('qty_foam', 12, 3);
+            $table->timestamp('received_at');
+            $table->unsignedBigInteger('received_by')->nullable();
+        });
+        DB::table('foam_receiving')->insert([
+            'foam_code' => 'FOAM-OLD',
+            'lot_looper' => 'LOOPER-OLD',
+            'lot_foaming' => '00001234',
+            'type_foam' => 'Type Foam',
+            'size_foam' => 'SIZE',
+            'qty_foam' => 10,
+            'received_at' => now(),
+            'received_by' => $this->operator->id,
+        ]);
+
+        $migration = require database_path('migrations/2026_10_19_090000_create_warehouse_foams_table.php');
+        $migration->up();
+
+        $this->assertDatabaseHas('foam_receiving', [
+            'foam_code' => 'FOAM-OLD',
+        ]);
+        $this->assertDatabaseHas('warehouse_foams', [
+            'foam_receiving_id' => 1,
+            'lot_looper' => 'LOOPER-OLD',
+            'lot_foaming' => '00001234',
+            'qty' => 10,
+            'status' => 'in_stock',
+        ]);
+
+        $migration->down();
+        $this->assertSame(1, DB::table('foam_receiving')->count());
+        $this->assertFalse(Schema::hasTable('warehouse_foams'));
     }
 
     public function test_data_returns_seven_latest_date_groups_and_supports_date_filters(): void
@@ -151,10 +264,11 @@ class FoamReceivingTest extends TestCase
             FoamReceiving::query()->create([
                 'barcode_raw' => "BARCODE-{$day}",
                 'foam_code' => "FOAM-{$day}",
+                'lot_looper' => "LOOPER-{$day}",
                 'type_foam' => 'Type Foam',
                 'qty_foam' => 10 + $day,
                 'size_foam' => '240000X1450X3.1',
-                'lot_production' => "00000000{$day}",
+                'lot_foaming' => "00000000{$day}",
                 'receiving_date' => $date->toDateString(),
                 'received_by' => $this->operator->id,
                 'received_at' => now()->subDays($day),
@@ -165,6 +279,8 @@ class FoamReceivingTest extends TestCase
         $latest = $controller->data(Request::create('/foam-receiving/data', 'GET'));
         $this->assertCount(7, $latest->getData(true)['dates']);
         $this->assertTrue($latest->getData(true)['has_more']);
+        $this->assertSame('LOOPER-0', $latest->getData(true)['dates'][0]['items'][0]['lot_looper']);
+        $this->assertSame('000000000', $latest->getData(true)['dates'][0]['items'][0]['lot_foaming']);
 
         $filtered = $controller->data(Request::create('/foam-receiving/data', 'GET', [
             'start_date' => $today->toDateString(),
@@ -193,7 +309,7 @@ class FoamReceivingTest extends TestCase
             'roll' => 1,
             'qty_foam' => 1,
             'size_foam' => 'SIZE',
-            'lot_production' => '0001',
+            'lot_foaming' => '0001',
             'receiving_date' => now('Asia/Jakarta')->toDateString(),
             'received_by' => $this->operator->id,
             'received_at' => now(),
@@ -205,17 +321,40 @@ class FoamReceivingTest extends TestCase
         $this->assertDatabaseMissing('foam_receiving', ['id' => $receiving->id]);
     }
 
-    public function test_excel_export_keeps_leading_zeroes_in_lot_production(): void
+    public function test_delete_removes_in_stock_warehouse_record_and_rejects_issued_record(): void
+    {
+        $inStockReceiving = $this->createReceiving('BARCODE-STOCK-DELETE');
+        $inStockWarehouse = $this->createWarehouseFoam($inStockReceiving, 'in_stock');
+
+        $response = app(FoamReceivingController::class)->destroy($inStockReceiving->id);
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertDatabaseMissing('warehouse_foams', ['id' => $inStockWarehouse->id]);
+
+        $issuedReceiving = $this->createReceiving('BARCODE-ISSUED-DELETE');
+        $issuedWarehouse = $this->createWarehouseFoam($issuedReceiving, 'issued');
+        $blocked = app(FoamReceivingController::class)->destroy($issuedReceiving->id);
+
+        $this->assertSame(422, $blocked->getStatusCode());
+        $this->assertSame(
+            'Data receiving tidak dapat dihapus karena roll sudah dikeluarkan dari Warehouse Foam.',
+            $blocked->getData(true)['message'],
+        );
+        $this->assertDatabaseHas('foam_receiving', ['id' => $issuedReceiving->id]);
+        $this->assertDatabaseHas('warehouse_foams', ['id' => $issuedWarehouse->id]);
+    }
+
+    public function test_excel_export_keeps_lot_columns_as_text_in_the_correct_order(): void
     {
         $date = now('Asia/Jakarta')->toDateString();
         FoamReceiving::query()->create([
             'barcode_raw' => 'BARCODE-EXPORT',
             'foam_code' => 'FOAM-EXPORT',
+            'lot_looper' => '00001234',
             'type_foam' => 'Type Foam',
             'roll' => 1,
             'qty_foam' => 1,
             'size_foam' => 'SIZE',
-            'lot_production' => '0809261026',
+            'lot_foaming' => '0809261026',
             'receiving_date' => $date,
             'received_by' => $this->operator->id,
             'received_at' => now(),
@@ -227,7 +366,13 @@ class FoamReceivingTest extends TestCase
         try {
             $contents = Excel::raw(new FoamReceivingExport($date), \Maatwebsite\Excel\Excel::XLSX);
             $this->assertNotFalse(file_put_contents($filePath, $contents));
-            $cell = IOFactory::load($filePath)->getActiveSheet()->getCell('G2');
+            $sheet = IOFactory::load($filePath)->getActiveSheet();
+            $this->assertSame('Lot Looper', $sheet->getCell('C1')->getValue());
+            $this->assertSame('Lot Foaming', $sheet->getCell('H1')->getValue());
+            $looperCell = $sheet->getCell('C2');
+            $this->assertSame('00001234', $looperCell->getValue());
+            $this->assertSame(DataType::TYPE_STRING, $looperCell->getDataType());
+            $cell = $sheet->getCell('H2');
             $this->assertSame('0809261026', $cell->getValue());
             $this->assertSame(DataType::TYPE_STRING, $cell->getDataType());
         } finally {
@@ -243,5 +388,38 @@ class FoamReceivingTest extends TestCase
         $request->setUserResolver(fn (): User => $this->operator);
 
         return $request;
+    }
+
+    private function createReceiving(string $barcode): FoamReceiving
+    {
+        return FoamReceiving::query()->create([
+            'barcode_raw' => $barcode,
+            'foam_code' => 'FOAM-TEST',
+            'lot_looper' => 'LOOPER-TEST',
+            'type_foam' => 'Type Foam',
+            'roll' => 1,
+            'qty_foam' => 10,
+            'size_foam' => 'SIZE',
+            'lot_foaming' => 'FOAMING-TEST',
+            'receiving_date' => now('Asia/Jakarta')->toDateString(),
+            'received_by' => $this->operator->id,
+            'received_at' => now(),
+        ]);
+    }
+
+    private function createWarehouseFoam(FoamReceiving $receiving, string $status): WarehouseFoam
+    {
+        return WarehouseFoam::query()->create([
+            'foam_receiving_id' => $receiving->id,
+            'foam_code' => $receiving->foam_code,
+            'lot_looper' => $receiving->lot_looper,
+            'lot_foaming' => $receiving->lot_foaming,
+            'type_foam' => $receiving->type_foam,
+            'size_foam' => $receiving->size_foam,
+            'qty' => $receiving->qty_foam,
+            'status' => $status,
+            'received_at' => $receiving->received_at,
+            'created_by' => $receiving->received_by,
+        ]);
     }
 }

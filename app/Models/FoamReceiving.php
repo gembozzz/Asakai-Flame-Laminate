@@ -12,11 +12,12 @@ class FoamReceiving extends Model
     protected $fillable = [
         'barcode_raw',
         'foam_code',
+        'lot_looper',
         'type_foam',
         'roll',
         'qty_foam',
         'size_foam',
-        'lot_production',
+        'lot_foaming',
         'receiving_date',
         'received_by',
         'received_at',

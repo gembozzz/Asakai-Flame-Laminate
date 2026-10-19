@@ -260,6 +260,13 @@ class RoleController extends Controller
                 'downtime.edit',
                 'downtime.delete',
             ],
+            'Warehouse Foam' => [
+                'warehouse-foam.view',
+                'warehouse-foam.update',
+                'warehouse-foam.issue',
+                'warehouse-foam.undo-issue',
+                'warehouse-foam.export',
+            ],
         ];
     }
 }

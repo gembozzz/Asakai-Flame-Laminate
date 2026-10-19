@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\FoamReceivingExport;
 use App\Models\FoamReceiving;
 use App\Models\ItemMaster;
+use App\Models\WarehouseFoam;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -17,6 +18,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 class FoamReceivingController extends Controller
 {
     private const DUPLICATE_MESSAGE = 'Barcode ini sudah pernah di-receiving';
+    private const INVALID_BARCODE_FORMAT_MESSAGE = 'Format barcode tidak valid. Barcode harus terdiri dari 8 segmen yang dipisahkan tanda "|".';
 
     public function index(): View
     {
@@ -88,13 +90,18 @@ class FoamReceivingController extends Controller
     {
         $barcode = $request->input('barcode');
         if (! is_string($barcode)) {
-            return response()->json(['message' => 'Format barcode tidak valid'], 422);
+            return response()->json(['message' => self::INVALID_BARCODE_FORMAT_MESSAGE], 422);
         }
 
         $barcode = trim($barcode);
         $segments = explode('|', $barcode);
         if (count($segments) !== 8) {
-            return response()->json(['message' => 'Format barcode tidak valid'], 422);
+            return response()->json(['message' => self::INVALID_BARCODE_FORMAT_MESSAGE], 422);
+        }
+
+        $lotLooper = trim($segments[1]);
+        if ($lotLooper === '') {
+            return response()->json(['message' => 'Lot looper tidak valid'], 422);
         }
 
         $foamCode = strtoupper(trim($segments[2]));
@@ -107,9 +114,9 @@ class FoamReceivingController extends Controller
             return response()->json(['message' => 'Qty foam tidak valid'], 422);
         }
 
-        $lotProduction = $segments[7];
-        if (trim($lotProduction) === '') {
-            return response()->json(['message' => 'Lot production tidak valid'], 422);
+        $lotFoaming = trim($segments[7]);
+        if ($lotFoaming === '') {
+            return response()->json(['message' => 'Lot foaming tidak valid'], 422);
         }
 
         if (FoamReceiving::query()->where('barcode_raw', $barcode)->exists()) {
@@ -117,7 +124,7 @@ class FoamReceivingController extends Controller
         }
 
         try {
-            $receiving = DB::transaction(function () use ($request, $barcode, $foamCode, $quantity, $segments): FoamReceiving {
+            $receiving = DB::transaction(function () use ($request, $barcode, $foamCode, $lotLooper, $lotFoaming, $quantity, $segments): FoamReceiving {
                 $typeFoam = ItemMaster::query()
                     ->whereRaw('UPPER(TRIM(foam_code)) = ?', [$foamCode])
                     ->whereNotNull('foam')
@@ -127,18 +134,34 @@ class FoamReceivingController extends Controller
                 $receivedAt = now();
                 $receivingDate = $receivedAt->copy()->timezone('Asia/Jakarta')->toDateString();
 
-                return FoamReceiving::query()->create([
+                $receiving = FoamReceiving::query()->create([
                     'barcode_raw' => $barcode,
                     'foam_code' => $foamCode,
+                    'lot_looper' => $lotLooper,
                     'type_foam' => $typeFoam,
                     'roll' => 1,
                     'qty_foam' => $quantity,
                     'size_foam' => $segments[5],
-                    'lot_production' => $segments[7],
+                    'lot_foaming' => $lotFoaming,
                     'receiving_date' => $receivingDate,
                     'received_by' => $request->user()->getAuthIdentifier(),
                     'received_at' => $receivedAt,
                 ]);
+
+                WarehouseFoam::query()->create([
+                    'foam_receiving_id' => $receiving->id,
+                    'foam_code' => $receiving->foam_code,
+                    'lot_looper' => $receiving->lot_looper,
+                    'lot_foaming' => $receiving->lot_foaming,
+                    'type_foam' => $receiving->type_foam,
+                    'size_foam' => $receiving->size_foam,
+                    'qty' => $receiving->qty_foam,
+                    'status' => WarehouseFoam::STATUS_IN_STOCK,
+                    'received_at' => $receiving->received_at,
+                    'created_by' => $request->user()->getAuthIdentifier(),
+                ]);
+
+                return $receiving;
             });
         } catch (QueryException $exception) {
             if ($this->isBarcodeUniqueViolation($exception)) {
@@ -172,14 +195,40 @@ class FoamReceivingController extends Controller
 
     public function destroy(int $id): JsonResponse
     {
-        $receiving = FoamReceiving::query()->findOrFail($id);
-        $date = $receiving->receiving_date->toDateString();
-        $receiving->delete();
+        $result = DB::transaction(function () use ($id): array {
+            $receiving = FoamReceiving::query()->lockForUpdate()->findOrFail($id);
+            $warehouseFoam = WarehouseFoam::query()
+                ->where('foam_receiving_id', $receiving->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($warehouseFoam?->status === WarehouseFoam::STATUS_ISSUED) {
+                return [
+                    'blocked' => true,
+                    'date' => null,
+                ];
+            }
+
+            $date = $receiving->receiving_date->toDateString();
+            $warehouseFoam?->delete();
+            $receiving->delete();
+
+            return [
+                'blocked' => false,
+                'date' => $date,
+            ];
+        });
+
+        if ($result['blocked']) {
+            return response()->json([
+                'message' => 'Data receiving tidak dapat dihapus karena roll sudah dikeluarkan dari Warehouse Foam.',
+            ], 422);
+        }
 
         return response()->json([
             'message' => 'Data receiving berhasil dihapus',
             'id' => $id,
-            'date' => $date,
+            'date' => $result['date'],
         ]);
     }
 
@@ -198,11 +247,12 @@ class FoamReceivingController extends Controller
         return [
             'id' => $item->id,
             'foam_code' => $item->foam_code,
+            'lot_looper' => $item->lot_looper,
             'type_foam' => $item->type_foam,
             'roll' => $item->roll,
             'qty_foam' => $item->qty_foam,
             'size_foam' => $item->size_foam,
-            'lot_production' => $item->lot_production,
+            'lot_foaming' => $item->lot_foaming,
             'received_at' => $item->received_at->timestamp * 1000,
             'received_at_display' => $item->received_at->timezone('Asia/Jakarta')->format('d/m/Y H:i:s'),
             'operator' => $item->receivedBy?->name ?? '',

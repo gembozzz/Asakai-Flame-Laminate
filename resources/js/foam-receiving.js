@@ -151,6 +151,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     : value,
             },
             {
+                data: 'lot_looper',
+                render: (value, type) => type === 'display'
+                    ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(value || '-')}</span>`
+                    : value || '',
+            },
+            {
                 data: 'type_foam',
                 render: (value, type) => type === 'display'
                     ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(value || '-')}</span>`
@@ -175,7 +181,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     : value,
             },
             {
-                data: 'lot_production',
+                data: 'lot_foaming',
                 render: (value, type) => type === 'display'
                     ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(value)}</span>`
                     : value,
@@ -227,17 +233,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 </a>
             </div>
             <div class="px-5 pb-5 sm:px-6 sm:pb-6">
-                <div class="custom-scrollbar data-table-scroll-wrapper overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
+                <div class="custom-scrollbar data-table-scroll-wrapper overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                     <table id="foam-receiving-table-${key}" class="w-full whitespace-nowrap text-left" style="min-width: 1200px;">
                         <thead>
                             <tr class="border-b border-gray-100 dark:border-gray-800">
                                 <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p></th>
                                 <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Foam Code</p></th>
+                                <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lot Looper</p></th>
                                 <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Type Foam</p></th>
                                 <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Roll</p></th>
                                 <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty Foam</p></th>
                                 <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Size Foam</p></th>
-                                <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lot Production</p></th>
+                                <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming</p></th>
                                 <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Waktu Scan</p></th>
                                 <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Operator</p></th>
                                 <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aksi</p></th>
@@ -257,8 +264,7 @@ document.addEventListener('DOMContentLoaded', () => {
             rowId: 'DT_RowId',
             columns: rowColumns(),
             autoWidth: false,
-            order: [[7, 'desc']],
-            scrollX: true,
+            order: [[8, 'desc']],
             pageLength: 10,
             lengthMenu: [10, 25, 50, 100],
             layout: {
@@ -283,7 +289,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 },
             },
             columnDefs: [
-                { targets: [0, 9], orderable: false, searchable: false },
+                { targets: [0, 10], orderable: false, searchable: false },
             ],
             drawCallback() {
                 const api = this.api();

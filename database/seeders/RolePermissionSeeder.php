@@ -79,6 +79,12 @@ class RolePermissionSeeder extends Seeder
             'foam-receiving.scan',
             'foam-receiving.delete',
 
+            'warehouse-foam.view',
+            'warehouse-foam.update',
+            'warehouse-foam.issue',
+            'warehouse-foam.undo-issue',
+            'warehouse-foam.export',
+
             'user.view',
             'user.create',
             'user.edit',

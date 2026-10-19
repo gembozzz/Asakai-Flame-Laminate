@@ -39,11 +39,12 @@ class FoamReceivingExport extends DefaultValueBinder implements FromCollection, 
         return [
             'No.',
             'Foam Code',
+            'Lot Looper',
             'Type Foam',
             'Roll',
             'Qty Foam',
             'Size Foam',
-            'Lot Production',
+            'Lot Foaming',
             'Waktu Scan',
             'Operator',
             'Aksi',
@@ -59,11 +60,12 @@ class FoamReceivingExport extends DefaultValueBinder implements FromCollection, 
         return [
             ++$this->rowNumber,
             $receiving->foam_code,
+            $receiving->lot_looper,
             $receiving->type_foam,
             $receiving->roll,
             $receiving->qty_foam,
             $receiving->size_foam,
-            $receiving->lot_production,
+            $receiving->lot_foaming,
             $receiving->received_at->timezone('Asia/Jakarta')->format('d/m/Y H:i:s'),
             $receiving->receivedBy?->name,
             '',
@@ -73,13 +75,13 @@ class FoamReceivingExport extends DefaultValueBinder implements FromCollection, 
     public function columnFormats(): array
     {
         return [
-            'G' => NumberFormat::FORMAT_TEXT,
+            'H' => NumberFormat::FORMAT_TEXT,
         ];
     }
 
     public function bindValue(Cell $cell, mixed $value): bool
     {
-        if ($cell->getColumn() === 'G' && $cell->getRow() > 1) {
+        if ($cell->getColumn() === 'H' && $cell->getRow() > 1) {
             $cell->setValueExplicit((string) $value, DataType::TYPE_STRING);
 
             return true;

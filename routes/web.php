@@ -19,6 +19,7 @@ use App\Http\Controllers\SchProdController;
 use App\Http\Controllers\SchWipController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VersionController;
+use App\Http\Controllers\WarehouseFoamController;
 use App\Http\Controllers\WorkAccidentController;
 use Illuminate\Support\Facades\Route;
 
@@ -190,6 +191,14 @@ Route::middleware('auth')->group(function () {
     Route::post('/foam-receiving/scan', [FoamReceivingController::class, 'scan'])->middleware('permission:foam-receiving.scan')->name('foam-receiving.scan');
     Route::get('/foam-receiving/export/{date}', [FoamReceivingController::class, 'export'])->middleware('permission:foam-receiving.view')->where('date', '\d{4}-\d{2}-\d{2}')->name('foam-receiving.export');
     Route::delete('/foam-receiving/{id}', [FoamReceivingController::class, 'destroy'])->middleware('permission:foam-receiving.delete')->whereNumber('id')->name('foam-receiving.destroy');
+    Route::prefix('warehouse-foam')->name('warehouse-foam.')->group(function (): void {
+        Route::get('/', [WarehouseFoamController::class, 'index'])->middleware('permission:warehouse-foam.view')->name('index');
+        Route::get('/data', [WarehouseFoamController::class, 'data'])->middleware('permission:warehouse-foam.view')->name('data');
+        Route::put('/{id}/location', [WarehouseFoamController::class, 'updateLocation'])->middleware('permission:warehouse-foam.update')->whereNumber('id')->name('update-location');
+        Route::post('/{id}/issue', [WarehouseFoamController::class, 'issue'])->middleware('permission:warehouse-foam.issue')->whereNumber('id')->name('issue');
+        Route::post('/{id}/undo-issue', [WarehouseFoamController::class, 'undoIssue'])->middleware('permission:warehouse-foam.undo-issue')->whereNumber('id')->name('undo-issue');
+        Route::get('/export', [WarehouseFoamController::class, 'export'])->middleware('permission:warehouse-foam.export')->name('export');
+    });
     // join-wip
     Route::get('/join-wip', [SchWipController::class, 'index'])->middleware('permission:join-wip.view')->name('join-wip');
     // join-fabric

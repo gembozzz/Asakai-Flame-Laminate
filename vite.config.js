@@ -11,6 +11,7 @@ export default defineConfig({
                 'resources/js/dashboard.js',
                 'resources/js/alpine.js',
                 'resources/js/foam-receiving.js',
+                'resources/js/warehouse-foam.js',
             ],
             refresh: true,
         }),

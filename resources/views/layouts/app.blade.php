@@ -214,6 +214,7 @@
                 request()->routeIs('sch-prod', 'sch-wip.*') => 'PPIC',
                 request()->routeIs('join-foam', 'join-foam.*', 'join-wip', 'join-fabric', 'maketory') => 'Production',
                 request()->routeIs('foam-receiving.*') => 'Quality',
+                request()->routeIs('warehouse-foam.*') => 'Warehouse',
                 request()->routeIs('role.index', 'user', 'backup.index', 'settings.version') => 'Setting',
                 default => '',
                 };
@@ -787,13 +788,13 @@
                             @endcanany
                             <!-- Menu Quality -->
                             <!-- Menu Warehouse -->
-                            @canany(['warehouse.view', 'warehouse-foam.view', 'warehouse-scrim.view'])
+                            @canany(['warehouse-fabric.view', 'warehouse-foam.view', 'warehouse-scrim.view'])
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'Warehouse' ? '' : 'Warehouse')"
-                                    class="menu-item group {{ request()->routeIs('fabric-receiving', 'foam-receiving', 'scrim-receiving') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    class="menu-item group {{ request()->routeIs('warehouse-foam.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
 
                                     <!-- Warehouse Icon -->
-                                    <svg class="{{ request()->routeIs('foam-receiving', 'fabric-receiving', 'scrim-receiving') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                    <svg class="{{ request()->routeIs('warehouse-foam.*') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
                                         width="24" height="24" viewBox="0 0 24 24" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path fill-rule="evenodd" clip-rule="evenodd"
@@ -826,9 +827,12 @@
 
                                         <!-- Out Flow -->
                                         <li>
-                                            <a href="#" class="menu-item group">
+                                            @can('warehouse-foam.view')
+                                            <a href="{{ route('warehouse-foam.index') }}"
+                                                class="menu-item group {{ request()->routeIs('warehouse-foam.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Foam
                                             </a>
+                                            @endcan
                                             <a href="#" class="menu-item group">
                                                 Fabric
                                             </a>
