@@ -21,6 +21,11 @@ class WarehouseFoamSummarySheet implements FromCollection, ShouldAutoSize, WithH
 
     public function collection(): Collection
     {
+        return $this->query()->get();
+    }
+
+    public function query(): \Illuminate\Database\Query\Builder
+    {
         $query = $this->baseQuery()
             ->select('foam_code', 'type_foam', 'size_foam')
             ->selectRaw("COUNT(CASE WHEN status = 'in_stock' THEN 1 END) as roll_in_stock")
@@ -39,8 +44,7 @@ class WarehouseFoamSummarySheet implements FromCollection, ShouldAutoSize, WithH
         return $query
             ->orderBy('foam_code')
             ->orderBy('type_foam')
-            ->orderBy('size_foam')
-            ->get();
+            ->orderBy('size_foam');
     }
 
     public function headings(): array

@@ -1,0 +1,37 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+class ScrimReceiving extends Model
+{
+    protected $fillable = [
+        'scrim_code',
+        'scrim_type',
+        'scrim_width',
+        'lot_production',
+        'qty',
+        'created_by',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'scrim_width' => 'float',
+            'qty' => 'float',
+        ];
+    }
+
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function warehouseScrim(): HasOne
+    {
+        return $this->hasOne(WarehouseScrim::class, 'scrim_receiving_id');
+    }
+}

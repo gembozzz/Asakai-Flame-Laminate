@@ -37,6 +37,26 @@
     max-width: 100%;
 }
 
+.item-master-data-table th:first-child,
+.item-master-data-table td:first-child {
+    position: sticky;
+    left: 0;
+    background-color: #fff;
+}
+
+.item-master-data-table thead th:first-child {
+    z-index: 20;
+}
+
+.item-master-data-table tbody td:first-child {
+    z-index: 10;
+}
+
+.dark .item-master-data-table th:first-child,
+.dark .item-master-data-table td:first-child {
+    background-color: #101828;
+}
+
 .wip-picker-overlay {
     padding-left: calc(var(--wip-picker-left-offset, 0px) + 1rem);
 }
@@ -109,12 +129,21 @@
 
 .warehouse-foam-table-card,
 #warehouse-foam-app,
-#warehouse-foam-summary-app {
+#warehouse-foam-summary-app,
+.warehouse-scrim-table-card,
+#warehouse-scrim-app,
+#warehouse-scrim-summary-app {
     min-width: 0;
     max-width: 100%;
 }
 
 .warehouse-foam-kpi-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+
+.warehouse-scrim-kpi-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
@@ -127,6 +156,31 @@
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
+}
+
+.warehouse-scrim-kpi-card {
+    display: flex;
+    min-width: 0;
+    min-height: 6rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.warehouse-scrim-kpi-card > div:first-child {
+    min-width: 0;
+}
+
+.warehouse-scrim-kpi-card p:first-child {
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.125rem;
+}
+
+.warehouse-scrim-kpi-card p:last-child {
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 2rem;
 }
 
 .warehouse-foam-kpi-card > div:first-child {
@@ -151,6 +205,12 @@
     gap: 0;
 }
 
+.warehouse-scrim-filter-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
 .warehouse-foam-filter-header {
     display: flex;
     flex-direction: column;
@@ -165,11 +225,42 @@
     border-color: #1d2939;
 }
 
+.warehouse-scrim-filter-header {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border-bottom: 1px solid #f2f4f7;
+    padding: 1rem;
+}
+
+.dark .warehouse-scrim-filter-header {
+    border-color: #1d2939;
+}
+
 .warehouse-foam-filter-fields {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-items: end;
     gap: 1rem;
+}
+
+.warehouse-scrim-filter-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: end;
+    gap: 1rem;
+}
+
+.warehouse-scrim-filter-fields > div {
+    min-width: 0;
+}
+
+.warehouse-scrim-filter-fields input:not([type="checkbox"]),
+.warehouse-scrim-filter-fields select {
+    width: 100%;
+    min-width: 0;
 }
 
 .warehouse-foam-filter-fields > div {
@@ -183,6 +274,13 @@
 }
 
 .warehouse-foam-filter-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    flex-shrink: 0;
+}
+
+.warehouse-scrim-filter-actions {
     display: flex;
     justify-content: flex-end;
     gap: 0.75rem;
@@ -207,6 +305,22 @@
     z-index: 999999;
 }
 
+.warehouse-scrim-detail-modal {
+    z-index: 999999;
+    box-sizing: border-box;
+}
+
+.dark #warehouse-foam-summary-detail-content > div,
+.dark #warehouse-scrim-summary-detail-content > div {
+    border-color: #344054;
+    background-color: #101828;
+}
+
+.dark #warehouse-foam-summary-detail-content thead,
+.dark #warehouse-scrim-summary-detail-content thead {
+    background-color: #1d2939;
+}
+
 @media (min-width: 640px) {
     .warehouse-foam-kpi-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -222,10 +336,29 @@
         padding-right: 1.5rem;
         padding-left: 1.5rem;
     }
+
+    .warehouse-scrim-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .warehouse-scrim-filter-fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .warehouse-scrim-filter-header {
+        flex-direction: row;
+        align-items: center;
+        padding-right: 1.5rem;
+        padding-left: 1.5rem;
+    }
 }
 
 @media (min-width: 1024px) {
     .warehouse-foam-kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .warehouse-scrim-kpi-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
@@ -238,6 +371,18 @@
     #warehouse-foam-summary-filter .warehouse-foam-filter-fields {
         grid-template-columns: repeat(4, minmax(0, 1fr));
     }
+
+    #warehouse-scrim-filter .warehouse-scrim-filter-fields {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    #warehouse-scrim-summary-filter .warehouse-scrim-filter-fields {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .warehouse-scrim-summary-kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
 }
 
 @media (max-width: 639px) {
@@ -246,36 +391,44 @@
     }
 }
 
-.warehouse-foam-table-card .dt-container {
+.warehouse-foam-table-card .dt-container,
+.warehouse-scrim-table-card .dt-container {
     max-width: 100%;
     overflow: hidden;
 }
 
-.warehouse-foam-table-card .dt-scroll {
+.warehouse-foam-table-card .dt-scroll,
+.warehouse-scrim-table-card .dt-scroll {
     max-width: 100%;
 }
 
-.warehouse-foam-table-card .dt-scroll-body {
+.warehouse-foam-table-card .dt-scroll-body,
+.warehouse-scrim-table-card .dt-scroll-body {
     scrollbar-color: #98a2b3 #f2f4f7;
     scrollbar-width: thin;
 }
 
-.warehouse-foam-table-card .dt-scroll-body::-webkit-scrollbar {
+.warehouse-foam-table-card .dt-scroll-body::-webkit-scrollbar,
+.warehouse-scrim-table-card .dt-scroll-body::-webkit-scrollbar {
     height: 0.45rem;
 }
 
-.warehouse-foam-table-card .dt-scroll-body::-webkit-scrollbar-track {
+.warehouse-foam-table-card .dt-scroll-body::-webkit-scrollbar-track,
+.warehouse-scrim-table-card .dt-scroll-body::-webkit-scrollbar-track {
     border-radius: 9999px;
     background: #f2f4f7;
 }
 
-.warehouse-foam-table-card .dt-scroll-body::-webkit-scrollbar-thumb {
+.warehouse-foam-table-card .dt-scroll-body::-webkit-scrollbar-thumb,
+.warehouse-scrim-table-card .dt-scroll-body::-webkit-scrollbar-thumb {
     border-radius: 9999px;
     background: #98a2b3;
 }
 
 .warehouse-foam-table-card .dt-scroll-head table.warehouse-foam-data-table th:first-child,
-.warehouse-foam-table-card .dt-scroll-body table.warehouse-foam-data-table > tbody > tr > td:first-child {
+.warehouse-foam-table-card .dt-scroll-body table.warehouse-foam-data-table > tbody > tr > td:first-child,
+.warehouse-scrim-table-card .dt-scroll-head table.warehouse-scrim-data-table th:first-child,
+.warehouse-scrim-table-card .dt-scroll-body table.warehouse-scrim-data-table > tbody > tr > td:first-child {
     position: sticky;
     left: 0;
     z-index: 2;
@@ -283,7 +436,9 @@
 }
 
 .warehouse-foam-table-card .dt-scroll-head table.warehouse-foam-data-table th:last-child,
-.warehouse-foam-table-card .dt-scroll-body table.warehouse-foam-data-table > tbody > tr > td:last-child {
+.warehouse-foam-table-card .dt-scroll-body table.warehouse-foam-data-table > tbody > tr > td:last-child,
+.warehouse-scrim-table-card .dt-scroll-head table.warehouse-scrim-data-table th:last-child,
+.warehouse-scrim-table-card .dt-scroll-body table.warehouse-scrim-data-table > tbody > tr > td:last-child {
     position: sticky;
     right: 0;
     z-index: 2;
@@ -291,26 +446,35 @@
 }
 
 .warehouse-foam-table-card .dt-scroll-head table.warehouse-foam-data-table th:first-child,
-.warehouse-foam-table-card .dt-scroll-head table.warehouse-foam-data-table th:last-child {
+.warehouse-foam-table-card .dt-scroll-head table.warehouse-foam-data-table th:last-child,
+.warehouse-scrim-table-card .dt-scroll-head table.warehouse-scrim-data-table th:first-child,
+.warehouse-scrim-table-card .dt-scroll-head table.warehouse-scrim-data-table th:last-child {
     z-index: 3;
 }
 
-.dark .warehouse-foam-table-card .dt-scroll-body {
+.dark .warehouse-foam-table-card .dt-scroll-body,
+.dark .warehouse-scrim-table-card .dt-scroll-body {
     scrollbar-color: #475467 #101828;
 }
 
-.dark .warehouse-foam-table-card .dt-scroll-body::-webkit-scrollbar-track {
+.dark .warehouse-foam-table-card .dt-scroll-body::-webkit-scrollbar-track,
+.dark .warehouse-scrim-table-card .dt-scroll-body::-webkit-scrollbar-track {
     background: #101828;
 }
 
-.dark .warehouse-foam-table-card .dt-scroll-body::-webkit-scrollbar-thumb {
+.dark .warehouse-foam-table-card .dt-scroll-body::-webkit-scrollbar-thumb,
+.dark .warehouse-scrim-table-card .dt-scroll-body::-webkit-scrollbar-thumb {
     background: #475467;
 }
 
 .dark .warehouse-foam-table-card .dt-scroll-head table.warehouse-foam-data-table th:first-child,
 .dark .warehouse-foam-table-card .dt-scroll-head table.warehouse-foam-data-table th:last-child,
 .dark .warehouse-foam-table-card .dt-scroll-body table.warehouse-foam-data-table > tbody > tr > td:first-child,
-.dark .warehouse-foam-table-card .dt-scroll-body table.warehouse-foam-data-table > tbody > tr > td:last-child {
+.dark .warehouse-foam-table-card .dt-scroll-body table.warehouse-foam-data-table > tbody > tr > td:last-child,
+.dark .warehouse-scrim-table-card .dt-scroll-head table.warehouse-scrim-data-table th:first-child,
+.dark .warehouse-scrim-table-card .dt-scroll-head table.warehouse-scrim-data-table th:last-child,
+.dark .warehouse-scrim-table-card .dt-scroll-body table.warehouse-scrim-data-table > tbody > tr > td:first-child,
+.dark .warehouse-scrim-table-card .dt-scroll-body table.warehouse-scrim-data-table > tbody > tr > td:last-child {
     background-color: #101828;
 }
 
@@ -622,6 +786,16 @@
     white-space: nowrap;
 }
 
+.warehouse-scrim-table-card .dt-container {
+    max-width: 100%;
+    overflow: hidden;
+}
+
+.warehouse-scrim-table-card .dt-search label {
+    gap: 0.75rem;
+    white-space: nowrap;
+}
+
 @media (max-width: 640px) {
     .dt-container .dt-layout-row,
     .dt-container .dt-search,
@@ -648,6 +822,20 @@
     }
 
     .warehouse-foam-table-card .dt-search input {
+        min-width: 0;
+        max-width: none;
+        flex: 1;
+    }
+
+    .warehouse-scrim-table-card .dt-layout-row:not(.dt-layout-table) {
+        align-items: flex-start;
+    }
+
+    .warehouse-scrim-table-card .dt-search label {
+        justify-content: space-between;
+    }
+
+    .warehouse-scrim-table-card .dt-search input {
         min-width: 0;
         max-width: none;
         flex: 1;

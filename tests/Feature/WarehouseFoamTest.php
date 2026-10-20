@@ -12,6 +12,7 @@ use App\Services\WarehouseFoamStockService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -25,6 +26,7 @@ class WarehouseFoamTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        URL::forceRootUrl('http://localhost');
 
         Schema::create('users', function (Blueprint $table): void {
             $table->id();
@@ -77,6 +79,8 @@ class WarehouseFoamTest extends TestCase
             $table->id();
             $table->string('schwip_id');
             $table->string('wip_code')->nullable();
+            $table->string('foam_code')->nullable();
+            $table->string('foam_alt')->nullable();
             $table->timestamps();
         });
         Schema::create('join_foam_scans', function (Blueprint $table): void {
@@ -84,6 +88,7 @@ class WarehouseFoamTest extends TestCase
             $table->unsignedBigInteger('wip_schedule_item_id');
             $table->string('barcode_raw');
             $table->string('foam_code_scan');
+            $table->boolean('is_alt')->default(false);
             $table->decimal('aktual', 10, 3);
             $table->string('lot_produksi')->nullable();
             $table->unsignedBigInteger('scanned_by')->nullable();
@@ -386,6 +391,29 @@ class WarehouseFoamTest extends TestCase
                 unlink($filePath);
             }
         }
+    }
+
+    public function test_pdf_export_streams_filtered_warehouse_rows_inline(): void
+    {
+        $this->withoutMiddleware();
+        $date = now()->toDateString();
+        $this->createFoam(1, 'in_stock', 'FOAM-PDF', 'LOOPER-1', 'LOT-1', 10, now());
+        $this->createFoam(2, 'issued', 'FOAM-OTHER', 'LOOPER-2', 'LOT-2', 20, now()->subDay());
+
+        $url = route('warehouse-foam.pdf', [
+            'start_date' => $date,
+            'end_date' => $date,
+            'status' => 'in_stock',
+        ]);
+        $response = $this->get(parse_url($url, PHP_URL_PATH).'?'.parse_url($url, PHP_URL_QUERY));
+
+        $response->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+
+        $url = route('warehouse-foam.pdf', ['foam_code' => 'NO-MATCH']);
+        $this->get(parse_url($url, PHP_URL_PATH).'?'.parse_url($url, PHP_URL_QUERY))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
     }
 
     private function request(array $data = []): Request

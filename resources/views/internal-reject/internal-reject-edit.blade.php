@@ -21,40 +21,9 @@
         previewFotos: [],
         fotoError: '',
 
-        employees: @js(
-            $employees->map(function ($employee) {
-                return [
-                    'id' => $employee->id,
-                    'nik' => $employee->nik,
-                    'employee_name' => $employee->employee_name,
-                    'departement' => $employee->departement,
-                    'employee_photo' => $employee->employee_photo,
-                ];
-            })->values()
-        ),
+        employees: window.internalRejectLookups.employees,
 
-        itemMasters: @js(
-            $itemMasters->map(function ($item) {
-                $label = collect([
-                    $item->customer,
-                    $item->model,
-                    $item->fabric,
-                    $item->color,
-                    $item->wip_code,
-                ])->filter()->implode(' | ');
-
-                return [
-                    'id_barang' => $item->id_barang,
-                    'customer' => $item->customer,
-                    'model' => $item->model,
-                    'fabric' => $item->fabric,
-                    'color' => $item->color,
-                    'wip_code' => $item->wip_code,
-                    'label' => $label,
-                    'search' => strtolower($item->id_barang . ' ' . $label . ' ' . $item->foam . ' ' . $item->ft . ' ' . $item->backing),
-                ];
-            })->values()
-        ),
+        itemMasters: window.internalRejectLookups.itemMasters,
 
         get filteredEmployees() {
             if (!this.searchEmployee.trim()) {
@@ -96,7 +65,7 @@
 
         selectItem(item) {
             this.selectedItem = item;
-            this.searchItem = item.label;
+            this.searchItem = item.editLabel;
         },
 
         clearItem() {
@@ -200,7 +169,7 @@
 
             this.searchItem =
                 this.selectedItem
-                    ? this.selectedItem.label
+                    ? this.selectedItem.editLabel
                     : '';
 
             const fotoInput = document.getElementById(
@@ -433,11 +402,20 @@
                                             style="display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px;">
                                             <template x-for="(photo, index) in oldPhotos" :key="photo.id ?? photo.url">
                                                 <div
-                                                    style="position: relative; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 10px; border: 1px solid rgba(128, 128, 128, 0.25); background: rgba(128, 128, 128, 0.08);">
+                                                    class="animate-pulse bg-gray-200 dark:bg-gray-700"
+                                                    style="position: relative; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 10px; border: 1px solid rgba(128, 128, 128, 0.25);">
 
-                                                    <img :src="photo.url" :alt="'Foto saat ini ' + (index + 1)"
-                                                        :style="isOldPhotoRemoved(photo) ? 'opacity: 0.35; filter: grayscale(1);' : ''"
-                                                        style="display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity 0.2s;">
+                                                    <a :href="photo.url" target="_blank" rel="noopener"
+                                                        :aria-label="'Buka foto asli ' + (index + 1) + ' di tab baru"
+                                                        class="absolute inset-0">
+                                                        <img :src="photo.thumbnailUrl || photo.url" :alt="'Foto saat ini ' + (index + 1)"
+                                                            width="160" height="160" loading="lazy" decoding="async"
+                                                            x-on:load="$el.closest('div').classList.remove('animate-pulse')"
+                                                            x-on:error="$el.hidden = true; $el.parentElement.nextElementSibling.hidden = false; $el.closest('div').classList.remove('animate-pulse')"
+                                                            :style="isOldPhotoRemoved(photo) ? 'opacity: 0.35; filter: grayscale(1);' : ''"
+                                                            style="display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity 0.2s;">
+                                                    </a>
+                                                    <span hidden class="absolute inset-0 flex items-center justify-center px-1 text-center text-xs text-gray-600 dark:text-gray-300">Gambar tidak tersedia</span>
 
                                                     {{-- Label saat ditandai hapus --}}
                                                     <div x-show="isOldPhotoRemoved(photo)" x-cloak
@@ -490,10 +468,15 @@
                                             style="display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px;">
                                             <template x-for="(foto, index) in previewFotos" :key="foto.url">
                                                 <div
-                                                    style="position: relative; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 10px; border: 1px solid rgba(128, 128, 128, 0.25); background: rgba(128, 128, 128, 0.08);">
+                                                    class="animate-pulse bg-gray-200 dark:bg-gray-700"
+                                                    style="position: relative; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 10px; border: 1px solid rgba(128, 128, 128, 0.25);">
 
                                                     <img :src="foto.url" :alt="'Preview foto baru ' + (index + 1)"
+                                                        width="160" height="160" loading="lazy" decoding="async"
+                                                        onload="this.parentElement.classList.remove('animate-pulse')"
+                                                        onerror="this.hidden=true; this.parentElement.classList.remove('animate-pulse'); this.nextElementSibling.hidden=false"
                                                         style="display: block; width: 100%; height: 100%; object-fit: cover;">
+                                                    <span hidden class="absolute inset-0 flex items-center justify-center px-1 text-center text-xs text-gray-600 dark:text-gray-300">Gambar tidak tersedia</span>
 
                                                     <button type="button" @click="removeFoto(index)"
                                                         :aria-label="'Hapus foto baru ' + (index + 1)"
@@ -562,7 +545,9 @@
                                                         x-text="(employee.employee_name || '?').trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0)).join('').toUpperCase()"></span>
                                                     <template x-if="employee.employee_photo">
                                                         <img :src="'{{ asset('storage') }}/' + employee.employee_photo"
-                                                            alt="" class="absolute inset-0 h-full w-full object-cover"
+                                                            alt="" width="40" height="40" loading="lazy" decoding="async"
+                                                            x-on:load="$el.classList.remove('animate-pulse')"
+                                                            class="absolute inset-0 h-full w-full animate-pulse object-cover"
                                                             x-on:error="$el.remove()">
                                                     </template>
                                                 </div>
@@ -605,7 +590,9 @@
                                                     x-text="selectedEmployee ? selectedEmployee.employee_name.trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0)).join('').toUpperCase() : '?' "></span>
                                                 <template x-if="selectedEmployee && selectedEmployee.employee_photo">
                                                     <img :src="'{{ asset('storage') }}/' + selectedEmployee.employee_photo"
-                                                        alt="" class="absolute inset-0 h-full w-full object-cover"
+                                                        alt="" width="40" height="40" loading="lazy" decoding="async"
+                                                        class="absolute inset-0 h-full w-full animate-pulse object-cover"
+                                                        x-on:load="$el.classList.remove('animate-pulse')"
                                                         x-on:error="$el.remove()">
                                                 </template>
                                             </div>

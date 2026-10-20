@@ -12,6 +12,7 @@ use App\Models\Downtime;
 use App\Models\InternalReject;
 use App\Models\OutflowDefect;
 use App\Models\ProdAchiev;
+use App\Support\PdfReport;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -35,6 +36,24 @@ class ReportExportController extends Controller
         return Excel::download($export, "quality-internal_{$start}_{$end}.xlsx");
     }
 
+    public function qualityInternalPdf(Request $request, PdfReport $pdf)
+    {
+        [$start, $end] = $this->validatedPeriod($request);
+        $export = new QualityInternalExport($start, $end, $request->user()->name, $this->printedAt(), true);
+        $rows = $pdf->mappedRows($export->query(), function (InternalReject $reject) use ($export): array {
+            $row = $export->map($reject);
+            $row[1] = CarbonImmutable::parse($reject->finding_date, 'Asia/Jakarta')->format('d/m/Y');
+
+            return $row;
+        });
+
+        return $pdf->stream('pdf.reports.quality-internal', [
+            'filters' => ['start' => $start, 'end' => $end],
+            'rows' => $rows,
+            'summary' => ['Jumlah data' => count($rows), 'Total defect qty' => array_sum(array_column($rows, 8))],
+        ], 'Laporan Quality Internal');
+    }
+
     public function qualityExternal(Request $request)
     {
         [$start, $end] = $this->validatedPeriod($request);
@@ -49,6 +68,24 @@ class ReportExportController extends Controller
         }
 
         return Excel::download($export, "quality-external_{$start}_{$end}.xlsx");
+    }
+
+    public function qualityExternalPdf(Request $request, PdfReport $pdf)
+    {
+        [$start, $end] = $this->validatedPeriod($request);
+        $export = new QualityExternalExport($start, $end, $request->user()->name, $this->printedAt(), true);
+        $rows = $pdf->mappedRows($export->query(), function (OutflowDefect $defect) use ($export): array {
+            $row = $export->map($defect);
+            $row[1] = CarbonImmutable::parse($defect->finding_date, 'Asia/Jakarta')->format('d/m/Y');
+
+            return $row;
+        });
+
+        return $pdf->stream('pdf.reports.quality-external', [
+            'filters' => ['start' => $start, 'end' => $end],
+            'rows' => $rows,
+            'summary' => ['Jumlah data' => count($rows), 'Total defect qty' => array_sum(array_column($rows, 8))],
+        ], 'Laporan Quality External');
     }
 
     public function productionAchievement(Request $request)
@@ -70,6 +107,33 @@ class ReportExportController extends Controller
         }
 
         return Excel::download($export, "production-achievement_{$start}_{$end}.xlsx");
+    }
+
+    public function productionAchievementPdf(Request $request, PdfReport $pdf)
+    {
+        [$start, $end] = $this->validatedPeriod($request);
+        $export = new ProductionAchievementExport($start, $end, $request->user()->name, $this->printedAt(), true);
+        $dailyRows = $export->collection();
+        $pdf->assertRowCount($dailyRows->count());
+        $rows = $dailyRows->map(function (object $dailyRow) use ($export): array {
+            $row = $export->map($dailyRow);
+            $row[0] = CarbonImmutable::parse($dailyRow->date, 'Asia/Jakarta')->format('d/m/Y');
+
+            return $row;
+        })->all();
+        $schedule = array_sum(array_column($rows, 1));
+        $actual = array_sum(array_column($rows, 2));
+
+        return $pdf->stream('pdf.reports.production-achievement', [
+            'filters' => ['start' => $start, 'end' => $end],
+            'rows' => $rows,
+            'summary' => [
+                'Total schedule' => $schedule,
+                'Total aktual' => $actual,
+                'Total balance' => $actual > 0 ? $actual - $schedule : 0,
+                'Pencapaian' => $schedule > 0 ? number_format($actual / $schedule * 100, 1).'%' : '-',
+            ],
+        ], 'Laporan Pencapaian Produksi', 'portrait');
     }
 
     public function downtime(Request $request)
@@ -99,6 +163,28 @@ class ReportExportController extends Controller
         return Excel::download($export, "downtime_{$start}_{$end}.xlsx");
     }
 
+    public function downtimePdf(Request $request, PdfReport $pdf)
+    {
+        [$start, $end] = $this->validatedPeriod($request);
+        $export = new DowntimeExport($start, $end, $request->user()->name, $this->printedAt(), true);
+        $rows = $pdf->mappedRows($export->query(), function (Downtime $downtime) use ($export): array {
+            $row = $export->map($downtime);
+            $row[1] = CarbonImmutable::parse($downtime->tanggal, 'Asia/Jakarta')->format('d/m/Y');
+
+            return $row;
+        });
+
+        return $pdf->stream('pdf.reports.downtime', [
+            'filters' => ['start' => $start, 'end' => $end],
+            'rows' => $rows,
+            'summary' => [
+                'Jumlah data' => count($rows),
+                'Total durasi (menit)' => array_sum(array_column($rows, 7)),
+                'Total loss (m)' => array_sum(array_column($rows, 8)),
+            ],
+        ], 'Laporan Downtime');
+    }
+
     public function attendance(Request $request)
     {
         [$start, $end] = $this->validatedPeriod($request);
@@ -113,6 +199,24 @@ class ReportExportController extends Controller
         }
 
         return Excel::download($export, "attendance_{$start}_{$end}.xlsx");
+    }
+
+    public function attendancePdf(Request $request, PdfReport $pdf)
+    {
+        [$start, $end] = $this->validatedPeriod($request);
+        $export = new AttendanceExport($start, $end, $request->user()->name, $this->printedAt(), true);
+        $rows = $pdf->mappedRows($export->query(), function (Attendance $attendance) use ($export): array {
+            $row = $export->map($attendance);
+            $row[3] = CarbonImmutable::parse($attendance->attendance_date, 'Asia/Jakarta')->format('d/m/Y');
+
+            return $row;
+        });
+
+        return $pdf->stream('pdf.reports.attendance', [
+            'filters' => ['start' => $start, 'end' => $end],
+            'rows' => $rows,
+            'summary' => ['Jumlah data' => count($rows)],
+        ], 'Laporan Attendance', 'portrait');
     }
 
     private function validatedPeriod(Request $request): array

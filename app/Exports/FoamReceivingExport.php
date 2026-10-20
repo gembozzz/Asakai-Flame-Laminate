@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Models\FoamReceiving;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -26,12 +27,29 @@ class FoamReceivingExport extends DefaultValueBinder implements FromCollection, 
 
     public function collection(): Collection
     {
+        return $this->query()->get();
+    }
+
+    public function query(): Builder
+    {
         return FoamReceiving::query()
             ->with('receivedBy:id,name')
             ->whereDate('receiving_date', $this->date)
             ->orderByDesc('received_at')
-            ->orderByDesc('id')
-            ->get();
+            ->orderByDesc('id');
+    }
+
+    public function preview(): array
+    {
+        $receivings = $this->collection();
+
+        return [
+            'headings' => $this->headings(),
+            'rows' => $receivings->take(10)->map(
+                fn (FoamReceiving $receiving): array => $this->map($receiving)
+            ),
+            'total' => $receivings->count(),
+        ];
     }
 
     public function headings(): array

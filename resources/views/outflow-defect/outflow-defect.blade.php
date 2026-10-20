@@ -44,7 +44,7 @@
                     Tambah External Defect
                 </button>
                 @endcan
-                <x-report-export-button :url="route('export.quality-external')" />
+                <x-report-export-button :url="route('export.quality-external')" :pdf-url="route('export.quality-external.pdf')" />
             </div>
         </div>
         <div class="p-5 border-t border-gray-100 dark:border-gray-800 sm:p-6">

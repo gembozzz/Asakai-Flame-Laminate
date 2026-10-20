@@ -18,6 +18,7 @@
     <form method="POST" action="{{ route('sch-wip.update', $schWip) }}">
         @csrf
         @method('PUT')
+        <input type="hidden" name="wip_type" value="{{ $schWip->wip_type }}">
         <div class="space-y-5 p-5 sm:p-6">
             <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
                 <div>
@@ -43,8 +44,23 @@
                 <div>
                     <label for="foam_code"
                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Foam Code</label>
-                    <input id="foam_code" type="text" value="{{ $schWip->foam_code }}" readonly
+                    <input id="foam_code" name="foam_code" type="text" value="{{ $schWip->foam_code }}" readonly
                         class="h-11 w-full rounded-lg border border-gray-200 bg-gray-50 px-4 text-sm text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                </div>
+                @php($foamAltLocked = $schWip->scans()->exists() || $schWip->trialUsages()->exists())
+                <div>
+                    <label for="foam_alt"
+                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Foam Alt</label>
+                    <input id="foam_alt" name="foam_alt" type="text" maxlength="255"
+                        value="{{ old('foam_alt', $schWip->foam_alt) }}"
+                        @disabled($foamAltLocked)
+                        class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 disabled:bg-gray-50 disabled:text-gray-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:disabled:bg-gray-800 dark:disabled:text-gray-400">
+                    @if ($foamAltLocked)
+                    <input type="hidden" name="foam_alt" value="{{ $schWip->foam_alt }}">
+                    @endif
+                    @error('foam_alt')
+                    <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                    @enderror
                 </div>
                 <div>
                     <label for="type_foam"
@@ -142,7 +158,7 @@
     (() => {
     const wipCodeInput = document.getElementById('wip_code');
     const itemMasterUrl = @json(route('item-masters.show', ['wipCode' => '__WIP_CODE__']));
-    const fields = ['foam_code', 'type_foam', 'qty_foam', 'width', 'thickness', 'scrim', 'scrim_width', 'wip_ft'];
+    const fields = ['foam_code', 'foam_alt', 'type_foam', 'qty_foam', 'width', 'thickness', 'scrim', 'scrim_width', 'wip_ft'];
 
     wipCodeInput.addEventListener('change', async () => {
         const code = wipCodeInput.value.trim();

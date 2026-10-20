@@ -91,8 +91,7 @@ class JoinFoamController extends Controller
                 $candidates = $header->items()->orderBy('id')->lockForUpdate()->get();
 
                 foreach ($candidates as $candidate) {
-                    $foamCode = $this->resolveFoamCode($candidate);
-                    if ($foamCode === '' || mb_strtoupper(trim($segments[2])) !== mb_strtoupper($foamCode)) {
+                    if (! $this->matchesFoam($candidate, trim($segments[2]))) {
                         continue;
                     }
 
@@ -123,7 +122,7 @@ class JoinFoamController extends Controller
                 }
                 if (! $matchingRegularFound) {
                     throw ValidationException::withMessages([
-                        'barcode' => 'Foam code barcode tidak ada di jadwal ini.',
+                        'barcode' => 'Foam code barcode tidak ada di jadwal ini (utama atau alternatif).',
                     ]);
                 }
                 if (! $item) {
@@ -164,7 +163,8 @@ class JoinFoamController extends Controller
 
                 $scan = $item->scans()->create([
                     'barcode_raw' => $barcode,
-                    'foam_code_scan' => trim($segments[2]),
+                    'foam_code_scan' => $segments[2],
+                    'is_alt' => $this->matchesFoamAlt($item, $segments[2]),
                     'aktual' => $actual,
                     'lot_looper' => trim($segments[1]),
                     'lot_produksi' => trim($segments[7]),
@@ -468,6 +468,7 @@ class JoinFoamController extends Controller
     private function formatItem(SchWip $item): array
     {
         $foamCode = $this->resolveFoamCode($item);
+        $foamAlt = trim((string) $item->foam_alt);
 
         $actualRoll = $item->isTrial() ? 0 : (int) $item->actual_roll;
         $targetRoll = is_numeric($item->roll) ? (int) $item->roll : 0;
@@ -488,6 +489,7 @@ class JoinFoamController extends Controller
             'wip_type' => $item->wip_type,
             'wip_code' => $item->wip_code,
             'foam_code' => $foamCode,
+            'foam_alt' => $foamAlt,
             'type_foam' => $item->type_foam,
             'qty_foam' => $item->qty_foam,
             'width' => $item->width,
@@ -507,6 +509,7 @@ class JoinFoamController extends Controller
                 'lot_produksi' => $scan->lot_produksi,
                 'lot_foaming' => $scan->lot_produksi,
                 'aktual' => $scan->aktual,
+                'is_alt' => (bool) $scan->is_alt,
                 'scanned_at' => $scan->scanned_at?->format('H:i:s'),
             ])->values(),
             'trial_usages' => $item->trialUsages->map(fn (JoinFoamTrialUsage $usage): array => [
@@ -537,6 +540,26 @@ class JoinFoamController extends Controller
             ->whereRaw('LOWER(TRIM(wip_code)) = ?', [$wipCode])
             ->orderByDesc('id_barang')
             ->value('foam_code') ?? ''));
+    }
+
+    private function matchesFoam(SchWip $item, string $foamCode): bool
+    {
+        $barcodeFoamCode = mb_strtoupper(trim($foamCode));
+
+        return $barcodeFoamCode !== ''
+            && ($barcodeFoamCode === mb_strtoupper(trim($this->resolveFoamCode($item)))
+                || $barcodeFoamCode === mb_strtoupper(trim((string) $item->foam_alt)));
+    }
+
+    private function matchesFoamAlt(SchWip $item, string $foamCode): bool
+    {
+        $barcodeFoamCode = mb_strtoupper(trim($foamCode));
+        $foamCodeMain = mb_strtoupper(trim($this->resolveFoamCode($item)));
+        $foamCodeAlt = mb_strtoupper(trim((string) $item->foam_alt));
+
+        return $foamCodeAlt !== ''
+            && $foamCodeAlt !== $foamCodeMain
+            && $barcodeFoamCode === $foamCodeAlt;
     }
 
     private function formatSummary(iterable $items): array

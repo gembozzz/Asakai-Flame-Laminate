@@ -9,6 +9,7 @@ use App\Models\ItemMaster;
 use App\Models\SchWip;
 use App\Models\SchWipHeader;
 use App\Services\SchWipStockAvailabilityService;
+use App\Support\PdfReport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -71,6 +72,28 @@ class SchWipController extends Controller
         );
     }
 
+    public function exportPdf(SchWipHeader $header, PdfReport $pdf): \Symfony\Component\HttpFoundation\Response
+    {
+        $items = $header->items()
+            ->orderBy('id')
+            ->limit($pdf->rowLimit() + 1)
+            ->get();
+        $pdf->assertRowCount($items->count());
+        $header->setRelation('items', $items);
+        $stockIndicators = app(SchWipStockAvailabilityService::class)->calculate()['by_item'];
+
+        return $pdf->stream('pdf.reports.sch-wip', [
+            'filters' => ['date' => $header->schedule_date->format('Y-m-d')],
+            'header' => $header,
+            'stockIndicators' => $stockIndicators,
+            'summary' => [
+                'Jumlah WIP' => $items->count(),
+                'Total roll' => (float) $items->sum('roll'),
+                'Total meter' => (float) $items->sum('meter'),
+            ],
+        ], 'Schedule WIP '.$header->wip_id);
+    }
+
     public function destroySchedule(SchWipHeader $header)
     {
         DB::transaction(function () use ($header): void {
@@ -99,6 +122,7 @@ class SchWipController extends Controller
             'wip_type' => $item->wip_type,
             'wip_code' => $item->wip_code,
             'foam_code' => $item->foam_code,
+            'foam_alt' => $item->foam_alt,
             'type_foam' => $item->type_foam,
             'qty_foam' => $item->qty_foam,
             'width' => $item->width,
@@ -137,6 +161,7 @@ class SchWipController extends Controller
         return response()->json([
             'wip_code' => $itemMaster->wip_code,
             'foam_code' => $itemMaster->foam_code,
+            'foam_alt' => $itemMaster->foam_alt,
             'type_foam' => $itemMaster->foam,
             'qty_foam' => $foamDetails['qty_foam'],
             'width' => $foamDetails['width'],
@@ -158,7 +183,7 @@ class SchWipController extends Controller
         $items = ItemMaster::query()
             ->whereIn('id_barang', $latestItemMasterIds)
             ->orderBy('wip_code')
-            ->get(['wip_code', 'foam_code', 'foam']);
+            ->get(['wip_code', 'foam_code', 'foam_alt', 'foam']);
 
         return response()->json($items);
     }
@@ -263,6 +288,12 @@ class SchWipController extends Controller
                     ]);
                 }
                 if ($hasActivity
+                    && $this->normalizedFoamCode($existing->foam_alt) !== $this->normalizedFoamCode($detail['attributes']['foam_alt'] ?? null)) {
+                    throw ValidationException::withMessages([
+                        "items.{$detail['index']}.foam_alt" => 'Baris '.($detail['index'] + 1).': Foam Alt tidak dapat diubah karena baris ini sudah memiliki scan atau input trial Join Foam.',
+                    ]);
+                }
+                if ($hasActivity
                     && (float) $existing->qty_foam !== (float) ($detail['attributes']['qty_foam'] ?? 0)) {
                     throw ValidationException::withMessages([
                         "items.{$detail['index']}.qty_foam" => 'Baris '.($detail['index'] + 1).': Qty Foam tidak dapat diubah karena baris ini sudah memiliki scan atau input trial Join Foam.',
@@ -325,6 +356,7 @@ class SchWipController extends Controller
             'wip_type' => ['required', 'in:REGULAR,TRIAL'],
             'wip_code' => $type === SchWip::TYPE_TRIAL ? ['nullable', 'string'] : ['required', 'string'],
             'foam_code' => $type === SchWip::TYPE_TRIAL ? ['required', 'string', 'max:255'] : ['nullable', 'string'],
+            'foam_alt' => ['nullable', 'string', 'max:255', 'different:foam_code'],
             'type_foam' => $type === SchWip::TYPE_TRIAL ? ['required', 'string', 'max:255'] : ['nullable', 'string'],
             'qty_foam' => $type === SchWip::TYPE_TRIAL ? ['nullable', 'numeric'] : ['nullable'],
             'width' => $type === SchWip::TYPE_TRIAL ? ['nullable', 'numeric'] : ['nullable'],
@@ -340,6 +372,8 @@ class SchWipController extends Controller
             'keterangan' => ['nullable', 'string'],
         ], [
             'foam_code.required' => 'Foam Code wajib diisi untuk TRIAL.',
+            'foam_alt.different' => 'Foam Alt tidak boleh sama dengan Foam Code.',
+            'foam_alt.max' => 'Foam Alt maksimal 255 karakter.',
             'type_foam.required' => 'Type Foam wajib diisi untuk TRIAL.',
             'meter.required' => 'Meter wajib diisi untuk TRIAL.',
             'meter.min' => 'Meter minimal 0,01 untuk TRIAL.',
@@ -365,6 +399,12 @@ class SchWipController extends Controller
                 && $this->normalizedFoamCode($lockedItem->foam_code) !== $this->normalizedFoamCode($attributes['foam_code'] ?? null)) {
                 throw ValidationException::withMessages([
                     'foam_code' => 'Foam Code tidak dapat diubah karena baris ini sudah memiliki scan atau input trial Join Foam.',
+                ]);
+            }
+            if ($hasActivity
+                && $this->normalizedFoamCode($lockedItem->foam_alt) !== $this->normalizedFoamCode($attributes['foam_alt'] ?? null)) {
+                throw ValidationException::withMessages([
+                    'foam_alt' => 'Foam Alt tidak dapat diubah karena baris ini sudah memiliki scan atau input trial Join Foam.',
                 ]);
             }
             if ($hasActivity
@@ -491,10 +531,17 @@ class SchWipController extends Controller
         $regularAttributes = $this->regularAttributes($regularItems);
         $details = [];
         foreach ($items as $index => $item) {
-            $details[$index] = $item['wip_type'] === SchWip::TYPE_TRIAL
+            $attributes = $item['wip_type'] === SchWip::TYPE_TRIAL
                 ? $this->trialAttributes($item)
                 : $regularAttributes[$index];
-            $details[$index]['wip_type'] = $item['wip_type'];
+            if ($this->normalizedFoamCode($attributes['foam_alt'] ?? null) !== ''
+                && $this->normalizedFoamCode($attributes['foam_alt'] ?? null) === $this->normalizedFoamCode($attributes['foam_code'] ?? null)) {
+                throw ValidationException::withMessages([
+                    "items.$index.foam_alt" => 'Baris '.($index + 1).': Foam Alt tidak boleh sama dengan Foam Code.',
+                ]);
+            }
+            $attributes['wip_type'] = $item['wip_type'];
+            $details[$index] = $attributes;
         }
 
         return $details;
@@ -513,7 +560,7 @@ class SchWipController extends Controller
                 $codes->map(fn ($code) => mb_strtolower(trim($code)))->unique()
             )
             ->orderByDesc('id_barang')
-            ->get(['id_barang', 'wip_code', 'foam_code', 'foam', 'backing', 'scrim_width', 'ft'])
+            ->get(['id_barang', 'wip_code', 'foam_code', 'foam_alt', 'foam', 'backing', 'scrim_width', 'ft'])
             ->unique(fn (ItemMaster $itemMaster) => mb_strtolower(trim($itemMaster->wip_code)))
             ->keyBy(fn (ItemMaster $itemMaster) => mb_strtolower(trim($itemMaster->wip_code)));
 
@@ -542,6 +589,9 @@ class SchWipController extends Controller
                 'actual' => $item['actual'] ?? null,
                 'keterangan' => $item['keterangan'] ?? null,
                 'foam_code' => $itemMaster->foam_code,
+                'foam_alt' => $this->nullableFoamAlt(
+                    array_key_exists('foam_alt', $item) ? $item['foam_alt'] : $itemMaster->foam_alt,
+                ),
                 ...$foamDetails,
                 'type_foam' => $itemMaster->foam,
                 'scrim' => $itemMaster->backing,
@@ -559,6 +609,7 @@ class SchWipController extends Controller
             'wip_type' => SchWip::TYPE_TRIAL,
             'wip_code' => SchWip::TYPE_TRIAL,
             'foam_code' => mb_strtoupper(trim($item['foam_code'])),
+            'foam_alt' => $this->nullableFoamAlt($item['foam_alt'] ?? null),
             'type_foam' => trim($item['type_foam']),
             'qty_foam' => $item['qty_foam'] ?? null,
             'width' => $item['width'] ?? null,
@@ -576,5 +627,12 @@ class SchWipController extends Controller
     private function normalizedFoamCode(?string $foamCode): string
     {
         return mb_strtoupper(trim((string) $foamCode));
+    }
+
+    private function nullableFoamAlt(mixed $foamAlt): ?string
+    {
+        $foamAlt = trim((string) ($foamAlt ?? ''));
+
+        return $foamAlt === '' ? null : $foamAlt;
     }
 }

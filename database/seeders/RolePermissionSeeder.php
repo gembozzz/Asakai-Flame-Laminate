@@ -80,6 +80,12 @@ class RolePermissionSeeder extends Seeder
             'foam-receiving.scan',
             'foam-receiving.delete',
 
+            'scrim-receiving.view',
+            'scrim-receiving.create',
+            'scrim-receiving.edit',
+            'scrim-receiving.delete',
+            'scrim-receiving.export',
+
             'warehouse-foam.view',
             'warehouse-foam.update',
             'warehouse-foam.issue',
@@ -88,6 +94,13 @@ class RolePermissionSeeder extends Seeder
 
             'warehouse-foam-summary.view',
             'warehouse-foam-summary.export',
+
+            'warehouse-scrim.view',
+            'warehouse-scrim.update',
+            'warehouse-scrim.export',
+
+            'warehouse-scrim-summary.view',
+            'warehouse-scrim-summary.export',
 
             'user.view',
             'user.create',

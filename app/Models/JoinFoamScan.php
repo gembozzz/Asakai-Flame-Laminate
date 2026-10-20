@@ -13,6 +13,7 @@ class JoinFoamScan extends Model
         'warehouse_foam_id',
         'warehouse_foam_movement_id',
         'foam_code_scan',
+        'is_alt',
         'aktual',
         'lot_looper',
         'lot_produksi',
@@ -24,6 +25,7 @@ class JoinFoamScan extends Model
     {
         return [
             'aktual' => 'decimal:3',
+            'is_alt' => 'boolean',
             'scanned_at' => 'datetime',
         ];
     }

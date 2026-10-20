@@ -19,8 +19,8 @@ return new class extends Migration
             $table->string('no_setting')->nullable();
             $table->string('wip_code')->nullable()->index();
             $table->unsignedInteger('roll')->nullable();
-            $table->decimal('meter', 12, 3)->nullable();
-            $table->decimal('actual', 12, 3)->nullable();
+            $table->double('meter')->nullable();
+            $table->double('actual')->nullable();
             $table->text('keterangan')->nullable();
             $table->string('foam_code')->nullable();
             $table->string('type_foam')->nullable();

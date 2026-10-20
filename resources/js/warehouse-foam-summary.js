@@ -25,6 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const detailRequests = new Map();
     let detailRequestSequence = 0;
     let previousBodyOverflow = '';
+    let detailDataTable = null;
     const dataTable = new DataTable(table, {
         data: [],
         columns: [
@@ -197,6 +198,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const query = queryString(filters);
         exportLink.href = query ? `${app.dataset.exportUrl}?${query}` : app.dataset.exportUrl;
+        const pdfLink = document.getElementById('warehouse-foam-summary-pdf');
+        if (pdfLink) {
+            pdfLink.href = query ? `${pdfLink.dataset.reportPdfUrl}?${query}` : pdfLink.dataset.reportPdfUrl;
+        }
     }
 
     async function loadData() {
@@ -238,28 +243,67 @@ document.addEventListener('DOMContentLoaded', () => {
             </tr>`;
         }).join('');
 
-        return `<div class="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/50">
-            <div class="custom-scrollbar overflow-x-auto">
-                <table class="w-full min-w-[900px] text-left text-sm">
-                    <thead>
-                        <tr class="border-b border-gray-200 dark:border-gray-700">
-                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming</th>
-                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll In Stock</th>
-                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Sisa</th>
-                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Qty In Stock</th>
-                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Issued</th>
-                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Masuk Terlama</th>
-                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Warehouse Foam</th>
-                        </tr>
-                    </thead>
-                    <tbody>${rows || '<tr>                    <td colspan="7" class="px-4 py-5 text-center text-gray-500 dark:text-gray-400">Tidak ada rincian lot.</td></tr>'}</tbody>
-                </table>
-            </div>
+        return `<div class="warehouse-foam-summary-detail-table-container rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/50">
+            <table class="warehouse-foam-summary-detail-data-table display w-full min-w-[900px] text-left text-sm">
+                <thead>
+                    <tr class="border-b border-gray-200 dark:border-gray-700">
+                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming</th>
+                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll In Stock</th>
+                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Sisa</th>
+                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Qty In Stock</th>
+                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Issued</th>
+                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Masuk Terlama</th>
+                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Warehouse Foam</th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>
         </div>`;
+    }
+
+    function initializeDetailsTable() {
+        const table = detailModalContent.querySelector('.warehouse-foam-summary-detail-data-table');
+        if (!table) return;
+
+        detailDataTable = new DataTable(table, {
+            autoWidth: false,
+            order: [[0, 'asc']],
+            pageLength: 10,
+            lengthMenu: [10, 25, 50, 100],
+            scrollX: true,
+            layout: {
+                topStart: 'pageLength',
+                topEnd: 'search',
+                bottomStart: 'info',
+                bottomEnd: 'paging',
+            },
+            language: {
+                emptyTable: 'Tidak ada rincian lot.',
+                info: 'Menampilkan _START_ sampai _END_ dari _TOTAL_ lot',
+                infoEmpty: 'Menampilkan 0 sampai 0 dari 0 lot',
+                infoFiltered: '(disaring dari _MAX_ total lot)',
+                lengthMenu: 'Tampilkan _MENU_ lot',
+                search: 'Cari lot:',
+                zeroRecords: 'Lot yang dicari tidak ditemukan.',
+                paginate: {
+                    first: 'Pertama',
+                    last: 'Terakhir',
+                    next: 'Berikutnya',
+                    previous: 'Sebelumnya',
+                },
+            },
+        });
+    }
+
+    function destroyDetailsTable() {
+        if (!detailDataTable) return;
+        detailDataTable.destroy();
+        detailDataTable = null;
     }
 
     function closeDetailsModal() {
         detailRequestSequence += 1;
+        destroyDetailsTable();
         detailModal.classList.add('hidden');
         detailModal.classList.remove('flex');
         document.body.style.overflow = previousBodyOverflow;
@@ -267,6 +311,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function showDetailsModal(item) {
         const requestSequence = ++detailRequestSequence;
+        destroyDetailsTable();
         if (detailModal.classList.contains('hidden')) {
             previousBodyOverflow = document.body.style.overflow;
         }
@@ -295,6 +340,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = await detailRequests.get(key);
             if (requestSequence === detailRequestSequence && !detailModal.classList.contains('hidden')) {
                 detailModalContent.innerHTML = renderDetails(item, data.lots);
+                initializeDetailsTable();
             }
         } catch (error) {
             detailRequests.delete(key);

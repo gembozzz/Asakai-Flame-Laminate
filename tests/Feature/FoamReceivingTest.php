@@ -11,9 +11,12 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 class FoamReceivingTest extends TestCase
@@ -23,6 +26,7 @@ class FoamReceivingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        URL::forceRootUrl('http://localhost');
 
         Schema::create('users', function (Blueprint $table): void {
             $table->id();
@@ -31,6 +35,44 @@ class FoamReceivingTest extends TestCase
             $table->string('email')->unique();
             $table->string('password');
             $table->timestamps();
+        });
+
+        Schema::create('permissions', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('guard_name');
+            $table->timestamps();
+            $table->unique(['name', 'guard_name']);
+        });
+
+        Schema::create('roles', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('guard_name');
+            $table->timestamps();
+            $table->unique(['name', 'guard_name']);
+        });
+
+        Schema::create('model_has_permissions', function (Blueprint $table): void {
+            $table->unsignedBigInteger('permission_id');
+            $table->string('model_type');
+            $table->unsignedBigInteger('model_id');
+            $table->index(['model_id', 'model_type']);
+            $table->primary(['permission_id', 'model_id', 'model_type']);
+        });
+
+        Schema::create('model_has_roles', function (Blueprint $table): void {
+            $table->unsignedBigInteger('role_id');
+            $table->string('model_type');
+            $table->unsignedBigInteger('model_id');
+            $table->index(['model_id', 'model_type']);
+            $table->primary(['role_id', 'model_id', 'model_type']);
+        });
+
+        Schema::create('role_has_permissions', function (Blueprint $table): void {
+            $table->unsignedBigInteger('permission_id');
+            $table->unsignedBigInteger('role_id');
+            $table->primary(['permission_id', 'role_id']);
         });
 
         Schema::create('item_masters', function (Blueprint $table): void {
@@ -98,6 +140,12 @@ class FoamReceivingTest extends TestCase
 
     protected function tearDown(): void
     {
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        Schema::dropIfExists('role_has_permissions');
+        Schema::dropIfExists('model_has_roles');
+        Schema::dropIfExists('model_has_permissions');
+        Schema::dropIfExists('roles');
+        Schema::dropIfExists('permissions');
         Schema::dropIfExists('foam_receiving');
         Schema::dropIfExists('warehouse_foam_movements');
         Schema::dropIfExists('warehouse_foams');
@@ -470,6 +518,80 @@ class FoamReceivingTest extends TestCase
                 unlink($filePath);
             }
         }
+    }
+
+    public function test_excel_export_preview_returns_rows_for_the_selected_receiving_date(): void
+    {
+        $date = now('Asia/Jakarta')->toDateString();
+        $this->createReceiving('BARCODE-PREVIEW');
+
+        $response = app(FoamReceivingController::class)->export(
+            Request::create("/foam-receiving/export/{$date}", 'GET', ['preview' => '1']),
+            $date,
+        );
+
+        $preview = $response->getData(true);
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(1, $preview['total']);
+        $this->assertSame('FOAM-TEST', $preview['rows'][0][1]);
+        $this->assertSame('FOAMING-TEST', $preview['rows'][0][7]);
+    }
+
+    public function test_pdf_export_streams_inline_filtered_results_and_renders_empty_results(): void
+    {
+        $date = now('Asia/Jakarta')->toDateString();
+        $otherDate = now('Asia/Jakarta')->subDay()->toDateString();
+        $selected = $this->createReceiving('BARCODE-PDF-SELECTED');
+        $selected->update(['receiving_date' => $date]);
+        $other = $this->createReceiving('BARCODE-PDF-OTHER');
+        $other->update(['receiving_date' => $otherDate]);
+        $this->grantFoamReceivingViewPermission();
+
+        $response = $this->actingAs($this->operator)
+            ->get(parse_url(route('foam-receiving.pdf', $date), PHP_URL_PATH));
+
+        $response->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('inline;', $response->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+
+        $emptyDate = now('Asia/Jakarta')->subDays(2)->toDateString();
+        $this->actingAs($this->operator)
+            ->get(parse_url(route('foam-receiving.pdf', $emptyDate), PHP_URL_PATH))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+    }
+
+    public function test_pdf_export_rejects_data_over_the_configured_row_limit(): void
+    {
+        $date = now('Asia/Jakarta')->toDateString();
+        foreach (['BARCODE-PDF-LIMIT-1', 'BARCODE-PDF-LIMIT-2'] as $barcode) {
+            $receiving = $this->createReceiving($barcode);
+            $receiving->update(['receiving_date' => $date]);
+        }
+        $this->grantFoamReceivingViewPermission();
+        config(['pdf.max_rows' => 1]);
+
+        $this->actingAs($this->operator)
+            ->get(parse_url(route('foam-receiving.pdf', $date), PHP_URL_PATH))
+            ->assertUnprocessable()
+            ->assertSee('Data terlalu banyak untuk PDF, persempit filter tanggal');
+    }
+
+    public function test_pdf_export_requires_the_existing_view_permission(): void
+    {
+        $this->actingAs($this->operator)
+            ->get(parse_url(route('foam-receiving.pdf', now('Asia/Jakarta')->toDateString()), PHP_URL_PATH))
+            ->assertForbidden();
+    }
+
+    private function grantFoamReceivingViewPermission(): void
+    {
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $permission = Permission::create([
+            'name' => 'foam-receiving.view',
+            'guard_name' => 'web',
+        ]);
+        $this->operator->givePermissionTo($permission);
     }
 
     private function scanRequest(string $barcode): Request

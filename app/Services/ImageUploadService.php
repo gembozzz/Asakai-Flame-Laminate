@@ -13,6 +13,7 @@ use Intervention\Image\Encoders\JpegEncoder;
 use Intervention\Image\Encoders\PngEncoder;
 use Intervention\Image\Encoders\WebpEncoder;
 use Intervention\Image\ImageManager;
+use RuntimeException;
 use Throwable;
 
 class ImageUploadService
@@ -89,6 +90,67 @@ class ImageUploadService
         } catch (Throwable $exception) {
             report($exception);
             throw new ImageUploadException('Gagal memproses gambar. Pastikan file tidak rusak dan coba lagi.', 0, $exception);
+        }
+    }
+
+    public function thumbnailPath(string $originalPath): string
+    {
+        $directory = dirname($originalPath);
+        $thumbnailDirectory = $directory === '.' ? 'thumbs' : $directory . '/thumbs';
+
+        return $thumbnailDirectory . '/' . pathinfo($originalPath, PATHINFO_FILENAME) . '.jpg';
+    }
+
+    public function createThumbnail(string $originalPath, bool $dryRun = false): ?string
+    {
+        $disk = Storage::disk('public');
+        $thumbnailPath = $this->thumbnailPath($originalPath);
+
+        if ($disk->exists($thumbnailPath)) {
+            return $thumbnailPath;
+        }
+
+        if (! $disk->exists($originalPath)) {
+            return null;
+        }
+
+        try {
+            $manager = new ImageManager(
+                extension_loaded('imagick') ? new ImagickDriver() : new GdDriver()
+            );
+            $image = $manager->read($disk->path($originalPath))->orient();
+            $image->scaleDown(width: 160, height: 160);
+            $contents = $image->encode(new JpegEncoder(quality: 70))->toString();
+
+            if ($dryRun) {
+                return $thumbnailPath;
+            }
+
+            if (! $disk->put($thumbnailPath, $contents)) {
+                throw new RuntimeException('Gagal menyimpan thumbnail Internal Reject.');
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+            throw new ImageUploadException(
+                'Gagal membuat thumbnail foto Internal Reject.',
+                0,
+                $exception,
+            );
+        }
+
+        return $thumbnailPath;
+    }
+
+    public function deleteThumbnailIfOriginalDeleted(string $originalPath): void
+    {
+        $disk = Storage::disk('public');
+        if ($disk->exists($originalPath)) {
+            return;
+        }
+
+        $thumbnailPath = $this->thumbnailPath($originalPath);
+        if ($disk->exists($thumbnailPath) && ! $disk->delete($thumbnailPath)) {
+            throw new ImageUploadException('Gagal menghapus thumbnail Internal Reject.');
         }
     }
 

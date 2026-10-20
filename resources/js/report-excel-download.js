@@ -1,4 +1,5 @@
 const exportButtons = document.querySelectorAll('[data-excel-export]');
+const reportPdfLinks = document.querySelectorAll('[data-report-pdf-requires-period]');
 
 const escapeHtml = (value) => String(value ?? '')
     .replaceAll('&', '&amp;')
@@ -58,6 +59,37 @@ const getSelectedDates = (button) => {
 
     return { start: start?.value?.trim(), end: end?.value?.trim() };
 };
+
+const updateReportPdfLink = (link) => {
+    const { start, end } = getSelectedDates(link);
+    const url = new URL(link.dataset.reportPdfUrl, window.location.href);
+    if (start && end) {
+        url.searchParams.set('start', start);
+        url.searchParams.set('end', end);
+    } else {
+        url.searchParams.delete('start');
+        url.searchParams.delete('end');
+    }
+    link.href = url.toString();
+};
+
+reportPdfLinks.forEach((link) => {
+    updateReportPdfLink(link);
+    link.addEventListener('click', async (event) => {
+        const { start, end } = getSelectedDates(link);
+        if (!start || !end) {
+            event.preventDefault();
+            await showError('Pilih tanggal mulai dan tanggal akhir terlebih dahulu.');
+            return;
+        }
+        updateReportPdfLink(link);
+    });
+});
+
+document.querySelectorAll('[data-report-date-filter]').forEach((input) => {
+    input.addEventListener('input', () => reportPdfLinks.forEach(updateReportPdfLink));
+    input.addEventListener('change', () => reportPdfLinks.forEach(updateReportPdfLink));
+});
 
 const downloadReport = async (button, url, params, label) => {
     button.querySelector('[data-excel-export-label]').textContent = 'Mengunduh Excel...';

@@ -1,0 +1,40 @@
+@extends('pdf.layouts.report')
+
+@section('report-content')
+<p><strong>ID Jadwal:</strong> {{ $header->wip_id }} &nbsp; <strong>Tanggal:</strong> {{ $header->schedule_date->format('d/m/Y') }}</p>
+<table class="report-table">
+    <thead>
+        <tr>
+            <th>No</th><th>Tipe</th><th>WIP Code</th><th>Foam Code</th><th>Foam Alt</th><th>Type Foam</th>
+            <th class="number">Qty Foam</th><th class="number">Width</th><th class="number">Thickness</th>
+            <th>Scrim</th><th class="number">Scrim Width</th><th class="number">FT</th><th class="number">Roll</th>
+            <th class="number">Meter</th><th class="number">Aktual</th><th>Keterangan</th><th>Status</th><th>Stok</th>
+        </tr>
+    </thead>
+    <tbody>
+        @forelse ($header->items as $item)
+        <tr>
+            <td class="number">{{ $loop->iteration }}</td><td>{{ $item->wip_type }}</td><td>{{ $item->wip_code }}</td>
+            <td>{{ $item->foam_code }}</td><td>{{ $item->foam_alt }}</td><td>{{ $item->type_foam }}</td>
+            <td class="number">{{ $item->qty_foam }}</td><td class="number">{{ $item->width }}</td>
+            <td class="number">{{ $item->thickness }}</td><td>{{ $item->scrim }}</td>
+            <td class="number">{{ $item->scrim_width }}</td><td class="number">{{ $item->wip_ft }}</td>
+            <td class="number">{{ $item->roll }}</td><td class="number">{{ $item->meter }}</td>
+            <td class="number"></td><td>{{ $item->keterangan }}</td><td>{{ $item->status }}</td>
+            <td>{{ $stockIndicators[$item->id]['label'] ?? '-' }}</td>
+        </tr>
+        @empty
+        <tr><td class="empty-state" colspan="18">Tidak ada data pada filter ini</td></tr>
+        @endforelse
+    </tbody>
+</table>
+@if ($header->items->isNotEmpty())
+<table class="report-summary">
+    <tbody>
+        <tr><th>Jumlah WIP</th><td class="number">{{ number_format($summary['Jumlah WIP'], 0, ',', '.') }}</td></tr>
+        <tr><th>Total roll</th><td class="number">{{ number_format($summary['Total roll'], 2, ',', '.') }}</td></tr>
+        <tr><th>Total meter</th><td class="number">{{ number_format($summary['Total meter'], 3, ',', '.') }}</td></tr>
+    </tbody>
+</table>
+@endif
+@endsection

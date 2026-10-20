@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Models\WarehouseFoam;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
@@ -24,6 +25,11 @@ class WarehouseFoamExport extends DefaultValueBinder implements FromCollection, 
     ) {}
 
     public function collection(): Collection
+    {
+        return $this->query()->get();
+    }
+
+    public function query(): Builder
     {
         $query = WarehouseFoam::query();
 
@@ -49,8 +55,7 @@ class WarehouseFoamExport extends DefaultValueBinder implements FromCollection, 
 
         return $query
             ->orderByDesc('received_at')
-            ->orderByDesc('id')
-            ->get();
+            ->orderByDesc('id');
     }
 
     public function headings(): array

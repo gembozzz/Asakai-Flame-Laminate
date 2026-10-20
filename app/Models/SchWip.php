@@ -24,6 +24,7 @@ class SchWip extends Model
         'actual',
         'keterangan',
         'foam_code',
+        'foam_alt',
         'type_foam',
         'qty_foam',
         'width',
@@ -48,9 +49,11 @@ class SchWip extends Model
 
     public function getStatusAttribute(): string
     {
-        $actual = (int) $this->actual_roll > 0
+        $actual = $this->isTrial()
             ? (float) $this->actual_meter
-            : (float) $this->actual;
+            : ((int) $this->actual_roll > 0
+                ? (float) $this->actual_meter
+                : (float) $this->actual);
         $target = (float) $this->meter;
 
         if ($target > 0 && $actual >= $target) {

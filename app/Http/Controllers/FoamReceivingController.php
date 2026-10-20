@@ -7,6 +7,7 @@ use App\Models\FoamReceiving;
 use App\Models\ItemMaster;
 use App\Models\WarehouseFoam;
 use App\Services\WarehouseFoamStockService;
+use App\Support\PdfReport;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -247,14 +248,41 @@ class FoamReceivingController extends Controller
         ]);
     }
 
-    public function export(string $date): BinaryFileResponse
+    public function export(Request $request, string $date): BinaryFileResponse|JsonResponse
     {
         if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) ||
             ! checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4))) {
             abort(404);
         }
 
-        return Excel::download(new FoamReceivingExport($date), "foam-receiving-{$date}.xlsx");
+        $export = new FoamReceivingExport($date);
+
+        if ($request->boolean('preview')) {
+            return response()->json($export->preview());
+        }
+
+        return Excel::download($export, "foam-receiving-{$date}.xlsx");
+    }
+
+    public function exportPdf(string $date, PdfReport $pdf): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) ||
+            ! checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4))) {
+            abort(404);
+        }
+
+        $export = new FoamReceivingExport($date);
+        $rows = $pdf->mappedRows($export->query(), fn (FoamReceiving $receiving): array => $export->map($receiving));
+
+        return $pdf->stream('pdf.reports.foam-receiving', [
+            'filters' => ['date' => $date],
+            'rows' => $rows,
+            'summary' => [
+                'Jumlah data' => count($rows),
+                'Total roll' => array_sum(array_column($rows, 4)),
+                'Total qty foam' => array_sum(array_column($rows, 5)),
+            ],
+        ], 'Laporan Foam Receiving');
     }
 
     private function serializeItem(FoamReceiving $item): array

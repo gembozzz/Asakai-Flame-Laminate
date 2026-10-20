@@ -35,7 +35,13 @@ class ItemMasterController extends Controller
                 'backing',
                 'wip_code',
                 'foam_code',
+                'foam_alt',
+                'foam_width',
+                'scrim_code',
                 'scrim_width',
+                'id_setting',
+                'qty_roll',
+                'speed',
             ])
             ->latest();
 
@@ -64,16 +70,22 @@ class ItemMasterController extends Controller
     {
         $validateData = $request->validate([
             'id_barang' => 'required|string|max:50',
-            'customer' => 'required|string|max:255',
-            'model' => 'string|max:255',
-            'fabric' => 'string|max:255',
-            'color' => 'string|max:255',
-            'foam' => 'string|max:255',
-            'ft' => 'string|max:255',
-            'backing' => 'string|max:255',
-            'wip_code' => 'string|max:255',
+            'customer' => 'nullable|string|max:255',
+            'model' => 'nullable|string|max:255',
+            'fabric' => 'nullable|string|max:255',
+            'color' => 'nullable|string|max:255',
+            'foam' => 'nullable|string|max:255',
+            'ft' => 'nullable|string|max:255',
+            'backing' => 'nullable|string|max:255',
+            'wip_code' => 'nullable|string|max:255',
             'foam_code' => ['nullable', 'string', 'max:255'],
+            'foam_alt' => ['nullable', 'string', 'max:255', 'different:foam_code'],
+            'foam_width' => ['nullable', 'numeric', 'min:0'],
+            'scrim_code' => ['nullable', 'string', 'max:255'],
             'scrim_width' => ['nullable', 'numeric', 'min:0'],
+            'id_setting' => ['nullable', 'string', 'max:255'],
+            'qty_roll' => ['nullable', 'numeric', 'gt:0'],
+            'speed' => ['nullable', 'numeric', 'gt:0'],
         ]);
 
         ItemMaster::create($validateData);
@@ -104,16 +116,22 @@ class ItemMasterController extends Controller
     {
         $validateData = $request->validate([
             'id_barang' => 'required|string|max:50',
-            'customer' => 'required|string|max:255',
-            'model' => 'string|max:255',
-            'fabric' => 'required|string|max:255',
-            'color' => 'string|max:255',
-            'foam' => 'required|string|max:255',
-            'ft' => 'required|string|max:255',
-            'backing' => 'required|string|max:255',
-            'wip_code' => 'required|string|max:255',
+            'customer' => 'nullable|string|max:255',
+            'model' => 'nullable|string|max:255',
+            'fabric' => 'nullable|string|max:255',
+            'color' => 'nullable|string|max:255',
+            'foam' => 'nullable|string|max:255',
+            'ft' => 'nullable|string|max:255',
+            'backing' => 'nullable|string|max:255',
+            'wip_code' => 'nullable|string|max:255',
             'foam_code' => ['nullable', 'string', 'max:255'],
+            'foam_alt' => ['nullable', 'string', 'max:255', 'different:foam_code'],
+            'foam_width' => ['nullable', 'numeric', 'min:0'],
+            'scrim_code' => ['nullable', 'string', 'max:255'],
             'scrim_width' => ['nullable', 'numeric', 'min:0'],
+            'id_setting' => ['nullable', 'string', 'max:255'],
+            'qty_roll' => ['nullable', 'numeric', 'gt:0'],
+            'speed' => ['nullable', 'numeric', 'gt:0'],
         ]);
 
         $itemMaster->update($validateData);

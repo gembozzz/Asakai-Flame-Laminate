@@ -29,8 +29,23 @@ class ItemMaster extends Model
         'backing',
         'wip_code',
         'foam_code',
+        'foam_alt',
+        'foam_width',
+        'scrim_code',
         'scrim_width',
+        'id_setting',
+        'qty_roll',
+        'speed',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'foam_width' => 'double',
+            'qty_roll' => 'double',
+            'speed' => 'double',
+        ];
+    }
 
     public function internalRejects()
     {

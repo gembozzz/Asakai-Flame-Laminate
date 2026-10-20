@@ -17,7 +17,7 @@ return new class extends Migration
             $table->string('lot_foaming');
             $table->string('type_foam')->nullable();
             $table->string('size_foam');
-            $table->decimal('qty', 12, 3);
+            $table->double('qty');
             $table->string('location', 50)->nullable();
             $table->string('status')->default('in_stock');
             $table->timestamp('received_at');
@@ -34,7 +34,7 @@ return new class extends Migration
             ->orderBy('id')
             ->chunk(500, function ($receivings): void {
                 $now = now();
-                $rows = $receivings->map(fn (object $receiving): array => [
+                $rows = $receivings->map(fn(object $receiving): array => [
                     'foam_receiving_id' => $receiving->id,
                     'foam_code' => $receiving->foam_code,
                     'lot_looper' => $receiving->lot_looper,

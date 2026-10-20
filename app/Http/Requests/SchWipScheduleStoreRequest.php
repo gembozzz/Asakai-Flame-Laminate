@@ -35,6 +35,7 @@ class SchWipScheduleStoreRequest extends FormRequest
             $rules["$prefix.wip_type"] = ['required', 'in:REGULAR,TRIAL'];
             $rules["$prefix.wip_code"] = $trial ? ['nullable', 'string'] : ['required', 'string'];
             $rules["$prefix.foam_code"] = $trial ? ['required', 'string', 'max:255'] : ['nullable', 'string'];
+            $rules["$prefix.foam_alt"] = ['nullable', 'string', 'max:255', "different:$prefix.foam_code"];
             $rules["$prefix.type_foam"] = $trial ? ['required', 'string', 'max:255'] : ['nullable', 'string'];
             $rules["$prefix.roll"] = ['nullable', 'integer', 'min:0'];
             $rules["$prefix.meter"] = $trial
@@ -83,6 +84,9 @@ class SchWipScheduleStoreRequest extends FormRequest
             $messages["$prefix.foam_code.required"] = "Baris $line: Foam Code wajib diisi untuk TRIAL.";
             $messages["$prefix.foam_code.string"] = "Baris $line: Foam Code harus berupa teks.";
             $messages["$prefix.foam_code.max"] = "Baris $line: Foam Code terlalu panjang.";
+            $messages["$prefix.foam_alt.string"] = "Baris $line: Foam Alt harus berupa teks.";
+            $messages["$prefix.foam_alt.max"] = "Baris $line: Foam Alt maksimal 255 karakter.";
+            $messages["$prefix.foam_alt.different"] = "Baris $line: Foam Alt tidak boleh sama dengan Foam Code.";
             $messages["$prefix.type_foam.required"] = "Baris $line: Type Foam wajib diisi untuk TRIAL.";
             $messages["$prefix.type_foam.string"] = "Baris $line: Type Foam harus berupa teks.";
             $messages["$prefix.type_foam.max"] = "Baris $line: Type Foam terlalu panjang.";

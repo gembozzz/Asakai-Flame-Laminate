@@ -8,6 +8,7 @@ use App\Models\JoinFoamTrialUsage;
 use App\Models\WarehouseFoam;
 use App\Models\WarehouseFoamMovement;
 use App\Services\WarehouseFoamStockService;
+use App\Support\PdfReport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -259,6 +260,23 @@ class WarehouseFoamController extends Controller
         $filters = $this->validatedFilters($request);
 
         return Excel::download(new WarehouseFoamExport($filters), 'warehouse-foam.xlsx');
+    }
+
+    public function exportPdf(Request $request, PdfReport $pdf): \Symfony\Component\HttpFoundation\Response
+    {
+        $filters = $this->validatedFilters($request);
+        $export = new WarehouseFoamExport($filters);
+        $rows = $pdf->mappedRows($export->query(), fn (WarehouseFoam $foam): array => $export->map($foam));
+
+        return $pdf->stream('pdf.reports.warehouse-foam', [
+            'filters' => $filters,
+            'rows' => $rows,
+            'summary' => [
+                'Jumlah roll' => count($rows),
+                'Roll in stock' => count(array_filter($rows, fn (array $row): bool => $row[9] === 'In Stock')),
+                'Total qty sisa' => array_sum(array_column($rows, 5)),
+            ],
+        ], 'Laporan Warehouse Foam');
     }
 
     private function validatedFilters(Request $request): array

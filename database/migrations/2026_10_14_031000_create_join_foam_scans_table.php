@@ -15,7 +15,7 @@ return new class extends Migration
                 ->cascadeOnDelete();
             $table->string('barcode_raw')->unique();
             $table->string('foam_code_scan');
-            $table->decimal('aktual', 12, 3);
+            $table->double('aktual');
             $table->string('lot_produksi');
             $table->foreignId('scanned_by')->constrained('users');
             $table->timestamp('scanned_at');

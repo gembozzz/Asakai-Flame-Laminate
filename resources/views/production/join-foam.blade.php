@@ -144,8 +144,7 @@
         <header
             class="flex shrink-0 items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
             <div>
-                <h2 id="join-foam-history-title" class="text-lg font-semibold text-gray-800 dark:text-white/90">Riwayat
-                    Scan</h2>
+                <h2 id="join-foam-history-title" class="text-lg font-semibold text-gray-800 dark:text-white/90">Riwayat</h2>
                 <p id="join-foam-history-subtitle" class="mt-1 text-sm text-gray-500 dark:text-gray-400"></p>
             </div>
             <button id="close-join-foam-history" type="button" aria-label="Tutup riwayat scan"
@@ -156,24 +155,25 @@
             </button>
         </header>
         <div class="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
-            <div class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
-                <table class="w-full min-w-[42rem] text-left">
-                    <thead class="bg-gray-50 dark:bg-gray-800/50">
-                        <tr>
-                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Looper</th>
-                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming</th>
-                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Aktual (m)</th>
-                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Jam Scan</th>
-                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Aksi</th>
-                        </tr>
-                    </thead>
-                    <tbody id="join-foam-history-rows" class="divide-y divide-gray-100 dark:divide-gray-800"></tbody>
-                </table>
+            <div id="join-foam-scan-history-panel">
+                <div class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                    <table class="w-full min-w-[42rem] text-left">
+                        <thead class="bg-gray-50 dark:bg-gray-800/50">
+                            <tr>
+                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Looper</th>
+                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming</th>
+                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Aktual (m)</th>
+                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Jam Scan</th>
+                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="join-foam-history-rows" class="divide-y divide-gray-100 dark:divide-gray-800"></tbody>
+                    </table>
+                </div>
+                <p id="join-foam-history-empty" class="hidden py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                    Belum ada scan untuk baris WIP ini.</p>
             </div>
-            <p id="join-foam-history-empty" class="hidden py-6 text-center text-sm text-gray-500 dark:text-gray-400">
-                Belum ada scan untuk baris WIP ini.</p>
             <div id="join-foam-trial-history-panel" class="hidden">
-                <h3 class="mb-3 mt-6 text-sm font-semibold text-gray-800 dark:text-white/90">Riwayat Input Trial</h3>
                 <div class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
                     <table class="w-full min-w-[36rem] text-left">
                         <thead class="bg-gray-50 dark:bg-gray-800/50">
@@ -268,7 +268,9 @@
         const scanInput = document.getElementById('foam-barcode');
         const scanSubmit = document.getElementById('foam-scan-submit');
         const historyModal = document.getElementById('join-foam-history-modal');
+        const historyTitle = document.getElementById('join-foam-history-title');
         const historySubtitle = document.getElementById('join-foam-history-subtitle');
+        const scanHistoryPanel = document.getElementById('join-foam-scan-history-panel');
         const historyRows = document.getElementById('join-foam-history-rows');
         const historyEmpty = document.getElementById('join-foam-history-empty');
         const trialHistoryPanel = document.getElementById('join-foam-trial-history-panel');
@@ -295,8 +297,8 @@
         let dataTable = null;
         let historyItemId = null;
         let trialItemId = null;
-        let noticeTimeout = null;
         let focusAfterScanTimer = null;
+        let scanAudioContext = null;
 
         table.addEventListener('datatable:initialized', (event) => {
             dataTable = event.detail.dataTable;
@@ -363,12 +365,30 @@
         }
 
         function showNotice(message, type) {
-            window.clearTimeout(noticeTimeout);
+            const icon = type === 'success' ? 'success' : type === 'warning' ? 'warning' : 'error';
+            playNotificationSound(type);
+
+            if (window.Swal?.fire) {
+                window.Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon,
+                    title: message,
+                    showConfirmButton: false,
+                    timer: type === 'error' ? 5000 : 3500,
+                    timerProgressBar: true,
+                    width: 'min(28rem, calc(100vw - 2rem))',
+                });
+                return;
+            }
+
             notice.textContent = message;
             notice.className = type === 'success'
                 ? 'mb-5 rounded-lg border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-400'
-                : 'mb-5 rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400';
-            noticeTimeout = window.setTimeout(() => notice.classList.add('hidden'), 4500);
+                : type === 'warning'
+                    ? 'mb-5 rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-400'
+                    : 'mb-5 rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400';
+            notice.classList.remove('hidden');
         }
 
         function flashInput(type) {
@@ -376,6 +396,68 @@
             void scanInput.offsetWidth;
             scanInput.classList.add(type === 'success' ? 'join-foam-scan-success' : 'join-foam-scan-error');
             window.setTimeout(() => scanInput.classList.remove('join-foam-scan-success', 'join-foam-scan-error'), 1500);
+        }
+
+        function prepareScanAudio() {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) {
+                return;
+            }
+
+            try {
+                scanAudioContext ??= new AudioContextClass();
+                if (scanAudioContext.state === 'suspended') {
+                    scanAudioContext.resume().catch((error) => {
+                        console.warn('Audio scan Join Foam tidak dapat diaktifkan.', error);
+                    });
+                }
+            } catch (error) {
+                scanAudioContext = null;
+                console.warn('Audio scan Join Foam tidak tersedia.', error);
+            }
+        }
+
+        function playNotificationSound(type) {
+            prepareScanAudio();
+            if (!scanAudioContext) {
+                return;
+            }
+
+            const play = () => {
+                if (scanAudioContext.state !== 'running') {
+                    return;
+                }
+
+                const notes = type === 'success'
+                    ? [{ frequency: 880, delay: 0 }, { frequency: 1175, delay: 0.14 }]
+                    : [{ frequency: 220, delay: 0 }, { frequency: 165, delay: 0.18 }];
+                const start = scanAudioContext.currentTime;
+
+                notes.forEach(({ frequency, delay }) => {
+                    const oscillator = scanAudioContext.createOscillator();
+                    const gain = scanAudioContext.createGain();
+                    const noteStart = start + delay;
+
+                    oscillator.type = 'sine';
+                    oscillator.frequency.setValueAtTime(frequency, noteStart);
+                    gain.gain.setValueAtTime(0.0001, noteStart);
+                    gain.gain.exponentialRampToValueAtTime(0.12, noteStart + 0.015);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + 0.15);
+                    oscillator.connect(gain);
+                    gain.connect(scanAudioContext.destination);
+                    oscillator.start(noteStart);
+                    oscillator.stop(noteStart + 0.16);
+                });
+            };
+
+            if (scanAudioContext.state === 'running') {
+                play();
+                return;
+            }
+
+            scanAudioContext.resume().then(play).catch((error) => {
+                console.warn('Audio notifikasi Join Foam tidak dapat diputar.', error);
+            });
         }
 
         async function sendJson(url, method, payload) {
@@ -540,10 +622,16 @@
         }
 
         function renderHistory(item) {
+            const isTrial = item.wip_type === 'TRIAL';
+            historyTitle.textContent = isTrial ? 'Riwayat Input Trial' : 'Riwayat Scan';
+            scanHistoryPanel.classList.toggle('hidden', isTrial);
             historyRows.innerHTML = item.scans.map((scan) => `
                 <tr>
                     <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${escapeHtml(scan.lot_looper || '-')}</td>
-                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${escapeHtml(scan.lot_foaming || '-')}</td>
+                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">
+                        ${escapeHtml(scan.lot_foaming || '-')}
+                        ${scan.is_alt ? '<span class="ml-2 inline-flex rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">Alt</span>' : ''}
+                    </td>
                     <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${formatNumber(scan.aktual)}</td>
                     <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${escapeHtml(scan.scanned_at || '-')}</td>
                     <td class="px-4 py-3 text-sm">
@@ -554,7 +642,7 @@
                 </tr>
             `).join('');
             historyEmpty.classList.toggle('hidden', item.scans.length > 0);
-            trialHistoryPanel.classList.toggle('hidden', item.wip_type !== 'TRIAL');
+            trialHistoryPanel.classList.toggle('hidden', !isTrial);
             trialHistoryRows.innerHTML = item.trial_usages.map((usage) => `
                 <tr>
                     <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${escapeHtml(usage.created_at || '-')}</td>
@@ -569,7 +657,7 @@
 
         function openHistory(item) {
             historyItemId = Number(item.id);
-            historySubtitle.textContent = `${item.wip_code || '-'} · Foam Code ${item.foam_code || '-'}`;
+            historySubtitle.textContent = `${item.wip_code || '-'} · Foam Code ${item.foam_code || '-'}${item.foam_alt ? ` · Alt ${item.foam_alt}` : ''}`;
             renderHistory(item);
             historyModal.classList.remove('hidden');
             historyModal.classList.add('flex');

@@ -255,6 +255,13 @@ class RoleController extends Controller
                 'foam-receiving.scan',
                 'foam-receiving.delete',
             ],
+            'Scrim Receiving' => [
+                'scrim-receiving.view',
+                'scrim-receiving.create',
+                'scrim-receiving.edit',
+                'scrim-receiving.delete',
+                'scrim-receiving.export',
+            ],
             'Downtime' => [
                 'downtime.view',
                 'downtime.create',
@@ -272,6 +279,15 @@ class RoleController extends Controller
             'Warehouse Foam Summary' => [
                 'warehouse-foam-summary.view',
                 'warehouse-foam-summary.export',
+            ],
+            'Warehouse Scrim' => [
+                'warehouse-scrim.view',
+                'warehouse-scrim.update',
+                'warehouse-scrim.export',
+            ],
+            'Warehouse Scrim Summary' => [
+                'warehouse-scrim-summary.view',
+                'warehouse-scrim-summary.export',
             ],
         ];
     }

@@ -214,6 +214,10 @@
                 request()->routeIs('sch-prod', 'sch-wip.*') => 'PPIC',
                 request()->routeIs('join-foam', 'join-foam.*', 'join-wip', 'join-fabric', 'maketory') => 'Production',
                 request()->routeIs('foam-receiving.*') => 'Quality',
+                request()->routeIs('scrim-receiving.*') => 'Quality',
+                request()->routeIs('warehouse-scrim.summary.*') => 'Summary',
+                request()->routeIs('warehouse-scrim.index', 'warehouse-scrim.data', 'warehouse-scrim.update-location',
+                'warehouse-scrim.export') => 'Warehouse',
                 request()->routeIs('warehouse-foam.summary.*') => 'Summary',
                 request()->routeIs('warehouse-foam.*') => 'Warehouse',
                 request()->routeIs('role.index', 'user', 'backup.index', 'settings.version') => 'Setting',
@@ -734,10 +738,10 @@
                             @canany(['fabric-receiving.view', 'foam-receiving.view', 'scrim-receiving.view'])
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'Quality' ? '' : 'Quality')"
-                                    class="menu-item group {{ request()->routeIs('fabric-receiving', 'foam-receiving.index', 'scrim-receiving') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    class="menu-item group {{ request()->routeIs('fabric-receiving', 'foam-receiving.index', 'scrim-receiving.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
 
                                     <!-- Quality Icon -->
-                                    <svg class="{{ request()->routeIs('fabric-receiving', 'foam-receiving.index', 'scrim-receiving') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                    <svg class="{{ request()->routeIs('fabric-receiving', 'foam-receiving.index', 'scrim-receiving.*') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
                                         width="24" height="25" viewBox="0 0 24 25" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path fill-rule="evenodd" clip-rule="evenodd"
@@ -775,11 +779,14 @@
                                                 Foam Receiving
                                             </a>
                                             @endcan
+                                            @can('scrim-receiving.view')
+                                            <a href="{{ route('scrim-receiving.index') }}"
+                                                class="menu-item group {{ request()->routeIs('scrim-receiving.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Scrim Receiving
+                                            </a>
+                                            @endcan
                                             <a href="#" class="menu-item group">
                                                 Fabric Receiving
-                                            </a>
-                                            <a href="#" class="menu-item group">
-                                                Scrim Receiving
                                             </a>
                                         </li>
                                     </ul>
@@ -792,10 +799,10 @@
                             @canany(['warehouse-fabric.view', 'warehouse-foam.view', 'warehouse-scrim.view'])
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'Warehouse' ? '' : 'Warehouse')"
-                                    class="menu-item group {{ request()->routeIs('warehouse-foam.index', 'warehouse-foam.data', 'warehouse-foam.update-location', 'warehouse-foam.issue', 'warehouse-foam.undo-issue', 'warehouse-foam.export') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    class="menu-item group {{ request()->routeIs('warehouse-foam.index', 'warehouse-foam.data', 'warehouse-foam.update-location', 'warehouse-foam.issue', 'warehouse-foam.undo-issue', 'warehouse-foam.export', 'warehouse-scrim.index', 'warehouse-scrim.data', 'warehouse-scrim.update-location', 'warehouse-scrim.export') ? 'menu-item-active' : 'menu-item-inactive' }}">
 
                                     <!-- Warehouse Icon -->
-                                    <svg class="{{ request()->routeIs('warehouse-foam.index', 'warehouse-foam.data', 'warehouse-foam.update-location', 'warehouse-foam.issue', 'warehouse-foam.undo-issue', 'warehouse-foam.export') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                    <svg class="{{ request()->routeIs('warehouse-foam.index', 'warehouse-foam.data', 'warehouse-foam.update-location', 'warehouse-foam.issue', 'warehouse-foam.undo-issue', 'warehouse-foam.export', 'warehouse-scrim.index', 'warehouse-scrim.data', 'warehouse-scrim.update-location', 'warehouse-scrim.export') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
                                         width="24" height="24" viewBox="0 0 24 24" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path fill-rule="evenodd" clip-rule="evenodd"
@@ -834,11 +841,14 @@
                                                 Foam
                                             </a>
                                             @endcan
+                                            @can('warehouse-scrim.view')
+                                            <a href="{{ route('warehouse-scrim.index') }}"
+                                                class="menu-item group {{ request()->routeIs('warehouse-scrim.index') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Scrim
+                                            </a>
+                                            @endcan
                                             <a href="#" class="menu-item group">
                                                 Fabric
-                                            </a>
-                                            <a href="#" class="menu-item group">
-                                                Scrim
                                             </a>
                                         </li>
                                     </ul>
@@ -847,11 +857,11 @@
                             </li>
                             <!-- Menu Quality -->
                             @endcanany
-                            @canany(['warehouse-foam-summary.view'])
+                            @canany(['warehouse-foam-summary.view', 'warehouse-scrim-summary.view'])
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'Summary' ? '' : 'Summary')"
-                                    class="menu-item group {{ request()->routeIs('warehouse-foam.summary.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                    <svg class="{{ request()->routeIs('warehouse-foam.summary.*') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                    class="menu-item group {{ request()->routeIs('warehouse-foam.summary.*', 'warehouse-scrim.summary.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    <svg class="{{ request()->routeIs('warehouse-foam.summary.*', 'warehouse-scrim.summary.*') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
                                         width="24" height="24" viewBox="0 0 24 24" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path d="M4 19V5m0 14h16M8 15l3-4 3 2 5-6" stroke="currentColor"
@@ -877,6 +887,12 @@
                                             <a href="{{ route('warehouse-foam.summary.index') }}"
                                                 class="menu-item group {{ request()->routeIs('warehouse-foam.summary.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Foam Summary
+                                            </a>
+                                            @endcan
+                                            @can('warehouse-scrim-summary.view')
+                                            <a href="{{ route('warehouse-scrim.summary.index') }}"
+                                                class="menu-item group {{ request()->routeIs('warehouse-scrim.summary.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Scrim Summary
                                             </a>
                                             @endcan
                                         </li>
@@ -1127,7 +1143,8 @@
                         'outflow-defect',
                         'outflow-defect.*',
                         'internal-reject',
-                        'internal-reject.*'
+                        'internal-reject.*',
+                        'scrim-receiving.*'
                         );
                         @endphp
 

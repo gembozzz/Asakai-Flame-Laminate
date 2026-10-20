@@ -10,7 +10,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('warehouse_foams', function (Blueprint $table): void {
-            $table->decimal('qty_remaining', 10, 2)->default(0)->after('qty');
+            $table->double('qty_remaining', 10, 2)->default(0)->after('qty');
         });
 
         DB::table('warehouse_foams')->update([
@@ -25,9 +25,9 @@ return new class extends Migration
             $table->id();
             $table->foreignId('warehouse_foam_id')->constrained('warehouse_foams')->restrictOnDelete();
             $table->string('type', 20);
-            $table->decimal('qty', 10, 2);
-            $table->decimal('qty_before', 10, 2);
-            $table->decimal('qty_after', 10, 2);
+            $table->double('qty', 10, 2);
+            $table->double('qty_before', 10, 2);
+            $table->double('qty_after', 10, 2);
             $table->string('reference_type')->nullable();
             $table->unsignedBigInteger('reference_id')->nullable();
             $table->text('note')->nullable();

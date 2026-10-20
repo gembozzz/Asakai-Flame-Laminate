@@ -227,6 +227,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const query = queryString(filters);
         exportLink.href = query ? `${app.dataset.exportUrl}?${query}` : app.dataset.exportUrl;
+        const pdfLink = document.getElementById('warehouse-foam-pdf');
+        if (pdfLink) {
+            pdfLink.href = query ? `${pdfLink.dataset.reportPdfUrl}?${query}` : pdfLink.dataset.reportPdfUrl;
+        }
     }
 
     async function loadData() {

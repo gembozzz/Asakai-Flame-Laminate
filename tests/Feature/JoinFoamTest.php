@@ -35,6 +35,7 @@ class JoinFoamTest extends TestCase
             $table->string('id_barang')->primary();
             $table->string('wip_code')->nullable();
             $table->string('foam_code')->nullable();
+            $table->string('foam_alt')->nullable();
         });
 
         Schema::create('foam_receiving', function (Blueprint $table): void {
@@ -54,6 +55,7 @@ class JoinFoamTest extends TestCase
             $table->string('wip_type')->default('REGULAR');
             $table->string('wip_code')->nullable();
             $table->string('foam_code')->nullable();
+            $table->string('foam_alt')->nullable();
             $table->string('type_foam')->nullable();
             $table->decimal('qty_foam', 10, 2)->nullable();
             $table->unsignedInteger('roll')->nullable();
@@ -70,6 +72,7 @@ class JoinFoamTest extends TestCase
             $table->unsignedBigInteger('warehouse_foam_id')->nullable();
             $table->unsignedBigInteger('warehouse_foam_movement_id')->nullable();
             $table->string('foam_code_scan');
+            $table->boolean('is_alt')->default(false);
             $table->decimal('aktual', 12, 3);
             $table->string('lot_looper')->nullable();
             $table->string('lot_produksi');
@@ -221,7 +224,10 @@ class JoinFoamTest extends TestCase
             'Nilai aktual barcode tidak valid untuk scan tanpa receiving.',
             $actualResponse->getData(true)['message'],
         );
-        $this->assertSame('Foam code barcode tidak ada di jadwal ini.', $foamResponse->getData(true)['message']);
+        $this->assertSame(
+            'Foam code barcode tidak ada di jadwal ini (utama atau alternatif).',
+            $foamResponse->getData(true)['message'],
+        );
         $this->assertSame(0, JoinFoamScan::query()->count());
     }
 
@@ -253,9 +259,65 @@ class JoinFoamTest extends TestCase
             $this->scanRequest($item, 'K|A|FOAM-01|240|B|C|10|LOT0002'),
         );
 
-        $this->assertSame('Foam code barcode tidak ada di jadwal ini.', $mismatchResponse->getData(true)['message']);
+        $this->assertSame(
+            'Foam code barcode tidak ada di jadwal ini (utama atau alternatif).',
+            $mismatchResponse->getData(true)['message'],
+        );
         $this->assertSame('Target roll WIP belum diisi.', $targetResponse->getData(true)['message']);
         $this->assertSame(0, JoinFoamScan::query()->count());
+    }
+
+    public function test_scan_accepts_foam_alt_and_marks_the_scan_history_without_changing_barcode_value(): void
+    {
+        $item = $this->createWipItem([
+            'foam_code' => 'FOAM-MAIN',
+            'foam_alt' => 'FOAM-ALT',
+            'roll' => 2,
+        ]);
+        $barcode = 'K|GR60923566| foam-alt |240|GFGTK|240000X1450X3.1|120|0809261026';
+
+        $response = app(JoinFoamController::class)->scan($this->scanRequest($item, $barcode));
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertDatabaseHas('join_foam_scans', [
+            'wip_schedule_item_id' => $item->id,
+            'foam_code_scan' => ' foam-alt ',
+            'is_alt' => true,
+        ]);
+        $this->assertDatabaseHas('warehouse_foams', [
+            'foam_code' => 'foam-alt',
+            'qty_remaining' => 0,
+            'status' => 'issued',
+        ]);
+        $scan = $response->getData(true)['item']['scans'][0];
+        $this->assertTrue($scan['is_alt']);
+        $this->assertSame('FOAM-ALT', $response->getData(true)['item']['foam_alt']);
+    }
+
+    public function test_scan_does_not_use_item_master_foam_alt_after_schedule_snapshot_is_created(): void
+    {
+        $item = $this->createWipItem([
+            'foam_code' => 'FOAM-MAIN',
+            'foam_alt' => 'FOAM-SNAPSHOT',
+            'roll' => 2,
+        ]);
+        \DB::table('item_masters')->insert([
+            'id_barang' => 'ITEM-ALT',
+            'wip_code' => 'WIP-01',
+            'foam_code' => 'FOAM-MAIN',
+            'foam_alt' => 'FOAM-LIVE',
+        ]);
+        config()->set('warehouse.join_foam_require_receiving', false);
+
+        $snapshotResponse = app(JoinFoamController::class)->scan(
+            $this->scanRequest($item, 'K|A|FOAM-SNAPSHOT|240|B|C|10|LOT0001'),
+        );
+        $liveResponse = app(JoinFoamController::class)->scan(
+            $this->scanRequest($item, 'K|A|FOAM-LIVE|240|B|C|10|LOT0002'),
+        );
+
+        $this->assertSame(200, $snapshotResponse->getStatusCode());
+        $this->assertSame(422, $liveResponse->getStatusCode());
     }
 
     public function test_deleting_scan_recalculates_roll_and_meter_totals(): void
@@ -357,7 +419,7 @@ class JoinFoamTest extends TestCase
         );
 
         $this->assertSame(
-            'Foam code barcode tidak ada di jadwal ini.',
+            'Foam code barcode tidak ada di jadwal ini (utama atau alternatif).',
             $missingResponse->getData(true)['message'],
         );
     }
@@ -510,6 +572,7 @@ class JoinFoamTest extends TestCase
         return $header->items()->create(array_merge([
             'wip_code' => 'WIP-01',
             'foam_code' => 'FOAM-01',
+            'foam_alt' => null,
             'type_foam' => 'Foam Type',
             'roll' => 2,
             'meter' => 480,

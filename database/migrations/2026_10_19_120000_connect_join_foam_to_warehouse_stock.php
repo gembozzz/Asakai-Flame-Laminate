@@ -32,7 +32,7 @@ return new class extends Migration
             $table->foreignId('wip_schedule_item_id')
                 ->constrained('sch_wips')
                 ->restrictOnDelete();
-            $table->decimal('meter', 10, 2);
+            $table->double('meter');
             $table->foreignId('warehouse_foam_id')
                 ->nullable()
                 ->constrained('warehouse_foams')

@@ -56,6 +56,15 @@ const initializeDataTables = () => {
                     cell.classList.add('sticky', 'right-0', 'z-10', 'bg-white', 'dark:bg-gray-900');
                 },
             }));
+        const stickyLeftColumns = headers
+            .map((header, column) => ({ header, column }))
+            .filter(({ header }) => header.classList.contains('sticky') && header.classList.contains('left-0'))
+            .map(({ column }) => ({
+                targets: column,
+                createdCell(cell) {
+                    cell.classList.add('sticky', 'left-0', 'z-10', 'bg-white', 'dark:bg-gray-900');
+                },
+            }));
         const ajaxUrl = table.dataset.datatableAjax;
         const serverSide = Boolean(ajaxUrl);
         const pageLength = Number(table.dataset.datatablePageLength) || 10;
@@ -89,7 +98,7 @@ const initializeDataTables = () => {
                 bottomStart: 'info',
                 bottomEnd: 'paging',
             },
-            columnDefs: [...nonInteractiveColumns, ...stickyRightColumns],
+            columnDefs: [...nonInteractiveColumns, ...stickyLeftColumns, ...stickyRightColumns],
             language: {
                 emptyTable: 'Belum ada data untuk ditampilkan.',
                 info: 'Menampilkan _START_ sampai _END_ dari _TOTAL_ data',
@@ -155,7 +164,7 @@ const initializeWipPicker = async () => {
                 const row = tbody.insertRow();
                 row.classList.add('wip-picker-row');
 
-                [item.wip_code, item.foam_code, item.foam].forEach((value) => {
+                [item.wip_code, item.foam_code, item.foam_alt, item.foam].forEach((value) => {
                     const cell = row.insertCell();
                     cell.textContent = value ?? '';
                 });
@@ -195,7 +204,7 @@ const initializeWipPicker = async () => {
                     },
                 },
                 columnDefs: [{
-                    targets: 3,
+                    targets: 4,
                     orderable: false,
                     searchable: false,
                 }],

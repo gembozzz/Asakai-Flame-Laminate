@@ -43,7 +43,7 @@
                     Tambah Pencapaian Produksi
                 </button>
                 @endcan
-                <x-report-export-button :url="route('export.production-achievement')" />
+                <x-report-export-button :url="route('export.production-achievement')" :pdf-url="route('export.production-achievement.pdf')" />
             </div>
         </div>
         <div class="p-5 border-t border-gray-100 dark:border-gray-800 sm:p-6">

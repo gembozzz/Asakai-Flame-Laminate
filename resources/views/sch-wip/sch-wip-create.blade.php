@@ -63,6 +63,7 @@
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Tipe</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">WIP Code</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Foam Code</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Foam Alt</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Type Foam</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Qty Foam (Roll)</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Width (mm)</th>
@@ -125,6 +126,14 @@
                 class="f-foam_code schedule-wip-input--foam-code rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
                 readonly>
             <input type="hidden" class="locked-foam-code">
+        </td>
+        <td class="px-3 py-3 align-top">
+            <label class="sr-only">Foam Alt</label>
+            <input type="text" maxlength="255"
+                class="f-foam_alt h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:text-white/90"
+                placeholder="Foam Alt">
+            <input type="hidden" class="locked-foam-alt">
+            <p class="foam-alt-error mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-3 py-3"><input type="text"
                 class="f-type_foam schedule-wip-input--type-foam rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
@@ -206,6 +215,7 @@
                         <tr>
                             <th>WIP Code</th>
                             <th>Foam Code</th>
+                            <th>Foam Alt</th>
                             <th>Foam</th>
                             <th>Aksi</th>
                         </tr>
@@ -226,6 +236,7 @@
     document.body.appendChild(pickerModal);
     const sidebar = document.querySelector('.sidebar');
     const oldItems = @json(old('items', $rowItems ?? []));
+    const validationErrors = @json($errors->getMessages());
     const itemMasterUrl = @json(route('item-masters.show', ['wipCode' => '__WIP_CODE__']));
     let activeWipInput = null;
     let nextIndex = 0;
@@ -318,7 +329,7 @@
             const data = await response.json();
             input.value = data.wip_code ?? code;
 
-            ['foam_code', 'type_foam', 'qty_foam', 'width', 'thickness', 'scrim', 'scrim_width', 'wip_ft']
+            ['foam_code', 'foam_alt', 'type_foam', 'qty_foam', 'width', 'thickness', 'scrim', 'scrim_width', 'wip_ft']
                 .forEach((field) => {
                     tr.querySelector(`.f-${field}`).value = data[field] ?? '';
                 });
@@ -347,6 +358,8 @@
         tr.querySelector('.in-wip').name = `items[${index}][wip_code]`;
         tr.querySelector('.f-foam_code').name = `items[${index}][foam_code]`;
         tr.querySelector('.locked-foam-code').name = `items[${index}][foam_code]`;
+        tr.querySelector('.f-foam_alt').name = `items[${index}][foam_alt]`;
+        tr.querySelector('.locked-foam-alt').name = `items[${index}][foam_alt]`;
         tr.querySelector('.f-type_foam').name = `items[${index}][type_foam]`;
         tr.querySelector('.f-qty_foam').name = `items[${index}][qty_foam]`;
         tr.querySelector('.locked-qty-foam').name = `items[${index}][qty_foam]`;
@@ -366,6 +379,7 @@
         tr.querySelector('.in-actual').value = values.actual ?? '';
         tr.querySelector('.in-keterangan').value = values.keterangan ?? '';
         tr.querySelector('.f-foam_code').value = values.foam_code ?? '';
+        tr.querySelector('.f-foam_alt').value = values.foam_alt ?? '';
         tr.querySelector('.f-type_foam').value = values.type_foam ?? '';
         tr.querySelector('.f-qty_foam').value = values.qty_foam ?? '';
         tr.querySelector('.f-width').value = values.width ?? '';
@@ -376,6 +390,12 @@
         tr.dataset.hasScans = hasScans ? 'true' : 'false';
         tr.dataset.hasActivity = hasActivity ? 'true' : 'false';
         tr.dataset.wipType = rowType;
+        const foamAltError = (validationErrors[`items.${index}.foam_alt`] || [])[0];
+        if (foamAltError) {
+            const errorElement = tr.querySelector('.foam-alt-error');
+            errorElement.textContent = foamAltError;
+            errorElement.classList.remove('hidden');
+        }
 
         rows.appendChild(fragment);
         const addedRow = rows.lastElementChild;
@@ -389,6 +409,10 @@
             foamInput.disabled = true;
             addedRow.querySelector('.locked-foam-code').value = foamInput.value;
             addedRow.querySelector('.locked-foam-code').disabled = false;
+            const foamAltInput = addedRow.querySelector('.f-foam_alt');
+            foamAltInput.disabled = true;
+            addedRow.querySelector('.locked-foam-alt').value = foamAltInput.value;
+            addedRow.querySelector('.locked-foam-alt').disabled = false;
             const qtyInput = addedRow.querySelector('.f-qty_foam');
             qtyInput.disabled = true;
             addedRow.querySelector('.locked-qty-foam').value = qtyInput.value;
@@ -396,11 +420,12 @@
         } else {
             addedRow.querySelector('.locked-type').disabled = true;
             addedRow.querySelector('.locked-foam-code').disabled = true;
+            addedRow.querySelector('.locked-foam-alt').disabled = true;
             addedRow.querySelector('.locked-qty-foam').disabled = true;
         }
         if (rowType === 'TRIAL') {
             addedRow.querySelector('.in-wip').value = 'TRIAL';
-        } else if (values.wip_code && !hasScans) {
+        } else if (values.wip_code && !hasScans && !Object.prototype.hasOwnProperty.call(values, 'foam_alt')) {
             fillRow(addedRow);
         }
 
@@ -412,6 +437,7 @@
         const wipInput = tr.querySelector('.in-wip');
         const pickerButton = tr.querySelector('.btn-wip-picker');
         const foamCode = tr.querySelector('.f-foam_code');
+        const foamAlt = tr.querySelector('.f-foam_alt');
         const typeFoam = tr.querySelector('.f-type_foam');
         const qtyFoam = tr.querySelector('.f-qty_foam');
         const width = tr.querySelector('.f-width');
@@ -440,8 +466,10 @@
         });
         if (tr.dataset.hasActivity === 'true') {
             tr.querySelector('.locked-foam-code').value = foamCode.value;
+            tr.querySelector('.locked-foam-alt').value = foamAlt.value;
             tr.querySelector('.locked-qty-foam').value = qtyFoam.value;
         }
+        foamAlt.disabled = tr.dataset.hasActivity === 'true';
         roll.required = false;
         roll.min = '0';
         meter.required = isTrial;
@@ -458,7 +486,7 @@
             return true;
         }
 
-        return Array.from(tr.querySelectorAll('input:not(.in-id):not(.in-wip):not(.locked-type):not(.locked-foam-code)'))
+        return Array.from(tr.querySelectorAll('input:not(.in-id):not(.in-wip):not(.locked-type):not(.locked-foam-code):not(.locked-foam-alt)'))
             .some((field) => field.value.trim() !== '');
     }
 

@@ -123,11 +123,14 @@
                 <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Stok foam dikelompokkan berdasarkan kode, tipe, dan ukuran.</p>
             </div>
             @can('warehouse-foam-summary.export')
-            <a id="warehouse-foam-summary-export"
-                href="{{ route('warehouse-foam.summary.export') }}"
-                class="inline-flex h-10 shrink-0 items-center justify-center rounded-lg bg-success-500 px-4 text-sm font-medium text-white shadow-theme-xs transition hover:bg-success-600">
-                Print Excel
-            </a>
+            <div class="flex shrink-0 items-center gap-2">
+                <a id="warehouse-foam-summary-export"
+                    href="{{ route('warehouse-foam.summary.export') }}"
+                    class="inline-flex h-10 shrink-0 items-center justify-center rounded-lg bg-success-500 px-4 text-sm font-medium text-white shadow-theme-xs transition hover:bg-success-600">
+                    Print Excel
+                </a>
+                <x-report-pdf-button id="warehouse-foam-summary-pdf" :url="route('warehouse-foam.summary.pdf')" />
+            </div>
             @endcan
         </div>
         <div class="warehouse-foam-table-scroll min-w-0">

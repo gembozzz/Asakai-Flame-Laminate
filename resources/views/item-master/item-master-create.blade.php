@@ -13,7 +13,13 @@
     backing: @js(old('backing', '')),
     wipCode: @js(old('wip_code', '')),
     foamCode: @js(old('foam_code', '')),
+    foamAlt: @js(old('foam_alt', '')),
+    foamWidth: @js(old('foam_width', '')),
+    scrimCode: @js(old('scrim_code', '')),
     scrimWidth: @js(old('scrim_width', '')),
+    idSetting: @js(old('id_setting', '')),
+    qtyRoll: @js(old('qty_roll', '')),
+    speed: @js(old('speed', '')),
 
     resetForm() {
         this.idBarang = '';
@@ -26,7 +32,13 @@
         this.backing = '';
         this.wipCode = '';
         this.foamCode = '';
+        this.foamAlt = '';
+        this.foamWidth = '';
+        this.scrimCode = '';
         this.scrimWidth = '';
+        this.idSetting = '';
+        this.qtyRoll = '';
+        this.speed = '';
     },
 
     openCreateItemMaster() {
@@ -126,7 +138,7 @@
                                     </label>
 
                                     <input id="create-item-master-customer" name="customer" type="text"
-                                        x-model="customer" required autocomplete="off" placeholder="Masukkan customer"
+                                        x-model="customer" autocomplete="off" placeholder="Masukkan customer"
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
 
                                     @error('customer')
@@ -145,7 +157,7 @@
                                     </label>
 
                                     <input id="create-item-master-model" name="model" type="text" x-model="model"
-                                        required autocomplete="off" placeholder="Masukkan model"
+                                        autocomplete="off" placeholder="Masukkan model"
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
 
                                     @error('model')
@@ -292,6 +304,49 @@
                                     @enderror
                                 </div>
 
+                                {{-- FOAM ALT --}}
+                                <div>
+                                    <label for="create-item-master-foam-alt"
+                                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                        Foam Alt
+                                    </label>
+                                    <input id="create-item-master-foam-alt" name="foam_alt" type="text"
+                                        x-model="foamAlt" autocomplete="off" placeholder="Masukkan foam alternatif"
+                                        class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
+                                    @error('foam_alt')
+                                    <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                                    @enderror
+                                </div>
+
+                                {{-- FOAM WIDTH --}}
+                                <div>
+                                    <label for="create-item-master-foam-width"
+                                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                        Foam Width
+                                    </label>
+                                    <input id="create-item-master-foam-width" name="foam_width" type="number"
+                                        min="0" step="any" x-model="foamWidth" autocomplete="off"
+                                        placeholder="Masukkan foam width"
+                                        class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
+                                    @error('foam_width')
+                                    <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                                    @enderror
+                                </div>
+
+                                {{-- SCRIM CODE --}}
+                                <div>
+                                    <label for="create-item-master-scrim-code"
+                                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                        Scrim Code
+                                    </label>
+                                    <input id="create-item-master-scrim-code" name="scrim_code" type="text"
+                                        x-model="scrimCode" autocomplete="off" placeholder="Masukkan scrim code"
+                                        class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
+                                    @error('scrim_code')
+                                    <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                                    @enderror
+                                </div>
+
                                 {{-- SCRIM WIDTH --}}
                                 <div>
                                     <label for="create-item-master-scrim-width"
@@ -308,6 +363,50 @@
                                     <p class="mt-1.5 text-xs text-error-500">
                                         {{ $message }}
                                     </p>
+                                    @enderror
+                                </div>
+
+                                {{-- ID SETTING --}}
+                                <div>
+                                    <label for="create-item-master-id-setting"
+                                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                        Id Settings
+                                    </label>
+                                    <input id="create-item-master-id-setting" name="id_setting" type="text"
+                                        x-model="idSetting" autocomplete="off" placeholder="Masukkan Id Settings"
+                                        class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
+                                    @error('id_setting')
+                                    <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                                    @enderror
+                                </div>
+
+                                {{-- QTY PER ROLL --}}
+                                <div>
+                                    <label for="create-item-master-qty-roll"
+                                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                        Qty/Roll (mtr)
+                                    </label>
+                                    <input id="create-item-master-qty-roll" name="qty_roll" type="number"
+                                        min="0.01" step="any" x-model="qtyRoll" autocomplete="off"
+                                        placeholder="Masukkan Qty/Roll"
+                                        class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
+                                    @error('qty_roll')
+                                    <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                                    @enderror
+                                </div>
+
+                                {{-- SPEED --}}
+                                <div>
+                                    <label for="create-item-master-speed"
+                                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                        Speed
+                                    </label>
+                                    <input id="create-item-master-speed" name="speed" type="number"
+                                        min="0.01" step="any" x-model="speed" autocomplete="off"
+                                        placeholder="Masukkan speed"
+                                        class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
+                                    @error('speed')
+                                    <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
                                     @enderror
                                 </div>
 

@@ -1,6 +1,7 @@
 import './bootstrap';
 import './data-tables';
 import './report-excel-download';
+import './scrim-receiving-form';
 
 import './alpine';
 

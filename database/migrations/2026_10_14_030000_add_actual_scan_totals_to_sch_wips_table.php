@@ -16,7 +16,7 @@ return new class extends Migration
 
         if (! Schema::hasColumn('sch_wips', 'actual_meter')) {
             Schema::table('sch_wips', function (Blueprint $table): void {
-                $table->decimal('actual_meter', 12, 3)->default(0);
+                $table->double('actual_meter')->default(0);
             });
         }
     }

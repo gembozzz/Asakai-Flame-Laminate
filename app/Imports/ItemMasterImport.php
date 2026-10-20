@@ -32,7 +32,13 @@ class ItemMasterImport implements SkipsEmptyRows, ToCollection, WithHeadingRow, 
                     'backing' => $this->clean($row['backing'] ?? null),
                     'wip_code' => $this->clean($row['wip_code'] ?? null),
                     'foam_code' => $this->clean($row['foam_code'] ?? null),
+                    'foam_alt' => $this->clean($row['foam_alt'] ?? null),
+                    'foam_width' => $this->clean($row['foam_width'] ?? null),
+                    'scrim_code' => $this->clean($row['scrim_code'] ?? null),
                     'scrim_width' => $this->clean($row['scrim_width'] ?? null),
+                    'id_setting' => $this->clean($row['id_settings'] ?? $row['id_setting'] ?? null),
+                    'qty_roll' => $this->clean($row['qtyroll_mtr'] ?? $row['qty_roll_mtr'] ?? $row['qty_roll'] ?? null),
+                    'speed' => $this->clean($row['speed'] ?? null),
                 ]
             );
 
@@ -50,7 +56,24 @@ class ItemMasterImport implements SkipsEmptyRows, ToCollection, WithHeadingRow, 
             'customer' => ['required'],
             'model' => ['nullable', 'string', 'max:255'],
             'foam_code' => ['nullable', 'string', 'max:255'],
+            'foam_alt' => ['nullable', 'string', 'max:255', 'different:foam_code'],
+            'foam_width' => ['nullable', 'numeric', 'min:0'],
+            'scrim_code' => ['nullable', 'string', 'max:255'],
             'scrim_width' => ['nullable', 'numeric', 'min:0'],
+            'id_settings' => ['nullable', function ($attribute, $value, $fail): void {
+                if (strlen((string) $value) > 255) {
+                    $fail('The id settings field must not be greater than 255 characters.');
+                }
+            }],
+            'id_setting' => ['nullable', function ($attribute, $value, $fail): void {
+                if (strlen((string) $value) > 255) {
+                    $fail('The id setting field must not be greater than 255 characters.');
+                }
+            }],
+            'qtyroll_mtr' => ['nullable', 'numeric', 'gt:0'],
+            'qty_roll_mtr' => ['nullable', 'numeric', 'gt:0'],
+            'qty_roll' => ['nullable', 'numeric', 'gt:0'],
+            'speed' => ['nullable', 'numeric', 'gt:0'],
         ];
     }
 

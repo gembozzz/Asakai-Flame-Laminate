@@ -17,10 +17,13 @@ use App\Http\Controllers\ReportExportController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SchProdController;
 use App\Http\Controllers\SchWipController;
+use App\Http\Controllers\ScrimReceivingController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VersionController;
 use App\Http\Controllers\WarehouseFoamController;
 use App\Http\Controllers\WarehouseFoamSummaryController;
+use App\Http\Controllers\WarehouseScrimController;
+use App\Http\Controllers\WarehouseScrimSummaryController;
 use App\Http\Controllers\WorkAccidentController;
 use Illuminate\Support\Facades\Route;
 
@@ -64,18 +67,33 @@ Route::middleware('auth')->group(function () {
     Route::get('/export/quality-internal', [ReportExportController::class, 'qualityInternal'])
         ->middleware('permission:internal-reject.view')
         ->name('export.quality-internal');
+    Route::get('/export/quality-internal/pdf', [ReportExportController::class, 'qualityInternalPdf'])
+        ->middleware('permission:internal-reject.view')
+        ->name('export.quality-internal.pdf');
     Route::get('/export/quality-external', [ReportExportController::class, 'qualityExternal'])
         ->middleware('permission:outflow-defect.view')
         ->name('export.quality-external');
+    Route::get('/export/quality-external/pdf', [ReportExportController::class, 'qualityExternalPdf'])
+        ->middleware('permission:outflow-defect.view')
+        ->name('export.quality-external.pdf');
     Route::get('/export/production-achievement', [ReportExportController::class, 'productionAchievement'])
         ->middleware('permission:prod-achiev.view')
         ->name('export.production-achievement');
+    Route::get('/export/production-achievement/pdf', [ReportExportController::class, 'productionAchievementPdf'])
+        ->middleware('permission:prod-achiev.view')
+        ->name('export.production-achievement.pdf');
     Route::get('/export/downtime', [ReportExportController::class, 'downtime'])
         ->middleware('permission:downtime.view')
         ->name('export.downtime');
+    Route::get('/export/downtime/pdf', [ReportExportController::class, 'downtimePdf'])
+        ->middleware('permission:downtime.view')
+        ->name('export.downtime.pdf');
     Route::get('/export/attendance', [ReportExportController::class, 'attendance'])
         ->middleware('permission:attendance.view')
         ->name('export.attendance');
+    Route::get('/export/attendance/pdf', [ReportExportController::class, 'attendancePdf'])
+        ->middleware('permission:attendance.view')
+        ->name('export.attendance.pdf');
 
     // user
     Route::get('/user', [UserController::class, 'index'])->middleware('permission:user.view')->name('user');
@@ -152,6 +170,7 @@ Route::middleware('auth')->group(function () {
 
     // reject internal
     Route::get('/internal-reject', [InternalRejectController::class, 'index'])->middleware('permission:internal-reject.view')->name('internal-reject');
+    Route::get('/internal-reject/data', [InternalRejectController::class, 'data'])->middleware('permission:internal-reject.view')->name('internal-reject.data');
     Route::get('/internal-reject/create', [InternalRejectController::class, 'create'])->middleware('permission:internal-reject.create')->name('internal-reject.create');
     Route::post('/internal-reject', [InternalRejectController::class, 'store'])->middleware('permission:internal-reject.create')->name('internal-reject.store');
     Route::get('/internal-reject/{internalReject}/edit', [InternalRejectController::class, 'edit'])->middleware('permission:internal-reject.edit')->name('internal-reject.edit');
@@ -171,6 +190,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/sch-wip/create', [SchWipController::class, 'create'])->middleware('permission:sch-wip.create')->name('sch-wip.create');
     Route::post('/sch-wip', [SchWipController::class, 'store'])->middleware('permission:sch-wip.create')->name('sch-wip.store');
     Route::get('/sch-wip/{header}/export', [SchWipController::class, 'export'])->middleware('permission:sch-wip.view')->where('header', 'wip-\d{6}')->name('sch-wip.export');
+    Route::get('/sch-wip/{header}/pdf', [SchWipController::class, 'exportPdf'])->middleware('permission:sch-wip.view')->where('header', 'wip-\d{6}')->name('sch-wip.pdf');
     Route::delete('/sch-wip/schedule/{header}', [SchWipController::class, 'destroySchedule'])->middleware('permission:sch-wip.delete')->where('header', 'wip-\d{6}')->name('sch-wip.schedule.destroy');
     Route::get('/sch-wip/schedule/{header}/edit', [SchWipController::class, 'editSchedule'])->middleware('permission:sch-wip.edit')->where('header', 'wip-\d{6}')->name('sch-wip.schedule.edit');
     Route::put('/sch-wip/schedule/{header}', [SchWipController::class, 'updateSchedule'])->middleware('permission:sch-wip.edit')->where('header', 'wip-\d{6}')->name('sch-wip.schedule.update');
@@ -194,7 +214,17 @@ Route::middleware('auth')->group(function () {
     Route::get('/foam-receiving/data', [FoamReceivingController::class, 'data'])->middleware('permission:foam-receiving.view')->name('foam-receiving.data');
     Route::post('/foam-receiving/scan', [FoamReceivingController::class, 'scan'])->middleware('permission:foam-receiving.scan')->name('foam-receiving.scan');
     Route::get('/foam-receiving/export/{date}', [FoamReceivingController::class, 'export'])->middleware('permission:foam-receiving.view')->where('date', '\d{4}-\d{2}-\d{2}')->name('foam-receiving.export');
+    Route::get('/foam-receiving/export/{date}/pdf', [FoamReceivingController::class, 'exportPdf'])->middleware('permission:foam-receiving.view')->where('date', '\d{4}-\d{2}-\d{2}')->name('foam-receiving.pdf');
     Route::delete('/foam-receiving/{id}', [FoamReceivingController::class, 'destroy'])->middleware('permission:foam-receiving.delete')->whereNumber('id')->name('foam-receiving.destroy');
+    Route::prefix('scrim-receiving')->name('scrim-receiving.')->group(function (): void {
+        Route::get('/', [ScrimReceivingController::class, 'index'])->middleware('permission:scrim-receiving.view')->name('index');
+        Route::get('/item-master-search', [ScrimReceivingController::class, 'itemMasterSearch'])->middleware('permission:scrim-receiving.create|scrim-receiving.edit')->name('item-master-search');
+        Route::post('/', [ScrimReceivingController::class, 'store'])->middleware('permission:scrim-receiving.create')->name('store');
+        Route::put('/{id}', [ScrimReceivingController::class, 'update'])->middleware('permission:scrim-receiving.edit')->whereNumber('id')->name('update');
+        Route::delete('/{id}', [ScrimReceivingController::class, 'destroy'])->middleware('permission:scrim-receiving.delete')->whereNumber('id')->name('destroy');
+        Route::get('/export', [ScrimReceivingController::class, 'export'])->middleware('permission:scrim-receiving.export')->name('export');
+        Route::get('/export/pdf', [ScrimReceivingController::class, 'exportPdf'])->middleware('permission:scrim-receiving.export')->name('pdf');
+    });
     Route::prefix('warehouse-foam')->name('warehouse-foam.')->group(function (): void {
         Route::get('/', [WarehouseFoamController::class, 'index'])->middleware('permission:warehouse-foam.view')->name('index');
         Route::get('/data', [WarehouseFoamController::class, 'data'])->middleware('permission:warehouse-foam.view')->name('data');
@@ -203,12 +233,28 @@ Route::middleware('auth')->group(function () {
         Route::post('/{id}/issue', [WarehouseFoamController::class, 'issue'])->middleware('permission:warehouse-foam.issue')->whereNumber('id')->name('issue');
         Route::post('/{id}/undo-issue', [WarehouseFoamController::class, 'undoIssue'])->middleware('permission:warehouse-foam.undo-issue')->whereNumber('id')->name('undo-issue');
         Route::get('/export', [WarehouseFoamController::class, 'export'])->middleware('permission:warehouse-foam.export')->name('export');
+        Route::get('/export/pdf', [WarehouseFoamController::class, 'exportPdf'])->middleware('permission:warehouse-foam.export')->name('pdf');
     });
     Route::prefix('warehouse-foam/summary')->name('warehouse-foam.summary.')->group(function (): void {
         Route::get('/', [WarehouseFoamSummaryController::class, 'index'])->middleware('permission:warehouse-foam-summary.view')->name('index');
         Route::get('/data', [WarehouseFoamSummaryController::class, 'data'])->middleware('permission:warehouse-foam-summary.view')->name('data');
         Route::get('/detail', [WarehouseFoamSummaryController::class, 'detail'])->middleware('permission:warehouse-foam-summary.view')->name('detail');
         Route::get('/export', [WarehouseFoamSummaryController::class, 'export'])->middleware('permission:warehouse-foam-summary.export')->name('export');
+        Route::get('/export/pdf', [WarehouseFoamSummaryController::class, 'exportPdf'])->middleware('permission:warehouse-foam-summary.export')->name('pdf');
+    });
+    Route::prefix('warehouse-scrim')->name('warehouse-scrim.')->group(function (): void {
+        Route::get('/', [WarehouseScrimController::class, 'index'])->middleware('permission:warehouse-scrim.view')->name('index');
+        Route::get('/data', [WarehouseScrimController::class, 'data'])->middleware('permission:warehouse-scrim.view')->name('data');
+        Route::put('/{id}/location', [WarehouseScrimController::class, 'updateLocation'])->middleware('permission:warehouse-scrim.update')->whereNumber('id')->name('update-location');
+        Route::get('/export', [WarehouseScrimController::class, 'export'])->middleware('permission:warehouse-scrim.export')->name('export');
+        Route::get('/export/pdf', [WarehouseScrimController::class, 'exportPdf'])->middleware('permission:warehouse-scrim.export')->name('pdf');
+    });
+    Route::prefix('warehouse-scrim/summary')->name('warehouse-scrim.summary.')->group(function (): void {
+        Route::get('/', [WarehouseScrimSummaryController::class, 'index'])->middleware('permission:warehouse-scrim-summary.view')->name('index');
+        Route::get('/data', [WarehouseScrimSummaryController::class, 'data'])->middleware('permission:warehouse-scrim-summary.view')->name('data');
+        Route::get('/detail', [WarehouseScrimSummaryController::class, 'detail'])->middleware('permission:warehouse-scrim-summary.view')->name('detail');
+        Route::get('/export', [WarehouseScrimSummaryController::class, 'export'])->middleware('permission:warehouse-scrim-summary.export')->name('export');
+        Route::get('/export/pdf', [WarehouseScrimSummaryController::class, 'exportPdf'])->middleware('permission:warehouse-scrim-summary.export')->name('pdf');
     });
     // join-wip
     Route::get('/join-wip', [SchWipController::class, 'index'])->middleware('permission:join-wip.view')->name('join-wip');

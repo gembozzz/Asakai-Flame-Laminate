@@ -41,7 +41,7 @@
                         Tambah Downtime
                     </button>
                     @endcan
-                    <x-report-export-button :url="route('export.downtime')" />
+                    <x-report-export-button :url="route('export.downtime')" :pdf-url="route('export.downtime.pdf')" />
                 </div>
             </div>
             <div class="border-t border-gray-100 p-5 dark:border-gray-800 sm:p-6">

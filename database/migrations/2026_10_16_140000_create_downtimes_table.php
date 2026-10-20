@@ -22,7 +22,7 @@ return new class extends Migration
             $table->enum('status', [Downtime::STATUS_PENDING, Downtime::STATUS_RESOLVED])
                 ->default(Downtime::STATUS_PENDING);
             $table->text('action_taken')->nullable();
-            $table->decimal('loss_meter', 12, 2)->nullable();
+            $table->double('loss_meter')->nullable();
             $table->foreignId('reported_by')->constrained('users')->restrictOnDelete();
             $table->timestamps();
             $table->softDeletes();

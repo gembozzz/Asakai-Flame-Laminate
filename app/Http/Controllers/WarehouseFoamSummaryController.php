@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Exports\WarehouseFoamSummaryExport;
 use App\Models\WarehouseFoam;
+use App\Exports\WarehouseFoamSummarySheet;
+use App\Exports\WarehouseFoamSummaryLotsSheet;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -11,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use App\Support\PdfReport;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -98,6 +101,28 @@ class WarehouseFoamSummaryController extends Controller
             new WarehouseFoamSummaryExport($filters),
             'warehouse-foam-summary.xlsx',
         );
+    }
+
+    public function exportPdf(Request $request, PdfReport $pdf): \Symfony\Component\HttpFoundation\Response
+    {
+        $filters = $this->validatedFilters($request);
+        $summarySheet = new WarehouseFoamSummarySheet($filters);
+        $lotsSheet = new WarehouseFoamSummaryLotsSheet($filters);
+        $summaryRows = $pdf->mappedRows($summarySheet->query(), fn (object $row): array => $summarySheet->map($row));
+        $lotRows = $pdf->mappedRows($lotsSheet->query(), fn (object $row): array => $lotsSheet->map($row));
+        $pdf->assertRowCount(count($summaryRows) + count($lotRows));
+
+        return $pdf->stream('pdf.reports.warehouse-foam-summary', [
+            'filters' => $filters,
+            'rows' => $summaryRows,
+            'lotRows' => $lotRows,
+            'summary' => [
+                'Jenis foam' => count(array_filter($summaryRows, fn (array $row): bool => (int) $row[5] > 0)),
+                'Total roll in stock' => array_sum(array_column($summaryRows, 5)),
+                'Total roll sisa' => array_sum(array_column($summaryRows, 6)),
+                'Total qty in stock' => array_sum(array_column($summaryRows, 7)),
+            ],
+        ], 'Laporan Warehouse Foam Summary');
     }
 
     private function validatedFilters(Request $request): array

@@ -13,7 +13,7 @@ return new class extends Migration
             $table->string('barcode_raw')->unique();
             $table->string('foam_code')->index();
             $table->string('type_foam')->nullable();
-            $table->decimal('qty_foam', 12, 3);
+            $table->double('qty_foam');
             $table->string('size_foam');
             $table->string('lot_production');
             $table->date('receiving_date')->index();

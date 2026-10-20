@@ -5,7 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Employee;
 use App\Models\InternalReject;
 use App\Models\ItemMaster;
+use App\Services\ImageUploadException;
 use App\Services\ImageUploadService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -21,20 +24,6 @@ class InternalRejectController extends Controller
             'start_date' => ['nullable', 'date'],
             'end_date'   => ['nullable', 'date', 'after_or_equal:start_date'],
         ]);
-
-        $start = $request->input('start_date');
-        $end   = $request->input('end_date');
-
-        $internalRejects = InternalReject::with('employee', 'itemMaster', 'photos')
-            ->when($start && $end, fn($q) =>
-            $q->whereDate('finding_date', '>=', $start)
-                ->whereDate('finding_date', '<=', $end))
-            ->when($start && !$end, fn($q) =>
-            $q->whereDate('finding_date', $start))
-            ->when(!$start && $end, fn($q) =>
-            $q->whereDate('finding_date', $end))
-            ->latest('finding_date')
-            ->get();
 
         $employees = Employee::orderBy('employee_name')->get([
             'id',
@@ -55,7 +44,181 @@ class InternalRejectController extends Controller
             'backing',
             'wip_code',
         ]);
-        return view('internal-reject.internal-reject', compact('internalRejects', 'employees', 'itemMasters'));
+        $internalRejectLookups = [
+            'employees' => $employees->map(fn (Employee $employee): array => [
+                'id' => $employee->id,
+                'nik' => $employee->nik,
+                'employee_name' => $employee->employee_name,
+                'departement' => $employee->departement,
+                'employee_photo' => $employee->employee_photo,
+            ])->values(),
+            'itemMasters' => $itemMasters->map(function (ItemMaster $item): array {
+                $createLabel = collect([
+                    $item->customer,
+                    $item->model,
+                    $item->fabric,
+                    $item->color,
+                    $item->foam,
+                    $item->ft,
+                    $item->backing,
+                    $item->wip_code,
+                ])->filter()->implode(' | ');
+                $editLabel = collect([
+                    $item->customer,
+                    $item->model,
+                    $item->fabric,
+                    $item->color,
+                    $item->wip_code,
+                ])->filter()->implode(' | ');
+
+                return [
+                    'id_barang' => $item->id_barang,
+                    'customer' => $item->customer,
+                    'model' => $item->model,
+                    'fabric' => $item->fabric,
+                    'color' => $item->color,
+                    'foam' => $item->foam,
+                    'ft' => $item->ft,
+                    'backing' => $item->backing,
+                    'wip_code' => $item->wip_code,
+                    'label' => $createLabel,
+                    'editLabel' => $editLabel,
+                    'search' => strtolower(
+                        $item->id_barang . ' ' . $createLabel . ' ' . $item->foam . ' ' . $item->ft . ' ' . $item->backing,
+                    ),
+                ];
+            })->values(),
+        ];
+        $internalRejects = collect();
+
+        return view('internal-reject.internal-reject', compact(
+            'internalRejects',
+            'employees',
+            'itemMasters',
+            'internalRejectLookups',
+        ));
+    }
+
+    public function data(Request $request, ImageUploadService $images): JsonResponse
+    {
+        $request->validate([
+            'draw' => ['nullable', 'integer', 'min:0'],
+            'start' => ['nullable', 'integer', 'min:0'],
+            'length' => ['nullable', 'integer', 'min:-1'],
+            'search.value' => ['nullable', 'string', 'max:200'],
+            'order' => ['nullable', 'array'],
+            'order.*.column' => ['required_with:order', 'integer', 'min:0', 'max:11'],
+            'order.*.dir' => ['required_with:order', 'in:asc,desc'],
+            'start_date' => ['nullable', 'date'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+        ]);
+
+        $start = $request->input('start_date');
+        $end = $request->input('end_date');
+        $baseQuery = InternalReject::query()
+            ->when($start && $end, fn (Builder $query) => $query->whereDate('finding_date', '>=', $start)->whereDate('finding_date', '<=', $end))
+            ->when($start && ! $end, fn (Builder $query) => $query->whereDate('finding_date', $start))
+            ->when(! $start && $end, fn (Builder $query) => $query->whereDate('finding_date', $end));
+        $recordsTotal = (clone $baseQuery)->count('internal_rejects.id');
+
+        $filteredQuery = clone $baseQuery;
+        $search = trim((string) $request->input('search.value', ''));
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $filteredQuery->where(function (Builder $query) use ($like): void {
+                $query
+                    ->where('internal_rejects.lot_production', 'like', $like)
+                    ->orWhere('internal_rejects.finding_date', 'like', $like)
+                    ->orWhere('internal_rejects.defect_type', 'like', $like)
+                    ->orWhereRaw('CAST(internal_rejects.defect_qty AS CHAR) LIKE ?', [$like])
+                    ->orWhereHas('employee', fn (Builder $employeeQuery) => $employeeQuery->where('employee_name', 'like', $like))
+                    ->orWhereHas('itemMaster', function (Builder $itemQuery) use ($like): void {
+                        $itemQuery
+                            ->where('id_barang', 'like', $like)
+                            ->orWhere('customer', 'like', $like)
+                            ->orWhere('model', 'like', $like)
+                            ->orWhere('fabric', 'like', $like);
+                    });
+            });
+        }
+        $recordsFiltered = (clone $filteredQuery)->count('internal_rejects.id');
+
+        $sortableColumns = [
+            1 => 'internal_rejects.lot_production',
+            2 => 'internal_rejects.finding_date',
+            4 => 'internal_rejects.id_barang',
+            8 => 'internal_rejects.defect_type',
+            9 => 'internal_rejects.defect_qty',
+        ];
+        $orders = $request->input('order', []);
+        $ordered = false;
+        foreach ($orders as $order) {
+            $column = (int) ($order['column'] ?? -1);
+            $direction = ($order['dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
+
+            if (isset($sortableColumns[$column])) {
+                $filteredQuery->orderBy($sortableColumns[$column], $direction);
+                $ordered = true;
+            } elseif ($column === 3) {
+                $filteredQuery->orderBy(
+                    Employee::query()
+                        ->select('employee_name')
+                        ->whereColumn('employees.id', 'internal_rejects.employee_id'),
+                    $direction,
+                );
+                $ordered = true;
+            } elseif (in_array($column, [5, 6, 7], true)) {
+                $itemColumn = [5 => 'customer', 6 => 'model', 7 => 'fabric'][$column];
+                $filteredQuery->orderBy(
+                    ItemMaster::query()
+                        ->select($itemColumn)
+                        ->whereColumn('item_masters.id_barang', 'internal_rejects.id_barang'),
+                    $direction,
+                );
+                $ordered = true;
+            }
+        }
+        if (! $ordered) {
+            $filteredQuery->orderByDesc('internal_rejects.finding_date')->orderByDesc('internal_rejects.id');
+        }
+
+        $length = min(max((int) $request->input('length', 10), 1), 100);
+        $startRow = max(0, (int) $request->input('start', 0));
+        $canEdit = $request->user()->can('internal-reject.edit');
+        $canDelete = $request->user()->can('internal-reject.delete');
+
+        $rows = $filteredQuery
+            ->select([
+                'internal_rejects.id',
+                'internal_rejects.employee_id',
+                'internal_rejects.id_barang',
+                'internal_rejects.lot_production',
+                'internal_rejects.finding_date',
+                'internal_rejects.defect_type',
+                'internal_rejects.defect_qty',
+                'internal_rejects.defect_photo',
+            ])
+            ->with([
+                'employee:id,employee_name,employee_photo',
+                'itemMaster:id_barang,customer,model,fabric',
+                'photos:id,internal_reject_id,path',
+            ])
+            ->offset($startRow)
+            ->limit($length)
+            ->get()
+            ->map(fn (InternalReject $reject): array => $this->mapDataTableRow(
+                $reject,
+                $images,
+                $canEdit,
+                $canDelete,
+            ));
+
+        return response()->json([
+            'draw' => (int) $request->input('draw', 0),
+            'recordsTotal' => $recordsTotal,
+            'recordsFiltered' => $recordsFiltered,
+            'data' => $rows,
+        ]);
     }
 
     /**
@@ -115,7 +278,7 @@ class InternalRejectController extends Controller
 
         $validatedData['user_id'] = auth()->id();
         unset($validatedData['defect_photos']);
-        $photoPaths = $this->storeDefectPhotos($request, 'internal-rejects');
+        $photoPaths = $this->storeInternalRejectPhotos($request, $images);
         $validatedData['defect_photo'] = $photoPaths[0] ?? '';
 
         try {
@@ -126,9 +289,7 @@ class InternalRejectController extends Controller
                 }
             });
         } catch (\Throwable $exception) {
-            foreach ($photoPaths as $path) {
-                $images->deleteIfUnreferenced($path);
-            }
+            $this->deleteInternalRejectPhotos($photoPaths, $images);
             throw $exception;
         }
 
@@ -182,14 +343,12 @@ class InternalRejectController extends Controller
             ['defect_photos.max' => 'Maksimal 10 foto yang dapat diunggah.']
         ));
 
-        $photoPaths = $this->storeDefectPhotos($request, 'internal-rejects');
+        $photoPaths = $this->storeInternalRejectPhotos($request, $images);
         $removeIds = $validatedData['remove_photos'] ?? [];
         unset($validatedData['defect_photos'], $validatedData['remove_photos']);
         $photosToRemove = $internalReject->photos()->whereIn('id', $removeIds)->get();
         if ($photosToRemove->count() !== count($removeIds)) {
-            foreach ($photoPaths as $path) {
-                $images->deleteIfUnreferenced($path);
-            }
+            $this->deleteInternalRejectPhotos($photoPaths, $images);
             throw ValidationException::withMessages([
                 'remove_photos' => 'Foto yang dipilih tidak valid.',
             ]);
@@ -210,14 +369,13 @@ class InternalRejectController extends Controller
                 $photosToRemove->each->delete();
             });
         } catch (\Throwable $exception) {
-            foreach ($photoPaths as $path) {
-                $images->deleteIfUnreferenced($path);
-            }
+            $this->deleteInternalRejectPhotos($photoPaths, $images);
             throw $exception;
         }
 
         foreach ($photosToRemove as $photo) {
             $images->deleteIfUnreferenced($photo->path);
+            $images->deleteThumbnailIfOriginalDeleted($photo->path);
         }
 
         return redirect()
@@ -234,10 +392,141 @@ class InternalRejectController extends Controller
         $internalReject->delete();
         foreach ($paths as $path) {
             $images->deleteIfUnreferenced($path);
+            $images->deleteThumbnailIfOriginalDeleted($path);
         }
 
         return redirect()
             ->route('internal-reject')
             ->with('success', 'Internal Reject berhasil dihapus.');
+    }
+
+    private function storeInternalRejectPhotos(Request $request, ImageUploadService $images): array
+    {
+        $paths = [];
+
+        try {
+            foreach ($request->file('defect_photos', []) ?? [] as $photo) {
+                $path = $this->storeImage($photo, 'internal-rejects', 'defect_photos.*');
+                $paths[] = $path;
+                $thumbnail = $images->createThumbnail($path);
+                if ($thumbnail === null) {
+                    throw new ImageUploadException('File foto tidak ditemukan setelah diunggah.');
+                }
+            }
+        } catch (\Throwable $exception) {
+            $this->deleteInternalRejectPhotos($paths, $images);
+
+            if ($exception instanceof ImageUploadException) {
+                throw ValidationException::withMessages([
+                    'defect_photos.*' => $exception->getMessage(),
+                ]);
+            }
+
+            throw $exception;
+        }
+
+        return $paths;
+    }
+
+    private function mapDataTableRow(
+        InternalReject $reject,
+        ImageUploadService $images,
+        bool $canEdit,
+        bool $canDelete,
+    ): array {
+        $employeeName = (string) ($reject->employee?->employee_name ?? '-');
+        $employeePhoto = $reject->employee?->employee_photo;
+        $employeeInitials = collect(preg_split('/\s+/', trim($employeeName)))
+            ->filter()
+            ->take(2)
+            ->map(fn (string $part): string => mb_strtoupper(mb_substr($part, 0, 1)))
+            ->implode('') ?: '?';
+
+        $photoRows = $reject->photos->isNotEmpty()
+            ? $reject->photos
+            : collect($reject->defect_photo ? [(object) ['path' => $reject->defect_photo, 'id' => null]] : []);
+        $photos = $photoRows->map(fn (object $photo): array => [
+            'id' => $photo->id,
+            'url' => asset('storage/' . $photo->path),
+            'thumbnailUrl' => asset('storage/' . $images->thumbnailPath($photo->path)),
+        ])->values();
+        $photoHtml = $photos->isEmpty()
+            ? '<span class="text-theme-sm text-gray-500 dark:text-gray-400">Tidak ada foto</span>'
+            : '<div class="flex items-center gap-1">'
+                . $photos->take(3)->map(fn (array $photo): string => $this->tablePhotoHtml($photo))->implode('')
+                . ($photos->count() > 3
+                    ? '<span class="text-xs text-gray-500">+' . ($photos->count() - 3) . '</span>'
+                    : '')
+                . '</div>';
+
+        $actions = '';
+        if ($canEdit) {
+            $payload = json_encode([
+                'id' => $reject->id,
+                'id_barang' => $reject->id_barang,
+                'employee_id' => $reject->employee_id,
+                'lot_production' => $reject->lot_production,
+                'finding_date' => $reject->finding_date,
+                'defect_type' => $reject->defect_type,
+                'defect_qty' => $reject->defect_qty,
+                'defect_photo' => $reject->defect_photo,
+                'photos' => $photos,
+            ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP);
+            $actions .= '<button type="button" data-datatable-edit-event="open-update-internal-reject"'
+                . ' data-datatable-edit-payload="' . e($payload) . '"'
+                . ' aria-label="Edit ' . e($employeeName) . '"'
+                . ' class="bg-warning-500 shadow-theme-xs hover:bg-warning-600 inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-white transition">'
+                . '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+                . '</button>';
+        }
+        if ($canDelete) {
+            $actions .= '<form action="' . e(route('internal-reject.destroy', $reject->id)) . '" method="POST" class="inline-block">'
+                . '<input type="hidden" name="_token" value="' . e(csrf_token()) . '">'
+                . '<input type="hidden" name="_method" value="DELETE">'
+                . '<button type="submit" class="bg-error-500 shadow-theme-xs hover:bg-error-600 inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-white transition" aria-label="Hapus Internal Reject">'
+                . '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+                . '</button></form>';
+        }
+
+        return [
+            'number' => '',
+            'lot_production' => e((string) ($reject->lot_production ?? '')),
+            'finding_date' => e((string) $reject->finding_date),
+            'employee' => '<div class="flex items-center gap-3"><div class="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 text-xs font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-300">'
+                . '<span>' . e($employeeInitials) . '</span>'
+                . ($employeePhoto
+                    ? '<img src="' . e(asset('storage/' . $employeePhoto)) . '" alt="' . e($employeeName) . '" width="40" height="40" loading="lazy" decoding="async" onerror="this.remove()" class="absolute inset-0 h-full w-full object-cover">'
+                    : '')
+                . '</div><p class="text-theme-sm text-gray-800 dark:text-white/90">' . e($employeeName) . '</p></div>',
+            'id_barang' => e((string) ($reject->itemMaster?->id_barang ?? '-')),
+            'customer' => e((string) ($reject->itemMaster?->customer ?? '-')),
+            'model' => e((string) ($reject->itemMaster?->model ?? '-')),
+            'fabric' => e((string) ($reject->itemMaster?->fabric ?? '-')),
+            'defect_type' => e((string) $reject->defect_type),
+            'defect_qty' => e((string) $reject->defect_qty),
+            'photos' => $photoHtml,
+            'actions' => $actions,
+        ];
+    }
+
+    private function tablePhotoHtml(array $photo): string
+    {
+        return '<a href="' . e($photo['url']) . '" target="_blank" rel="noopener"'
+            . ' aria-label="Buka foto defect asli di tab baru"'
+            . ' class="relative block h-14 w-14 shrink-0 animate-pulse overflow-hidden rounded-lg bg-gray-200 dark:bg-gray-700">'
+            . '<img src="' . e($photo['thumbnailUrl']) . '" alt="Foto defect" width="56" height="56" loading="lazy" decoding="async"'
+            . ' onload="this.parentElement.classList.remove(\'animate-pulse\')"'
+            . ' onerror="if(!this.dataset.originalFallback){this.dataset.originalFallback=\'true\';this.src=this.parentElement.href}else{this.hidden=true;this.parentElement.classList.remove(\'animate-pulse\');this.nextElementSibling.hidden=false}"'
+            . ' class="h-full w-full object-cover">'
+            . '<span hidden class="absolute inset-0 flex items-center justify-center px-1 text-center text-[9px] text-gray-600 dark:text-gray-300">Gambar tidak tersedia</span>'
+            . '</a>';
+    }
+
+    private function deleteInternalRejectPhotos(array $paths, ImageUploadService $images): void
+    {
+        foreach ($paths as $path) {
+            $images->deleteIfUnreferenced($path);
+            $images->deleteThumbnailIfOriginalDeleted($path);
+        }
     }
 }

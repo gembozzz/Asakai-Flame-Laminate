@@ -1,31 +1,32 @@
 <table>
     <tbody>
         <tr>
-            <td colspan="17"><strong>PT Inoac Polytechno Indonesia</strong></td>
+            <td colspan="18"><strong>PT Inoac Polytechno Indonesia</strong></td>
         </tr>
         <tr>
-            <td colspan="17">ID Jadwal: {{ $header->wip_id }} | Tipe WIP ditentukan per baris</td>
+            <td colspan="18">ID Jadwal: {{ $header->wip_id }} | Tipe WIP ditentukan per baris</td>
         </tr>
         <tr>
-            <td colspan="17">Tanggal: {{ $header->schedule_date->translatedFormat('l, d F Y') }}</td>
-        </tr>
-        <tr>
-            <td></td>
-            <td></td>
-            <td></td>
-            <td colspan="14"></td>
+            <td colspan="18">Tanggal: {{ $header->schedule_date->translatedFormat('l, d F Y') }}</td>
         </tr>
         <tr>
             <td></td>
             <td></td>
             <td></td>
-            <td colspan="14"></td>
+            <td colspan="15"></td>
+        </tr>
+        <tr>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td colspan="15"></td>
         </tr>
         <tr>
             <th>No</th>
             <th>Tipe</th>
             <th>WIP Code</th>
             <th>Foam Code</th>
+            <th>Foam Alt</th>
             <th>Type Foam</th>
             <th>Qty Foam</th>
             <th>Width</th>
@@ -46,6 +47,7 @@
             <td>{{ $item->wip_type }}</td>
             <td>{{ $item->wip_code }}</td>
             <td>{{ $item->foam_code }}</td>
+            <td>{{ $item->foam_alt }}</td>
             <td>{{ $item->type_foam }}</td>
             <td>{{ $item->qty_foam }}</td>
             <td>{{ $item->width }}</td>

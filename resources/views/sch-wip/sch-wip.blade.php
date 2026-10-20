@@ -80,6 +80,14 @@
                     </svg>
                     Print Excel
                 </a>
+                <a href="{{ route('sch-wip.pdf', $header) }}" target="_blank" rel="noopener"
+                    class="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-gray-50 px-4 py-2 text-sm font-medium text-gray-700 shadow-theme-xs transition hover:bg-gray-100 dark:border-gray-500 dark:bg-gray-700 dark:text-white dark:hover:bg-gray-600">
+                    <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path d="M5 2.5A1.5 1.5 0 0 0 3.5 4v12A1.5 1.5 0 0 0 5 17.5h10a1.5 1.5 0 0 0 1.5-1.5V7l-4.5-4.5H5Zm6.5 1.75L14.75 7.5H12a.5.5 0 0 1-.5-.5V4.25ZM5 4h5v3a1.5 1.5 0 0 0 1.5 1.5h3.5V16H5V4Z" />
+                        <path d="M6.5 11a.5.5 0 0 1 .5-.5h6a.5.5 0 0 1 0 1H7a.5.5 0 0 1-.5-.5Zm0 2.5A.5.5 0 0 1 7 13h6a.5.5 0 0 1 0 1H7a.5.5 0 0 1-.5-.5Z" />
+                    </svg>
+                    Print PDF
+                </a>
                 @can('sch-wip.edit')
                 <a href="{{ route('sch-wip.schedule.edit', $header) }}"
                     class="inline-flex items-center gap-2 rounded-lg bg-warning-500 px-4 py-2 text-sm font-medium text-white shadow-theme-xs transition hover:bg-warning-600">
@@ -190,8 +198,12 @@
                                     </p>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6">
-                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $item->foam_code ?? '-'
-                                        }}</p>
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $item->foam_code ?? '-' }}</p>
+                                    @if (trim((string) $item->foam_alt) !== '')
+                                    <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                                        Alt: {{ $item->foam_alt }}
+                                    </p>
+                                    @endif
                                 </td>
                                 <td class="px-5 py-3 sm:px-6">
                                     <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $item->type_foam ?? '-'
@@ -260,6 +272,11 @@
                                     @elseif (($stockIndicators[$item->id]['state'] ?? '') === 'sufficient')
                                     <span title="{{ $stockIndicators[$item->id]['title'] }}"
                                         class="inline-flex whitespace-nowrap rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-500/10 dark:text-success-400">
+                                        {{ $stockIndicators[$item->id]['label'] }}
+                                    </span>
+                                    @elseif (($stockIndicators[$item->id]['state'] ?? '') === 'sufficient_alt')
+                                    <span title="{{ $stockIndicators[$item->id]['title'] }}"
+                                        class="inline-flex whitespace-nowrap rounded-full bg-warning-50 px-2.5 py-1 text-xs font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">
                                         {{ $stockIndicators[$item->id]['label'] }}
                                     </span>
                                     @elseif (($stockIndicators[$item->id]['state'] ?? '') === 'shortage')

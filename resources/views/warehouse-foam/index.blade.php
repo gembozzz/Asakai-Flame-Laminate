@@ -140,11 +140,14 @@
                 <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Detail roll foam berdasarkan tanggal masuk.</p>
             </div>
             @can('warehouse-foam.export')
-            <a id="warehouse-foam-export"
-                href="{{ route('warehouse-foam.export') }}"
-                class="inline-flex h-10 shrink-0 items-center justify-center rounded-lg bg-success-500 px-4 text-sm font-medium text-white shadow-theme-xs transition hover:bg-success-600">
-                Print Excel
-            </a>
+            <div class="flex shrink-0 items-center gap-2">
+                <a id="warehouse-foam-export"
+                    href="{{ route('warehouse-foam.export') }}"
+                    class="inline-flex h-10 shrink-0 items-center justify-center rounded-lg bg-success-500 px-4 text-sm font-medium text-white shadow-theme-xs transition hover:bg-success-600">
+                    Print Excel
+                </a>
+                <x-report-pdf-button id="warehouse-foam-pdf" :url="route('warehouse-foam.pdf')" />
+            </div>
             @endcan
         </div>
         <div class="warehouse-foam-table-scroll min-w-0">

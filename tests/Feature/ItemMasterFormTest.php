@@ -3,10 +3,13 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\ItemMasterController;
+use App\Exports\ItemMasterTemplateExport;
+use App\Imports\ItemMasterImport;
 use App\Models\ItemMaster;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
+use Maatwebsite\Excel\Facades\Excel;
 use Tests\TestCase;
 
 class ItemMasterFormTest extends TestCase
@@ -26,7 +29,13 @@ class ItemMasterFormTest extends TestCase
             $table->string('backing')->nullable();
             $table->string('wip_code')->nullable();
             $table->string('foam_code')->nullable();
+            $table->string('foam_alt')->nullable()->index();
+            $table->double('foam_width')->nullable();
+            $table->string('scrim_code')->nullable()->index();
             $table->string('scrim_width')->nullable();
+            $table->string('id_setting')->nullable();
+            $table->double('qty_roll')->nullable();
+            $table->double('speed')->nullable();
             $table->timestamps();
         });
     }
@@ -38,22 +47,40 @@ class ItemMasterFormTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_create_item_master_saves_foam_code_and_scrim_width(): void
+    public function test_create_item_master_saves_new_specifications_and_allows_repeated_setting_ids(): void
     {
-        $request = Request::create('/item-master', 'POST', [
+        $fields = [
             'id_barang' => '123456',
             'customer' => 'Customer',
             'foam_code' => 'GRULGHGR24014503.1',
+            'foam_alt' => 'GRULGHGR24014503.2',
+            'foam_width' => '1450.5',
+            'scrim_code' => 'SCRIM-01',
             'scrim_width' => '1500',
-        ]);
+            'id_setting' => '184',
+            'qty_roll' => '30',
+            'speed' => '35',
+        ];
 
-        app(ItemMasterController::class)->store($request);
+        app(ItemMasterController::class)->store(Request::create('/item-master', 'POST', $fields));
+        $fields['id_barang'] = '123457';
+        app(ItemMasterController::class)->store(Request::create('/item-master', 'POST', $fields));
 
         $this->assertDatabaseHas('item_masters', [
             'id_barang' => '123456',
-            'foam_code' => 'GRULGHGR24014503.1',
+            'foam_alt' => 'GRULGHGR24014503.2',
+            'foam_width' => 1450.5,
+            'scrim_code' => 'SCRIM-01',
             'scrim_width' => '1500',
+            'id_setting' => '184',
+            'qty_roll' => 30,
+            'speed' => 35,
         ]);
+        $savedItem = ItemMaster::query()->findOrFail('123456');
+        $this->assertSame('1450.5', (string) $savedItem->foam_width);
+        $this->assertSame('30', (string) $savedItem->qty_roll);
+        $this->assertSame('35', (string) $savedItem->speed);
+        $this->assertSame(2, ItemMaster::query()->where('id_setting', '184')->count());
     }
 
     public function test_edit_item_master_updates_foam_code_and_scrim_width(): void
@@ -73,15 +100,172 @@ class ItemMasterFormTest extends TestCase
             'backing' => 'Backing',
             'wip_code' => 'WIP-123',
             'foam_code' => 'GRULGHGR24014503.1',
+            'foam_alt' => 'GRULGHGR24014503.2',
+            'foam_width' => '1450.5',
+            'scrim_code' => 'SCRIM-01',
             'scrim_width' => '1500',
+            'id_setting' => '193',
+            'qty_roll' => '30',
+            'speed' => '35',
         ]);
 
         app(ItemMasterController::class)->update($request, $itemMaster);
 
         $this->assertDatabaseHas('item_masters', [
             'id_barang' => '123456',
-            'foam_code' => 'GRULGHGR24014503.1',
-            'scrim_width' => '1500',
+            'foam_alt' => 'GRULGHGR24014503.2',
+            'foam_width' => 1450.5,
+            'scrim_code' => 'SCRIM-01',
+            'id_setting' => '193',
+            'qty_roll' => 30,
+            'speed' => 35,
+        ]);
+    }
+
+    public function test_create_without_new_optional_columns_still_succeeds(): void
+    {
+        app(ItemMasterController::class)->store(Request::create('/item-master', 'POST', [
+            'id_barang' => '123458',
+        ]));
+
+        $this->assertDatabaseHas('item_masters', [
+            'id_barang' => '123458',
+            'customer' => null,
+            'model' => null,
+            'foam_alt' => null,
+            'scrim_code' => null,
+            'id_setting' => null,
+        ]);
+    }
+
+    public function test_update_accepts_nullable_item_master_fields(): void
+    {
+        $itemMaster = ItemMaster::query()->create([
+            'id_barang' => '123461',
+            'customer' => 'Customer',
+            'model' => 'Model',
+            'fabric' => 'Fabric',
+            'foam' => 'Foam',
+            'ft' => 'FT',
+            'backing' => 'Backing',
+            'wip_code' => 'WIP-123',
+        ]);
+
+        app(ItemMasterController::class)->update(
+            Request::create('/item-master/123461', 'PUT', [
+                'id_barang' => '123461',
+                'customer' => null,
+                'model' => null,
+                'fabric' => null,
+                'color' => null,
+                'foam' => null,
+                'ft' => null,
+                'backing' => null,
+                'wip_code' => null,
+                'foam_code' => null,
+                'foam_alt' => null,
+                'foam_width' => null,
+                'scrim_code' => null,
+                'scrim_width' => null,
+                'id_setting' => null,
+                'qty_roll' => null,
+                'speed' => null,
+            ]),
+            $itemMaster,
+        );
+
+        $this->assertDatabaseHas('item_masters', [
+            'id_barang' => '123461',
+            'customer' => null,
+            'model' => null,
+            'fabric' => null,
+            'foam' => null,
+            'wip_code' => null,
+        ]);
+    }
+
+    public function test_negative_specification_values_are_rejected(): void
+    {
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+
+        app(ItemMasterController::class)->store(Request::create('/item-master', 'POST', [
+            'id_barang' => '123459',
+            'customer' => 'Customer',
+            'foam_width' => '-1',
+        ]));
+    }
+
+    public function test_foam_alt_must_differ_from_foam_code(): void
+    {
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+
+        app(ItemMasterController::class)->store(Request::create('/item-master', 'POST', [
+            'id_barang' => '123460',
+            'customer' => 'Customer',
+            'foam_code' => 'FOAM-A',
+            'foam_alt' => 'FOAM-A',
+        ]));
+    }
+
+    public function test_import_template_uses_the_required_column_order_and_headings(): void
+    {
+        $this->assertSame([
+            'id_barang',
+            'customer',
+            'model',
+            'fabric',
+            'color',
+            'foam',
+            'ft',
+            'backing',
+            'wip_code',
+            'foam_code',
+            'foam_alt',
+            'foam_width',
+            'scrim_code',
+            'scrim_width',
+            'Id Settings',
+            'Qty/Roll (mtr)',
+            'Speed',
+        ], (new ItemMasterTemplateExport)->array()[0]);
+    }
+
+    public function test_import_accepts_old_template_and_new_display_headings(): void
+    {
+        $oldPath = tempnam(sys_get_temp_dir(), 'item-master-old-');
+        $newPath = tempnam(sys_get_temp_dir(), 'item-master-new-');
+        rename($oldPath, $oldPath .= '.csv');
+        rename($newPath, $newPath .= '.csv');
+
+        try {
+            file_put_contents($oldPath, "id_barang,customer,foam_code,scrim_width\n123461,Old Customer,FOAM-OLD,1500\n");
+            Excel::import(new ItemMasterImport, $oldPath);
+
+            file_put_contents(
+                $newPath,
+                "id_barang,customer,foam_code,foam_alt,foam_width,scrim_code,scrim_width,Id Settings,Qty/Roll (mtr),Speed\n"
+                ."123462,New Customer,FOAM-A,FOAM-B,1450.5,SCRIM-A,1500,184,30.25,35.5\n",
+            );
+            Excel::import(new ItemMasterImport, $newPath);
+        } finally {
+            @unlink($oldPath);
+            @unlink($newPath);
+        }
+
+        $this->assertDatabaseHas('item_masters', [
+            'id_barang' => '123461',
+            'foam_alt' => null,
+            'id_setting' => null,
+            'qty_roll' => null,
+        ]);
+        $this->assertDatabaseHas('item_masters', [
+            'id_barang' => '123462',
+            'foam_alt' => 'FOAM-B',
+            'foam_width' => 1450.5,
+            'scrim_code' => 'SCRIM-A',
+            'id_setting' => '184',
+            'qty_roll' => 30.25,
+            'speed' => 35.5,
         ]);
     }
 }

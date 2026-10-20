@@ -73,13 +73,13 @@
             <div
                 class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
                 <div class="custom-scrollbar data-table-scroll-wrapper">
-                    <table class="w-full whitespace-nowrap" style="min-width: 1600px;" data-datatable
+                    <table class="item-master-data-table w-full whitespace-nowrap" style="min-width: 2200px;" data-datatable
                         data-datatable-scroll
                         data-datatable-ajax="{{ route('item-master.data') }}" data-datatable-page-length="25">
                         <thead>
                             <tr class="border-b border-gray-100 dark:border-gray-800">
                                 <th data-datatable-column="DT_RowIndex"
-                                    class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    class="sticky left-0 z-20 bg-white px-5 py-3 text-left dark:bg-gray-900 sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         No.
                                     </p>
@@ -115,32 +115,41 @@
                                         Foam
                                     </p>
                                 </th>
+                                <th data-datatable-column="ft" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">FT</p>
+                                </th>
+                                <th data-datatable-column="backing" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Backing</p>
+                                </th>
+                                <th data-datatable-column="wip_code" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">WIP Code</p>
+                                </th>
                                 <th data-datatable-column="foam_code"
                                     class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Foam Code
                                     </p>
                                 </th>
-                                <th data-datatable-column="scrim_width"
-                                    class="px-5 py-3 text-left sm:px-6 rtl:text-right">
-                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
-                                        Scrim Width
-                                    </p>
+                                <th data-datatable-column="foam_alt" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Foam Alt</p>
                                 </th>
-                                <th data-datatable-column="ft" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
-                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
-                                        FT
-                                    </p>
+                                <th data-datatable-column="foam_width" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Foam Width</p>
                                 </th>
-                                <th data-datatable-column="backing" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
-                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
-                                        Backing
-                                    </p>
+                                <th data-datatable-column="scrim_code" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Scrim Code</p>
                                 </th>
-                                <th data-datatable-column="wip_code" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
-                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
-                                        WIP Code
-                                    </p>
+                                <th data-datatable-column="scrim_width" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Scrim Width</p>
+                                </th>
+                                <th data-datatable-column="id_setting" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Id Settings</p>
+                                </th>
+                                <th data-datatable-column="qty_roll" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty/Roll (mtr)</p>
+                                </th>
+                                <th data-datatable-column="speed" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Speed</p>
                                 </th>
                                 @canany(['item-master.edit', 'item-master.delete'])
                                 <th data-datatable-column="action"
@@ -155,7 +164,7 @@
                         <tbody>
                             @forelse ($itemMasters as $itemMaster)
                             <tr class="border-b border-gray-100 dark:border-gray-800">
-                                <td class="px-5 py-3 sm:px-6 rtl:text-right">
+                                <td class="sticky left-0 z-10 bg-white px-5 py-3 dark:bg-gray-900 sm:px-6 rtl:text-right">
                                     <p class="text-theme-sm text-gray-800 dark:text-white/90">
                                         {{ $loop->iteration }}
                                     </p>
@@ -191,29 +200,39 @@
                                     </p>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6 rtl:text-right">
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $itemMaster->ft }}</p>
+                                </td>
+                                <td class="px-5 py-3 sm:px-6 rtl:text-right">
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $itemMaster->backing }}</p>
+                                </td>
+                                <td class="px-5 py-3 sm:px-6 rtl:text-right">
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $itemMaster->wip_code }}</p>
+                                </td>
+                                <td class="px-5 py-3 sm:px-6 rtl:text-right">
                                     <p class="text-theme-sm text-gray-800 dark:text-white/90">
                                         {{ $itemMaster->foam_code }}
                                     </p>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6 rtl:text-right">
-                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">
-                                        {{ $itemMaster->scrim_width }}
-                                    </p>
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $itemMaster->foam_alt }}</p>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6 rtl:text-right">
-                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">
-                                        {{ $itemMaster->ft }}
-                                    </p>
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $itemMaster->foam_width }}</p>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6 rtl:text-right">
-                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">
-                                        {{ $itemMaster->backing }}
-                                    </p>
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $itemMaster->scrim_code }}</p>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6 rtl:text-right">
-                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">
-                                        {{ $itemMaster->wip_code }}
-                                    </p>
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $itemMaster->scrim_width }}</p>
+                                </td>
+                                <td class="px-5 py-3 sm:px-6 rtl:text-right">
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $itemMaster->id_setting }}</p>
+                                </td>
+                                <td class="px-5 py-3 sm:px-6 rtl:text-right">
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $itemMaster->qty_roll }}</p>
+                                </td>
+                                <td class="px-5 py-3 sm:px-6 rtl:text-right">
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $itemMaster->speed }}</p>
                                 </td>
                                 @canany(['item-master.edit', 'item-master.delete'])
                                 <td class="sticky right-0 z-10 bg-white px-5 py-3 dark:bg-gray-900 sm:px-6">
@@ -226,11 +245,17 @@
                                     'fabric' => $itemMaster->fabric,
                                     'color' => $itemMaster->color,
                                     'foam' => $itemMaster->foam,
-                                    'foam_code' => $itemMaster->foam_code,
-                                    'scrim_width' => $itemMaster->scrim_width,
                                     'ft' => $itemMaster->ft,
                                     'backing' => $itemMaster->backing,
                                     'wip_code' => $itemMaster->wip_code,
+                                    'foam_code' => $itemMaster->foam_code,
+                                    'foam_alt' => $itemMaster->foam_alt,
+                                    'foam_width' => $itemMaster->foam_width,
+                                    'scrim_code' => $itemMaster->scrim_code,
+                                    'scrim_width' => $itemMaster->scrim_width,
+                                    'id_setting' => $itemMaster->id_setting,
+                                    'qty_roll' => $itemMaster->qty_roll,
+                                    'speed' => $itemMaster->speed,
                                     ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP);
                                     @endphp
                                     <button type="button" data-datatable-edit-event="open-update-item-master"
@@ -273,7 +298,7 @@
                             </tr>
                             @empty
                             <tr data-datatable-empty-state>
-                                <td colspan="{{ auth()->user()->canAny(['item-master.edit', 'item-master.delete']) ? 13 : 12 }}"
+                                <td colspan="{{ auth()->user()->canAny(['item-master.edit', 'item-master.delete']) ? 19 : 18 }}"
                                     class="px-5 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
                                     @if (request()->filled('start_date') || request()->filled('end_date'))
                                     Tidak ada Item Master pada rentang tanggal tersebut.
