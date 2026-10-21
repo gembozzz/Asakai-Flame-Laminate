@@ -649,12 +649,13 @@
                                     <ul :class="sidebarToggle ? 'xl:hidden' : 'flex'"
                                         class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
 
-                                        <!-- Out Flow -->
                                         <li>
                                             <a href="{{ route('sch-prod') }}"
                                                 class="menu-item group {{ request()->routeIs('sch-prod') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Production Schedule
                                             </a>
+                                        </li>
+                                        <li>
                                             <a href="{{ route('sch-wip.index') }}"
                                                 class="menu-item group {{ request()->routeIs('sch-wip.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Wip Schedule
@@ -833,20 +834,23 @@
                                     <ul :class="sidebarToggle ? 'xl:hidden' : 'flex'"
                                         class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
 
-                                        <!-- Out Flow -->
+                                        @can('warehouse-foam.view')
                                         <li>
-                                            @can('warehouse-foam.view')
                                             <a href="{{ route('warehouse-foam.index') }}"
                                                 class="menu-item group {{ request()->routeIs('warehouse-foam.index') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Foam
                                             </a>
-                                            @endcan
-                                            @can('warehouse-scrim.view')
+                                        </li>
+                                        @endcan
+                                        @can('warehouse-scrim.view')
+                                        <li>
                                             <a href="{{ route('warehouse-scrim.index') }}"
                                                 class="menu-item group {{ request()->routeIs('warehouse-scrim.index') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Scrim
                                             </a>
-                                            @endcan
+                                        </li>
+                                        @endcan
+                                        <li>
                                             <a href="#" class="menu-item group">
                                                 Fabric
                                             </a>
@@ -882,20 +886,22 @@
                                     :class="selected === 'Summary' ? 'block' : 'hidden'">
                                     <ul :class="sidebarToggle ? 'xl:hidden' : 'flex'"
                                         class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
+                                        @can('warehouse-foam-summary.view')
                                         <li>
-                                            @can('warehouse-foam-summary.view')
                                             <a href="{{ route('warehouse-foam.summary.index') }}"
                                                 class="menu-item group {{ request()->routeIs('warehouse-foam.summary.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Foam Summary
                                             </a>
-                                            @endcan
-                                            @can('warehouse-scrim-summary.view')
+                                        </li>
+                                        @endcan
+                                        @can('warehouse-scrim-summary.view')
+                                        <li>
                                             <a href="{{ route('warehouse-scrim.summary.index') }}"
                                                 class="menu-item group {{ request()->routeIs('warehouse-scrim.summary.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Scrim Summary
                                             </a>
-                                            @endcan
                                         </li>
+                                        @endcan
                                     </ul>
                                 </div>
                             </li>
@@ -958,33 +964,38 @@
                                     <ul :class="sidebarToggle ? 'xl:hidden' : 'flex'"
                                         class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
 
-                                        <!-- Out Flow -->
+                                        @can('role.view')
                                         <li>
-                                            @can('role.view')
                                             <a href="{{ route('role.index') }}"
                                                 class="menu-item group {{ request()->routeIs('role.index') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Role & Permission
                                             </a>
-                                            @endcan
-                                            @can('user.view')
+                                        </li>
+                                        @endcan
+                                        @can('user.view')
+                                        <li>
                                             <a href="{{ route('user') }}"
                                                 class="menu-item group {{ request()->routeIs('user') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 User
                                             </a>
-                                            @endcan
-                                            @can('backup.view')
+                                        </li>
+                                        @endcan
+                                        @can('backup.view')
+                                        <li>
                                             <a href="{{ route('backup.index') }}"
                                                 class="menu-item group {{ request()->routeIs('backup.index') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Backup Data
                                             </a>
-                                            @endcan
-                                            @can('version.view')
+                                        </li>
+                                        @endcan
+                                        @can('version.view')
+                                        <li>
                                             <a href="{{ route('settings.version') }}"
                                                 class="menu-item group {{ request()->routeIs('settings.version') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Version
                                             </a>
-                                            @endcan
                                         </li>
+                                        @endcan
                                     </ul>
                                 </div>
                                 <!-- Dropdown Menu End -->

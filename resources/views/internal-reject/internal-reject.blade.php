@@ -44,7 +44,8 @@
                     Tambah Internal Reject
                 </button>
                 @endcan
-                <x-report-export-button :url="route('export.quality-internal')" :pdf-url="route('export.quality-internal.pdf')" />
+                <x-report-export-button :url="route('export.quality-internal')"
+                    :pdf-url="route('export.quality-internal.pdf')" />
             </div>
         </div>
         <div class="p-5 border-t border-gray-100 dark:border-gray-800 sm:p-6">
@@ -65,22 +66,26 @@
                         data-datatable-ajax="{{ route('internal-reject.data', request()->only(['start_date', 'end_date'])) }}">
                         <thead>
                             <tr class="border-b border-gray-100 dark:border-gray-800">
-                                <th data-datatable-column="number" class="sticky left-0 z-10 bg-white px-5 py-3 text-left dark:bg-gray-900 sm:px-6 rtl:text-right">
+                                <th data-datatable-column="number"
+                                    class="sticky left-0 z-10 bg-white px-5 py-3 text-left dark:bg-gray-900 sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p>
                                 </th>
-                                <th data-datatable-column="lot_production" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="lot_production"
+                                    class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Lot Produksi
                                     </p>
                                 </th>
-                                <th data-datatable-column="finding_date" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="finding_date"
+                                    class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Tanggal Temuan
                                     </p>
                                 </th>
                                 <th data-datatable-column="employee" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Karyawan</p>
                                 </th>
-                                <th data-datatable-column="id_barang" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="id_barang"
+                                    class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Id Barang</p>
                                 </th>
                                 <th data-datatable-column="customer" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
@@ -92,11 +97,13 @@
                                 <th data-datatable-column="fabric" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Fabric</p>
                                 </th>
-                                <th data-datatable-column="defect_type" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="defect_type"
+                                    class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Defect Type
                                     </p>
                                 </th>
-                                <th data-datatable-column="defect_qty" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="defect_qty"
+                                    class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Defect Qty</p>
                                 </th>
                                 <th data-datatable-column="photos" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
@@ -105,8 +112,7 @@
 
                                 {{-- Action (sticky di kanan) --}}
                                 @canany(['internal-reject.edit', 'internal-reject.delete'])
-                                <th
-                                    data-datatable-column="actions"
+                                <th data-datatable-column="actions"
                                     class="sticky right-0 z-10 bg-white px-5 py-3 text-left dark:bg-gray-900 sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Action
@@ -139,13 +145,16 @@
 
                                 <td class="px-5 py-4 sm:px-6">
                                     <div class="flex items-center gap-3">
-                                        <div class="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 text-xs font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-                                            <span>{{ collect(preg_split('/\s+/', trim($internalReject->employee?->employee_name ?? '')))->filter()->take(2)->map(fn($part) => mb_strtoupper(mb_substr($part, 0, 1)))->implode('') ?: '?' }}</span>
+                                        <div
+                                            class="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 text-xs font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                                            <span>{{ collect(preg_split('/\s+/',
+                                                trim($internalReject->employee?->employee_name ??
+                                                '')))->filter()->take(2)->map(fn($part) =>
+                                                mb_strtoupper(mb_substr($part, 0, 1)))->implode('') ?: '?' }}</span>
                                             @if ($internalReject->employee?->employee_photo)
                                             <img src="{{ asset('storage/' . $internalReject->employee->employee_photo) }}"
-                                                alt="{{ $internalReject->employee->employee_name }}"
-                                                width="40" height="40" loading="lazy" decoding="async"
-                                                onerror="this.remove()"
+                                                alt="{{ $internalReject->employee->employee_name }}" width="40"
+                                                height="40" loading="lazy" decoding="async" onerror="this.remove()"
                                                 class="absolute inset-0 h-full w-full object-cover">
                                             @endif
                                         </div>
@@ -210,7 +219,9 @@
                                                 onload="this.parentElement.classList.remove('animate-pulse')"
                                                 onerror="this.hidden=true; this.parentElement.classList.remove('animate-pulse'); this.nextElementSibling.hidden=false"
                                                 class="h-full w-full object-cover" />
-                                            <span hidden class="absolute inset-0 flex items-center justify-center px-1 text-center text-[9px] text-gray-600 dark:text-gray-300">Gambar tidak tersedia</span>
+                                            <span hidden
+                                                class="absolute inset-0 flex items-center justify-center px-1 text-center text-[9px] text-gray-600 dark:text-gray-300">Gambar
+                                                tidak tersedia</span>
                                         </a>
                                         @endforeach
                                         @if ($defectPhotos->count() > 3)
@@ -226,7 +237,7 @@
 
                                 {{-- Action (sticky di kanan) --}}
                                 @canany(['internal-reject.edit', 'internal-reject.delete'])
-                                <td class="sticky right-0 z-10 bg-white px-5 py-3 dark:bg-gray-900 sm:px-6">
+                                <td class="sticky right-0 z-10 bg-white px-5 py-4 dark:bg-gray-900 sm:px-6">
                                     @can('internal-reject.edit')
                                     @php
                                     $editPayloadJson = json_encode([

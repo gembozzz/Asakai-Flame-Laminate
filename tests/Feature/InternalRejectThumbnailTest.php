@@ -165,6 +165,9 @@ class InternalRejectThumbnailTest extends TestCase
         $this->assertSame(2, $payload['recordsFiltered']);
         $this->assertCount(1, $payload['data']);
         $this->assertSame('2026-10-03', html_entity_decode($payload['data'][0]['finding_date']));
+        $this->assertStringContainsString('</button> <form', $payload['data'][0]['actions']);
+        $this->assertStringContainsString('M19.3028', $payload['data'][0]['actions']);
+        $this->assertStringNotContainsString('M12 20h9', $payload['data'][0]['actions']);
 
         $route = Route::getRoutes()->getByName('internal-reject.data');
         $this->assertNotNull($route);
