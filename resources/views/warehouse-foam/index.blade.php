@@ -161,6 +161,7 @@
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty Foam</p></th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty Sisa</p></th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Size Foam</p></th>
+                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Width Foam</p></th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming</p></th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lokasi</p></th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Status</p></th>
@@ -179,7 +180,7 @@
     role="dialog"
     aria-modal="true"
     aria-labelledby="warehouse-foam-movements-title">
-    <div class="relative my-auto flex w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
+    <div class="relative my-auto flex max-h-[calc(100vh-2rem)] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
         <div class="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
             <div class="min-w-0">
                 <h3 id="warehouse-foam-movements-title" class="text-lg font-semibold text-gray-800 dark:text-white/90">Riwayat Stok Foam</h3>
@@ -194,7 +195,7 @@
                 </svg>
             </button>
         </div>
-        <div id="warehouse-foam-movements-content" class="max-h-[70vh] overflow-y-auto p-4 sm:p-6" aria-live="polite">
+        <div id="warehouse-foam-movements-content" class="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6" aria-live="polite">
             <p class="text-sm text-gray-500 dark:text-gray-400">Memuat riwayat stok...</p>
         </div>
     </div>

@@ -191,6 +191,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/sch-wip', [SchWipController::class, 'store'])->middleware('permission:sch-wip.create')->name('sch-wip.store');
     Route::get('/sch-wip/{header}/export', [SchWipController::class, 'export'])->middleware('permission:sch-wip.view')->where('header', 'wip-\d{6}')->name('sch-wip.export');
     Route::get('/sch-wip/{header}/pdf', [SchWipController::class, 'exportPdf'])->middleware('permission:sch-wip.view')->where('header', 'wip-\d{6}')->name('sch-wip.pdf');
+    Route::get('/sch-wip/scrim-search', [SchWipController::class, 'scrimSearch'])->middleware('permission:sch-wip.create|sch-wip.edit')->name('sch-wip.scrim-search');
     Route::delete('/sch-wip/schedule/{header}', [SchWipController::class, 'destroySchedule'])->middleware('permission:sch-wip.delete')->where('header', 'wip-\d{6}')->name('sch-wip.schedule.destroy');
     Route::get('/sch-wip/schedule/{header}/edit', [SchWipController::class, 'editSchedule'])->middleware('permission:sch-wip.edit')->where('header', 'wip-\d{6}')->name('sch-wip.schedule.edit');
     Route::put('/sch-wip/schedule/{header}', [SchWipController::class, 'updateSchedule'])->middleware('permission:sch-wip.edit')->where('header', 'wip-\d{6}')->name('sch-wip.schedule.update');
@@ -206,6 +207,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/production/join-foam/scan', [JoinFoamController::class, 'scan'])->middleware('permission:join-foam.scan')->name('join-foam.scan');
     Route::delete('/production/join-foam/scan/{scan}', [JoinFoamController::class, 'destroyScan'])->middleware('permission:join-foam.scan-delete')->name('join-foam.scan.destroy');
     Route::get('/production/join-foam/trial-usage/{id}/rolls', [JoinFoamController::class, 'trialUsageRolls'])->middleware('permission:join-foam.trial-input')->whereNumber('id')->name('join-foam.trial-usage.rolls');
+    Route::get('/production/join-foam/trial-usage/{id}/scrims', [JoinFoamController::class, 'trialUsageScrims'])->middleware('permission:join-foam.trial-input')->whereNumber('id')->name('join-foam.trial-usage.scrims');
     Route::post('/production/join-foam/trial-usage/{id}', [JoinFoamController::class, 'trialUsageStore'])->middleware('permission:join-foam.trial-input')->whereNumber('id')->name('join-foam.trial-usage.store');
     Route::delete('/production/join-foam/trial-usage/{usage}', [JoinFoamController::class, 'trialUsageDestroy'])->middleware('permission:join-foam.trial-input')->whereNumber('usage')->name('join-foam.trial-usage.destroy');
     Route::redirect('/join-foam', '/production/join-foam')->middleware('permission:join-foam.view');
@@ -245,6 +247,7 @@ Route::middleware('auth')->group(function () {
     Route::prefix('warehouse-scrim')->name('warehouse-scrim.')->group(function (): void {
         Route::get('/', [WarehouseScrimController::class, 'index'])->middleware('permission:warehouse-scrim.view')->name('index');
         Route::get('/data', [WarehouseScrimController::class, 'data'])->middleware('permission:warehouse-scrim.view')->name('data');
+        Route::get('/{id}/movements', [WarehouseScrimController::class, 'movements'])->middleware('permission:warehouse-scrim.view')->whereNumber('id')->name('movements');
         Route::put('/{id}/location', [WarehouseScrimController::class, 'updateLocation'])->middleware('permission:warehouse-scrim.update')->whereNumber('id')->name('update-location');
         Route::get('/export', [WarehouseScrimController::class, 'export'])->middleware('permission:warehouse-scrim.export')->name('export');
         Route::get('/export/pdf', [WarehouseScrimController::class, 'exportPdf'])->middleware('permission:warehouse-scrim.export')->name('pdf');

@@ -36,6 +36,7 @@ class SchWipStockAvailabilityService
                 DB::table('join_foam_trial_usages')
                     ->select('wip_schedule_item_id')
                     ->selectRaw('SUM(CASE WHEN warehouse_foam_id IS NOT NULL THEN meter ELSE 0 END) as linked_trial_meter')
+                    ->selectRaw('SUM(CASE WHEN scrim_code_used IS NOT NULL THEN meter ELSE 0 END) as linked_scrim_meter')
                     ->selectRaw('SUM(meter) as total_trial_meter')
                     ->groupBy('wip_schedule_item_id'),
                 'linked_trial_usages',
@@ -48,6 +49,7 @@ class SchWipStockAvailabilityService
             ->get([
                 'sch_wips.*',
                 DB::raw('COALESCE(linked_trial_usages.linked_trial_meter, 0) as linked_trial_meter'),
+                DB::raw('COALESCE(linked_trial_usages.linked_scrim_meter, 0) as linked_scrim_meter'),
                 DB::raw('COALESCE(linked_trial_usages.total_trial_meter, 0) as total_trial_meter'),
             ]);
 
@@ -219,9 +221,163 @@ class SchWipStockAvailabilityService
             }
         }
 
+        $scrimAvailability = $this->calculateScrimIndicators($items);
+        foreach ($scrimAvailability['by_item'] as $itemId => $indicator) {
+            $byItem[$itemId]['scrim_stock'] = $indicator;
+        }
+
         return [
             'by_item' => $byItem,
             'shortages_by_header' => $shortagesByHeader,
+            'scrim_shortages_by_header' => $scrimAvailability['shortages_by_header'],
+        ];
+    }
+
+    private function calculateScrimIndicators($items): array
+    {
+        $scrimCodes = $items
+            ->pluck('scrim_code')
+            ->map(fn ($code): string => trim((string) $code))
+            ->filter()
+            ->unique()
+            ->values();
+
+        $stockByCode = [];
+        $rollsByCode = [];
+        if ($scrimCodes->isNotEmpty()) {
+            $stockByCode = DB::table('warehouse_scrims')
+                ->where('status', 'in_stock')
+                ->where('qty_remaining', '>', 0)
+                ->whereIn('scrim_code', $scrimCodes->all())
+                ->select('scrim_code')
+                ->selectRaw('COUNT(*) as roll_count')
+                ->selectRaw('SUM(qty_remaining) as available_qty')
+                ->groupBy('scrim_code')
+                ->get()
+                ->keyBy('scrim_code')
+                ->all();
+
+            $rollsByCode = DB::table('warehouse_scrims')
+                ->where('status', 'in_stock')
+                ->where('qty_remaining', '>', 0)
+                ->whereIn('scrim_code', $scrimCodes->all())
+                ->orderByRaw('CASE WHEN qty_remaining < qty THEN 0 ELSE 1 END')
+                ->orderBy('received_at')
+                ->orderBy('id')
+                ->get(['id', 'scrim_code', 'lot_production', 'roll_no', 'qty_remaining', 'scrim_width'])
+                ->groupBy('scrim_code')
+                ->all();
+        }
+
+        $previousDemandByCode = [];
+        $byItem = [];
+        $shortagesByHeader = [];
+
+        foreach ($items as $item) {
+            $code = trim((string) $item->scrim_code);
+            if ($item->status === 'Selesai') {
+                $byItem[$item->id] = $this->scrimIndicator('finished', '-');
+
+                continue;
+            }
+            if ($code === '') {
+                $byItem[$item->id] = $this->scrimIndicator('missing', 'Scrim belum diisi');
+
+                continue;
+            }
+
+            $plannedMeter = is_numeric($item->meter) ? (float) $item->meter : 0.0;
+            $actualMeter = $item->isTrial()
+                ? (float) $item->linked_scrim_meter
+                : (float) ($item->actual_meter ?? 0);
+            $required = round(max($plannedMeter - $actualMeter, 0), 2);
+            $stock = $stockByCode[$code] ?? null;
+            $initialAvailable = $stock ? (float) $stock->available_qty : 0.0;
+            $rollCount = $stock ? (int) $stock->roll_count : 0;
+            $previousDemand = (float) ($previousDemandByCode[$code] ?? 0);
+            $available = round(max($initialAvailable - $previousDemand, 0), 2);
+            $shortage = round(max($required - $available, 0), 2);
+            $rollDetails = collect($rollsByCode[$code] ?? []);
+            $rollLabels = $rollDetails->take(3)->map(function (object $roll): string {
+                $parts = [(string) $roll->lot_production];
+                if (trim((string) $roll->roll_no) !== '') {
+                    $parts[] = 'Roll '.$roll->roll_no;
+                }
+                $parts[] = 'sisa '.$this->formatMeters((float) $roll->qty_remaining).' m';
+
+                return implode(' · ', $parts);
+            })->implode(', ');
+            $widthMismatch = $rollDetails->contains(
+                fn (object $roll): bool => $item->scrim_width !== null
+                    && (float) $roll->scrim_width !== (float) $item->scrim_width,
+            );
+
+            if ($initialAvailable <= 0) {
+                $state = 'no_stock';
+                $label = 'Belum ada stok';
+            } elseif ($shortage > 0) {
+                $state = 'shortage';
+                $label = 'Kurang '.$this->formatMeters($shortage).' m';
+            } else {
+                $state = 'sufficient';
+                $label = 'Cukup';
+            }
+
+            $title = 'Stok tersedia untuk baris: '.$this->formatMeters($available).' m'
+                .' | Roll tersedia: '.$rollCount.' roll · '.$this->formatMeters($initialAvailable).' m'
+                .' | Sisa kebutuhan baris: '.$this->formatMeters($required).' m'
+                .' | Kebutuhan baris sebelumnya: '.$this->formatMeters($previousDemand).' m';
+            if ($rollLabels !== '') {
+                $title .= ' | Roll: '.$rollLabels;
+                if ($rollDetails->count() > 3) {
+                    $title .= ' (dan '.($rollDetails->count() - 3).' roll lainnya)';
+                }
+            }
+            if ($widthMismatch) {
+                $title .= ' | Lebar roll berbeda dari jadwal';
+            }
+
+            $byItem[$item->id] = [
+                'state' => $state,
+                'label' => $label,
+                'title' => $title,
+                'available' => $available,
+                'required' => $required,
+                'previous_demand' => $previousDemand,
+                'shortage' => $shortage,
+                'roll_count' => $rollCount,
+                'total_available' => $initialAvailable,
+            ];
+            $previousDemandByCode[$code] = round($previousDemand + $required, 2);
+
+            if ($shortage > 0) {
+                $shortagesByHeader[(string) $item->schwip_id][] = [
+                    'scrim_code' => $code,
+                    'wip_code' => (string) ($item->wip_code ?? ''),
+                    'label' => $label,
+                    'shortage' => $shortage,
+                ];
+            }
+        }
+
+        return [
+            'by_item' => $byItem,
+            'shortages_by_header' => $shortagesByHeader,
+        ];
+    }
+
+    private function scrimIndicator(string $state, string $label): array
+    {
+        return [
+            'state' => $state,
+            'label' => $label,
+            'title' => '',
+            'available' => 0.0,
+            'required' => 0.0,
+            'previous_demand' => 0.0,
+            'shortage' => 0.0,
+            'roll_count' => 0,
+            'total_available' => 0.0,
         ];
     }
 

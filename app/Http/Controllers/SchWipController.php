@@ -53,6 +53,10 @@ class SchWipController extends Controller
                 'stock_shortage_count',
                 count($stockAvailability['shortages_by_header'][$header->wip_id] ?? []),
             );
+            $header->setAttribute(
+                'scrim_stock_shortage_count',
+                count($stockAvailability['scrim_shortages_by_header'][$header->wip_id] ?? []),
+            );
         }
 
         return view('sch-wip.sch-wip', [
@@ -128,6 +132,7 @@ class SchWipController extends Controller
             'width' => $item->width,
             'thickness' => $item->thickness,
             'scrim' => $item->scrim,
+            'scrim_code' => $item->scrim_code,
             'scrim_width' => $item->scrim_width,
             'wip_ft' => $item->wip_ft,
             'roll' => $item->roll,
@@ -167,6 +172,7 @@ class SchWipController extends Controller
             'width' => $foamDetails['width'],
             'thickness' => $foamDetails['thickness'],
             'scrim' => $itemMaster->backing,
+            'scrim_code' => $itemMaster->scrim_code,
             'scrim_width' => $itemMaster->scrim_width,
             'wip_ft' => $itemMaster->ft,
         ]);
@@ -186,6 +192,33 @@ class SchWipController extends Controller
             ->get(['wip_code', 'foam_code', 'foam_alt', 'foam']);
 
         return response()->json($items);
+    }
+
+    public function scrimSearch(Request $request)
+    {
+        $query = $request->query('q', '');
+        if (! is_string($query) || trim($query) === '') {
+            return response()->json([]);
+        }
+        $pattern = '%'.mb_strtolower(trim($query)).'%';
+        $itemMasterCodes = DB::table('item_masters')
+            ->whereNotNull('scrim_code')
+            ->whereRaw("TRIM(scrim_code) <> ''")
+            ->whereRaw('LOWER(scrim_code) LIKE ?', [$pattern])
+            ->distinct()
+            ->orderBy('scrim_code')
+            ->limit(20)
+            ->pluck('scrim_code');
+        $warehouseCodes = DB::table('warehouse_scrims')
+            ->whereNotNull('scrim_code')
+            ->whereRaw("TRIM(scrim_code) <> ''")
+            ->whereRaw('LOWER(scrim_code) LIKE ?', [$pattern])
+            ->distinct()
+            ->orderBy('scrim_code')
+            ->limit(20)
+            ->pluck('scrim_code');
+
+        return response()->json($itemMasterCodes->merge($warehouseCodes)->unique()->take(20)->values());
     }
 
     public function store(Request $request)
@@ -299,6 +332,12 @@ class SchWipController extends Controller
                         "items.{$detail['index']}.qty_foam" => 'Baris '.($detail['index'] + 1).': Qty Foam tidak dapat diubah karena baris ini sudah memiliki scan atau input trial Join Foam.',
                     ]);
                 }
+                if ($hasActivity
+                    && trim((string) $existing->scrim_code) !== trim((string) ($detail['attributes']['scrim_code'] ?? ''))) {
+                    throw ValidationException::withMessages([
+                        "items.{$detail['index']}.scrim_code" => 'Baris '.($detail['index'] + 1).': Scrim Code tidak dapat diubah karena baris ini sudah memiliki scan atau input trial Join Foam.',
+                    ]);
+                }
             }
 
             $oldWipId = $header->wip_id;
@@ -362,6 +401,7 @@ class SchWipController extends Controller
             'width' => $type === SchWip::TYPE_TRIAL ? ['nullable', 'numeric'] : ['nullable'],
             'thickness' => $type === SchWip::TYPE_TRIAL ? ['nullable', 'numeric'] : ['nullable'],
             'scrim' => ['nullable', 'string'],
+            'scrim_code' => ['nullable', 'string', 'max:255'],
             'scrim_width' => $type === SchWip::TYPE_TRIAL ? ['nullable', 'numeric'] : ['nullable'],
             'wip_ft' => $type === SchWip::TYPE_TRIAL ? ['nullable', 'numeric'] : ['nullable'],
             'roll' => ['nullable', 'integer', 'min:0'],
@@ -393,6 +433,12 @@ class SchWipController extends Controller
             if ($hasActivity && $lockedItem->wip_type !== $attributes['wip_type']) {
                 throw ValidationException::withMessages([
                     'wip_type' => 'Tipe tidak dapat diubah karena baris ini sudah memiliki pemakaian Join Foam.',
+                ]);
+            }
+            if ($hasActivity
+                && trim((string) $lockedItem->scrim_code) !== trim((string) ($attributes['scrim_code'] ?? ''))) {
+                throw ValidationException::withMessages([
+                    'scrim_code' => 'Scrim Code tidak dapat diubah karena baris ini sudah memiliki scan atau input trial Join Foam.',
                 ]);
             }
             if ($hasActivity
@@ -461,14 +507,18 @@ class SchWipController extends Controller
 
     private function scheduleSaveResponse(SchWipHeader $header, string $route, string $successMessage)
     {
-        $shortages = app(SchWipStockAvailabilityService::class)
-            ->calculate()['shortages_by_header'][$header->wip_id] ?? [];
+        $availability = app(SchWipStockAvailabilityService::class)->calculate();
+        $shortages = $availability['shortages_by_header'][$header->wip_id] ?? [];
+        $scrimShortages = $availability['scrim_shortages_by_header'][$header->wip_id] ?? [];
         $redirect = redirect()->route($route);
 
-        if ($shortages !== []) {
+        if ($shortages !== [] || $scrimShortages !== []) {
             return $redirect->with('stockWarning', [
                 'header' => $header->wip_id,
-                'items' => $shortages,
+                'items' => [
+                    ...array_map(fn (array $item): array => [...$item, 'type' => 'foam'], $shortages),
+                    ...array_map(fn (array $item): array => [...$item, 'type' => 'scrim'], $scrimShortages),
+                ],
             ]);
         }
 
@@ -560,7 +610,7 @@ class SchWipController extends Controller
                 $codes->map(fn ($code) => mb_strtolower(trim($code)))->unique()
             )
             ->orderByDesc('id_barang')
-            ->get(['id_barang', 'wip_code', 'foam_code', 'foam_alt', 'foam', 'backing', 'scrim_width', 'ft'])
+            ->get(['id_barang', 'wip_code', 'foam_code', 'foam_alt', 'foam', 'backing', 'scrim_code', 'scrim_width', 'ft'])
             ->unique(fn (ItemMaster $itemMaster) => mb_strtolower(trim($itemMaster->wip_code)))
             ->keyBy(fn (ItemMaster $itemMaster) => mb_strtolower(trim($itemMaster->wip_code)));
 
@@ -595,6 +645,9 @@ class SchWipController extends Controller
                 ...$foamDetails,
                 'type_foam' => $itemMaster->foam,
                 'scrim' => $itemMaster->backing,
+                'scrim_code' => array_key_exists('scrim_code', $item)
+                    ? $item['scrim_code']
+                    : $itemMaster->scrim_code,
                 'scrim_width' => $itemMaster->scrim_width,
                 'wip_ft' => $itemMaster->ft,
             ];
@@ -615,6 +668,7 @@ class SchWipController extends Controller
             'width' => $item['width'] ?? null,
             'thickness' => $item['thickness'] ?? null,
             'scrim' => $item['scrim'] ?? null,
+            'scrim_code' => $item['scrim_code'] ?? null,
             'scrim_width' => $item['scrim_width'] ?? null,
             'wip_ft' => $item['wip_ft'] ?? null,
             'roll' => $item['roll'] ?? null,

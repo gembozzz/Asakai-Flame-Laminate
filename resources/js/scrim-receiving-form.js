@@ -8,6 +8,7 @@ window.scrimReceivingForm = (config) => ({
     scrimType: config.scrimType ?? '',
     scrimWidth: config.scrimWidth ?? '',
     lotProduction: config.lotProduction ?? '',
+    rollNo: config.rollNo ?? '',
     qty: config.qty ?? '',
     originalScrimCode: config.originalScrimCode ?? '',
     scrimCodeValid: config.scrimCodeValid,
@@ -27,6 +28,7 @@ window.scrimReceivingForm = (config) => ({
         this.scrimType = '';
         this.scrimWidth = '';
         this.lotProduction = '';
+        this.rollNo = '';
         this.qty = '';
         this.scrimCodeValid = false;
         this.isOpen = true;
@@ -42,6 +44,7 @@ window.scrimReceivingForm = (config) => ({
         this.scrimType = data.scrim_type ?? '';
         this.scrimWidth = data.scrim_width ?? '';
         this.lotProduction = data.lot_production ?? '';
+        this.rollNo = data.roll_no ?? '';
         this.qty = data.qty ?? '';
         this.scrimCodeValid = true;
         this.isOpen = true;

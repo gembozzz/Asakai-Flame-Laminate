@@ -8,6 +8,7 @@
     scrimType: @js(old('scrim_type', '')),
     scrimWidth: @js(old('scrim_width', '')),
     lotProduction: @js(old('lot_production', '')),
+    rollNo: @js(old('roll_no', '')),
     qty: @js(old('qty', '')),
     originalScrimCode: @js(old('original_scrim_code', old('scrim_code', ''))),
     scrimCodeValid: @js($errors->any() && old('_modal') === 'edit' && !$errors->has('scrim_code'))
@@ -19,7 +20,7 @@
                     <div class="flex items-start justify-between gap-4">
                         <div>
                             <h2 id="update-scrim-receiving-title" class="text-lg font-semibold text-gray-800 dark:text-white/90">Edit Scrim Receiving</h2>
-                            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Perubahan receiving disinkronkan dengan stok selama qty belum digunakan.</p>
+                            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Qty dapat disesuaikan sebelum roll dipakai; perubahan tercatat di riwayat movement.</p>
                         </div>
                         <button type="button" @click="close()" aria-label="Tutup modal" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-white">
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -52,9 +53,14 @@
                             @error('scrim_width')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
                         </div>
                         <div>
-                            <label for="edit-scrim-lot-production" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Lot Production <span class="text-error-500">*</span></label>
+                            <label for="edit-scrim-lot-production" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Roll Production <span class="text-error-500">*</span></label>
                             <input id="edit-scrim-lot-production" name="lot_production" type="text" maxlength="255" value="{{ old('lot_production') }}" x-model="lotProduction" x-ref="lotProductionInput" required class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
                             @error('lot_production')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+                        </div>
+                        <div>
+                            <label for="edit-scrim-roll-no" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">No. Roll <span class="font-normal text-gray-500 dark:text-gray-400">(opsional)</span></label>
+                            <input id="edit-scrim-roll-no" name="roll_no" type="text" maxlength="50" value="{{ old('roll_no') }}" x-model="rollNo" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                            @error('roll_no')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
                         </div>
                         <div>
                             <label for="edit-scrim-qty" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Qty <span class="text-error-500">*</span></label>

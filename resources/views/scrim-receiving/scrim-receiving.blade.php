@@ -126,7 +126,10 @@
                         <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Scrim Width</p>
                     </th>
                     <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5">
-                        <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lot Production</p>
+                        <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Roll Production</p>
+                    </th>
+                    <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5">
+                        <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No. Roll</p>
                     </th>
                     <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5">
                         <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty</p>
@@ -155,6 +158,7 @@
                     <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{ rtrim(rtrim(number_format((float)
                         $receiving->scrim_width, 2, ',', '.'), '0'), ',') }}</td>
                     <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{ $receiving->lot_production }}</td>
+                    <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{ $receiving->roll_no ?? '-' }}</td>
                     <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{ rtrim(rtrim(number_format((float)
                         $receiving->qty, 2, ',', '.'), '0'), ',') }}</td>
                     <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{
@@ -164,7 +168,7 @@
                     <td class="sticky right-0 z-10 whitespace-nowrap bg-white px-4 py-3 dark:bg-gray-900 sm:px-5">
                         @can('scrim-receiving.edit')
                         <button type="button" data-datatable-edit-event="open-update-scrim-receiving"
-                            data-datatable-edit-payload="{{ json_encode(['id' => $receiving->id, 'scrim_code' => $receiving->scrim_code, 'scrim_type' => $receiving->scrim_type, 'scrim_width' => $receiving->scrim_width, 'lot_production' => $receiving->lot_production, 'qty' => $receiving->qty], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP) }}"
+                            data-datatable-edit-payload="{{ json_encode(['id' => $receiving->id, 'scrim_code' => $receiving->scrim_code, 'scrim_type' => $receiving->scrim_type, 'scrim_width' => $receiving->scrim_width, 'lot_production' => $receiving->lot_production, 'roll_no' => $receiving->roll_no, 'qty' => $receiving->qty], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP) }}"
                             aria-label="Edit receiving {{ $receiving->scrim_code }}"
                             class="mr-1 inline-flex h-9 items-center justify-center rounded-lg bg-warning-500 px-3 text-xs font-medium text-white transition hover:bg-warning-600">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none"

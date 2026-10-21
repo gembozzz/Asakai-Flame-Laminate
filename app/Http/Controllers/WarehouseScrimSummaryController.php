@@ -54,32 +54,29 @@ class WarehouseScrimSummaryController extends Controller
             'scrim_width' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
         ]);
 
-        $lots = $this->filteredRowsQuery($filters)
+        $rolls = $this->filteredRowsQuery($filters)
             ->where('scrim_code', $group['scrim_code'])
             ->where('scrim_type', $group['scrim_type'])
             ->where('scrim_width', $group['scrim_width'])
-            ->select('lot_production')
-            ->selectRaw('COUNT(*) as data_count')
-            ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) as available_count', [WarehouseScrim::STATUS_IN_STOCK])
-            ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) as exhausted_count', [WarehouseScrim::STATUS_ISSUED])
-            ->selectRaw('SUM(CASE WHEN status = ? THEN qty_remaining ELSE 0 END) as available_qty', [WarehouseScrim::STATUS_IN_STOCK])
-            ->selectRaw('MIN(received_at) as oldest_received_at')
-            ->selectRaw('MAX(received_at) as newest_received_at')
-            ->groupBy('lot_production')
+            ->select('id', 'lot_production', 'roll_no', 'status', 'qty_remaining', 'received_at')
             ->orderBy('lot_production')
+            ->orderBy('roll_no')
+            ->orderBy('id')
             ->get()
             ->map(fn (object $row): array => [
+                'id' => (int) $row->id,
                 'lot_production' => $row->lot_production,
-                'data_count' => (int) $row->data_count,
-                'available_count' => (int) $row->available_count,
-                'exhausted_count' => (int) $row->exhausted_count,
-                'available_qty' => (float) $row->available_qty,
-                'oldest_received_at' => $this->formatDate($row->oldest_received_at),
-                'newest_received_at' => $this->formatDate($row->newest_received_at),
+                'roll_no' => $row->roll_no,
+                'data_count' => 1,
+                'available_count' => $row->status === WarehouseScrim::STATUS_IN_STOCK ? 1 : 0,
+                'exhausted_count' => $row->status === WarehouseScrim::STATUS_ISSUED ? 1 : 0,
+                'available_qty' => $row->status === WarehouseScrim::STATUS_IN_STOCK ? (float) $row->qty_remaining : 0.0,
+                'oldest_received_at' => $this->formatDate($row->received_at),
+                'newest_received_at' => $this->formatDate($row->received_at),
             ])
             ->values();
 
-        return response()->json(['lots' => $lots]);
+        return response()->json(['rolls' => $rolls]);
     }
 
     public function export(Request $request): BinaryFileResponse
@@ -102,12 +99,12 @@ class WarehouseScrimSummaryController extends Controller
         return $pdf->stream('pdf.reports.warehouse-scrim-summary', [
             'filters' => $filters,
             'rows' => $summaryRows,
-            'lotRows' => $lotRows,
+            'rollRows' => $lotRows,
             'summary' => [
                 'Jenis scrim' => count($summaryRows),
-                'Data tersedia' => array_sum(array_column($summaryRows, 5)),
-                'Qty tersedia' => array_sum(array_column($summaryRows, 6)),
-                'Data habis' => array_sum(array_column($summaryRows, 7)),
+                'Roll tersedia' => array_sum(array_column($summaryRows, 5)),
+                'Total meter tersedia' => array_sum(array_column($summaryRows, 6)),
+                'Roll habis' => array_sum(array_column($summaryRows, 7)),
             ],
         ], 'Laporan Warehouse Scrim Summary');
     }
@@ -125,7 +122,7 @@ class WarehouseScrimSummaryController extends Controller
     {
         return $this->filteredRowsQuery($filters)
             ->select('scrim_code', 'scrim_type', 'scrim_width')
-            ->selectRaw('COUNT(DISTINCT lot_production) as lot_count')
+            ->selectRaw('COUNT(*) as roll_count')
             ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) as available_count', [WarehouseScrim::STATUS_IN_STOCK])
             ->selectRaw('SUM(CASE WHEN status = ? THEN qty_remaining ELSE 0 END) as available_qty', [WarehouseScrim::STATUS_IN_STOCK])
             ->selectRaw('COUNT(CASE WHEN status = ? THEN 1 END) as exhausted_count', [WarehouseScrim::STATUS_ISSUED])
@@ -168,7 +165,7 @@ class WarehouseScrimSummaryController extends Controller
             'scrim_code' => $row->scrim_code,
             'scrim_type' => $row->scrim_type,
             'scrim_width' => (float) $row->scrim_width,
-            'lot_count' => (int) $row->lot_count,
+            'roll_count' => (int) $row->roll_count,
             'available_count' => (int) $row->available_count,
             'available_qty' => (float) $row->available_qty,
             'exhausted_count' => (int) $row->exhausted_count,

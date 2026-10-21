@@ -33,7 +33,7 @@ class WarehouseScrimSummarySheet extends DefaultValueBinder implements FromColle
     {
         return $this->baseQuery()
             ->select('scrim_code', 'scrim_type', 'scrim_width')
-            ->selectRaw('COUNT(DISTINCT lot_production) as lot_count')
+            ->selectRaw('COUNT(*) as roll_count')
             ->selectRaw("COUNT(CASE WHEN status = 'in_stock' THEN 1 END) as available_count")
             ->selectRaw("SUM(CASE WHEN status = 'in_stock' THEN qty_remaining ELSE 0 END) as available_qty")
             ->selectRaw("COUNT(CASE WHEN status = 'issued' THEN 1 END) as exhausted_count")
@@ -52,10 +52,10 @@ class WarehouseScrimSummarySheet extends DefaultValueBinder implements FromColle
             'Scrim Code',
             'Scrim Type',
             'Scrim Width',
-            'Jumlah Lot',
-            'Data Tersedia',
-            'Qty Tersedia',
-            'Data Habis',
+            'Jumlah Roll',
+            'Roll Tersedia',
+            'Total Meter Tersedia',
+            'Roll Habis',
             'Masuk Terlama',
             'Masuk Terbaru',
             'Aksi',
@@ -69,7 +69,7 @@ class WarehouseScrimSummarySheet extends DefaultValueBinder implements FromColle
             $row->scrim_code,
             $row->scrim_type,
             (float) $row->scrim_width,
-            (int) $row->lot_count,
+            (int) $row->roll_count,
             (int) $row->available_count,
             (float) $row->available_qty,
             (int) $row->exhausted_count,

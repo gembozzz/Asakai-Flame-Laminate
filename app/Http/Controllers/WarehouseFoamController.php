@@ -247,6 +247,7 @@ class WarehouseFoamController extends Controller
             'qty_remaining' => (float) $foam->qty_remaining,
             'is_partial' => $partial,
             'size_foam' => $foam->size_foam,
+            'width_foam' => $foam->width_foam,
             'lot_foaming' => $foam->lot_foaming,
             'location' => $foam->location,
             'status' => $foam->status,
@@ -273,7 +274,7 @@ class WarehouseFoamController extends Controller
             'rows' => $rows,
             'summary' => [
                 'Jumlah roll' => count($rows),
-                'Roll in stock' => count(array_filter($rows, fn (array $row): bool => $row[9] === 'In Stock')),
+                'Roll in stock' => count(array_filter($rows, fn (array $row): bool => $row[10] === 'In Stock')),
                 'Total qty sisa' => array_sum(array_column($rows, 5)),
             ],
         ], 'Laporan Warehouse Foam');

@@ -53,6 +53,26 @@ class WarehouseFoam extends Model
         $this->qty_remaining = number_format((float) $quantity, 2, '.', '');
     }
 
+    public function getWidthFoamAttribute(): string
+    {
+        if (! is_string($this->size_foam) || trim($this->size_foam) === '') {
+            return '-';
+        }
+
+        $dimensions = preg_split('/x/i', preg_replace('/\s+/', '', $this->size_foam));
+        if (! is_array($dimensions) || count($dimensions) !== 3) {
+            return '-';
+        }
+
+        foreach ($dimensions as $dimension) {
+            if ($dimension === '' || ! is_numeric($dimension)) {
+                return '-';
+            }
+        }
+
+        return $dimensions[1];
+    }
+
     public function foamReceiving(): BelongsTo
     {
         return $this->belongsTo(FoamReceiving::class, 'foam_receiving_id');

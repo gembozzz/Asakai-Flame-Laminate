@@ -64,7 +64,13 @@
                     @if ($header->stock_shortage_count > 0)
                     <span class="mx-1">·</span>
                     <span class="font-medium text-error-600 dark:text-error-400">
-                        Stok kurang: {{ $header->stock_shortage_count }} baris
+                        Stok foam kurang: {{ $header->stock_shortage_count }} baris
+                    </span>
+                    @endif
+                    @if ($header->scrim_stock_shortage_count > 0)
+                    <span class="mx-1">·</span>
+                    <span class="font-medium text-warning-600 dark:text-warning-400">
+                        Stok scrim kurang: {{ $header->scrim_stock_shortage_count }} baris
                     </span>
                     @endif
                 </p>
@@ -119,7 +125,7 @@
             <div
                 class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                 <div class="custom-scrollbar data-table-scroll-wrapper">
-                    <table class="w-full whitespace-nowrap" style="min-width: 1400px;" data-datatable
+                    <table class="w-full whitespace-nowrap" style="min-width: 1600px;" data-datatable
                         data-datatable-scroll>
                         <thead>
                             <tr class="border-b border-gray-100 dark:border-gray-800">
@@ -155,6 +161,9 @@
                                     </p>
                                 </th>
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Scrim Code</p>
+                                </th>
+                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">FT</p>
                                 </th>
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
@@ -174,6 +183,9 @@
                                 </th>
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Stok</p>
+                                </th>
+                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Stok Scrim</p>
                                 </th>
                             </tr>
                         </thead>
@@ -230,6 +242,9 @@
                                         '-' }}</p>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6">
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $item->scrim_code ?? '-' }}</p>
+                                </td>
+                                <td class="px-5 py-3 sm:px-6">
                                     <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $item->wip_ft ?? '-' }}
                                     </p>
                                 </td>
@@ -264,6 +279,22 @@
                                     <span
                                         class="inline-flex rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">Belum
                                         jalan</span>
+                                    @endif
+                                </td>
+                                <td class="px-5 py-3 sm:px-6">
+                                    @php($scrimStock = $stockIndicators[$item->id]['scrim_stock'] ?? [])
+                                    @if (($scrimStock['state'] ?? '') === 'finished')
+                                    <span class="text-theme-sm text-gray-500 dark:text-gray-400">-</span>
+                                    @elseif (($scrimStock['state'] ?? '') === 'sufficient')
+                                    <span title="{{ $scrimStock['title'] ?? '' }}"
+                                        class="inline-flex whitespace-nowrap rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-500/10 dark:text-success-400">{{ $scrimStock['label'] }}</span>
+                                    @elseif (in_array(($scrimStock['state'] ?? ''), ['shortage', 'no_stock'], true))
+                                    <span title="{{ $scrimStock['title'] ?? '' }}"
+                                        class="inline-flex whitespace-nowrap rounded-full bg-error-50 px-2.5 py-1 text-xs font-medium text-error-700 dark:bg-error-500/10 dark:text-error-400">{{ $scrimStock['label'] }}</span>
+                                    @elseif (($scrimStock['state'] ?? '') === 'missing')
+                                    <span class="inline-flex whitespace-nowrap rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">{{ $scrimStock['label'] }}</span>
+                                    @else
+                                    <span class="text-theme-sm text-gray-500 dark:text-gray-400">-</span>
                                     @endif
                                 </td>
                                 <td class="px-5 py-3 sm:px-6">

@@ -50,6 +50,9 @@ class WarehouseScrimExport extends DefaultValueBinder implements FromCollection,
         if (isset($this->filters['lot_production'])) {
             $query->where('lot_production', $this->filters['lot_production']);
         }
+        if (isset($this->filters['roll_no'])) {
+            $query->where('roll_no', $this->filters['roll_no']);
+        }
 
         return $query->orderByDesc('received_at')->orderByDesc('id');
     }
@@ -61,7 +64,8 @@ class WarehouseScrimExport extends DefaultValueBinder implements FromCollection,
             'Scrim Code',
             'Scrim Type',
             'Scrim Width',
-            'Lot Production',
+            'Roll Production',
+            'No. Roll',
             'Qty',
             'Qty Sisa',
             'Lokasi',
@@ -83,6 +87,7 @@ class WarehouseScrimExport extends DefaultValueBinder implements FromCollection,
             $scrim->scrim_type,
             (float) $scrim->scrim_width,
             $scrim->lot_production,
+            $scrim->roll_no,
             (float) $scrim->qty,
             (float) $scrim->qty_remaining,
             $scrim->location,
@@ -94,7 +99,7 @@ class WarehouseScrimExport extends DefaultValueBinder implements FromCollection,
 
     public function bindValue(Cell $cell, mixed $value): bool
     {
-        if (in_array($cell->getColumn(), ['B', 'C', 'E'], true) && $cell->getRow() > 1) {
+        if (in_array($cell->getColumn(), ['B', 'C', 'E', 'F'], true) && $cell->getRow() > 1) {
             $cell->setValueExplicit((string) $value, DataType::TYPE_STRING);
 
             return true;

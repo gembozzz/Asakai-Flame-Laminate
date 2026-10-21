@@ -6,6 +6,7 @@
     scrimType: @js(old('scrim_type', '')),
     scrimWidth: @js(old('scrim_width', '')),
     lotProduction: @js(old('lot_production', '')),
+    rollNo: @js(old('roll_no', '')),
     qty: @js(old('qty', '')),
     scrimCodeValid: @js($errors->any() && old('_modal') === 'create' && !$errors->has('scrim_code'))
 })" x-on:open-create-scrim-receiving.window="openCreate()" x-on:keydown.escape.window="handleEscape()" x-on:scroll.window="positionDropdown()" x-on:resize.window="positionDropdown()">
@@ -46,9 +47,14 @@
                             @error('scrim_width')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
                         </div>
                         <div>
-                            <label for="create-scrim-lot-production" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Lot Production <span class="text-error-500">*</span></label>
+                            <label for="create-scrim-lot-production" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Roll Production <span class="text-error-500">*</span></label>
                             <input id="create-scrim-lot-production" name="lot_production" type="text" maxlength="255" value="{{ old('lot_production') }}" x-model="lotProduction" x-ref="lotProductionInput" required class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
                             @error('lot_production')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+                        </div>
+                        <div>
+                            <label for="create-scrim-roll-no" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">No. Roll <span class="font-normal text-gray-500 dark:text-gray-400">(opsional)</span></label>
+                            <input id="create-scrim-roll-no" name="roll_no" type="text" maxlength="50" value="{{ old('roll_no') }}" x-model="rollNo" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                            @error('roll_no')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
                         </div>
                         <div>
                             <label for="create-scrim-qty" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Qty <span class="text-error-500">*</span></label>

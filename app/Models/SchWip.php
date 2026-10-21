@@ -30,6 +30,7 @@ class SchWip extends Model
         'width',
         'thickness',
         'scrim',
+        'scrim_code',
         'scrim_width',
         'wip_ft',
     ];

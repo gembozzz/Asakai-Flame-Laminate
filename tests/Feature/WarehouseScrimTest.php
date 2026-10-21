@@ -4,10 +4,13 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\WarehouseScrimController;
 use App\Exports\WarehouseScrimExport;
+use App\Models\JoinFoamScan;
+use App\Models\SchWip;
 use App\Models\User;
 use App\Models\WarehouseScrim;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Maatwebsite\Excel\Facades\Excel;
 use Tests\TestCase;
@@ -36,6 +39,7 @@ class WarehouseScrimTest extends TestCase
             $table->string('scrim_type');
             $table->decimal('scrim_width', 10, 2);
             $table->string('lot_production');
+            $table->string('roll_no', 50)->nullable();
             $table->decimal('qty', 10, 2);
             $table->decimal('qty_remaining', 10, 2)->default(0);
             $table->string('location', 50)->nullable();
@@ -43,6 +47,30 @@ class WarehouseScrimTest extends TestCase
             $table->timestamp('received_at');
             $table->unsignedBigInteger('created_by')->nullable();
             $table->timestamps();
+        });
+        Schema::create('warehouse_scrim_movements', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('warehouse_scrim_id');
+            $table->string('type', 20);
+            $table->decimal('qty', 10, 2);
+            $table->decimal('qty_before', 10, 2);
+            $table->decimal('qty_after', 10, 2);
+            $table->string('reference_type')->nullable();
+            $table->unsignedBigInteger('reference_id')->nullable();
+            $table->unsignedBigInteger('reverses_movement_id')->nullable();
+            $table->text('note')->nullable();
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->timestamp('created_at');
+        });
+        Schema::create('sch_wips', function (Blueprint $table): void {
+            $table->id();
+            $table->string('schwip_id');
+            $table->string('wip_code')->nullable();
+        });
+        Schema::create('join_foam_scans', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('wip_schedule_item_id');
+            $table->string('scrim_code_used')->nullable();
         });
 
         $this->operator = User::query()->create([
@@ -55,6 +83,9 @@ class WarehouseScrimTest extends TestCase
 
     protected function tearDown(): void
     {
+        Schema::dropIfExists('join_foam_scans');
+        Schema::dropIfExists('sch_wips');
+        Schema::dropIfExists('warehouse_scrim_movements');
         Schema::dropIfExists('warehouse_scrims');
         Schema::dropIfExists('users');
 
@@ -105,7 +136,8 @@ class WarehouseScrimTest extends TestCase
                 'Scrim Code',
                 'Scrim Type',
                 'Scrim Width',
-                'Lot Production',
+                'Roll Production',
+                'No. Roll',
                 'Qty',
                 'Qty Sisa',
                 'Lokasi',
@@ -114,6 +146,39 @@ class WarehouseScrimTest extends TestCase
                 'Aksi',
             ];
         });
+    }
+
+    public function test_movement_history_uses_a_readable_join_foam_reference(): void
+    {
+        $roll = $this->createScrim(1, 'SCRIM-A', 'KNIT', 'LOT-A', 100, 60, 'in_stock', now());
+        $itemId = DB::table('sch_wips')->insertGetId([
+            'schwip_id' => 'wip-261019',
+            'wip_code' => 'GMA06',
+        ]);
+        $scanId = DB::table('join_foam_scans')->insertGetId([
+            'wip_schedule_item_id' => $itemId,
+            'scrim_code_used' => 'SCRIM-A',
+        ]);
+        DB::table('warehouse_scrim_movements')->insert([
+            'warehouse_scrim_id' => $roll->id,
+            'type' => 'out',
+            'qty' => 40,
+            'qty_before' => 100,
+            'qty_after' => 60,
+            'reference_type' => (new JoinFoamScan)->getMorphClass(),
+            'reference_id' => $scanId,
+            'note' => 'Join Foam · wip-261019 · SCRIM-A',
+            'user_id' => $this->operator->id,
+            'created_at' => now(),
+        ]);
+
+        $response = app(WarehouseScrimController::class)->movements($roll->id)->getData(true);
+
+        $this->assertSame('Keluar', $response['movements'][0]['type']);
+        $this->assertSame('Join Foam · wip-261019 · SCRIM-A', $response['movements'][0]['reference']);
+        $this->assertEquals(100.0, $response['movements'][0]['qty_before']);
+        $this->assertEquals(60.0, $response['movements'][0]['qty_after']);
+        $this->assertSame('Warehouse Scrim Operator', $response['movements'][0]['user']);
     }
 
     private function createScrim(

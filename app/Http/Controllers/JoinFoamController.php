@@ -8,7 +8,9 @@ use App\Models\JoinFoamTrialUsage;
 use App\Models\SchWip;
 use App\Models\SchWipHeader;
 use App\Models\WarehouseFoam;
+use App\Models\WarehouseScrim;
 use App\Services\WarehouseFoamStockService;
+use App\Services\WarehouseScrimStockService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,7 +35,7 @@ class JoinFoamController extends Controller
         $header = SchWipHeader::query()
             ->whereRaw('LOWER(TRIM(wip_id)) = ?', [$scheduleCode])
             ->with([
-                'items.scans' => fn ($query) => $query->orderByDesc('scanned_at')->orderByDesc('id'),
+                'items.scans' => fn ($query) => $query->with('scrimMovements')->orderByDesc('scanned_at')->orderByDesc('id'),
                 'items.trialUsages.user',
                 'items.trialUsages.warehouseFoam',
             ])
@@ -161,6 +163,17 @@ class JoinFoamController extends Controller
                     $actual = (float) $segments[6];
                 }
 
+                $scrimCode = trim((string) $item->scrim_code);
+                $scrimStockService = app(WarehouseScrimStockService::class);
+                if ($scrimCode !== '' && config('warehouse.join_foam_require_scrim_stock', false)) {
+                    $availability = $scrimStockService->lockedAvailability($scrimCode, $actual);
+                    if ($availability['shortage'] > 0) {
+                        throw ValidationException::withMessages([
+                            'scrim_code' => 'Stok scrim '.$scrimCode.' kurang '.$this->formatMeters($availability['shortage']).' m.',
+                        ]);
+                    }
+                }
+
                 $scan = $item->scans()->create([
                     'barcode_raw' => $barcode,
                     'foam_code_scan' => $segments[2],
@@ -186,9 +199,24 @@ class JoinFoamController extends Controller
                     ])->save();
                 }
 
+                $scrimResult = ['movements' => collect(), 'shortage' => 0.0];
+                if ($scrimCode !== '') {
+                    $scrimResult = $scrimStockService->consumeFifo(
+                        $scrimCode,
+                        $actual,
+                        $scan,
+                        $request->user()->getKey(),
+                        note: 'Join Foam · '.$item->schwip_id.' · '.$scrimCode,
+                    );
+                    $scan->forceFill([
+                        'scrim_code_used' => $scrimCode,
+                        'scrim_shortage' => $scrimResult['shortage'],
+                    ])->save();
+                }
+
                 $this->refreshTotals($item);
                 $header->load([
-                    'items.scans' => fn ($query) => $query->orderByDesc('scanned_at')->orderByDesc('id'),
+                    'items.scans' => fn ($query) => $query->with('scrimMovements')->orderByDesc('scanned_at')->orderByDesc('id'),
                     'items.trialUsages.user',
                     'items.trialUsages.warehouseFoam',
                 ]);
@@ -202,6 +230,27 @@ class JoinFoamController extends Controller
                 }
                 if (! $roll) {
                     $message .= ' Peringatan: roll belum tercatat di Warehouse Foam; stok tidak berubah.';
+                }
+                if ($scrimCode === '') {
+                    $message .= ' Scrim code belum diisi pada WIP ini, stok scrim tidak dikurangi.';
+                } else {
+                    $touchedRolls = $scrimResult['movements']->map(function ($movement): string {
+                        $scrimRoll = $movement->warehouseScrim;
+                        $rollName = trim((string) $scrimRoll?->roll_no) !== ''
+                            ? (string) $scrimRoll->roll_no
+                            : (string) ($scrimRoll?->lot_production ?? '-');
+                        $suffix = (float) $movement->qty_after <= 0 ? ', habis' : '';
+
+                        return '-'.$this->formatMeters((float) $movement->qty).' m (roll '.$rollName.$suffix.')';
+                    })->implode(', ');
+                    if ($touchedRolls !== '') {
+                        $message .= ' Scrim '.$scrimCode.': '.$touchedRolls.'.';
+                    } else {
+                        $message .= ' Scrim '.$scrimCode.': tidak ada stok scrim yang dikurangi.';
+                    }
+                    if ($scrimResult['shortage'] > 0) {
+                        $message .= ' Stok scrim '.$scrimCode.' kurang '.$this->formatMeters($scrimResult['shortage']).' m (tercatat).';
+                    }
                 }
 
                 return [
@@ -232,6 +281,10 @@ class JoinFoamController extends Controller
             $item = DB::transaction(function () use ($request, $scan, $itemId): SchWip {
             $item = SchWip::query()->lockForUpdate()->findOrFail($itemId);
             $lockedScan = JoinFoamScan::query()->lockForUpdate()->findOrFail($scan->getKey());
+            app(WarehouseScrimStockService::class)->reverseByReference(
+                $lockedScan,
+                $request->user()->getKey(),
+            );
             if ($lockedScan->warehouse_foam_movement_id) {
                 app(WarehouseFoamStockService::class)->reverse(
                     $lockedScan->warehouse_foam_movement_id,
@@ -258,10 +311,10 @@ class JoinFoamController extends Controller
                 'message' => 'Roll atau movement tidak ditemukan; penghapusan dibatalkan.',
             ], 422);
         }
-        $header = $item->header()->with(['items.scans', 'items.trialUsages.user', 'items.trialUsages.warehouseFoam'])->firstOrFail();
+        $header = $item->header()->with(['items.scans.scrimMovements', 'items.trialUsages.user', 'items.trialUsages.warehouseFoam'])->firstOrFail();
 
         return response()->json([
-            'message' => 'Scan berhasil dihapus dan stok roll dikembalikan.',
+            'message' => 'Scan berhasil dihapus dan stok foam serta scrim dikembalikan.',
             'item' => $this->loadAndFormatItem($item),
             'summary' => $this->formatSummary($header->items),
         ]);
@@ -294,11 +347,43 @@ class JoinFoamController extends Controller
         return response()->json(['rolls' => $rolls]);
     }
 
+    public function trialUsageScrims(int $id): JsonResponse
+    {
+        $item = SchWip::query()->findOrFail($id);
+        if (! $item->isTrial()) {
+            return response()->json(['message' => 'Input manual hanya tersedia untuk baris TRIAL.'], 422);
+        }
+        $scrimCode = trim((string) $item->scrim_code);
+        if ($scrimCode === '') {
+            return response()->json(['rolls' => []]);
+        }
+
+        $rolls = WarehouseScrim::query()
+            ->where('scrim_code', $scrimCode)
+            ->where('status', WarehouseScrim::STATUS_IN_STOCK)
+            ->where('qty_remaining', '>', 0)
+            ->orderByRaw('CASE WHEN qty_remaining < qty THEN 0 ELSE 1 END')
+            ->orderBy('received_at')
+            ->orderBy('id')
+            ->get(['id', 'lot_production', 'roll_no', 'qty_remaining', 'received_at'])
+            ->map(fn (WarehouseScrim $roll): array => [
+                'id' => $roll->id,
+                'lot_production' => $roll->lot_production,
+                'roll_no' => $roll->roll_no,
+                'qty_remaining' => (float) $roll->qty_remaining,
+                'received_at' => $roll->received_at?->timezone('Asia/Jakarta')->format('d/m/Y'),
+            ])
+            ->values();
+
+        return response()->json(['rolls' => $rolls]);
+    }
+
     public function trialUsageStore(Request $request, int $id): JsonResponse
     {
         $validated = $request->validate([
             'meter' => ['required', 'numeric', 'min:0.01', 'regex:/^\d+(?:\.\d{1,2})?$/'],
             'warehouse_foam_id' => ['nullable', 'integer', 'min:1'],
+            'warehouse_scrim_id' => ['nullable', 'integer', 'min:1'],
         ], [
             'meter.required' => 'Meter terpakai wajib diisi.',
             'meter.numeric' => 'Meter terpakai harus berupa angka.',
@@ -316,57 +401,108 @@ class JoinFoamController extends Controller
                 }
 
                 $warehouseFoamId = $validated['warehouse_foam_id'] ?? null;
-                $movementId = null;
+                $warehouseScrimId = $validated['warehouse_scrim_id'] ?? null;
+                $foamRoll = null;
                 if ($warehouseFoamId !== null) {
-                    $roll = WarehouseFoam::query()->lockForUpdate()->find($warehouseFoamId);
-                    if (! $roll) {
+                    $foamRoll = WarehouseFoam::query()->lockForUpdate()->find($warehouseFoamId);
+                    if (! $foamRoll) {
                         throw ValidationException::withMessages([
                             'warehouse_foam_id' => 'Roll Warehouse Foam tidak ditemukan.',
                         ]);
                     }
 
-                    if (mb_strtoupper(trim($roll->foam_code)) !== mb_strtoupper(trim($this->resolveFoamCode($item)))) {
+                    if (mb_strtoupper(trim($foamRoll->foam_code)) !== mb_strtoupper(trim($this->resolveFoamCode($item)))) {
                         throw ValidationException::withMessages([
                             'warehouse_foam_id' => 'Foam Code roll tidak sesuai dengan baris TRIAL.',
                         ]);
                     }
-                    if ($roll->status !== WarehouseFoam::STATUS_IN_STOCK || (float) $roll->qty_remaining <= 0) {
+                    if ($foamRoll->status !== WarehouseFoam::STATUS_IN_STOCK || (float) $foamRoll->qty_remaining <= 0) {
                         throw ValidationException::withMessages([
                             'warehouse_foam_id' => 'Roll ini sudah habis dipakai.',
                         ]);
                     }
-                    if ((float) $validated['meter'] > (float) $roll->qty_remaining) {
+                    if ((float) $validated['meter'] > (float) $foamRoll->qty_remaining) {
                         throw ValidationException::withMessages([
                             'meter' => 'Meter terpakai melebihi qty sisa roll foam.',
                         ]);
                     }
 
-                    $movement = app(WarehouseFoamStockService::class)->consume(
-                        $roll->id,
-                        $validated['meter'],
-                        $item,
-                        $request->user()->getKey(),
-                        'Pemakaian manual pada Join Foam TRIAL.',
-                    );
-                    $movementId = $movement->id;
+                }
+
+                $scrimCode = trim((string) $item->scrim_code);
+                $scrimRoll = null;
+                if ($warehouseScrimId !== null) {
+                    if ($scrimCode === '') {
+                        throw ValidationException::withMessages([
+                            'warehouse_scrim_id' => 'Scrim Code belum diisi pada baris TRIAL ini.',
+                        ]);
+                    }
+                    $scrimRoll = WarehouseScrim::query()->lockForUpdate()->find($warehouseScrimId);
+                    if (! $scrimRoll) {
+                        throw ValidationException::withMessages([
+                            'warehouse_scrim_id' => 'Roll Warehouse Scrim tidak ditemukan.',
+                        ]);
+                    }
+                    if ($scrimRoll->scrim_code !== $scrimCode) {
+                        throw ValidationException::withMessages([
+                            'warehouse_scrim_id' => 'Scrim Code roll tidak sesuai dengan baris TRIAL.',
+                        ]);
+                    }
+                    if ($scrimRoll->status !== WarehouseScrim::STATUS_IN_STOCK || (float) $scrimRoll->qty_remaining <= 0) {
+                        throw ValidationException::withMessages([
+                            'warehouse_scrim_id' => 'Roll scrim ini sudah habis dipakai.',
+                        ]);
+                    }
+                    if ((float) $validated['meter'] > (float) $scrimRoll->qty_remaining) {
+                        throw ValidationException::withMessages([
+                            'meter' => 'Meter terpakai melebihi qty sisa roll scrim.',
+                        ]);
+                    }
                 }
 
                 $usage = $item->trialUsages()->create([
                     'meter' => $validated['meter'],
                     'warehouse_foam_id' => $warehouseFoamId,
-                    'warehouse_foam_movement_id' => $movementId,
                     'user_id' => $request->user()->getKey(),
                 ]);
+                if ($foamRoll) {
+                    $movement = app(WarehouseFoamStockService::class)->consume(
+                        $foamRoll->id,
+                        $validated['meter'],
+                        $item,
+                        $request->user()->getKey(),
+                        'Pemakaian manual pada Join Foam TRIAL.',
+                    );
+                    $usage->forceFill(['warehouse_foam_movement_id' => $movement->id])->save();
+                }
+                $scrimMessage = '';
+                if ($scrimRoll) {
+                    $scrimResult = app(WarehouseScrimStockService::class)->consumeFifo(
+                        $scrimCode,
+                        (float) $validated['meter'],
+                        $usage,
+                        $request->user()->getKey(),
+                        $scrimRoll->id,
+                        'Trial · '.$item->schwip_id.' · '.$scrimCode,
+                    );
+                    $usage->forceFill([
+                        'scrim_code_used' => $scrimCode,
+                        'scrim_shortage' => $scrimResult['shortage'],
+                    ])->save();
+                    $scrimMessage = ' Scrim '.$scrimCode.': -'.$this->formatMeters((float) $validated['meter'])
+                        .' m dari roll '.(trim((string) $scrimRoll->roll_no) !== '' ? $scrimRoll->roll_no : $scrimRoll->lot_production).'.';
+                }
                 $this->refreshTotals($item);
                 $header = $item->header()->firstOrFail();
                 $header->load([
                     'items.scans',
                     'items.trialUsages.user',
                     'items.trialUsages.warehouseFoam',
+                    'items.trialUsages.scrimMovements',
                 ]);
 
                 return [
-                    'message' => 'Pemakaian trial '.$this->formatMeters((float) $usage->meter).' m berhasil dicatat.',
+                    'message' => 'Pemakaian trial '.$this->formatMeters((float) $usage->meter).' m berhasil dicatat.'.$scrimMessage,
                     'item' => $this->loadAndFormatItem($item),
                     'summary' => $this->formatSummary($header->items),
                 ];
@@ -397,6 +533,10 @@ class JoinFoamController extends Controller
                 }
                 $lockedUsage = JoinFoamTrialUsage::query()->lockForUpdate()->findOrFail($usage->getKey());
 
+                app(WarehouseScrimStockService::class)->reverseByReference(
+                    $lockedUsage,
+                    $request->user()->getKey(),
+                );
                 if ($lockedUsage->warehouse_foam_movement_id) {
                     app(WarehouseFoamStockService::class)->reverse(
                         $lockedUsage->warehouse_foam_movement_id,
@@ -415,10 +555,11 @@ class JoinFoamController extends Controller
                     'items.scans',
                     'items.trialUsages.user',
                     'items.trialUsages.warehouseFoam',
+                    'items.trialUsages.scrimMovements',
                 ]);
 
                 return [
-                    'message' => 'Input trial dibatalkan dan stok roll dikembalikan.',
+                    'message' => 'Input trial dibatalkan dan stok foam serta scrim dikembalikan.',
                     'item' => $this->loadAndFormatItem($item),
                     'summary' => $this->formatSummary($header->items),
                 ];
@@ -458,8 +599,8 @@ class JoinFoamController extends Controller
     {
         $item->load([
             'header',
-            'scans' => fn ($query) => $query->orderByDesc('scanned_at')->orderByDesc('id'),
-            'trialUsages' => fn ($query) => $query->with(['user:id,name', 'warehouseFoam:id,lot_looper'])->orderByDesc('created_at')->orderByDesc('id'),
+            'scans' => fn ($query) => $query->with('scrimMovements')->orderByDesc('scanned_at')->orderByDesc('id'),
+            'trialUsages' => fn ($query) => $query->with(['user:id,name', 'warehouseFoam:id,lot_looper', 'scrimMovements'])->orderByDesc('created_at')->orderByDesc('id'),
         ]);
 
         return $this->formatItem($item);
@@ -495,6 +636,7 @@ class JoinFoamController extends Controller
             'width' => $item->width,
             'thickness' => $item->thickness,
             'scrim' => $item->scrim,
+            'scrim_code' => $item->scrim_code,
             'scrim_width' => $item->scrim_width,
             'ft' => $item->wip_ft,
             'target_roll' => $targetRoll,
@@ -509,12 +651,22 @@ class JoinFoamController extends Controller
                 'lot_produksi' => $scan->lot_produksi,
                 'lot_foaming' => $scan->lot_produksi,
                 'aktual' => $scan->aktual,
+                'scrim_code_used' => $scan->scrim_code_used,
+                'scrim_shortage' => (float) $scan->scrim_shortage,
+                'scrim_movements' => $scan->scrimMovements->map(fn ($movement): array => [
+                    'qty' => (float) $movement->qty,
+                    'qty_after' => (float) $movement->qty_after,
+                    'roll_no' => $movement->warehouseScrim?->roll_no,
+                    'lot_production' => $movement->warehouseScrim?->lot_production,
+                ])->values(),
                 'is_alt' => (bool) $scan->is_alt,
                 'scanned_at' => $scan->scanned_at?->format('H:i:s'),
             ])->values(),
             'trial_usages' => $item->trialUsages->map(fn (JoinFoamTrialUsage $usage): array => [
                 'id' => $usage->getKey(),
                 'meter' => (float) $usage->meter,
+                'scrim_code_used' => $usage->scrim_code_used,
+                'scrim_shortage' => (float) $usage->scrim_shortage,
                 'lot_looper' => $usage->warehouseFoam?->lot_looper,
                 'created_at' => $usage->created_at?->format('H:i:s'),
                 'user' => $usage->user?->name ?? '-',

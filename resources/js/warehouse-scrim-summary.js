@@ -33,7 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
             { data: 'scrim_code', render: (value, type) => type === 'display' ? `<span class="font-medium text-gray-800 dark:text-white/90">${escapeHtml(value)}</span>` : value },
             { data: 'scrim_type', render: (value, type) => type === 'display' ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(value)}</span>` : value },
             { data: 'scrim_width', render: (value, type) => type === 'display' ? formatNumber(value) : Number(value) },
-            { data: 'lot_count', render: (value, type) => type === 'display' ? formatNumber(value) : Number(value) },
+            { data: 'roll_count', render: (value, type) => type === 'display' ? formatNumber(value) : Number(value) },
             { data: 'available_count', render: (value, type) => type === 'display' ? formatNumber(value) : Number(value) },
             { data: 'available_qty', render: (value, type) => type === 'display' ? formatNumber(value) : Number(value) },
             { data: 'exhausted_count', render: (value, type) => type === 'display' ? formatNumber(value) : Number(value) },
@@ -159,22 +159,21 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function renderLots(item, lots) {
-        const rows = lots.map((lot) => {
+    function renderRolls(item, rolls) {
+        const rows = rolls.map((roll) => {
             const warehouseQuery = new URLSearchParams({
                 scrim_code: item.scrim_code,
-                lot_production: lot.lot_production,
+                lot_production: roll.lot_production,
+                roll_no: roll.roll_no || '',
             });
             const warehouseUrl = `${app.dataset.warehouseUrl}?${warehouseQuery.toString()}`;
 
             return `<tr class="border-b border-gray-100 dark:border-gray-800">
-                <td class="whitespace-nowrap px-4 py-3 text-gray-800 dark:text-white/90">${escapeHtml(lot.lot_production)}</td>
-                <td class="px-4 py-3 text-gray-800 dark:text-white/90">${formatNumber(lot.data_count)}</td>
-                <td class="px-4 py-3 text-gray-800 dark:text-white/90">${formatNumber(lot.available_count)}</td>
-                <td class="px-4 py-3 text-gray-800 dark:text-white/90">${formatNumber(lot.exhausted_count)}</td>
-                <td class="px-4 py-3 text-gray-800 dark:text-white/90">${formatNumber(lot.available_qty)}</td>
-                <td class="whitespace-nowrap px-4 py-3 text-gray-800 dark:text-white/90">${escapeHtml(lot.oldest_received_at || '-')}</td>
-                <td class="whitespace-nowrap px-4 py-3 text-gray-800 dark:text-white/90">${escapeHtml(lot.newest_received_at || '-')}</td>
+                <td class="whitespace-nowrap px-4 py-3 text-gray-800 dark:text-white/90">${escapeHtml(roll.lot_production)}</td>
+                <td class="whitespace-nowrap px-4 py-3 text-gray-800 dark:text-white/90">${escapeHtml(roll.roll_no || '-')}</td>
+                <td class="px-4 py-3 text-gray-800 dark:text-white/90">${formatNumber(roll.available_count)}</td>
+                <td class="px-4 py-3 text-gray-800 dark:text-white/90">${formatNumber(roll.available_qty)}</td>
+                <td class="whitespace-nowrap px-4 py-3 text-gray-800 dark:text-white/90">${escapeHtml(roll.oldest_received_at || '-')}</td>
                 <td class="px-4 py-3"><a href="${escapeHtml(warehouseUrl)}" class="text-sm font-medium text-brand-600 hover:underline dark:text-brand-400">Lihat di Warehouse Scrim</a></td>
             </tr>`;
         }).join('');
@@ -182,13 +181,11 @@ document.addEventListener('DOMContentLoaded', () => {
         return `<div class="warehouse-scrim-summary-detail-table-container rounded-xl border border-gray-200 dark:border-gray-800">
             <table class="warehouse-scrim-summary-detail-data-table display w-full min-w-[1050px] text-left text-sm">
                 <thead class="bg-gray-50 dark:bg-gray-800/60"><tr class="border-b border-gray-200 dark:border-gray-700">
-                    <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Production</th>
-                    <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Jumlah Data</th>
-                    <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Data Tersedia</th>
-                    <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Data Habis</th>
-                    <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Qty Tersedia</th>
-                    <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Masuk Terlama</th>
-                    <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Masuk Terbaru</th>
+                    <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Production</th>
+                    <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">No. Roll</th>
+                    <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Tersedia</th>
+                    <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Meter Tersedia</th>
+                    <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Tanggal Masuk</th>
                     <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Warehouse Scrim</th>
                 </tr></thead>
                 <tbody>${rows}</tbody>
@@ -208,13 +205,13 @@ document.addEventListener('DOMContentLoaded', () => {
             scrollX: true,
             layout: { topStart: 'pageLength', topEnd: 'search', bottomStart: 'info', bottomEnd: 'paging' },
             language: {
-                emptyTable: 'Tidak ada rincian lot.',
-                info: 'Menampilkan _START_ sampai _END_ dari _TOTAL_ lot',
-                infoEmpty: 'Menampilkan 0 sampai 0 dari 0 lot',
-                infoFiltered: '(disaring dari _MAX_ total lot)',
-                lengthMenu: 'Tampilkan _MENU_ lot',
-                search: 'Cari lot:',
-                zeroRecords: 'Lot yang dicari tidak ditemukan.',
+                emptyTable: 'Tidak ada rincian roll.',
+                info: 'Menampilkan _START_ sampai _END_ dari _TOTAL_ roll',
+                infoEmpty: 'Menampilkan 0 sampai 0 dari 0 roll',
+                infoFiltered: '(disaring dari _MAX_ total roll)',
+                lengthMenu: 'Tampilkan _MENU_ roll',
+                search: 'Cari roll:',
+                zeroRecords: 'Roll yang dicari tidak ditemukan.',
                 paginate: { first: 'Pertama', last: 'Terakhir', next: 'Berikutnya', previous: 'Sebelumnya' },
             },
         });
@@ -241,7 +238,7 @@ document.addEventListener('DOMContentLoaded', () => {
             previousBodyOverflow = document.body.style.overflow;
         }
         detailSubtitle.textContent = `${item.scrim_code} · ${item.scrim_type} · ${formatNumber(item.scrim_width)}`;
-        detailContent.innerHTML = '<p class="text-sm text-gray-500 dark:text-gray-400">Memuat rincian lot...</p>';
+        detailContent.innerHTML = '<p class="text-sm text-gray-500 dark:text-gray-400">Memuat rincian roll...</p>';
         detailModal.classList.remove('hidden');
         detailModal.classList.add('flex');
         document.body.style.overflow = 'hidden';
@@ -261,7 +258,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const data = await detailRequests.get(key);
             if (requestSequence === detailRequestSequence && !detailModal.classList.contains('hidden')) {
-                detailContent.innerHTML = renderLots(item, data.lots);
+                detailContent.innerHTML = renderRolls(item, data.rolls);
                 initializeDetailsTable();
             }
         } catch (error) {

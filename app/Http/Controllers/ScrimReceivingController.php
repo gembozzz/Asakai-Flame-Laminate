@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Exports\ScrimReceivingExport;
 use App\Models\ScrimReceiving;
 use App\Models\WarehouseScrim;
+use App\Models\WarehouseScrimMovement;
+use App\Services\WarehouseScrimStockService;
 use App\Support\PdfReport;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
@@ -82,18 +84,20 @@ class ScrimReceivingController extends Controller
                 'created_by' => $request->user()->getAuthIdentifier(),
             ]);
 
-            WarehouseScrim::query()->create([
+            $roll = WarehouseScrim::query()->create([
                 'scrim_receiving_id' => $receiving->id,
                 'scrim_code' => $receiving->scrim_code,
                 'scrim_type' => $receiving->scrim_type,
                 'scrim_width' => $receiving->scrim_width,
                 'lot_production' => $receiving->lot_production,
+                'roll_no' => $receiving->roll_no,
                 'qty' => $receiving->qty,
                 'qty_remaining' => $receiving->qty,
                 'location' => null,
                 'received_at' => $receiving->created_at,
                 'created_by' => $receiving->created_by,
             ]);
+            app(WarehouseScrimStockService::class)->recordInbound($roll, $request->user()->getKey());
         });
 
         return redirect()
@@ -110,15 +114,18 @@ class ScrimReceivingController extends Controller
                 ->where('scrim_receiving_id', $receiving->id)
                 ->lockForUpdate()
                 ->firstOrFail();
-            $unused = $this->sameQuantity($warehouseScrim->qty_remaining, $receiving->qty)
-                && $this->sameQuantity($warehouseScrim->qty, $receiving->qty);
+            $hasNonInboundMovement = $warehouseScrim->movements()
+                ->where('type', '!=', WarehouseScrimMovement::TYPE_IN)
+                ->exists();
+            $quantityChanged = ! $this->sameQuantity($validated['qty'], $receiving->qty);
 
-            if (! $unused && ! $this->sameQuantity($validated['qty'], $receiving->qty)) {
+            if ($hasNonInboundMovement && $quantityChanged) {
                 throw ValidationException::withMessages([
-                    'qty' => 'Qty tidak dapat diubah karena stok scrim sudah terpakai.',
+                    'qty' => 'Qty tidak dapat diubah karena roll scrim sudah memiliki movement selain penerimaan awal.',
                 ]);
             }
 
+            $previousRemaining = (float) $warehouseScrim->qty_remaining;
             $receiving->fill($validated);
             $receiving->save();
 
@@ -126,11 +133,25 @@ class ScrimReceivingController extends Controller
             $warehouseScrim->scrim_type = $receiving->scrim_type;
             $warehouseScrim->scrim_width = $receiving->scrim_width;
             $warehouseScrim->lot_production = $receiving->lot_production;
-            if ($unused) {
+            $warehouseScrim->roll_no = $receiving->roll_no;
+            if (! $hasNonInboundMovement) {
                 $warehouseScrim->qty = $receiving->qty;
                 $warehouseScrim->setRemainingQuantity($receiving->qty);
             }
             $warehouseScrim->save();
+            if ($quantityChanged) {
+                $nextQty = (float) $receiving->qty;
+                WarehouseScrimMovement::query()->create([
+                    'warehouse_scrim_id' => $warehouseScrim->id,
+                    'type' => WarehouseScrimMovement::TYPE_ADJUSTMENT,
+                    'qty' => abs($nextQty - $previousRemaining),
+                    'qty_before' => $previousRemaining,
+                    'qty_after' => $nextQty,
+                    'note' => 'Penyesuaian qty pada Scrim Receiving.',
+                    'user_id' => $request->user()->getKey(),
+                    'created_at' => now(),
+                ]);
+            }
         });
 
         return redirect()
@@ -147,13 +168,9 @@ class ScrimReceivingController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if (
-                $warehouseScrim->status !== WarehouseScrim::STATUS_IN_STOCK
-                || ! $this->sameQuantity($warehouseScrim->qty_remaining, $warehouseScrim->qty)
-                || ! $this->sameQuantity($warehouseScrim->qty, $receiving->qty)
-            ) {
+            if ($warehouseScrim->movements()->exists()) {
                 throw ValidationException::withMessages([
-                    'receiving' => 'Receiving tidak dapat dihapus karena stok scrim sudah terpakai.',
+                    'receiving' => 'Receiving tidak dapat dihapus karena riwayat movement roll scrim harus dipertahankan.',
                 ]);
             }
 
@@ -194,7 +211,7 @@ class ScrimReceivingController extends Controller
             'rows' => $rows,
             'summary' => [
                 'Jumlah data' => count($rows),
-                'Total qty' => array_sum(array_column($rows, 5)),
+                'Total qty' => array_sum(array_column($rows, 6)),
             ],
         ], 'Laporan Scrim Receiving');
     }
@@ -211,6 +228,7 @@ class ScrimReceivingController extends Controller
             'scrim_type' => ['required', 'string', 'max:255'],
             'scrim_width' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
             'lot_production' => ['required', 'string', 'max:255'],
+            'roll_no' => ['nullable', 'string', 'max:50'],
             'qty' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
         ], [
             'scrim_code.exists' => 'Scrim code tidak ditemukan di Item Master.',

@@ -157,12 +157,13 @@
         <div class="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
             <div id="join-foam-scan-history-panel">
                 <div class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
-                    <table class="w-full min-w-[42rem] text-left">
+                    <table class="w-full min-w-[50rem] text-left">
                         <thead class="bg-gray-50 dark:bg-gray-800/50">
                             <tr>
                                 <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Looper</th>
                                 <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming</th>
                                 <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Aktual (m)</th>
+                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Scrim</th>
                                 <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Jam Scan</th>
                                 <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Aksi</th>
                             </tr>
@@ -180,7 +181,7 @@
                             <tr>
                                 <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Waktu</th>
                                 <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Meter</th>
-                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Looper
+                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Looper
                                 </th>
                                 <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">User</th>
                                 <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Aksi</th>
@@ -236,6 +237,16 @@
                     <option value="">Tidak dipilih, hanya catat Aktual</option>
                 </select>
             </div>
+            <div>
+                <label for="join-foam-trial-scrim-roll"
+                    class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Roll scrim yang dipakai <span class="font-normal text-gray-500 dark:text-gray-400">(opsional)</span>
+                </label>
+                <select id="join-foam-trial-scrim-roll" name="warehouse_scrim_id"
+                    class="h-11 w-full rounded-lg border border-gray-300 bg-white px-4 text-sm text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                    <option value="">Tidak dipilih, hanya catat Aktual</option>
+                </select>
+            </div>
             <div class="flex justify-end gap-3">
                 <button type="button" id="cancel-join-foam-trial"
                     class="inline-flex h-10 items-center justify-center rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">
@@ -280,12 +291,14 @@
         const trialForm = document.getElementById('join-foam-trial-form');
         const trialMeter = document.getElementById('join-foam-trial-meter');
         const trialRoll = document.getElementById('join-foam-trial-roll');
+        const trialScrimRoll = document.getElementById('join-foam-trial-scrim-roll');
         const trialSubtitle = document.getElementById('join-foam-trial-subtitle');
         document.body.append(historyModal, trialModal);
         const scheduleEndpoint = @json(route('join-foam.schedule'));
         const scanEndpoint = @json(route('join-foam.scan'));
         const deleteEndpoint = @json(url('/production/join-foam/scan'));
         const trialRollsEndpoint = @json(route('join-foam.trial-usage.rolls', ['id' => '__ID__']));
+        const trialScrimsEndpoint = @json(route('join-foam.trial-usage.scrims', ['id' => '__ID__']));
         const trialStoreEndpoint = @json(route('join-foam.trial-usage.store', ['id' => '__ID__']));
         const trialDeleteEndpoint = @json(route('join-foam.trial-usage.destroy', ['usage' => '__ID__']));
         const canDeleteScans = @json(auth()->user()->can('join-foam.scan-delete'));
@@ -327,19 +340,32 @@
             trialSubtitle.textContent = `${item.wip_code || '-'} · Foam Code ${item.foam_code || '-'}`;
             trialMeter.value = '';
             trialRoll.innerHTML = '<option value="">Tidak dipilih, hanya catat Aktual</option>';
+            trialScrimRoll.innerHTML = '<option value="">Tidak dipilih, hanya catat Aktual</option>';
             try {
-                const response = await fetch(trialRollsEndpoint.replace('__ID__', encodeURIComponent(item.id)), {
-                    headers: { Accept: 'application/json' },
-                });
-                const data = await response.json();
-                if (!response.ok) {
-                    throw new Error(data.message || 'Gagal memuat daftar roll.');
+                const [foamResponse, scrimResponse] = await Promise.all([
+                    fetch(trialRollsEndpoint.replace('__ID__', encodeURIComponent(item.id)), {
+                        headers: { Accept: 'application/json' },
+                    }),
+                    fetch(trialScrimsEndpoint.replace('__ID__', encodeURIComponent(item.id)), {
+                        headers: { Accept: 'application/json' },
+                    }),
+                ]);
+                const [foamData, scrimData] = await Promise.all([foamResponse.json(), scrimResponse.json()]);
+                if (!foamResponse.ok || !scrimResponse.ok) {
+                    throw new Error(foamData.message || scrimData.message || 'Gagal memuat daftar roll.');
                 }
-                data.rolls.forEach((roll) => {
+                foamData.rolls.forEach((roll) => {
                     const option = document.createElement('option');
                     option.value = String(roll.id);
                     option.textContent = `${roll.lot_looper || '-'} · sisa ${formatNumber(roll.qty_remaining)} m · masuk ${roll.received_at || '-'}`;
                     trialRoll.appendChild(option);
+                });
+                scrimData.rolls.forEach((roll) => {
+                    const option = document.createElement('option');
+                    option.value = String(roll.id);
+                    const rollNo = roll.roll_no ? ` · Roll ${roll.roll_no}` : '';
+                    option.textContent = `${roll.lot_production || '-'}${rollNo} · sisa ${formatNumber(roll.qty_remaining)} m · masuk ${roll.received_at || '-'}`;
+                    trialScrimRoll.appendChild(option);
                 });
                 trialModal.classList.remove('hidden');
                 trialModal.classList.add('flex');
@@ -493,6 +519,7 @@
                 const payload = {
                     meter: trialMeter.value,
                     warehouse_foam_id: trialRoll.value || null,
+                    warehouse_scrim_id: trialScrimRoll.value || null,
                 };
                 const data = await sendJson(
                     trialStoreEndpoint.replace('__ID__', encodeURIComponent(trialItemId)),
@@ -522,7 +549,7 @@
             const confirmation = await window.Swal.fire({
                 icon: 'warning',
                 title: 'Batalkan input trial?',
-                text: 'Stok roll yang digunakan akan dikembalikan.',
+                text: 'Stok foam dan scrim yang dipakai akan dikembalikan.',
                 showCancelButton: true,
                 confirmButtonText: 'Ya, batalkan',
                 cancelButtonText: 'Kembali',
@@ -633,6 +660,11 @@
                         ${scan.is_alt ? '<span class="ml-2 inline-flex rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">Alt</span>' : ''}
                     </td>
                     <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${formatNumber(scan.aktual)}</td>
+                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">
+                        ${escapeHtml(scan.scrim_code_used || '-')}
+                        ${Number(scan.scrim_shortage) > 0 ? `<span class="ml-1 inline-flex rounded-full bg-error-50 px-2 py-0.5 text-[10px] font-medium text-error-700 dark:bg-error-500/10 dark:text-error-400">Kurang ${formatNumber(scan.scrim_shortage)} m</span>` : ''}
+                        ${scan.scrim_movements?.length > 1 ? '<span class="mt-1 block text-xs text-warning-600 dark:text-warning-400">Sambung ke roll berikutnya</span>' : ''}
+                    </td>
                     <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${escapeHtml(scan.scanned_at || '-')}</td>
                     <td class="px-4 py-3 text-sm">
                         ${canDeleteScans
@@ -782,7 +814,7 @@
             const confirmation = await window.Swal.fire({
                 icon: 'warning',
                 title: 'Hapus scan ini?',
-                text: 'Stok roll akan dikembalikan dan progres WIP dihitung ulang.',
+                text: 'Stok foam dan scrim akan dikembalikan, progres WIP dihitung ulang.',
                 showCancelButton: true,
                 confirmButtonText: 'Ya, hapus',
                 cancelButtonText: 'Kembali',

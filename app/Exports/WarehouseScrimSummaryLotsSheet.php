@@ -30,13 +30,7 @@ class WarehouseScrimSummaryLotsSheet extends DefaultValueBinder implements FromC
     public function query(): \Illuminate\Database\Query\Builder
     {
         $query = DB::table('warehouse_scrims')
-            ->select('scrim_code', 'scrim_type', 'scrim_width', 'lot_production')
-            ->selectRaw('COUNT(*) as data_count')
-            ->selectRaw("COUNT(CASE WHEN status = 'in_stock' THEN 1 END) as available_count")
-            ->selectRaw("COUNT(CASE WHEN status = 'issued' THEN 1 END) as exhausted_count")
-            ->selectRaw("SUM(CASE WHEN status = 'in_stock' THEN qty_remaining ELSE 0 END) as available_qty")
-            ->selectRaw('MIN(received_at) as oldest_received_at')
-            ->selectRaw('MAX(received_at) as newest_received_at');
+            ->select('scrim_code', 'scrim_type', 'scrim_width', 'lot_production', 'roll_no', 'status', 'qty_remaining', 'received_at');
 
         if (isset($this->filters['start_date'])) {
             $query->whereDate('received_at', '>=', $this->filters['start_date']);
@@ -51,11 +45,12 @@ class WarehouseScrimSummaryLotsSheet extends DefaultValueBinder implements FromC
         }
 
         return $query
-            ->groupBy('scrim_code', 'scrim_type', 'scrim_width', 'lot_production')
             ->orderBy('scrim_code')
             ->orderBy('scrim_type')
             ->orderBy('scrim_width')
-            ->orderBy('lot_production');
+            ->orderBy('lot_production')
+            ->orderBy('roll_no')
+            ->orderBy('id');
     }
 
     public function headings(): array
@@ -64,13 +59,13 @@ class WarehouseScrimSummaryLotsSheet extends DefaultValueBinder implements FromC
             'Scrim Code',
             'Scrim Type',
             'Scrim Width',
-            'Lot Production',
-            'Jumlah Data',
-            'Data Tersedia',
-            'Data Habis',
-            'Qty Tersedia',
-            'Masuk Terlama',
-            'Masuk Terbaru',
+            'Roll Production',
+            'No. Roll',
+            'Jumlah Roll',
+            'Roll Tersedia',
+            'Roll Habis',
+            'Total Meter Tersedia',
+            'Tanggal Masuk',
         ];
     }
 
@@ -81,23 +76,23 @@ class WarehouseScrimSummaryLotsSheet extends DefaultValueBinder implements FromC
             $row->scrim_type,
             (float) $row->scrim_width,
             $row->lot_production,
-            (int) $row->data_count,
-            (int) $row->available_count,
-            (int) $row->exhausted_count,
-            (float) $row->available_qty,
-            $this->formatDate($row->oldest_received_at),
-            $this->formatDate($row->newest_received_at),
+            $row->roll_no,
+            1,
+            $row->status === WarehouseScrim::STATUS_IN_STOCK ? 1 : 0,
+            $row->status === WarehouseScrim::STATUS_ISSUED ? 1 : 0,
+            $row->status === WarehouseScrim::STATUS_IN_STOCK ? (float) $row->qty_remaining : 0.0,
+            $this->formatDate($row->received_at),
         ];
     }
 
     public function title(): string
     {
-        return 'Rincian per Lot';
+        return 'Rincian per Roll';
     }
 
     public function bindValue(Cell $cell, mixed $value): bool
     {
-        if (in_array($cell->getColumn(), ['A', 'B', 'D'], true) && $cell->getRow() > 1) {
+        if (in_array($cell->getColumn(), ['A', 'B', 'D', 'E'], true) && $cell->getRow() > 1) {
             $cell->setValueExplicit((string) $value, DataType::TYPE_STRING);
 
             return true;

@@ -46,6 +46,7 @@ class SchWipScheduleStoreRequest extends FormRequest
             $rules["$prefix.width"] = $trial ? ['nullable', 'numeric'] : ['nullable'];
             $rules["$prefix.thickness"] = $trial ? ['nullable', 'numeric'] : ['nullable'];
             $rules["$prefix.scrim"] = ['nullable', 'string'];
+            $rules["$prefix.scrim_code"] = ['nullable', 'string', 'max:255'];
             $rules["$prefix.scrim_width"] = $trial ? ['nullable', 'numeric'] : ['nullable'];
             $rules["$prefix.wip_ft"] = $trial ? ['nullable', 'numeric'] : ['nullable'];
             $rules["$prefix.keterangan"] = ['nullable', 'string'];
@@ -101,6 +102,8 @@ class SchWipScheduleStoreRequest extends FormRequest
             $messages["$prefix.scrim_width.numeric"] = "Baris $line: Scrim Width harus berupa angka.";
             $messages["$prefix.wip_ft.numeric"] = "Baris $line: FT harus berupa angka.";
             $messages["$prefix.scrim.string"] = "Baris $line: Scrim harus berupa teks.";
+            $messages["$prefix.scrim_code.string"] = "Baris $line: Scrim Code harus berupa teks.";
+            $messages["$prefix.scrim_code.max"] = "Baris $line: Scrim Code maksimal 255 karakter.";
             $messages["$prefix.keterangan.string"] = "Baris $line: Keterangan harus berupa teks.";
         }
 

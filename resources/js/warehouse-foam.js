@@ -75,6 +75,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     : value,
             },
             {
+                data: 'width_foam',
+                render: (value, type) => type === 'display'
+                    ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(value || '-')}</span>`
+                    : value || '',
+            },
+            {
                 data: 'lot_foaming',
                 render: (value, type) => type === 'display'
                     ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(value)}</span>`
@@ -121,7 +127,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ],
         autoWidth: false,
         scrollX: true,
-        order: [[10, 'desc']],
+        order: [[11, 'desc']],
         pageLength: 10,
         lengthMenu: [10, 25, 50, 100],
         layout: {

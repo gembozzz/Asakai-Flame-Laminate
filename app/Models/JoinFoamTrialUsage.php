@@ -4,12 +4,15 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class JoinFoamTrialUsage extends Model
 {
     protected $fillable = [
         'wip_schedule_item_id',
         'meter',
+        'scrim_code_used',
+        'scrim_shortage',
         'warehouse_foam_id',
         'warehouse_foam_movement_id',
         'user_id',
@@ -19,6 +22,7 @@ class JoinFoamTrialUsage extends Model
     {
         return [
             'meter' => 'decimal:2',
+            'scrim_shortage' => 'decimal:2',
         ];
     }
 
@@ -40,5 +44,13 @@ class JoinFoamTrialUsage extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function scrimMovements(): MorphMany
+    {
+        return $this->morphMany(WarehouseScrimMovement::class, 'reference')
+            ->where('type', WarehouseScrimMovement::TYPE_OUT)
+            ->with('warehouseScrim')
+            ->orderBy('id');
     }
 }

@@ -1,25 +1,25 @@
 <table>
     <tbody>
         <tr>
-            <td colspan="18"><strong>PT Inoac Polytechno Indonesia</strong></td>
+            <td colspan="20"><strong>PT Inoac Polytechno Indonesia</strong></td>
         </tr>
         <tr>
-            <td colspan="18">ID Jadwal: {{ $header->wip_id }} | Tipe WIP ditentukan per baris</td>
+            <td colspan="20">ID Jadwal: {{ $header->wip_id }} | Tipe WIP ditentukan per baris</td>
         </tr>
         <tr>
-            <td colspan="18">Tanggal: {{ $header->schedule_date->translatedFormat('l, d F Y') }}</td>
-        </tr>
-        <tr>
-            <td></td>
-            <td></td>
-            <td></td>
-            <td colspan="15"></td>
+            <td colspan="20">Tanggal: {{ $header->schedule_date->translatedFormat('l, d F Y') }}</td>
         </tr>
         <tr>
             <td></td>
             <td></td>
             <td></td>
-            <td colspan="15"></td>
+            <td colspan="17"></td>
+        </tr>
+        <tr>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td colspan="17"></td>
         </tr>
         <tr>
             <th>No</th>
@@ -33,6 +33,7 @@
             <th>Thickness</th>
             <th>Scrim</th>
             <th>Scrim Width</th>
+            <th>Scrim Code</th>
             <th>FT</th>
             <th>Roll</th>
             <th>Meter</th>
@@ -40,6 +41,7 @@
             <th>Keterangan</th>
             <th>Status</th>
             <th>Stok</th>
+            <th>Stok Scrim</th>
         </tr>
         @foreach ($header->items as $item)
         <tr>
@@ -54,6 +56,7 @@
             <td>{{ $item->thickness }}</td>
             <td>{{ $item->scrim }}</td>
             <td>{{ $item->scrim_width }}</td>
+            <td>{{ $item->scrim_code }}</td>
             <td>{{ $item->wip_ft }}</td>
             <td>{{ $item->roll }}</td>
             <td>{{ $item->meter }}</td>
@@ -61,6 +64,7 @@
             <td>{{ $item->keterangan }}</td>
             <td>{{ $item->status }}</td>
             <td>{{ $stockIndicators[$item->id]['label'] ?? '-' }}</td>
+            <td>{{ $stockIndicators[$item->id]['scrim_stock']['label'] ?? '-' }}</td>
         </tr>
         @endforeach
     </tbody>

@@ -3,7 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Exports\WarehouseScrimExport;
+use App\Models\JoinFoamScan;
+use App\Models\JoinFoamTrialUsage;
+use App\Models\SchWip;
 use App\Models\WarehouseScrim;
+use App\Models\WarehouseScrimMovement;
 use App\Support\PdfReport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -63,6 +67,65 @@ class WarehouseScrimController extends Controller
         ]);
     }
 
+    public function movements(int $id): JsonResponse
+    {
+        $roll = WarehouseScrim::query()->findOrFail($id);
+        $movements = WarehouseScrimMovement::query()
+            ->where('warehouse_scrim_id', $roll->id)
+            ->with(['user:id,name', 'reference', 'warehouseScrim:id,scrim_code'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+        $itemIds = $movements
+            ->map(fn (WarehouseScrimMovement $movement): ?int => $movement->reference?->wip_schedule_item_id)
+            ->filter()
+            ->unique()
+            ->values();
+        $itemsById = $itemIds->isEmpty()
+            ? collect()
+            : SchWip::query()->whereIn('id', $itemIds)->get(['id', 'schwip_id', 'wip_code'])->keyBy('id');
+
+        return response()->json([
+            'roll' => [
+                'id' => $roll->id,
+                'label' => app(\App\Services\WarehouseScrimStockService::class)->labelRoll($roll),
+                'scrim_code' => $roll->scrim_code,
+            ],
+            'movements' => $movements->map(function (WarehouseScrimMovement $movement) use ($itemsById): array {
+                $reference = $movement->reference;
+                $type = match ($movement->type) {
+                    WarehouseScrimMovement::TYPE_IN => 'Masuk',
+                    WarehouseScrimMovement::TYPE_OUT => 'Keluar',
+                    WarehouseScrimMovement::TYPE_REVERSE => 'Pembatalan',
+                    WarehouseScrimMovement::TYPE_ADJUSTMENT => 'Penyesuaian',
+                    default => $movement->type,
+                };
+                $referenceLabel = trim((string) $movement->note);
+                if ($reference instanceof JoinFoamScan || $reference instanceof JoinFoamTrialUsage) {
+                    $item = $itemsById->get($reference->wip_schedule_item_id);
+                    $scheduleCode = (string) ($item?->schwip_id ?? '-');
+                    $scrimCode = (string) ($reference->scrim_code_used ?? $movement->warehouseScrim?->scrim_code ?? '-');
+                    $prefix = $reference instanceof JoinFoamTrialUsage ? 'Trial' : 'Join Foam';
+                    $referenceLabel = $prefix.' · '.$scheduleCode.' · '.$scrimCode;
+                } elseif ($movement->type === WarehouseScrimMovement::TYPE_IN) {
+                    $referenceLabel = 'Scrim Receiving';
+                }
+
+                return [
+                    'id' => $movement->id,
+                    'type' => $type,
+                    'qty' => (float) $movement->qty,
+                    'qty_before' => (float) $movement->qty_before,
+                    'qty_after' => (float) $movement->qty_after,
+                    'reference' => $referenceLabel !== '' ? $referenceLabel : '-',
+                    'user' => $movement->user?->name ?? '-',
+                    'note' => $movement->note ?? '-',
+                    'created_at' => $movement->created_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') ?? '-',
+                ];
+            })->values(),
+        ]);
+    }
+
     public function export(Request $request): BinaryFileResponse
     {
         return Excel::download(
@@ -82,8 +145,8 @@ class WarehouseScrimController extends Controller
             'rows' => $rows,
             'summary' => [
                 'Jumlah data' => count($rows),
-                'Data tersedia' => count(array_filter($rows, fn (array $row): bool => $row[8] === 'Tersedia')),
-                'Total qty sisa' => array_sum(array_column($rows, 6)),
+                'Roll tersedia' => count(array_filter($rows, fn (array $row): bool => $row[9] === 'Tersedia')),
+                'Total meter tersedia' => array_sum(array_column($rows, 7)),
             ],
         ], 'Laporan Warehouse Scrim');
     }
@@ -96,6 +159,7 @@ class WarehouseScrimController extends Controller
             'status' => ['nullable', 'in:in_stock,issued'],
             'scrim_code' => ['nullable', 'string', 'max:255'],
             'lot_production' => ['nullable', 'string', 'max:255'],
+            'roll_no' => ['nullable', 'string', 'max:50'],
         ]);
     }
 
@@ -106,7 +170,8 @@ class WarehouseScrimController extends Controller
             ->when(isset($filters['end_date']), fn (Builder $query) => $query->whereDate('received_at', '<=', $filters['end_date']))
             ->when(isset($filters['status']), fn (Builder $query) => $query->where('status', $filters['status']))
             ->when(isset($filters['scrim_code']), fn (Builder $query) => $query->where('scrim_code', $filters['scrim_code']))
-            ->when(isset($filters['lot_production']), fn (Builder $query) => $query->where('lot_production', $filters['lot_production']));
+            ->when(isset($filters['lot_production']), fn (Builder $query) => $query->where('lot_production', $filters['lot_production']))
+            ->when(isset($filters['roll_no']), fn (Builder $query) => $query->where('roll_no', $filters['roll_no']));
     }
 
     private function serializeScrim(WarehouseScrim $scrim): array
@@ -117,6 +182,7 @@ class WarehouseScrimController extends Controller
             'scrim_type' => $scrim->scrim_type,
             'scrim_width' => (float) $scrim->scrim_width,
             'lot_production' => $scrim->lot_production,
+            'roll_no' => $scrim->roll_no,
             'qty' => (float) $scrim->qty,
             'qty_remaining' => (float) $scrim->qty_remaining,
             'is_partial' => (float) $scrim->qty_remaining > 0 && (float) $scrim->qty_remaining < (float) $scrim->qty,

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class JoinFoamScan extends Model
 {
@@ -13,6 +14,8 @@ class JoinFoamScan extends Model
         'warehouse_foam_id',
         'warehouse_foam_movement_id',
         'foam_code_scan',
+        'scrim_code_used',
+        'scrim_shortage',
         'is_alt',
         'aktual',
         'lot_looper',
@@ -25,6 +28,7 @@ class JoinFoamScan extends Model
     {
         return [
             'aktual' => 'decimal:3',
+            'scrim_shortage' => 'decimal:2',
             'is_alt' => 'boolean',
             'scanned_at' => 'datetime',
         ];
@@ -48,5 +52,13 @@ class JoinFoamScan extends Model
     public function movement(): BelongsTo
     {
         return $this->belongsTo(WarehouseFoamMovement::class, 'warehouse_foam_movement_id');
+    }
+
+    public function scrimMovements(): MorphMany
+    {
+        return $this->morphMany(WarehouseScrimMovement::class, 'reference')
+            ->where('type', WarehouseScrimMovement::TYPE_OUT)
+            ->with('warehouseScrim')
+            ->orderBy('id');
     }
 }

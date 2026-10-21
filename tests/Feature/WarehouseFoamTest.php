@@ -161,6 +161,29 @@ class WarehouseFoamTest extends TestCase
         $this->assertSame('LOT-B', $response->getData(true)['items'][0]['lot_foaming']);
     }
 
+    public function test_width_foam_is_parsed_from_size_foam_and_invalid_sizes_use_dash(): void
+    {
+        $foam = new WarehouseFoam(['size_foam' => ' 120000 x 1700 X 6.1 ']);
+        $this->assertSame('1700', $foam->width_foam);
+
+        $foam->size_foam = '240000x1450x3.1';
+        $this->assertSame('1450', $foam->width_foam);
+
+        $foam->size_foam = '120000X1700';
+        $this->assertSame('-', $foam->width_foam);
+
+        $foam->size_foam = null;
+        $this->assertSame('-', $foam->width_foam);
+
+        $storedFoam = $this->createFoam(1, 'in_stock', 'FOAM-A', 'LOOPER-A', 'LOT-A', 10, now());
+        $data = app(WarehouseFoamController::class)
+            ->data(Request::create('/warehouse-foam/data', 'GET'))
+            ->getData(true);
+
+        $this->assertSame('1450', $data['items'][0]['width_foam']);
+        $this->assertSame('240000X1450X3.1', $storedFoam->size_foam);
+    }
+
     public function test_location_can_be_updated_and_is_limited_to_fifty_characters(): void
     {
         $foam = $this->createFoam(1, 'in_stock', 'FOAM-A', 'LOOPER-A', 'FOAMING-A', 10, now());
@@ -376,15 +399,17 @@ class WarehouseFoamTest extends TestCase
             $this->assertSame('Foam Code', $sheet->getCell('B1')->getValue());
             $this->assertSame('Lot Looper', $sheet->getCell('C1')->getValue());
             $this->assertSame('Qty Sisa', $sheet->getCell('F1')->getValue());
-            $this->assertSame('Lot Foaming', $sheet->getCell('H1')->getValue());
-            $this->assertSame('Lokasi', $sheet->getCell('I1')->getValue());
-            $this->assertSame('Tanggal Masuk', $sheet->getCell('K1')->getValue());
-            $this->assertSame('Aksi', $sheet->getCell('L1')->getValue());
+            $this->assertSame('Width Foam', $sheet->getCell('H1')->getValue());
+            $this->assertSame(1450, $sheet->getCell('H2')->getValue());
+            $this->assertSame('Lot Foaming', $sheet->getCell('I1')->getValue());
+            $this->assertSame('Lokasi', $sheet->getCell('J1')->getValue());
+            $this->assertSame('Tanggal Masuk', $sheet->getCell('L1')->getValue());
+            $this->assertSame('Aksi', $sheet->getCell('M1')->getValue());
             $this->assertSame('00001234', $sheet->getCell('C2')->getValue());
             $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('C2')->getDataType());
-            $this->assertSame('00005678', $sheet->getCell('H2')->getValue());
-            $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('H2')->getDataType());
-            $this->assertSame('L', $sheet->getHighestColumn());
+            $this->assertSame('00005678', $sheet->getCell('I2')->getValue());
+            $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('I2')->getDataType());
+            $this->assertSame('M', $sheet->getHighestColumn());
             $this->assertSame(2, $sheet->getHighestRow());
         } finally {
             if (is_file($filePath)) {

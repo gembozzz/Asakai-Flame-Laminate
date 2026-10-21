@@ -12,6 +12,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const statusInput = document.getElementById('warehouse-scrim-status');
     const scrimCodeInput = document.getElementById('warehouse-scrim-code');
     const lotProductionInput = document.getElementById('warehouse-scrim-lot-production');
+    const rollNoInput = document.getElementById('warehouse-scrim-roll-no');
     const resetButton = document.getElementById('warehouse-scrim-reset');
     const notice = document.getElementById('warehouse-scrim-notice');
     const table = document.getElementById('warehouse-scrim-table');
@@ -20,6 +21,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const exhaustedCount = document.getElementById('warehouse-scrim-exhausted-count');
     const exportLink = document.getElementById('warehouse-scrim-export');
     const canUpdate = app.dataset.canUpdate === '1';
+    const movementsModal = document.getElementById('warehouse-scrim-movements-modal');
+    const movementsSubtitle = document.getElementById('warehouse-scrim-movements-subtitle');
+    const movementsRows = document.getElementById('warehouse-scrim-movements-rows');
+    const movementsEmpty = document.getElementById('warehouse-scrim-movements-empty');
 
     const dataTable = new DataTable(table, {
         data: [],
@@ -43,6 +48,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 render: (value, type) => type === 'display'
                     ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(value)}</span>`
                     : value,
+            },
+            {
+                data: 'roll_no',
+                render: (value, type) => type === 'display'
+                    ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(value || '-')}</span>`
+                    : value || '',
             },
             { data: 'qty', render: (value, type) => type === 'display' ? formatNumber(value) : Number(value) },
             {
@@ -77,14 +88,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 data: null,
                 orderable: false,
                 searchable: false,
-                render: (value, type, row) => type === 'display' && canUpdate
-                    ? `<button type="button" data-warehouse-scrim-location="${escapeHtml(row.id)}" class="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800">Ubah Lokasi</button>`
+                render: (value, type, row) => type === 'display'
+                    ? `<div class="flex items-center gap-2"><button type="button" data-warehouse-scrim-movements="${escapeHtml(row.id)}" class="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800">Riwayat</button>${canUpdate ? `<button type="button" data-warehouse-scrim-location="${escapeHtml(row.id)}" class="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800">Ubah Lokasi</button>` : ''}</div>`
                     : '',
             },
         ],
         autoWidth: false,
         scrollX: true,
-        order: [[9, 'desc']],
+        order: [[10, 'desc']],
         pageLength: 10,
         lengthMenu: [10, 25, 50, 100],
         layout: {
@@ -103,7 +114,7 @@ document.addEventListener('DOMContentLoaded', () => {
             zeroRecords: 'Data yang dicari tidak ditemukan.',
             paginate: { first: 'Pertama', last: 'Terakhir', next: 'Berikutnya', previous: 'Sebelumnya' },
         },
-        columnDefs: [{ targets: [0, 10], orderable: false, searchable: false }],
+        columnDefs: [{ targets: [0, 11], orderable: false, searchable: false }],
         drawCallback() {
             const api = this.api();
             const start = api.page.info().start;
@@ -127,6 +138,41 @@ document.addEventListener('DOMContentLoaded', () => {
         return Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
     }
 
+    async function openMovements(button) {
+        const url = app.dataset.movementsUrl.replace('__ID__', encodeURIComponent(button.dataset.warehouseScrimMovements));
+        button.disabled = true;
+        try {
+            const data = await requestJson(url);
+            movementsSubtitle.textContent = `${data.roll.scrim_code} · ${data.roll.label}`;
+            movementsRows.innerHTML = data.movements.map((movement) => `
+                <tr>
+                    <td class="whitespace-nowrap px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${escapeHtml(movement.created_at)}</td>
+                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${escapeHtml(movement.type)}</td>
+                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${formatNumber(movement.qty)}</td>
+                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${formatNumber(movement.qty_before)}</td>
+                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${formatNumber(movement.qty_after)}</td>
+                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${escapeHtml(movement.reference)}</td>
+                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${escapeHtml(movement.user)}</td>
+                    <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${escapeHtml(movement.note)}</td>
+                </tr>
+            `).join('');
+            movementsEmpty.classList.toggle('hidden', data.movements.length > 0);
+            movementsModal.classList.remove('hidden');
+            movementsModal.classList.add('flex');
+            document.body.classList.add('overflow-hidden');
+        } catch (error) {
+            showNotice(error.message);
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    function closeMovements() {
+        movementsModal.classList.add('hidden');
+        movementsModal.classList.remove('flex');
+        document.body.classList.remove('overflow-hidden');
+    }
+
     function currentFilters() {
         return {
             start_date: startDateInput.value,
@@ -134,6 +180,7 @@ document.addEventListener('DOMContentLoaded', () => {
             status: statusInput.value,
             scrim_code: scrimCodeInput.value.trim(),
             lot_production: lotProductionInput.value.trim(),
+            roll_no: rollNoInput.value.trim(),
         };
     }
 
@@ -243,13 +290,27 @@ document.addEventListener('DOMContentLoaded', () => {
         statusInput.value = '';
         scrimCodeInput.value = '';
         lotProductionInput.value = '';
+        rollNoInput.value = '';
         void loadData();
     });
 
     table.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;
+        const movementsButton = event.target.closest('[data-warehouse-scrim-movements]');
+        if (movementsButton instanceof HTMLButtonElement) {
+            void openMovements(movementsButton);
+            return;
+        }
         const button = event.target.closest('[data-warehouse-scrim-location]');
         if (button instanceof HTMLButtonElement) void updateLocation(button);
+    });
+
+    document.getElementById('close-warehouse-scrim-movements').addEventListener('click', closeMovements);
+    movementsModal.addEventListener('click', (event) => {
+        if (event.target === movementsModal) closeMovements();
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !movementsModal.classList.contains('hidden')) closeMovements();
     });
 
     void loadData();

@@ -48,6 +48,7 @@ class ScrimReceivingTest extends TestCase
             $table->string('scrim_type');
             $table->double('scrim_width', 10, 2);
             $table->string('lot_production');
+            $table->string('roll_no', 50)->nullable();
             $table->double('qty', 10, 2);
             $table->unsignedBigInteger('created_by')->nullable();
             $table->timestamps();
@@ -60,6 +61,7 @@ class ScrimReceivingTest extends TestCase
             $table->string('scrim_type');
             $table->double('scrim_width', 10, 2);
             $table->string('lot_production');
+            $table->string('roll_no', 50)->nullable();
             $table->double('qty', 10, 2);
             $table->double('qty_remaining', 10, 2)->default(0);
             $table->string('location', 50)->nullable();
@@ -67,6 +69,21 @@ class ScrimReceivingTest extends TestCase
             $table->timestamp('received_at');
             $table->unsignedBigInteger('created_by')->nullable();
             $table->timestamps();
+        });
+
+        Schema::create('warehouse_scrim_movements', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('warehouse_scrim_id');
+            $table->string('type', 20);
+            $table->double('qty', 10, 2);
+            $table->double('qty_before', 10, 2);
+            $table->double('qty_after', 10, 2);
+            $table->string('reference_type')->nullable();
+            $table->unsignedBigInteger('reference_id')->nullable();
+            $table->unsignedBigInteger('reverses_movement_id')->nullable();
+            $table->text('note')->nullable();
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->timestamp('created_at');
         });
 
         Schema::create('permissions', function (Blueprint $table): void {
@@ -121,6 +138,7 @@ class ScrimReceivingTest extends TestCase
         Schema::dropIfExists('roles');
         Schema::dropIfExists('model_has_permissions');
         Schema::dropIfExists('permissions');
+        Schema::dropIfExists('warehouse_scrim_movements');
         Schema::dropIfExists('warehouse_scrims');
         Schema::dropIfExists('scrim_receivings');
         Schema::dropIfExists('item_masters');
@@ -139,6 +157,7 @@ class ScrimReceivingTest extends TestCase
             'scrim_type' => 'KNIT',
             'scrim_width' => 120.5,
             'lot_production' => '00012345',
+            'roll_no' => 'R-01',
             'qty' => 80,
             'created_by' => $this->operator->id,
         ]);
@@ -150,6 +169,12 @@ class ScrimReceivingTest extends TestCase
         $this->assertSame('80.00', $warehouse->qty_remaining);
         $this->assertSame(WarehouseScrim::STATUS_IN_STOCK, $warehouse->status);
         $this->assertSame('00012345', $warehouse->lot_production);
+        $this->assertSame('R-01', $warehouse->roll_no);
+        $this->assertDatabaseHas('warehouse_scrim_movements', [
+            'warehouse_scrim_id' => $warehouse->id,
+            'type' => 'in',
+            'qty' => 80,
+        ]);
     }
 
     public function test_store_rejects_scrim_code_that_is_not_in_item_master(): void
@@ -248,7 +273,7 @@ class ScrimReceivingTest extends TestCase
             ]), $receiving->id);
             $this->fail('Expected validation to reject changing qty after stock use.');
         } catch (ValidationException $exception) {
-            $this->assertStringContainsString('sudah terpakai', $exception->errors()['qty'][0]);
+            $this->assertStringContainsString('movement selain penerimaan awal', $exception->errors()['qty'][0]);
         }
 
         $controller->update($this->request([
@@ -311,32 +336,24 @@ class ScrimReceivingTest extends TestCase
         }
     }
 
-    public function test_destroy_rejects_used_stock_and_deletes_both_unused_records(): void
+    public function test_destroy_preserves_receiving_with_immutable_inbound_history(): void
     {
         $this->storeReceiving();
         $receiving = ScrimReceiving::query()->sole();
         $warehouse = WarehouseScrim::query()->sole();
         $controller = app(ScrimReceivingController::class);
 
-        $warehouse->setRemainingQuantity(25);
-        $warehouse->save();
-
         try {
             $controller->destroy($receiving->id);
-            $this->fail('Expected validation to reject deleting used stock.');
+            $this->fail('Expected validation to preserve the inbound movement history.');
         } catch (ValidationException $exception) {
-            $this->assertStringContainsString('sudah terpakai', $exception->errors()['receiving'][0]);
+            $this->assertStringContainsString('riwayat movement', $exception->errors()['receiving'][0]);
         }
 
         $this->assertDatabaseCount('scrim_receivings', 1);
         $this->assertDatabaseCount('warehouse_scrims', 1);
-
-        $warehouse->setRemainingQuantity(80);
-        $warehouse->save();
-        $controller->destroy($receiving->id);
-
-        $this->assertDatabaseCount('scrim_receivings', 0);
-        $this->assertDatabaseCount('warehouse_scrims', 0);
+        $this->assertDatabaseCount('warehouse_scrim_movements', 1);
+        $this->assertDatabaseHas('warehouse_scrims', ['id' => $warehouse->id, 'qty_remaining' => 80]);
     }
 
     public function test_receiving_date_filter_summarizes_only_the_filtered_rows(): void
@@ -376,7 +393,8 @@ class ScrimReceivingTest extends TestCase
                 'Scrim Code',
                 'Scrim Type',
                 'Scrim Width',
-                'Lot Production',
+                'Roll Production',
+                'No. Roll',
                 'Qty',
                 'Tanggal Input',
                 'Operator',
@@ -418,6 +436,7 @@ class ScrimReceivingTest extends TestCase
             'scrim_type' => 'KNIT',
             'scrim_width' => '120.50',
             'lot_production' => '00012345',
+            'roll_no' => 'R-01',
             'qty' => '80.00',
         ], $overrides);
 

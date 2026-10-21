@@ -13,6 +13,7 @@ class ScrimReceiving extends Model
         'scrim_type',
         'scrim_width',
         'lot_production',
+        'roll_no',
         'qty',
         'created_by',
     ];

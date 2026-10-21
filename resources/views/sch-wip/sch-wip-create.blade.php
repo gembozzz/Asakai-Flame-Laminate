@@ -69,6 +69,7 @@
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Width (mm)</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Thickness (mm)</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Scrim</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Scrim Code</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Scrim Width</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">FT</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Roll</th>
@@ -152,6 +153,14 @@
         <td class="px-3 py-3"><input type="text"
                 class="f-scrim schedule-wip-input--scrim rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
                 readonly></td>
+        <td class="px-3 py-3 align-top">
+            <label class="sr-only">Scrim Code</label>
+            <input type="text" maxlength="255" list="schedule-wip-scrim-code-options"
+                class="f-scrim_code schedule-wip-input--scrim-code h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:text-white/90"
+                placeholder="Scrim Code" autocomplete="off">
+            <input type="hidden" class="locked-scrim-code">
+            <p class="scrim-code-error mt-1.5 hidden text-xs text-error-500" role="alert"></p>
+        </td>
         <td class="px-3 py-3"><input type="text"
                 class="f-scrim_width schedule-wip-input--scrim-width rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
                 readonly></td>
@@ -188,6 +197,7 @@
         </td>
     </tr>
 </template>
+<datalist id="schedule-wip-scrim-code-options"></datalist>
 
 <div id="wip-picker-modal"
     class="wip-picker-overlay fixed inset-0 hidden items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6"
@@ -238,6 +248,10 @@
     const oldItems = @json(old('items', $rowItems ?? []));
     const validationErrors = @json($errors->getMessages());
     const itemMasterUrl = @json(route('item-masters.show', ['wipCode' => '__WIP_CODE__']));
+    const scrimSearchUrl = @json(route('sch-wip.scrim-search'));
+    const scrimCodeOptions = document.getElementById('schedule-wip-scrim-code-options');
+    let scrimSearchTimer = null;
+    let scrimSearchVersion = 0;
     let activeWipInput = null;
     let nextIndex = 0;
 
@@ -329,7 +343,7 @@
             const data = await response.json();
             input.value = data.wip_code ?? code;
 
-            ['foam_code', 'foam_alt', 'type_foam', 'qty_foam', 'width', 'thickness', 'scrim', 'scrim_width', 'wip_ft']
+            ['foam_code', 'foam_alt', 'type_foam', 'qty_foam', 'width', 'thickness', 'scrim', 'scrim_code', 'scrim_width', 'wip_ft']
                 .forEach((field) => {
                     tr.querySelector(`.f-${field}`).value = data[field] ?? '';
                 });
@@ -366,6 +380,8 @@
         tr.querySelector('.f-width').name = `items[${index}][width]`;
         tr.querySelector('.f-thickness').name = `items[${index}][thickness]`;
         tr.querySelector('.f-scrim').name = `items[${index}][scrim]`;
+        tr.querySelector('.f-scrim_code').name = `items[${index}][scrim_code]`;
+        tr.querySelector('.locked-scrim-code').name = `items[${index}][scrim_code]`;
         tr.querySelector('.f-scrim_width').name = `items[${index}][scrim_width]`;
         tr.querySelector('.f-wip_ft').name = `items[${index}][wip_ft]`;
         tr.querySelector('.in-roll').name = `items[${index}][roll]`;
@@ -385,6 +401,7 @@
         tr.querySelector('.f-width').value = values.width ?? '';
         tr.querySelector('.f-thickness').value = values.thickness ?? '';
         tr.querySelector('.f-scrim').value = values.scrim ?? '';
+        tr.querySelector('.f-scrim_code').value = values.scrim_code ?? '';
         tr.querySelector('.f-scrim_width').value = values.scrim_width ?? '';
         tr.querySelector('.f-wip_ft').value = values.wip_ft ?? '';
         tr.dataset.hasScans = hasScans ? 'true' : 'false';
@@ -394,6 +411,12 @@
         if (foamAltError) {
             const errorElement = tr.querySelector('.foam-alt-error');
             errorElement.textContent = foamAltError;
+            errorElement.classList.remove('hidden');
+        }
+        const scrimCodeError = (validationErrors[`items.${index}.scrim_code`] || [])[0];
+        if (scrimCodeError) {
+            const errorElement = tr.querySelector('.scrim-code-error');
+            errorElement.textContent = scrimCodeError;
             errorElement.classList.remove('hidden');
         }
 
@@ -417,11 +440,16 @@
             qtyInput.disabled = true;
             addedRow.querySelector('.locked-qty-foam').value = qtyInput.value;
             addedRow.querySelector('.locked-qty-foam').disabled = false;
+            const scrimCodeInput = addedRow.querySelector('.f-scrim_code');
+            scrimCodeInput.disabled = true;
+            addedRow.querySelector('.locked-scrim-code').value = scrimCodeInput.value;
+            addedRow.querySelector('.locked-scrim-code').disabled = false;
         } else {
             addedRow.querySelector('.locked-type').disabled = true;
             addedRow.querySelector('.locked-foam-code').disabled = true;
             addedRow.querySelector('.locked-foam-alt').disabled = true;
             addedRow.querySelector('.locked-qty-foam').disabled = true;
+            addedRow.querySelector('.locked-scrim-code').disabled = true;
         }
         if (rowType === 'TRIAL') {
             addedRow.querySelector('.in-wip').value = 'TRIAL';
@@ -443,6 +471,7 @@
         const width = tr.querySelector('.f-width');
         const thickness = tr.querySelector('.f-thickness');
         const scrim = tr.querySelector('.f-scrim');
+        const scrimCode = tr.querySelector('.f-scrim_code');
         const scrimWidth = tr.querySelector('.f-scrim_width');
         const ft = tr.querySelector('.f-wip_ft');
         const roll = tr.querySelector('.in-roll');
@@ -468,7 +497,9 @@
             tr.querySelector('.locked-foam-code').value = foamCode.value;
             tr.querySelector('.locked-foam-alt').value = foamAlt.value;
             tr.querySelector('.locked-qty-foam').value = qtyFoam.value;
+            tr.querySelector('.locked-scrim-code').value = scrimCode.value;
         }
+        scrimCode.disabled = tr.dataset.hasActivity === 'true';
         foamAlt.disabled = tr.dataset.hasActivity === 'true';
         roll.required = false;
         roll.min = '0';
@@ -520,6 +551,54 @@
         if (event.target.matches('.in-roll')
             && event.target.closest('tr').querySelector('.in-type').value === 'REGULAR') {
             updatePlannedMeter(event.target.closest('tr'));
+        }
+        if (event.target.matches('.f-scrim_code')) {
+            window.clearTimeout(scrimSearchTimer);
+            const searchVersion = ++scrimSearchVersion;
+            const input = event.target;
+            const errorElement = input.closest('td').querySelector('.scrim-code-error');
+            input.setCustomValidity('');
+            input.removeAttribute('title');
+            errorElement.textContent = '';
+            errorElement.classList.add('hidden');
+            const query = event.target.value.trim();
+            if (query.length === 0) {
+                scrimCodeOptions.replaceChildren();
+                return;
+            }
+            scrimSearchTimer = window.setTimeout(async () => {
+                try {
+                    const response = await fetch(`${scrimSearchUrl}?q=${encodeURIComponent(query)}`, {
+                        headers: { Accept: 'application/json' },
+                    });
+                    if (searchVersion !== scrimSearchVersion) {
+                        return;
+                    }
+                    if (!response.ok) {
+                        throw new Error('Pencarian Scrim Code gagal dimuat.');
+                    }
+                    const codes = await response.json();
+                    if (searchVersion !== scrimSearchVersion) {
+                        return;
+                    }
+                    scrimCodeOptions.replaceChildren();
+                    codes.forEach((code) => {
+                        const option = document.createElement('option');
+                        option.value = code;
+                        scrimCodeOptions.appendChild(option);
+                    });
+                } catch (error) {
+                    if (searchVersion !== scrimSearchVersion) {
+                        return;
+                    }
+                    const message = error.message || 'Pencarian Scrim Code gagal dimuat.';
+                    input.setCustomValidity(message);
+                    input.title = message;
+                    errorElement.textContent = message;
+                    errorElement.classList.remove('hidden');
+                    console.error(error);
+                }
+            }, 200);
         }
     });
     rows.addEventListener('click', (event) => {

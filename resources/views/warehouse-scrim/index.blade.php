@@ -10,6 +10,7 @@
 
 <div id="warehouse-scrim-app"
     data-data-url="{{ route('warehouse-scrim.data') }}"
+    data-movements-url="{{ route('warehouse-scrim.movements', ['id' => '__ID__']) }}"
     data-location-url="{{ url('/warehouse-scrim') }}"
     data-export-url="{{ route('warehouse-scrim.export') }}"
     data-can-update="{{ auth()->user()->can('warehouse-scrim.update') ? '1' : '0' }}">
@@ -20,7 +21,7 @@
     <section class="warehouse-scrim-kpi-grid mb-4">
         <div class="warehouse-scrim-kpi-card rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
             <div>
-                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">Total Roll / Data Tersedia</p>
+                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">Roll Tersedia</p>
                 <p id="warehouse-scrim-available-count" class="mt-1.5 text-2xl font-semibold text-gray-800 dark:text-white/90">0</p>
             </div>
             <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-success-50 text-success-600 dark:bg-success-500/10 dark:text-success-400" aria-hidden="true">
@@ -29,7 +30,7 @@
         </div>
         <div class="warehouse-scrim-kpi-card rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
             <div>
-                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">Total Qty Tersedia</p>
+                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">Total Meter Tersedia</p>
                 <p id="warehouse-scrim-available-qty" class="mt-1.5 text-2xl font-semibold text-gray-800 dark:text-white/90">0</p>
             </div>
             <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400" aria-hidden="true">
@@ -38,7 +39,7 @@
         </div>
         <div class="warehouse-scrim-kpi-card rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
             <div>
-                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">Total Habis</p>
+                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">Roll Habis</p>
                 <p id="warehouse-scrim-exhausted-count" class="mt-1.5 text-2xl font-semibold text-gray-800 dark:text-white/90">0</p>
             </div>
             <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300" aria-hidden="true">
@@ -52,7 +53,7 @@
             <div class="warehouse-scrim-filter-header">
                 <div>
                     <h3 class="text-base font-semibold text-gray-800 dark:text-white/90">Filter Warehouse Scrim</h3>
-                    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Saring berdasarkan tanggal masuk, status, kode, atau lot.</p>
+                    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Saring berdasarkan tanggal masuk, status, kode, atau roll.</p>
                 </div>
                 <div class="warehouse-scrim-filter-actions">
                     <button type="submit" class="inline-flex h-10 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">Cari</button>
@@ -81,8 +82,12 @@
                     <input id="warehouse-scrim-code" name="scrim_code" type="text" value="{{ request('scrim_code') }}" maxlength="255" placeholder="Scrim Code" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
                 </div>
                 <div>
-                    <label for="warehouse-scrim-lot-production" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Lot Production</label>
-                    <input id="warehouse-scrim-lot-production" name="lot_production" type="text" value="{{ request('lot_production') }}" maxlength="255" placeholder="Lot Production" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                    <label for="warehouse-scrim-lot-production" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Roll Production</label>
+                    <input id="warehouse-scrim-lot-production" name="lot_production" type="text" value="{{ request('lot_production') }}" maxlength="255" placeholder="Roll Production" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                </div>
+                <div>
+                    <label for="warehouse-scrim-roll-no" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">No. Roll</label>
+                    <input id="warehouse-scrim-roll-no" name="roll_no" type="text" value="{{ request('roll_no') }}" maxlength="50" placeholder="No. Roll" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
                 </div>
             </div>
         </form>
@@ -102,14 +107,15 @@
             @endcan
         </div>
         <div class="warehouse-scrim-table-scroll min-w-0">
-            <table id="warehouse-scrim-table" class="warehouse-scrim-data-table w-full whitespace-nowrap text-left" style="min-width: 1250px;">
+            <table id="warehouse-scrim-table" class="warehouse-scrim-data-table w-full whitespace-nowrap text-left" style="min-width: 1350px;">
                 <thead>
                     <tr class="border-b border-gray-100 dark:border-gray-800">
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p></th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Scrim Code</p></th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Scrim Type</p></th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Scrim Width</p></th>
-                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lot Production</p></th>
+                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Roll Production</p></th>
+                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No. Roll</p></th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty</p></th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty Sisa</p></th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lokasi</p></th>
@@ -122,6 +128,48 @@
             </table>
         </div>
     </section>
+</div>
+
+<div id="warehouse-scrim-movements-modal"
+    class="warehouse-scrim-detail-modal fixed inset-0 z-[99999] hidden items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="warehouse-scrim-movements-title">
+    <div class="relative my-auto flex max-h-[calc(100vh-2rem)] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
+        <div class="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
+            <div class="min-w-0">
+                <h3 id="warehouse-scrim-movements-title" class="text-lg font-semibold text-gray-800 dark:text-white/90">Riwayat Roll</h3>
+                <p id="warehouse-scrim-movements-subtitle" class="mt-1 text-sm text-gray-500 dark:text-gray-400"></p>
+            </div>
+            <button id="close-warehouse-scrim-movements" type="button"
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-white"
+                aria-label="Tutup modal">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                </svg>
+            </button>
+        </div>
+        <div class="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+            <div class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                <table class="w-full min-w-[72rem] text-left">
+                    <thead class="bg-gray-50 dark:bg-gray-800/50">
+                        <tr>
+                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Waktu</th>
+                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Tipe</th>
+                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Qty (m)</th>
+                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Sebelum (m)</th>
+                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Sesudah (m)</th>
+                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Referensi</th>
+                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">User</th>
+                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Catatan</th>
+                        </tr>
+                    </thead>
+                    <tbody id="warehouse-scrim-movements-rows" class="divide-y divide-gray-100 dark:divide-gray-800"></tbody>
+                </table>
+            </div>
+            <p id="warehouse-scrim-movements-empty" class="hidden py-6 text-center text-sm text-gray-500 dark:text-gray-400">Belum ada riwayat movement.</p>
+        </div>
+    </div>
 </div>
 
 @vite(['resources/js/warehouse-scrim.js'])
