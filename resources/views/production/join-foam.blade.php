@@ -101,13 +101,7 @@
                             <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Meter</p>
                         </th>
                         <th class="px-5 py-3 text-left sm:px-6">
-                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aktual</p>
-                        </th>
-                        <th class="px-5 py-3 text-left sm:px-6">
-                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Keterangan</p>
-                        </th>
-                        <th class="px-5 py-3 text-left sm:px-6">
-                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Status</p>
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Status / Aktual</p>
                         </th>
                         <th class="px-5 py-3 text-left sm:px-6">
                             <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aksi</p>
@@ -162,6 +156,7 @@
                             <tr>
                                 <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Looper</th>
                                 <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming</th>
+                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll WIP</th>
                                 <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Aktual (m)</th>
                                 <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Scrim</th>
                                 <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Jam Scan</th>
@@ -313,6 +308,24 @@
         let focusAfterScanTimer = null;
         let scanAudioContext = null;
 
+        table.addEventListener('datatable:configuring', (event) => {
+            event.detail.options.columnDefs = [
+                { targets: [0, 13], orderable: false, searchable: false },
+                {
+                    targets: 12,
+                    render: {
+                        _: 'display',
+                        sort: 'sort',
+                        type: 'sort',
+                        filter: 'filter',
+                    },
+                    createdCell(cell, cellData) {
+                        cell.dataset.order = String(cellData.sort);
+                    },
+                },
+            ];
+        });
+
         table.addEventListener('datatable:initialized', (event) => {
             dataTable = event.detail.dataTable;
             dataTable.on('draw', updateVisibleRows);
@@ -380,14 +393,36 @@
             return Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 3 });
         }
 
-        function statusBadge(status) {
-            if (status === 'Selesai') {
-                return '<span class="inline-flex rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-500/10 dark:text-success-400">Selesai</span>';
-            }
-            if (status === 'Berjalan') {
-                return '<span class="inline-flex rounded-full bg-warning-50 px-2.5 py-1 text-xs font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">Berjalan</span>';
-            }
-            return '<span class="inline-flex rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">Belum mulai</span>';
+        function formatMeter(value) {
+            return Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+        }
+
+        function statusBadge(item) {
+            const actualMeter = Number(item.actual_meter || 0);
+            const targetMeter = Number(item.target_meter || 0);
+            const hasActual = item.wip_type === 'TRIAL'
+                ? actualMeter > 0
+                : Number(item.actual_roll || 0) > 0;
+            const targetReached = item.wip_type === 'TRIAL'
+                ? targetMeter > 0 && actualMeter >= targetMeter
+                : Number(item.target_roll || 0) > 0
+                    && Number(item.actual_roll || 0) >= Number(item.target_roll || 0);
+            const status = String(item.status || 'Belum mulai');
+            const actualDisplay = formatMeter(actualMeter);
+            const targetDisplay = formatMeter(targetMeter);
+            const badgeText = hasActual ? `${actualDisplay} m` : 'Belum jalan';
+            const badgeClass = !hasActual
+                ? 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
+                : (targetReached
+                    ? 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400'
+                    : 'bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400');
+            const title = `${status} · Aktual ${actualDisplay} dari target ${targetDisplay} m · WIP terbentuk: ${Number(item.wip_rolls_formed || 0)} roll, menunggu: ${Number(item.wip_pending_scans || 0)} scan`;
+
+            return {
+                display: `<span title="${escapeHtml(title)}" data-order="${actualMeter}" class="inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${badgeClass}">${escapeHtml(badgeText)}</span>`,
+                sort: actualMeter,
+                filter: `${status} ${badgeText}`,
+            };
         }
 
         function showNotice(message, type) {
@@ -592,9 +627,10 @@
                 `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.ft ?? '-')}</span>`,
                 `<span class="text-gray-800 dark:text-white/90">${item.wip_type === 'TRIAL' && !item.target_roll ? '-' : `${formatNumber(item.actual_roll)} / ${formatNumber(item.target_roll)}`}</span>`,
                 `<span class="text-gray-800 dark:text-white/90">${formatNumber(item.target_meter)}</span>`,
-                `<span class="text-gray-800 dark:text-white/90">${formatNumber(item.actual_meter)}</span>`,
-                `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.keterangan || '-')}</span>`,
-                statusBadge(item.status),
+                {
+                    ...statusBadge(item),
+                    type: Number(item.actual_meter || 0),
+                },
                 `<div class="flex items-center gap-2"><button type="button" data-history-item-id="${escapeHtml(item.id)}" class="inline-flex items-center rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">Riwayat</button>${canInputTrial && item.wip_type === 'TRIAL' ? `<button type="button" data-trial-item-id="${escapeHtml(item.id)}" class="inline-flex items-center rounded-lg border border-brand-200 px-3 py-1.5 text-xs font-medium text-brand-600 transition hover:bg-brand-50 dark:border-brand-500/30 dark:text-brand-400 dark:hover:bg-brand-500/10">Isi Trial</button>` : ''}</div>`
             ];
         }
@@ -603,7 +639,7 @@
             if (!schedule || !summary) {
                 return;
             }
-            scheduleSummary.textContent = `${schedule.wip_id} · ${summary.wip_count} WIP · Roll scan: ${formatNumber(summary.actual_roll)} / ${formatNumber(summary.target_roll)} · Total meter: ${formatNumber(summary.actual_meter)} / ${formatNumber(summary.target_meter)}`;
+            scheduleSummary.textContent = `${schedule.wip_id} · ${summary.wip_count} WIP · Roll scan: ${formatNumber(summary.actual_roll)} / ${formatNumber(summary.target_roll)} · Roll WIP: ${formatNumber(summary.wip_rolls || 0)} · Total meter: ${formatNumber(summary.actual_meter)} / ${formatNumber(summary.target_meter)}`;
         }
 
         function updateVisibleRows() {
@@ -612,7 +648,7 @@
             }
             const info = dataTable.page.info();
             dataTable.rows({ page: 'current' }).nodes().each((row, index) => {
-                const numberCell = row.cells[0];
+                const numberCell = row.querySelector('td:first-child');
                 if (numberCell) {
                     numberCell.textContent = String(info.start + index + 1);
                 }
@@ -629,6 +665,10 @@
             }
 
             dataTable.row(rowIndex).data(renderRow(item));
+            const statusCell = dataTable.cell(rowIndex, 12).node();
+            if (statusCell) {
+                statusCell.dataset.order = String(Number(item.actual_meter || 0));
+            }
             const orderedIndexes = dataTable.rows({ order: 'applied', search: 'applied' }).indexes().toArray();
             const displayPosition = orderedIndexes.indexOf(rowIndex);
             if (displayPosition >= 0) {
@@ -659,6 +699,7 @@
                         ${escapeHtml(scan.lot_foaming || '-')}
                         ${scan.is_alt ? '<span class="ml-2 inline-flex rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">Alt</span>' : ''}
                     </td>
+                    <td class="whitespace-nowrap px-4 py-3 text-sm text-gray-800 dark:text-white/90">${scan.warehouse_wip ? `Roll #${escapeHtml(scan.warehouse_wip.roll_no)} · lot ${escapeHtml(scan.warehouse_wip.lot_production)}` : 'Menunggu'}</td>
                     <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${formatNumber(scan.aktual)}</td>
                     <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">
                         ${escapeHtml(scan.scrim_code_used || '-')}
@@ -813,8 +854,8 @@
             }
             const confirmation = await window.Swal.fire({
                 icon: 'warning',
-                title: 'Hapus scan ini?',
-                text: 'Stok foam dan scrim akan dikembalikan, progres WIP dihitung ulang.',
+                title: 'Konfirmasi penghapusan',
+                text: 'Hapus scan ini? Stok foam dan scrim dikembalikan, roll WIP yang terbentuk dari scan ini ikut dibatalkan.',
                 showCancelButton: true,
                 confirmButtonText: 'Ya, hapus',
                 cancelButtonText: 'Kembali',

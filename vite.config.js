@@ -16,6 +16,8 @@ export default defineConfig({
                 'resources/js/scrim-receiving.js',
                 'resources/js/warehouse-scrim.js',
                 'resources/js/warehouse-scrim-summary.js',
+                'resources/js/warehouse-wip.js',
+                'resources/js/warehouse-wip-summary.js',
             ],
             refresh: true,
         }),

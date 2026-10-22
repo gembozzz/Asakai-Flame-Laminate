@@ -781,6 +781,104 @@
     grid-column: span 4;
 }
 
+.quality-defect-column {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    grid-column: span 8;
+    gap: 0.75rem;
+}
+
+.quality-defect-column > .dash-card {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.quality-pareto-heading {
+    align-items: center;
+}
+
+.quality-pareto-controls {
+    gap: 0.3rem;
+}
+
+.quality-pareto-controls .range-box {
+    min-width: 0;
+}
+
+.quality-pareto-controls .range-box .range-input {
+    width: 7.5rem;
+}
+
+.quality-pareto-body {
+    position: relative;
+}
+
+.quality-pareto-body > [data-quality-pareto-chart] {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+}
+
+.quality-pareto-body .production-empty-message {
+    font-size: clamp(0.8rem, 0.95vw, 1.1rem);
+}
+
+.quality-pareto-tooltip {
+    display: grid;
+    gap: 0.2rem;
+    padding: 0.55rem 0.7rem;
+    color: #344054;
+    font-size: 0.75rem;
+}
+
+.quality-kpi-row {
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.quality-kpi-card {
+    align-items: flex-start;
+    justify-content: center;
+    min-width: 0;
+    overflow: hidden;
+    padding: 0.45rem 0.6rem;
+}
+
+.quality-kpi-card .kpi-label,
+.quality-kpi-card .kpi-sub,
+.quality-kpi-card .kpi-num {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.quality-kpi-card .kpi-label {
+    font-size: clamp(0.75rem, 0.9vw, 0.95rem);
+    line-height: 1rem;
+}
+
+.quality-kpi-card .kpi-num {
+    font-size: clamp(1.25rem, 1.5vw, 1.6rem);
+    line-height: 1.35;
+}
+
+.quality-kpi-card .kpi-sub {
+    font-size: clamp(0.68rem, 0.75vw, 0.8rem);
+    line-height: 0.9rem;
+}
+
+.dark .quality-pareto-tooltip {
+    color: #e4e7ec;
+    background: #101828;
+}
+
 .quality-gallery-column {
     display: grid;
     min-width: 0;
@@ -1304,6 +1402,59 @@
     color: #d4ddff;
 }
 
+.slide[data-title="Quality Internal"] .quality-source-internal {
+    border-color: #fde68a !important;
+    border-left-color: #ca8a04 !important;
+    background: linear-gradient(110deg, #fef9c3 0%, #fffbeb 55%, #fff 100%);
+}
+
+.slide[data-title="Quality Internal"] .quality-source-internal .kpi-label,
+.slide[data-title="Quality Internal"] .quality-source-internal .kpi-num {
+    color: #854d0e;
+}
+
+.dark .slide[data-title="Quality Internal"] .quality-source-internal {
+    border-color: #ca8a04 !important;
+    background: linear-gradient(110deg, #422006 0%, #292113 58%, #101828 100%);
+}
+
+.dark .slide[data-title="Quality Internal"] .quality-source-internal .kpi-label,
+.dark .slide[data-title="Quality Internal"] .quality-source-internal .kpi-num {
+    color: #fde68a;
+}
+
+.slide[data-title="Quality Internal"] .quality-source-internal::after {
+    background: linear-gradient(
+        105deg,
+        transparent 5%,
+        rgba(234, 179, 8, 0.04) 30%,
+        rgba(234, 179, 8, 0.24) 50%,
+        rgba(234, 179, 8, 0.04) 70%,
+        transparent 95%
+    );
+}
+
+.slide[data-title="Quality Internal"] .quality-source-internal:focus-within {
+    box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .slide[data-title="Quality Internal"] .quality-source-internal {
+        animation-name: quality-internal-yellow-glow;
+    }
+}
+
+@keyframes quality-internal-yellow-glow {
+    0%,
+    100% {
+        box-shadow: 0 0 0 rgba(234, 179, 8, 0);
+    }
+
+    50% {
+        box-shadow: 0 0 16px rgba(234, 179, 8, 0.2);
+    }
+}
+
 .dark .quality-source-external {
     border-color: #f04438 !important;
     background: linear-gradient(110deg, #632b2b 0%, #401f25 58%, #101828 100%);
@@ -1562,16 +1713,16 @@
 }
 
 .seg[data-flow-src] button[data-src="internal"] {
-    border-color: #b2ccff;
-    background: #eff4ff;
-    color: #3538cd;
+    border-color: #fde68a;
+    background: #fefce8;
+    color: #854d0e;
 }
 
 .seg[data-flow-src] button[data-src="internal"].on {
-    border-color: #465fff;
-    background: #465fff;
+    border-color: #eab308;
+    background: #eab308;
     color: #fff;
-    box-shadow: 0 2px 6px rgba(70, 95, 255, 0.3);
+    box-shadow: 0 2px 6px rgba(234, 179, 8, 0.3);
 }
 
 .seg[data-flow-src] button[data-src="outflow"] {
@@ -1588,15 +1739,21 @@
 }
 
 .dark .seg[data-flow-src] button[data-src="internal"] {
-    border-color: #3538cd;
-    background: #1d2460;
-    color: #c7d7fe;
+    border-color: #854d0e;
+    background: #422006;
+    color: #fde68a;
 }
 
 .dark .seg[data-flow-src] button[data-src="internal"].on {
-    border-color: #465fff;
-    background: #465fff;
+    border-color: #eab308;
+    background: #eab308;
     color: #fff;
+}
+
+.slide[data-title="Ringkasan"] [data-flow-series="internal"] i,
+.slide[data-title="Ringkasan"] [data-src="internal"] i,
+.slide[data-title="Quality Internal"] [data-src="internal"] i {
+    background: #eab308 !important;
 }
 
 .dark .seg[data-flow-src] button[data-src="outflow"] {
@@ -2464,6 +2621,15 @@
         grid-template-rows: minmax(18rem, 1fr) minmax(20rem, auto);
     }
 
+    .s-kpi > .quality-defect-column {
+        grid-column: span 12 !important;
+        min-height: 34rem;
+    }
+
+    .s-kpi.quality-layout-v2 > .quality-gallery-column {
+        grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
+    }
+
     .quality-calendar-card {
         min-height: 20rem;
     }
@@ -2958,5 +3124,114 @@ html.fs-mode .dashboard-main-content .quality-calendar-legend {
     .nav-btn,
     .deck-tab {
         height: 2rem;
+    }
+}
+
+@media (min-width: 1280px) {
+    .dashboard-main-content .slide[data-title="Quality Internal"],
+    .dashboard-main-content .slide[data-title="Quality External"] {
+        overflow: hidden;
+    }
+
+    .dashboard-main-content .slide[data-title="Quality Internal"] .slide-section,
+    .dashboard-main-content .slide[data-title="Quality External"] .slide-section {
+        height: 100%;
+        min-height: 0;
+    }
+
+    .dashboard-main-content .slide[data-title="Quality Internal"] .quality-layout-v2,
+    .dashboard-main-content .slide[data-title="Quality External"] .quality-layout-v2 {
+        height: 100%;
+        min-height: 0;
+        grid-template-rows: minmax(0, 1fr);
+        overflow: hidden;
+    }
+
+    .dashboard-main-content .quality-layout-v2 > .quality-defect-column {
+        min-height: 0;
+    }
+
+    .dashboard-main-content .quality-layout-v2 > .quality-gallery-column {
+        min-height: 0;
+        grid-template-rows: auto minmax(0, 1.15fr) minmax(0, 0.85fr);
+        gap: 0.6rem;
+        overflow: hidden;
+    }
+
+    .dashboard-main-content .quality-layout-v2 .quality-calendar-card {
+        min-height: 0;
+        padding: 0.4rem 0.6rem;
+    }
+
+    .dashboard-main-content .quality-layout-v2 .quality-calendar-nav-button {
+        width: 1.6rem;
+        height: 1.6rem;
+    }
+
+    .dashboard-main-content .quality-layout-v2 .quality-calendar-weekdays {
+        font-size: 0.58rem;
+        line-height: 0.8rem;
+    }
+
+    .dashboard-main-content .quality-layout-v2 .quality-calendar-day {
+        font-size: 0.62rem;
+    }
+
+    .dashboard-main-content .quality-layout-v2 .quality-calendar-legend {
+        gap: 0.1rem 0.3rem;
+        font-size: 0.55rem;
+        line-height: 0.7rem;
+    }
+
+    .dashboard-main-content .quality-layout-v2 .quality-calendar-swatch {
+        width: 0.55rem;
+        height: 0.55rem;
+        flex-basis: 0.55rem;
+    }
+}
+
+@media (min-width: 1280px) {
+    html.fs-mode .dashboard-main-content .slide[data-title="Quality Internal"] .quality-layout-v2,
+    html.fs-mode .dashboard-main-content .slide[data-title="Quality External"] .quality-layout-v2 {
+        height: 100%;
+        min-height: 0;
+        grid-template-rows: minmax(0, 1fr);
+        overflow: hidden;
+    }
+
+    html.fs-mode .dashboard-main-content .quality-layout-v2 > .quality-gallery-column {
+        min-height: 0;
+        grid-template-rows: auto minmax(0, 1.15fr) minmax(0, 0.85fr);
+    }
+
+    html.fs-mode .dashboard-main-content .quality-layout-v2 .quality-calendar-card {
+        min-height: 0;
+        padding: 0.4rem 0.6rem;
+    }
+
+    html.fs-mode .dashboard-main-content .quality-layout-v2 .quality-calendar-nav-button {
+        width: 1.6rem;
+        height: 1.6rem;
+    }
+
+    html.fs-mode .dashboard-main-content .quality-layout-v2 .quality-calendar-weekdays {
+        font-size: 0.58rem;
+        line-height: 0.8rem;
+    }
+
+    html.fs-mode .dashboard-main-content .quality-layout-v2 .quality-calendar-day {
+        font-size: 0.62rem;
+    }
+
+    html.fs-mode .dashboard-main-content .quality-layout-v2 .quality-calendar-legend {
+        gap: 0.1rem 0.3rem;
+        font-size: 0.55rem;
+        line-height: 0.7rem;
+    }
+
+    html.fs-mode .dashboard-main-content .quality-layout-v2 .quality-calendar-swatch {
+        width: 0.55rem;
+        height: 0.55rem;
+        flex-basis: 0.55rem;
     }
 }

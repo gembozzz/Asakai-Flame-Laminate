@@ -299,6 +299,40 @@ class DashboardController extends Controller
         );
     }
 
+    public function qualityPareto(Request $request)
+    {
+        $validated = $request->validate([
+            'source' => ['required', Rule::in(['internal', 'outflow'])],
+            'month' => ['required', 'date_format:Y-m'],
+        ]);
+
+        $start = Carbon::createFromFormat('!Y-m', $validated['month'], 'Asia/Jakarta')->startOfMonth();
+        $end = $start->copy()->endOfMonth();
+        $table = $validated['source'] === 'internal' ? 'internal_rejects' : 'outflow_defects';
+        $rows = DB::table($table)
+            ->selectRaw("COALESCE(NULLIF(LOWER(TRIM(defect_type)), ''), 'tidak diketahui') AS defect_type, SUM(defect_qty) AS qty")
+            ->whereBetween('finding_date', [$start->toDateString(), $end->toDateString()])
+            ->groupByRaw("COALESCE(NULLIF(LOWER(TRIM(defect_type)), ''), 'tidak diketahui')")
+            ->orderByDesc('qty')
+            ->orderBy('defect_type')
+            ->get();
+
+        $total = (float) $rows->sum('qty');
+        $runningTotal = 0.0;
+        $cumulative = $rows->map(function ($row) use (&$runningTotal, $total): float {
+            $runningTotal += (float) $row->qty;
+
+            return $total > 0 ? round(($runningTotal / $total) * 100, 1) : 0.0;
+        });
+
+        return response()->json([
+            'labels' => $rows->map(fn ($row): string => Str::ucfirst((string) $row->defect_type))->values(),
+            'values' => $rows->map(fn ($row): float => (float) $row->qty)->values(),
+            'cumulative' => $cumulative->values(),
+            'total' => $total,
+        ]);
+    }
+
     public function productionAchievement(Request $request)
     {
         $validated = $request->validate([

@@ -24,6 +24,8 @@ use App\Http\Controllers\WarehouseFoamController;
 use App\Http\Controllers\WarehouseFoamSummaryController;
 use App\Http\Controllers\WarehouseScrimController;
 use App\Http\Controllers\WarehouseScrimSummaryController;
+use App\Http\Controllers\WarehouseWipController;
+use App\Http\Controllers\WarehouseWipSummaryController;
 use App\Http\Controllers\WorkAccidentController;
 use Illuminate\Support\Facades\Route;
 
@@ -57,6 +59,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard/quality-calendar', [DashboardController::class, 'qualityCalendar'])
         ->middleware('permission:dashboard.view')
         ->name('dashboard.quality-calendar');
+    Route::get('/dashboard/quality/pareto', [DashboardController::class, 'qualityPareto'])
+        ->middleware('permission:dashboard.view')
+        ->name('dashboard.quality.pareto');
     Route::get('/dashboard/absent', [DashboardController::class, 'absent'])
         ->name('dashboard.absent');
     Route::get('/dashboard/photos', [DashboardController::class, 'photos'])->name('dashboard.photos');
@@ -259,6 +264,21 @@ Route::middleware('auth')->group(function () {
         Route::get('/export', [WarehouseScrimSummaryController::class, 'export'])->middleware('permission:warehouse-scrim-summary.export')->name('export');
         Route::get('/export/pdf', [WarehouseScrimSummaryController::class, 'exportPdf'])->middleware('permission:warehouse-scrim-summary.export')->name('pdf');
     });
+    Route::prefix('warehouse-wip')->name('warehouse-wip.')->group(function (): void {
+        Route::get('/', [WarehouseWipController::class, 'index'])->middleware('permission:warehouse-wip.view')->name('index');
+        Route::get('/data', [WarehouseWipController::class, 'data'])->middleware('permission:warehouse-wip.view')->name('data');
+        Route::get('/{id}/movements', [WarehouseWipController::class, 'movements'])->middleware('permission:warehouse-wip.view')->whereNumber('id')->name('movements');
+        Route::put('/{id}/location', [WarehouseWipController::class, 'updateLocation'])->middleware('permission:warehouse-wip.update')->whereNumber('id')->name('update-location');
+        Route::get('/export', [WarehouseWipController::class, 'export'])->middleware('permission:warehouse-wip.export')->name('export');
+        Route::get('/export/pdf', [WarehouseWipController::class, 'exportPdf'])->middleware('permission:warehouse-wip.export')->name('pdf');
+    });
+    Route::prefix('warehouse-wip/summary')->name('warehouse-wip.summary.')->group(function (): void {
+        Route::get('/', [WarehouseWipSummaryController::class, 'index'])->middleware('permission:warehouse-wip-summary.view')->name('index');
+        Route::get('/data', [WarehouseWipSummaryController::class, 'data'])->middleware('permission:warehouse-wip-summary.view')->name('data');
+        Route::get('/detail', [WarehouseWipSummaryController::class, 'detail'])->middleware('permission:warehouse-wip-summary.view')->name('detail');
+        Route::get('/export', [WarehouseWipSummaryController::class, 'export'])->middleware('permission:warehouse-wip-summary.export')->name('export');
+        Route::get('/export/pdf', [WarehouseWipSummaryController::class, 'exportPdf'])->middleware('permission:warehouse-wip-summary.export')->name('pdf');
+    });
     // join-wip
     Route::get('/join-wip', [SchWipController::class, 'index'])->middleware('permission:join-wip.view')->name('join-wip');
     // join-fabric
@@ -288,9 +308,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/backup/run', [BackupController::class, 'run'])->middleware('permission:backup.backup')->name('backup.run');
     Route::post('/backup/restore/{name}', [BackupController::class, 'restore'])->middleware('permission:backup.restore')->name('backup.restore');
     Route::delete('/backup/{name}', [BackupController::class, 'destroy'])->middleware('permission:backup.delete')->name('backup.destroy');
-    Route::get('/version', [VersionController::class, 'index'])
-        ->middleware('permission:version.view')
-        ->name('settings.version');
+    Route::get('/version', [VersionController::class, 'index'])->name('settings.version');
 });
 
 require __DIR__ . '/auth.php';

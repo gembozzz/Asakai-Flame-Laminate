@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\NotifiesDashboard;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Downtime extends Model
 {
-    use SoftDeletes;
+    use NotifiesDashboard, SoftDeletes;
+
+    public string $dashboardChart = 'downtime';
 
     public const MACHINES = [
         'join kain',

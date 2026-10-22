@@ -11,6 +11,7 @@ use App\Models\WarehouseFoam;
 use App\Models\WarehouseScrim;
 use App\Services\WarehouseFoamStockService;
 use App\Services\WarehouseScrimStockService;
+use App\Services\WarehouseWipService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -215,8 +216,15 @@ class JoinFoamController extends Controller
                 }
 
                 $this->refreshTotals($item);
+                $warehouseWipResult = $item->isTrial()
+                    ? ['rolls' => collect(), 'pending_scans' => 0]
+                    : app(WarehouseWipService::class)->onScanCreated(
+                        $item,
+                        $scan,
+                        $request->user()->getKey(),
+                    );
                 $header->load([
-                    'items.scans' => fn ($query) => $query->with('scrimMovements')->orderByDesc('scanned_at')->orderByDesc('id'),
+                    'items.scans' => fn ($query) => $query->with(['scrimMovements', 'warehouseWip'])->orderByDesc('scanned_at')->orderByDesc('id'),
                     'items.trialUsages.user',
                     'items.trialUsages.warehouseFoam',
                 ]);
@@ -252,6 +260,17 @@ class JoinFoamController extends Controller
                         $message .= ' Stok scrim '.$scrimCode.' kurang '.$this->formatMeters($scrimResult['shortage']).' m (tercatat).';
                     }
                 }
+                if (! $item->isTrial()) {
+                    foreach ($warehouseWipResult['rolls'] as $warehouseWip) {
+                        $message .= ' WIP '.(string) $item->wip_code.' roll '.$warehouseWip->roll_no
+                            .' terbentuk: '.$this->formatMeters((float) $warehouseWip->qty).' m, lot '
+                            .$warehouseWip->lot_production.'.';
+                    }
+                    if ($warehouseWipResult['rolls']->isEmpty()) {
+                        $message .= ' Menunggu pasangan scan ('.$warehouseWipResult['pending_scans'].'/'
+                            .(int) config('warehouse.join_foam_scans_per_wip_roll', 2).').';
+                    }
+                }
 
                 return [
                     'message' => $message,
@@ -281,6 +300,10 @@ class JoinFoamController extends Controller
             $item = DB::transaction(function () use ($request, $scan, $itemId): SchWip {
             $item = SchWip::query()->lockForUpdate()->findOrFail($itemId);
             $lockedScan = JoinFoamScan::query()->lockForUpdate()->findOrFail($scan->getKey());
+            app(WarehouseWipService::class)->onScanDeleting(
+                $lockedScan,
+                $request->user()->getKey(),
+            );
             app(WarehouseScrimStockService::class)->reverseByReference(
                 $lockedScan,
                 $request->user()->getKey(),
@@ -599,7 +622,7 @@ class JoinFoamController extends Controller
     {
         $item->load([
             'header',
-            'scans' => fn ($query) => $query->with('scrimMovements')->orderByDesc('scanned_at')->orderByDesc('id'),
+            'scans' => fn ($query) => $query->with(['scrimMovements', 'warehouseWip'])->orderByDesc('scanned_at')->orderByDesc('id'),
             'trialUsages' => fn ($query) => $query->with(['user:id,name', 'warehouseFoam:id,lot_looper', 'scrimMovements'])->orderByDesc('created_at')->orderByDesc('id'),
         ]);
 
@@ -624,6 +647,8 @@ class JoinFoamController extends Controller
             : ($targetRoll > 0 && $actualRoll >= $targetRoll
                 ? 'Selesai'
                 : ($actualRoll > 0 ? 'Berjalan' : 'Belum mulai'));
+        $warehouseWips = $item->warehouseWips()
+            ->where('status', '!=', \App\Models\WarehouseWip::STATUS_CANCELLED);
 
         return [
             'id' => $item->getKey(),
@@ -645,6 +670,8 @@ class JoinFoamController extends Controller
             'actual_meter' => $actualMeter,
             'status' => $status,
             'keterangan' => $item->keterangan,
+            'wip_rolls_formed' => (clone $warehouseWips)->count(),
+            'wip_pending_scans' => $item->scans()->whereNull('warehouse_wip_id')->count(),
             'scans' => $item->scans->map(fn (JoinFoamScan $scan): array => [
                 'id' => $scan->getKey(),
                 'lot_looper' => $scan->lot_looper,
@@ -661,6 +688,10 @@ class JoinFoamController extends Controller
                 ])->values(),
                 'is_alt' => (bool) $scan->is_alt,
                 'scanned_at' => $scan->scanned_at?->format('H:i:s'),
+                'warehouse_wip' => $scan->warehouseWip ? [
+                    'roll_no' => $scan->warehouseWip->roll_no,
+                    'lot_production' => $scan->warehouseWip->lot_production,
+                ] : null,
             ])->values(),
             'trial_usages' => $item->trialUsages->map(fn (JoinFoamTrialUsage $usage): array => [
                 'id' => $usage->getKey(),
@@ -720,6 +751,10 @@ class JoinFoamController extends Controller
 
         return [
             'wip_count' => $items->count(),
+            'wip_rolls' => \App\Models\WarehouseWip::query()
+                ->whereIn('sch_wip_id', $items->pluck('id'))
+                ->where('status', '!=', \App\Models\WarehouseWip::STATUS_CANCELLED)
+                ->count(),
             'target_roll' => $items->sum(fn (SchWip $item): int => ! $item->isTrial() && is_numeric($item->roll) ? (int) $item->roll : 0),
             'actual_roll' => $items->sum(fn (SchWip $item): int => $item->isTrial() ? 0 : (int) $item->actual_roll),
             'target_meter' => $items->sum(fn (SchWip $item): float => (float) $item->meter),

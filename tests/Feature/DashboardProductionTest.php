@@ -2,11 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Events\DashboardUpdated;
 use App\Http\Controllers\DashboardController;
+use App\Models\Downtime;
+use App\Models\ProdAchiev;
 use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
@@ -22,6 +26,7 @@ class DashboardProductionTest extends TestCase
             $table->unsignedInteger('prod_target');
             $table->unsignedInteger('prod_realization');
             $table->integer('prod_variance');
+            $table->timestamps();
         });
 
         Schema::create('downtimes', function (Blueprint $table): void {
@@ -33,6 +38,7 @@ class DashboardProductionTest extends TestCase
             $table->time('start_time');
             $table->time('end_time')->nullable();
             $table->unsignedInteger('duration_minutes')->nullable();
+            $table->timestamps();
             $table->softDeletes();
         });
     }
@@ -43,6 +49,45 @@ class DashboardProductionTest extends TestCase
         Schema::dropIfExists('downtimes');
         Schema::dropIfExists('prod_achievs');
         parent::tearDown();
+    }
+
+    public function test_production_achievement_changes_broadcast_the_prod_chart(): void
+    {
+        Event::fake([DashboardUpdated::class]);
+
+        $achievement = ProdAchiev::create([
+            'prod_date' => '2026-10-19',
+            'prod_target' => 100,
+            'prod_realization' => 90,
+            'prod_variance' => -10,
+        ]);
+        Event::assertDispatched(DashboardUpdated::class, fn (DashboardUpdated $event): bool => $event->chart === 'prod');
+
+        $achievement->update(['prod_realization' => 95]);
+        Event::assertDispatchedTimes(DashboardUpdated::class, 2);
+
+        $achievement->delete();
+        Event::assertDispatchedTimes(DashboardUpdated::class, 3);
+    }
+
+    public function test_downtime_changes_broadcast_the_downtime_chart(): void
+    {
+        Event::fake([DashboardUpdated::class]);
+
+        $downtime = Downtime::create([
+            'tanggal' => '2026-10-19',
+            'machine' => 'join kain',
+            'problem' => 'Test issue',
+            'start_time' => '08:00:00',
+            'duration_minutes' => 30,
+        ]);
+        Event::assertDispatched(DashboardUpdated::class, fn (DashboardUpdated $event): bool => $event->chart === 'downtime');
+
+        $downtime->update(['duration_minutes' => 45]);
+        Event::assertDispatchedTimes(DashboardUpdated::class, 2);
+
+        $downtime->delete();
+        Event::assertDispatchedTimes(DashboardUpdated::class, 3);
     }
 
     public function test_achievement_uses_latest_positive_schedule_before_today_and_scan_actuals(): void

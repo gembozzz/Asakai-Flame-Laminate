@@ -258,6 +258,21 @@ document.addEventListener('DOMContentLoaded', () => {
                         }
                     });
                 },
+                async update(options, series, animate = true, signal) {
+                    if (!chart || signal?.aborted) return false;
+                    const currentChart = chart;
+                    try {
+                        await currentChart.updateOptions(options, false, animate);
+                        if (chart !== currentChart || signal?.aborted) return false;
+                        await currentChart.updateSeries(series, animate);
+                        return chart === currentChart && !signal?.aborted;
+                    } catch (error) {
+                        if (chart === currentChart && !signal?.aborted) {
+                            console.error('Gagal memperbarui chart dashboard', error);
+                        }
+                        return false;
+                    }
+                },
                 destroy() {
                     chart?.destroy();
                     chart = undefined;
@@ -873,13 +888,38 @@ document.addEventListener('DOMContentLoaded', () => {
         let productionAchievementSelectedDate = null;
         let productionTodaySelectedDate = null;
         let productionDowntimeSelectedDate = null;
-        let productionPollingTimer;
-        let productionRequestController;
+        let productionTodayPayloadKey;
+        let productionDowntimePayloadKey;
+        let productionDowntimeHasLoaded = false;
+        let productionDefaultDate = today;
         let productionMonthlyController;
         let productionAchievementController;
         let productionTodayController;
         let productionDowntimeController;
         let productionDowntimeScrollTimer;
+
+        const jakartaToday = () => {
+            const parts = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Jakarta',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+            }).formatToParts(new Date());
+            const dateParts = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+            return `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
+        };
+
+        const stopProductionDowntimeAutoScroll = () => {
+            clearInterval(productionDowntimeScrollTimer);
+            productionDowntimeScrollTimer = undefined;
+        };
+
+        const productionDowntimeScrollBlocked = () =>
+            activeSlide !== productionSlideIndex ||
+            !modal.hidden ||
+            !safetyAccidentModal.hidden ||
+            Boolean(document.querySelector('.flatpickr-calendar.open')) ||
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
         const setProductionDowntimeState = (state, message) => {
             productionDowntimeList.replaceChildren(productionDowntimeLoading, productionDowntimeEmpty);
@@ -889,9 +929,8 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         const startProductionDowntimeAutoScroll = () => {
-            clearInterval(productionDowntimeScrollTimer);
-            productionDowntimeScrollTimer = undefined;
-            if (activeSlide !== productionSlideIndex ||
+            stopProductionDowntimeAutoScroll();
+            if (productionDowntimeScrollBlocked() ||
                 productionDowntimeCard.matches(':hover') ||
                 productionDowntimeList.scrollHeight <= productionDowntimeList.clientHeight) {
                 return;
@@ -899,10 +938,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
             let direction = 1;
             productionDowntimeScrollTimer = setInterval(() => {
+                if (productionDowntimeScrollBlocked() || productionDowntimeCard.matches(':hover')) {
+                    stopProductionDowntimeAutoScroll();
+                    return;
+                }
                 const maxScroll = productionDowntimeList.scrollHeight - productionDowntimeList.clientHeight;
                 if (maxScroll <= 0) {
-                    clearInterval(productionDowntimeScrollTimer);
-                    productionDowntimeScrollTimer = undefined;
+                    stopProductionDowntimeAutoScroll();
                     return;
                 }
                 productionDowntimeList.scrollTop += direction * 0.45;
@@ -912,8 +954,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         productionDowntimeCard.addEventListener('mouseenter', () => {
-            clearInterval(productionDowntimeScrollTimer);
-            productionDowntimeScrollTimer = undefined;
+            stopProductionDowntimeAutoScroll();
         });
         productionDowntimeCard.addEventListener('mouseleave', startProductionDowntimeAutoScroll);
 
@@ -925,12 +966,22 @@ document.addEventListener('DOMContentLoaded', () => {
             "'": '&#39;',
         })[character]);
 
-        const loadProductionDowntime = async (date, signal) => {
+        const loadProductionDowntime = async (
+            date,
+            signal,
+            { realtime = false, forceRender = false } = {},
+        ) => {
             const data = await fetchProductionJson(
                 dashboardConfig.productionDowntimeUrl,
                 date ? { tanggal: date } : {},
                 signal,
             );
+            if (signal?.aborted || activeSlide !== productionSlideIndex) return;
+            const payloadKey = JSON.stringify(data);
+            if (payloadKey === productionDowntimePayloadKey && !forceRender) return;
+
+            const scrollTop = productionDowntimeList.scrollTop;
+            const wasLoaded = productionDowntimeHasLoaded;
             const items = Array.isArray(data.items) ? data.items : [];
             productionDowntimeDate.textContent = data.tanggal
                 ? productionMonthFormatter.format(dateAtUtc(...data.tanggal.split('-').map(Number)))
@@ -951,12 +1002,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             productionDowntimeEmpty.textContent = 'Belum ada downtime pada tanggal ini';
             setProductionDowntimeState(items.length ? 'ready' : 'empty');
-            if (!items.length) {
-                startProductionDowntimeAutoScroll();
-                return;
-            }
-
-            items.forEach(item => {
+            const itemMarkup = items.map(item => {
                 const machine = String(item.machine || '-');
                 const factor = item.faktor_4m1e || '';
                 const dateLabel = item.tanggal
@@ -970,7 +1016,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     ? `<span class="production-downtime-factor-badge" data-factor="${escapeDowntimeHtml(factor)}">` +
                         `${escapeDowntimeHtml(factor)}</span>`
                     : '';
-                productionDowntimeList.insertAdjacentHTML('beforeend',
+                return (
                     `<article class="production-downtime-item" role="listitem">` +
                         `<span class="production-downtime-avatar-wrap">` +
                             `<span class="production-downtime-avatar" aria-hidden="true">` +
@@ -992,7 +1038,17 @@ document.addEventListener('DOMContentLoaded', () => {
                     `</article>`
                 );
             });
-            startProductionDowntimeAutoScroll();
+            if (itemMarkup.length) {
+                productionDowntimeList.insertAdjacentHTML('beforeend', itemMarkup.join(''));
+            }
+            if (realtime) {
+                productionDowntimeList.scrollTop = scrollTop;
+            }
+            if (!realtime || !wasLoaded) {
+                startProductionDowntimeAutoScroll();
+            }
+            productionDowntimePayloadKey = payloadKey;
+            productionDowntimeHasLoaded = true;
         };
 
         const fetchProductionJson = async (url, params = {}, signal) => {
@@ -1043,6 +1099,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 date ? { tanggal: date } : {},
                 signal,
             );
+            if (signal?.aborted || activeSlide !== productionSlideIndex) return;
             const hasData = data.has_data === true && Number(data.schedule) > 0;
             productionChartElements.achievement._productionChartReady = hasData;
             productionAchievementEmpty.textContent = 'Belum ada data pencapaian sebelumnya';
@@ -1070,12 +1127,16 @@ document.addEventListener('DOMContentLoaded', () => {
             productionCharts.achievement.render();
         };
 
-        const loadProductionToday = async (date, signal) => {
+        const loadProductionToday = async (date, signal, { realtime = false } = {}) => {
             const data = await fetchProductionJson(
                 dashboardConfig.productionTodayUrl,
                 date ? { tanggal: date } : {},
                 signal,
             );
+            if (signal?.aborted || activeSlide !== productionSlideIndex) return;
+            const payloadKey = JSON.stringify(data);
+            if (realtime && payloadKey === productionTodayPayloadKey) return;
+
             const hasData = data.has_data === true && data.items.length > 0;
             productionChartElements.today._productionChartReady = hasData;
             productionTodayEmpty.textContent = 'Belum ada schedule pada tanggal ini';
@@ -1086,7 +1147,25 @@ document.addEventListener('DOMContentLoaded', () => {
                 : 'Tanggal tidak tersedia';
             if (data.tanggal) productionTodayDatePicker.setDate(data.tanggal, false);
             productionChartData.today = { items: data.items };
-            if (hasData) productionCharts.today.render();
+            if (hasData) {
+                if (realtime) {
+                    const series = [
+                        { name: 'Schedule', data: data.items.map(item => item.schedule) },
+                        { name: 'Aktual', data: data.items.map(item => item.actual) },
+                        { name: 'Balance', data: data.items.map(item => item.balance) },
+                    ];
+                    const updated = await productionCharts.today.update({
+                        chart: { animations: { enabled: false } },
+                        xaxis: { categories: data.items.map(item => item.label) },
+                    }, series, false, signal);
+                    if (!updated && !signal?.aborted && activeSlide === productionSlideIndex) {
+                        productionCharts.today.render();
+                    }
+                } else {
+                    productionCharts.today.render();
+                }
+            }
+            productionTodayPayloadKey = payloadKey;
         };
 
         const loadProductionMonthly = async (start, end, signal) => {
@@ -1095,6 +1174,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 { start, end },
                 signal,
             );
+            if (signal?.aborted || activeSlide !== productionSlideIndex) return;
             if (!Array.isArray(data.labels) || !Array.isArray(data.schedule) ||
                 !Array.isArray(data.actual) || !Array.isArray(data.achievement) ||
                 data.labels.length !== data.schedule.length ||
@@ -1136,10 +1216,11 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         };
 
-        const refreshProductionToday = () => {
+        const refreshProductionToday = ({ realtime = false } = {}) => {
+            if (activeSlide !== productionSlideIndex) return;
             productionTodayController?.abort();
             productionTodayController = new AbortController();
-            loadProductionToday(productionTodaySelectedDate, productionTodayController.signal).catch(error => {
+            loadProductionToday(productionTodaySelectedDate, productionTodayController.signal, { realtime }).catch(error => {
                 if (error.name !== 'AbortError') {
                     console.error('Gagal memuat schedule production', error);
                     showProductionLoadError('[data-production-today-empty]', 'Gagal memuat schedule production.');
@@ -1147,37 +1228,41 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         };
 
-        const refreshProductionDowntime = date => {
+        const refreshProductionDowntime = (date, { realtime = false, showLoading = false } = {}) => {
+            if (activeSlide !== productionSlideIndex) return;
             productionDowntimeController?.abort();
             productionDowntimeController = new AbortController();
-            clearInterval(productionDowntimeScrollTimer);
-            productionDowntimeScrollTimer = undefined;
-            productionDowntimeList.scrollTop = 0;
-            setProductionDowntimeState('loading', 'Memuat data downtime...');
-            loadProductionDowntime(date, productionDowntimeController.signal).catch(error => {
+            if (showLoading) {
+                stopProductionDowntimeAutoScroll();
+                productionDowntimeList.scrollTop = 0;
+                setProductionDowntimeState('loading', 'Memuat data downtime...');
+            }
+            loadProductionDowntime(date, productionDowntimeController.signal, {
+                realtime,
+                forceRender: showLoading,
+            }).catch(error => {
                 if (error.name !== 'AbortError') {
                     console.error('Gagal memuat downtime production', error);
-                    setProductionDowntimeState('error', 'Gagal memuat data downtime.');
+                    if (!realtime) setProductionDowntimeState('error', 'Gagal memuat data downtime.');
                 }
             });
         };
 
         const activateProduction = () => {
-            productionRequestController?.abort();
-            productionRequestController = new AbortController();
-            const { signal } = productionRequestController;
-            setProductionDowntimeState('loading', 'Memuat data downtime...');
+            const currentDate = jakartaToday();
+            if (currentDate !== productionDefaultDate) {
+                productionDefaultDate = currentDate;
+                if (productionTodaySelectedDate === null) {
+                    productionTodayDatePicker.setDate(currentDate, false);
+                }
+            }
             productionMonthlyController?.abort();
             productionMonthlyController = new AbortController();
             refreshProductionAchievement(productionAchievementSelectedDate);
-            const refreshToday = refreshProductionToday;
-            const refreshProductionLive = () => {
-                refreshToday();
-                refreshProductionDowntime(productionDowntimeSelectedDate);
-            };
-            refreshProductionLive();
-            clearInterval(productionPollingTimer);
-            productionPollingTimer = setInterval(refreshProductionLive, 60000);
+            refreshProductionToday();
+            refreshProductionDowntime(productionDowntimeSelectedDate, {
+                showLoading: !productionDowntimeHasLoaded,
+            });
             const [monthStart, monthEnd] = productionRange || productionMonthBounds(productionMonth);
             if (productionRangePicker) {
                 productionRangePicker.setDate([monthStart, monthEnd], false);
@@ -1195,15 +1280,10 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         const deactivateProduction = () => {
-            clearInterval(productionPollingTimer);
-            productionPollingTimer = undefined;
-            clearInterval(productionDowntimeScrollTimer);
-            productionDowntimeScrollTimer = undefined;
+            stopProductionDowntimeAutoScroll();
             Object.values(productionChartElements).forEach(chartElement => {
                 chartElement._productionChartReady = false;
             });
-            productionRequestController?.abort();
-            productionRequestController = undefined;
             productionAchievementController?.abort();
             productionAchievementController = undefined;
             productionTodayController?.abort();
@@ -1228,6 +1308,8 @@ document.addEventListener('DOMContentLoaded', () => {
         productionAchievementDatePicker = flatpickr(productionAchievementDateInput, {
             ...productionSingleDateOptions,
             defaultDate: previousProductionDate.toISOString().slice(0, 10),
+            onOpen: stopProductionDowntimeAutoScroll,
+            onClose: startProductionDowntimeAutoScroll,
             onChange: dates => {
                 if (!dates.length) return;
                 productionAchievementSelectedDate = flatpickr.formatDate(dates[0], 'Y-m-d');
@@ -1239,6 +1321,8 @@ document.addEventListener('DOMContentLoaded', () => {
         productionTodayDatePicker = flatpickr(productionTodayDateInput, {
             ...productionSingleDateOptions,
             defaultDate: today,
+            onOpen: stopProductionDowntimeAutoScroll,
+            onClose: startProductionDowntimeAutoScroll,
             onChange: dates => {
                 if (!dates.length) return;
                 productionTodaySelectedDate = flatpickr.formatDate(dates[0], 'Y-m-d');
@@ -1247,11 +1331,15 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         productionDowntimeDatePicker = flatpickr(productionDowntimeDateInput, {
             ...productionSingleDateOptions,
+            onOpen: stopProductionDowntimeAutoScroll,
+            onClose: startProductionDowntimeAutoScroll,
             onChange: dates => {
                 if (!dates.length) return;
                 productionDowntimeSelectedDate = flatpickr.formatDate(dates[0], 'Y-m-d');
                 if (activeSlide === productionSlideIndex) {
-                    refreshProductionDowntime(productionDowntimeSelectedDate);
+                    refreshProductionDowntime(productionDowntimeSelectedDate, {
+                        showLoading: true,
+                    });
                 }
             },
         });
@@ -1266,6 +1354,8 @@ document.addEventListener('DOMContentLoaded', () => {
             altInputClass: 'range-input',
             defaultDate: productionMonthBounds(productionMonth),
             locale: { rangeSeparator: ' - ' },
+            onOpen: stopProductionDowntimeAutoScroll,
+            onClose: startProductionDowntimeAutoScroll,
             onChange: dates => {
                 if (dates.length !== 2) return;
                 productionMonth = toMonthKey(dates[0]);
@@ -1392,6 +1482,7 @@ document.addEventListener('DOMContentLoaded', () => {
             .map(el => addChart(el, () => accOptions(accSummaryData, true)));
 
         /* ================== CHART EXTERNAL & INTERNAL (slide 1 & 5 & 6) ================== */
+        const internalFlowColor = '#eab308';
         const flowPalette = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6'];
         const flowPaletteFull = [...flowPalette, '#0ea5c9', '#a0522d', '#667085'];
 
@@ -1460,8 +1551,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         chart: { ...base().chart, type: 'bar', events },
                         series: sources,
                         colors: fixedSource
-                            ? [fixedSource === 'internal' ? '#465fff' : '#f04438']
-                            : ['#465fff', '#f04438'],
+                            ? [fixedSource === 'internal' ? internalFlowColor : '#f04438']
+                            : [internalFlowColor, '#f04438'],
                         plotOptions: {
                             bar: {
                                 horizontal: false,
@@ -1518,7 +1609,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         ...base(),
                         chart: { ...base().chart, type: 'bar', events },
                         series: [{ name: src === 'internal' ? 'Internal Reject' : 'External', data: items.map(x => x.v) }],
-                        colors: [src === 'internal' ? '#465fff' : '#f04438'],
+                        colors: [src === 'internal' ? internalFlowColor : '#f04438'],
                         legend: { show: false },
                         plotOptions: {
                             bar: {
@@ -1682,6 +1773,218 @@ document.addEventListener('DOMContentLoaded', () => {
             return instance;
         };
         document.querySelectorAll('[data-flow]').forEach(createFlow);
+
+        const createQualityPareto = root => {
+            const source = root.dataset.qualityPareto;
+            const chartElement = root.querySelector('[data-quality-pareto-chart]');
+            const emptyMessage = root.querySelector('[data-quality-pareto-empty]');
+            const monthInput = root.querySelector('[data-quality-pareto-month]');
+            const color = source === 'internal' ? internalFlowColor : '#f04438';
+            const slide = slideOf(root);
+            let month = today.slice(0, 7);
+            let loadedMonth = null;
+            let data = null;
+            let chart;
+            let requestController;
+
+            const showMessage = message => {
+                chartElement.style.visibility = 'hidden';
+                emptyMessage.textContent = message;
+                emptyMessage.hidden = false;
+            };
+
+            const renderChart = () => {
+                if (!data?.labels?.length) {
+                    chart?.destroy();
+                    chart = undefined;
+                    showMessage('Belum ada data pada bulan ini');
+                    return;
+                }
+
+                emptyMessage.hidden = true;
+                chartElement.style.visibility = '';
+                chart?.destroy();
+
+                const escapeTooltipText = value => String(value ?? '').replace(/[&<>"']/g, character => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    '"': '&quot;',
+                    "'": '&#039;',
+                })[character]);
+                const options = {
+                    ...base(),
+                    chart: {
+                        ...base().chart,
+                        type: 'line',
+                        redrawOnParentResize: true,
+                        redrawOnWindowResize: true,
+                    },
+                    series: [
+                        { name: 'Qty', type: 'column', data: data.values },
+                        { name: 'Kumulatif', type: 'line', data: data.cumulative },
+                    ],
+                    colors: [color, color],
+                    plotOptions: {
+                        bar: {
+                            columnWidth: '55%',
+                            borderRadius: 3,
+                            borderRadiusApplication: 'end',
+                            dataLabels: { position: 'top' },
+                        },
+                    },
+                    dataLabels: {
+                        enabled: true,
+                        offsetY: -16,
+                        style: {
+                            fontSize: chartValueFontSize(),
+                            fontWeight: 600,
+                            colors: [textColor()],
+                        },
+                        background: { enabled: false },
+                        formatter: (value, { seriesIndex }) => seriesIndex === 0 ? fmtQty(value) : '',
+                    },
+                    grid: { ...base().grid, padding: { top: 24 } },
+                    stroke: { width: [0, 3], curve: 'straight' },
+                    markers: { size: [0, 4], strokeWidth: 0, hover: { size: 6 } },
+                    xaxis: {
+                        categories: data.labels,
+                        axisBorder: { show: false },
+                        axisTicks: { show: false },
+                        labels: {
+                            ...axisLabel(),
+                            rotate: -35,
+                            trim: false,
+                            hideOverlappingLabels: false,
+                        },
+                    },
+                    yaxis: [
+                        {
+                            min: 0,
+                            forceNiceScale: true,
+                            title: { text: 'Qty', style: { color: textColor() } },
+                            labels: { ...axisLabel(), formatter: fmtQty },
+                        },
+                        {
+                            min: 0,
+                            max: 100,
+                            tickAmount: 5,
+                            opposite: true,
+                            title: { text: '% Kumulatif', style: { color: textColor() } },
+                            labels: { ...axisLabel(), formatter: value => `${Number(value).toFixed(0)}%` },
+                        },
+                    ],
+                    tooltip: {
+                        shared: false,
+                        intersect: true,
+                        custom: ({ dataPointIndex }) => {
+                            const label = escapeTooltipText(data.labels[dataPointIndex]);
+                            const quantity = fmtQty(data.values[dataPointIndex]);
+                            const percentage = Number(data.cumulative[dataPointIndex]).toFixed(1);
+
+                            return `<div class="quality-pareto-tooltip"><strong>${label}</strong><span>Qty: ${quantity}</span><span>Kumulatif: ${percentage}%</span></div>`;
+                        },
+                    },
+                    noData: { text: 'Belum ada data pada bulan ini', style: { color: textColor() } },
+                };
+
+                chart = new ApexCharts(chartElement, options);
+                chart.render().catch(error => {
+                    console.error('Gagal merender Pareto quality', error);
+                    showMessage('Gagal menampilkan Pareto defect.');
+                });
+            };
+
+            const loadData = async () => {
+                if (activeSlide !== slide) return;
+                if (loadedMonth === month && data) {
+                    renderChart();
+                    return;
+                }
+
+                requestController?.abort();
+                requestController = new AbortController();
+                const currentController = requestController;
+                const requestedMonth = month;
+                showMessage('Memuat Pareto defect...');
+
+                try {
+                    const url = new URL(dashboardConfig.qualityParetoUrl, window.location.origin);
+                    url.searchParams.set('source', source);
+                    url.searchParams.set('month', requestedMonth);
+                    const response = await fetch(url, {
+                        headers: { Accept: 'application/json' },
+                        signal: currentController.signal,
+                    });
+                    const result = await response.json();
+                    if (!response.ok) {
+                        throw new Error(result.message || 'Gagal memuat Pareto defect.');
+                    }
+                    if (currentController.signal.aborted || activeSlide !== slide || month !== requestedMonth) return;
+                    if (
+                        !Array.isArray(result.labels) ||
+                        !Array.isArray(result.values) ||
+                        !Array.isArray(result.cumulative)
+                    ) {
+                        throw new Error('Format data Pareto defect tidak valid.');
+                    }
+
+                    data = result;
+                    loadedMonth = requestedMonth;
+                    renderChart();
+                } catch (error) {
+                    if (error.name === 'AbortError') return;
+                    console.error('Gagal memuat Pareto quality', error);
+                    showMessage(error.message || 'Gagal memuat Pareto defect.');
+                }
+            };
+
+            const setMonth = nextMonth => {
+                month = nextMonth;
+                const [year, monthNumber] = month.split('-').map(Number);
+                monthPicker.setDate(dateAtUtc(year, monthNumber, 1), false);
+                if (activeSlide === slide) void loadData();
+            };
+
+            const monthPicker = flatpickr(monthInput, {
+                mode: 'single',
+                dateFormat: 'Y-m-d',
+                allowInput: false,
+                disableMobile: true,
+                altInput: true,
+                altFormat: 'F Y',
+                altInputClass: 'range-input',
+                defaultDate: dateAtUtc(...today.split('-').map(Number).slice(0, 2), 1),
+                onChange: dates => {
+                    if (!dates.length) return;
+                    month = toMonthKey(dates[0]);
+                    if (activeSlide === slide) void loadData();
+                },
+            });
+            monthInput.closest('.range-box').addEventListener('click', () => monthPicker.open());
+            root.querySelector('[data-quality-pareto-previous]').addEventListener('click', () => {
+                const [year, monthNumber] = month.split('-').map(Number);
+                setMonth(toMonthKey(dateAtUtc(year, monthNumber - 1, 1)));
+            });
+            root.querySelector('[data-quality-pareto-next]').addEventListener('click', () => {
+                const [year, monthNumber] = month.split('-').map(Number);
+                setMonth(toMonthKey(dateAtUtc(year, monthNumber + 1, 1)));
+            });
+
+            registry.push({
+                slide,
+                render() {
+                    if (slide === activeSlide) void loadData();
+                },
+                destroy() {
+                    requestController?.abort();
+                    requestController = undefined;
+                    chart?.destroy();
+                    chart = undefined;
+                },
+            });
+        };
+        document.querySelectorAll('[data-quality-pareto]').forEach(createQualityPareto);
 
         const updateQualityKpis = d => {
             const internalTotal = sumArr(d.internal.map(sumArr));
@@ -2271,6 +2574,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
         /* ================== MODAL FOTO ================== */
         const modal = document.getElementById('photoModal');
+        const productionDowntimeModalObserver = new MutationObserver(() => {
+            if (productionDowntimeScrollBlocked()) {
+                stopProductionDowntimeAutoScroll();
+            } else {
+                startProductionDowntimeAutoScroll();
+            }
+        });
+        [modal, safetyAccidentModal].forEach(element => productionDowntimeModalObserver.observe(element, {
+            attributes: true,
+            attributeFilter: ['hidden', 'class', 'aria-hidden'],
+        }));
+        const reducedMotionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+        reducedMotionPreference.addEventListener('change', () => {
+            if (reducedMotionPreference.matches) {
+                stopProductionDowntimeAutoScroll();
+            } else {
+                startProductionDowntimeAutoScroll();
+            }
+        });
         const photoImage = document.getElementById('pmImg');
         const photoNav = document.getElementById('pmPhotoNav');
         const photoPrev = document.getElementById('pmPhotoPrev');
@@ -2527,21 +2849,71 @@ document.addEventListener('DOMContentLoaded', () => {
                     ? loadAbsent(start, end, remember, 'morality')
                     : loadChart(name, start, end, remember);
 
+        const staleProductionParts = new Set();
+        const staleDashboardParts = new Set();
+        const eventSlides = {
+            flow: ['Ringkasan'],
+            quality: ['Quality Internal', 'Quality External'],
+            acc: ['Safety'],
+            morality: ['Morality'],
+        };
         const refreshPart = name => {
             const f = filterForm.elements;
             if (name === 'prod') {
                 if (activeSlide === productionSlideIndex) {
+                    staleProductionParts.delete('production');
                     refreshProductionAchievement(productionAchievementSelectedDate);
+                    if (productionTodaySelectedDate === null ||
+                        productionTodaySelectedDate === jakartaToday()) {
+                        refreshProductionToday({ realtime: true });
+                    }
+                } else {
+                    staleProductionParts.add('production');
                 }
-                return loadRange(name, f[name + '_start'].value, f[name + '_end'].value);
+
+                if (prodCharts.some(chart => chart.slide === activeSlide)) {
+                    staleProductionParts.delete('summary');
+                    return loadRange(name, f[name + '_start'].value, f[name + '_end'].value);
+                }
+                staleProductionParts.add('summary');
+                return;
+            }
+            if (name === 'downtime') {
+                if (activeSlide === productionSlideIndex) {
+                    staleProductionParts.delete('downtime');
+                    return refreshProductionDowntime(productionDowntimeSelectedDate, { realtime: true });
+                }
+                staleProductionParts.add('downtime');
+                return;
             }
             if (name === 'abs') {
-                return Promise.all([
-                    loadAbsent(f['abs_start'].value, f['abs_end'].value),
-                    loadAbsent(f['morality_start'].value, f['morality_end'].value, false, 'morality'),
-                ]);
+                const title = slides[activeSlide].dataset.title;
+                const refreshes = [];
+                if (title === 'Ringkasan') {
+                    staleDashboardParts.delete('abs:summary');
+                    refreshes.push(loadAbsent(f['abs_start'].value, f['abs_end'].value));
+                } else {
+                    staleDashboardParts.add('abs:summary');
+                }
+                if (title === 'Morality') {
+                    staleDashboardParts.delete('abs:morality');
+                    refreshes.push(loadAbsent(
+                        f['morality_start'].value,
+                        f['morality_end'].value,
+                        false,
+                        'morality',
+                    ));
+                } else {
+                    staleDashboardParts.add('abs:morality');
+                }
+                return Promise.all(refreshes);
             }
             if (name === 'morality') {
+                if (slides[activeSlide].dataset.title !== 'Morality') {
+                    staleDashboardParts.add(name);
+                    return;
+                }
+                staleDashboardParts.delete(name);
                 return loadAbsent(
                     f['morality_start'].value,
                     f['morality_end'].value,
@@ -2549,7 +2921,29 @@ document.addEventListener('DOMContentLoaded', () => {
                     'morality',
                 );
             }
+            if (eventSlides[name] && !eventSlides[name].includes(slides[activeSlide].dataset.title)) {
+                staleDashboardParts.add(name);
+                return;
+            }
+            staleDashboardParts.delete(name);
             return loadRange(name, f[name + '_start'].value, f[name + '_end'].value);
+        };
+        const refreshStalePartsForActiveSlide = () => {
+            const title = slides[activeSlide].dataset.title;
+            if (title === 'Ringkasan' && staleProductionParts.delete('summary')) {
+                const fields = filterForm.elements;
+                loadRange('prod', fields['prod_start'].value, fields['prod_end'].value);
+            }
+            Object.entries(eventSlides).forEach(([name, titles]) => {
+                if (titles.includes(title) && staleDashboardParts.has(name)) {
+                    refreshPart(name);
+                }
+            });
+            if (staleDashboardParts.has('abs:summary') && title === 'Ringkasan') {
+                refreshPart('abs');
+            } else if (staleDashboardParts.has('abs:morality') && title === 'Morality') {
+                refreshPart('abs');
+            }
         };
 
         /* ================== SLIDE: PINDAH, AUTO-PLAY, KONTROL ================== */
@@ -2593,8 +2987,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 g.activate();
             });
             if (cur === productionSlideIndex) {
+                staleProductionParts.delete('production');
+                staleProductionParts.delete('downtime');
                 activateProduction();
+            } else if (
+                slides[cur].dataset.title === 'Ringkasan' &&
+                staleProductionParts.has('summary')
+            ) {
+                staleProductionParts.delete('summary');
+                const fields = filterForm.elements;
+                loadRange('prod', fields['prod_start'].value, fields['prod_end'].value);
             }
+            refreshStalePartsForActiveSlide();
             if (slides[cur].dataset.title === 'Morality') {
                 const fields = filterForm.elements;
                 loadAbsent(
@@ -2702,11 +3106,20 @@ document.addEventListener('DOMContentLoaded', () => {
         if (window.Echo) {
             window.Echo.private('dashboard').listen('.dashboard.updated', e => queueRefresh(e.chart));
 
-            // Koneksi putus lalu tersambung lagi (laptop sleep, WiFi putus): muat ulang semuanya
             let wasConnected = false;
             window.Echo.connector.pusher.connection.bind('state_change', ({ current }) => {
                 if (current !== 'connected') return;
-                if (wasConnected) ['prod', 'flow', 'quality', 'acc', 'abs', 'morality'].forEach(queueRefresh);
+                if (wasConnected) {
+                    const refreshesBySlide = {
+                        Ringkasan: ['prod', 'flow', 'abs'],
+                        Safety: ['acc'],
+                        Morality: ['morality'],
+                        Production: ['prod', 'downtime'],
+                        'Quality Internal': ['quality'],
+                        'Quality External': ['quality'],
+                    };
+                    (refreshesBySlide[slides[activeSlide].dataset.title] || []).forEach(queueRefresh);
+                }
                 wasConnected = true;
             });
         }

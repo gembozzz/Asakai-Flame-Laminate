@@ -498,6 +498,12 @@ class SchWipController extends Controller
 
     private function assertNoJoinActivity(SchWip $item): void
     {
+        if ($item->warehouseWips()->exists()) {
+            throw ValidationException::withMessages([
+                'schedule' => 'Hapus scan di Join Foam terlebih dahulu.',
+            ]);
+        }
+
         if ($item->scans()->exists() || $item->trialUsages()->exists()) {
             throw ValidationException::withMessages([
                 'schedule' => 'Hapus scan atau input trial di Join Foam terlebih dahulu agar stok roll kembali.',

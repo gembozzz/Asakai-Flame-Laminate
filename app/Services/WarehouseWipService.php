@@ -1,0 +1,243 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\JoinFoamScan;
+use App\Models\SchWip;
+use App\Models\WarehouseWip;
+use App\Models\WarehouseWipMovement;
+use App\Models\WarehouseWipSource;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use LogicException;
+use UnexpectedValueException;
+
+class WarehouseWipService
+{
+    /**
+     * @return array{rolls: EloquentCollection<int, WarehouseWip>, pending_scans: int}
+     */
+    public function onScanCreated(SchWip $item, JoinFoamScan $scan, ?int $userId): array
+    {
+        return DB::transaction(function () use ($item, $scan, $userId): array {
+            $lockedItem = SchWip::query()->lockForUpdate()->findOrFail($item->getKey());
+            if ($lockedItem->isTrial()) {
+                return ['rolls' => new EloquentCollection, 'pending_scans' => 0];
+            }
+
+            $lockedScan = JoinFoamScan::query()
+                ->where('wip_schedule_item_id', $lockedItem->getKey())
+                ->lockForUpdate()
+                ->findOrFail($scan->getKey());
+            if ($lockedScan->warehouse_wip_id !== null) {
+                return ['rolls' => new EloquentCollection, 'pending_scans' => 0];
+            }
+
+            $pendingScans = $lockedItem->scans()
+                ->whereNull('warehouse_wip_id')
+                ->where(function ($query) use ($lockedScan): void {
+                    $query->where('scanned_at', '<', $lockedScan->scanned_at)
+                        ->orWhere(function ($query) use ($lockedScan): void {
+                            $query->where('scanned_at', $lockedScan->scanned_at)
+                                ->where('id', '<=', $lockedScan->getKey());
+                        });
+                })
+                ->orderBy('scanned_at')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            $processedScans = $lockedItem->scans()
+                ->where(function ($query) use ($lockedScan): void {
+                    $query->where('scanned_at', '<', $lockedScan->scanned_at)
+                        ->orWhere(function ($query) use ($lockedScan): void {
+                            $query->where('scanned_at', $lockedScan->scanned_at)
+                                ->where('id', '<=', $lockedScan->getKey());
+                        });
+                })
+                ->count();
+
+            $plan = $this->planPendingRolls(
+                $pendingScans,
+                $processedScans,
+                (int) $lockedItem->roll,
+                $this->scansPerWipRoll(),
+            );
+            $createdRolls = new EloquentCollection;
+
+            foreach ($plan['groups'] as $group) {
+                $createdRolls->push($this->createRollFromScans($lockedItem, $group, $userId));
+            }
+
+            return [
+                'rolls' => $createdRolls,
+                'pending_scans' => $plan['waiting']->count(),
+            ];
+        }, attempts: 3);
+    }
+
+    public function onScanDeleting(JoinFoamScan $scan, int $userId): ?WarehouseWip
+    {
+        return DB::transaction(function () use ($scan, $userId): ?WarehouseWip {
+            $item = SchWip::query()->lockForUpdate()->findOrFail($scan->wip_schedule_item_id);
+            $lockedScan = JoinFoamScan::query()
+                ->where('wip_schedule_item_id', $item->getKey())
+                ->lockForUpdate()
+                ->findOrFail($scan->getKey());
+            if ($lockedScan->warehouse_wip_id === null) {
+                return null;
+            }
+
+            $wip = WarehouseWip::query()->lockForUpdate()->findOrFail($lockedScan->warehouse_wip_id);
+            $hasNonInboundMovement = $wip->movements()
+                ->where('type', '!=', WarehouseWipMovement::TYPE_IN)
+                ->exists();
+            if ((float) $wip->qty_remaining < (float) $wip->qty || $hasNonInboundMovement) {
+                throw ValidationException::withMessages([
+                    'scan' => 'Roll WIP sudah terpakai, tidak bisa menghapus scan ini.',
+                ]);
+            }
+
+            $inboundMovement = $wip->movements()
+                ->where('type', WarehouseWipMovement::TYPE_IN)
+                ->orderBy('id')
+                ->first();
+            if (! $inboundMovement) {
+                throw new LogicException("Warehouse WIP {$wip->getKey()} tidak memiliki movement masuk.");
+            }
+
+            $sourceIds = $wip->sources()
+                ->pluck('join_foam_scan_id')
+                ->filter()
+                ->all();
+            if ($sourceIds !== []) {
+                JoinFoamScan::query()
+                    ->whereIn('id', $sourceIds)
+                    ->update(['warehouse_wip_id' => null]);
+            }
+
+            $wip->sources()->update(['join_foam_scan_id' => null]);
+            $lockedScan->forceFill(['warehouse_wip_id' => null])->save();
+
+            WarehouseWipMovement::query()->create([
+                'warehouse_wip_id' => $wip->getKey(),
+                'type' => WarehouseWipMovement::TYPE_REVERSE,
+                'qty' => $wip->qty,
+                'qty_before' => $wip->qty_remaining,
+                'qty_after' => 0,
+                'reference_type' => $lockedScan->getMorphClass(),
+                'reference_id' => $lockedScan->getKey(),
+                'reverses_movement_id' => $inboundMovement->getKey(),
+                'note' => 'Pembatalan roll WIP karena scan Join Foam dihapus.',
+                'user_id' => $userId,
+                'created_at' => now(),
+            ]);
+
+            $wip->cancel();
+            $wip->save();
+
+            return $wip;
+        }, attempts: 3);
+    }
+
+    /**
+     * @param Collection<int, JoinFoamScan> $pendingScans
+     * @return array{groups: array<int, Collection<int, JoinFoamScan>>, waiting: Collection<int, JoinFoamScan>}
+     */
+    public function planPendingRolls(
+        Collection $pendingScans,
+        int $processedScans,
+        int $targetRolls,
+        int $scansPerRoll,
+    ): array {
+        if ($scansPerRoll < 1) {
+            throw new UnexpectedValueException('WAREHOUSE_JOIN_FOAM_SCANS_PER_WIP_ROLL harus berupa integer minimal 1.');
+        }
+
+        $waiting = $pendingScans->values();
+        $groups = [];
+        while ($waiting->count() >= $scansPerRoll) {
+            $groups[] = $waiting->splice(0, $scansPerRoll)->values();
+        }
+
+        if ($targetRolls > 0 && $processedScans >= $targetRolls && $waiting->isNotEmpty()) {
+            $groups[] = $waiting->splice(0, $scansPerRoll)->values();
+        }
+
+        return ['groups' => $groups, 'waiting' => $waiting->values()];
+    }
+
+    private function createRollFromScans(SchWip $item, Collection $scans, ?int $userId): WarehouseWip
+    {
+        $wipCode = trim((string) $item->wip_code);
+        if ($wipCode === '') {
+            throw ValidationException::withMessages([
+                'wip_code' => 'WIP Code wajib tersedia untuk membentuk stok Warehouse WIP.',
+            ]);
+        }
+
+        /** @var JoinFoamScan $completionScan */
+        $completionScan = $scans->last();
+        $quantity = round((float) $scans->sum(fn (JoinFoamScan $scan): float => (float) $scan->aktual), 2);
+        if ($quantity <= 0) {
+            throw ValidationException::withMessages([
+                'actual' => 'Total aktual scan harus lebih besar dari 0 m untuk membentuk roll WIP.',
+            ]);
+        }
+
+        $timezone = (string) config('warehouse.lot_production_timezone', 'Asia/Jakarta');
+        $dateFormat = (string) config('warehouse.lot_production_date_format', 'dmY');
+        if ($dateFormat === '') {
+            throw new UnexpectedValueException('WAREHOUSE_LOT_PRODUCTION_DATE_FORMAT tidak boleh kosong.');
+        }
+
+        $wip = WarehouseWip::query()->create([
+            'wip_code' => $wipCode,
+            'sch_wip_id' => $item->getKey(),
+            'schwip_id' => $item->schwip_id,
+            'wip_type' => SchWip::TYPE_REGULAR,
+            'roll_no' => ((int) $item->warehouseWips()->max('roll_no')) + 1,
+            'qty' => $quantity,
+            'qty_remaining' => $quantity,
+            'lot_production' => $completionScan->scanned_at->copy()->timezone($timezone)->format($dateFormat),
+            'produced_at' => $completionScan->scanned_at,
+            'created_by' => $userId,
+        ]);
+
+        foreach ($scans as $sourceScan) {
+            WarehouseWipSource::query()->create([
+                'warehouse_wip_id' => $wip->getKey(),
+                'join_foam_scan_id' => $sourceScan->getKey(),
+                'join_foam_scan_id_snapshot' => $sourceScan->getKey(),
+            ]);
+            $sourceScan->forceFill(['warehouse_wip_id' => $wip->getKey()])->save();
+        }
+
+        WarehouseWipMovement::query()->create([
+            'warehouse_wip_id' => $wip->getKey(),
+            'type' => WarehouseWipMovement::TYPE_IN,
+            'qty' => $quantity,
+            'qty_before' => 0,
+            'qty_after' => $quantity,
+            'reference_type' => $completionScan->getMorphClass(),
+            'reference_id' => $completionScan->getKey(),
+            'note' => 'Terbentuk dari '.$scans->count().' scan Join Foam.',
+            'user_id' => $userId,
+            'created_at' => $completionScan->scanned_at,
+        ]);
+
+        return $wip;
+    }
+
+    public function scansPerWipRoll(): int
+    {
+        $value = filter_var(config('warehouse.join_foam_scans_per_wip_roll'), FILTER_VALIDATE_INT);
+        if ($value === false || $value < 1) {
+            throw new UnexpectedValueException('WAREHOUSE_JOIN_FOAM_SCANS_PER_WIP_ROLL harus berupa integer minimal 1.');
+        }
+
+        return $value;
+    }
+}

@@ -1,0 +1,124 @@
+@extends('layouts.app')
+
+@section('title', 'Warehouse WIP | Asakai Flame Laminate')
+
+@section('content')
+<div class="mb-6">
+    <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">Warehouse WIP</h2>
+    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Pantau stok roll WIP hasil Join Foam.</p>
+</div>
+
+<div id="warehouse-wip-app" class="min-w-0 max-w-full overflow-x-clip"
+    data-data-url="{{ route('warehouse-wip.data') }}"
+    data-location-url="{{ url('/warehouse-wip') }}"
+    data-movements-url="{{ route('warehouse-wip.movements', ['id' => '__ID__']) }}"
+    data-export-url="{{ route('warehouse-wip.export') }}"
+    data-pdf-url="{{ route('warehouse-wip.pdf') }}"
+    data-can-update="{{ auth()->user()->can('warehouse-wip.update') ? '1' : '0' }}">
+    <input id="warehouse-wip-csrf" type="hidden" value="{{ csrf_token() }}">
+    <div id="warehouse-wip-notice" class="mb-5 hidden rounded-lg border px-4 py-3 text-sm" role="status" aria-live="polite"></div>
+
+    <section class="warehouse-wip-kpi-grid mb-4">
+        <div class="warehouse-wip-kpi-card rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
+            <div><p class="text-xs font-medium text-gray-500 dark:text-gray-400">Total Roll Tersedia</p><p id="warehouse-wip-available-rolls" class="mt-1.5 text-2xl font-semibold text-gray-800 dark:text-white/90">0</p></div>
+            <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-success-50 text-success-600 dark:bg-success-500/10 dark:text-success-400" aria-hidden="true"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m4.5 7.75 7.5 4.5 7.5-4.5M12 12.5V21" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
+        </div>
+        <div class="warehouse-wip-kpi-card rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
+            <div><p class="text-xs font-medium text-gray-500 dark:text-gray-400">Total Meter Tersedia</p><p id="warehouse-wip-available-qty" class="mt-1.5 text-2xl font-semibold text-gray-800 dark:text-white/90">0</p></div>
+            <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400" aria-hidden="true"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"><path d="M5 19V9m7 10V5m7 14v-7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+        </div>
+        <div class="warehouse-wip-kpi-card rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
+            <div><p class="text-xs font-medium text-gray-500 dark:text-gray-400">Total Roll Habis</p><p id="warehouse-wip-exhausted-rolls" class="mt-1.5 text-2xl font-semibold text-gray-800 dark:text-white/90">0</p></div>
+            <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300" aria-hidden="true"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"><path d="M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/></svg></div>
+        </div>
+    </section>
+
+    <section class="mb-4 overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
+        <form id="warehouse-wip-filter" class="warehouse-wip-filter-form">
+            <div class="warehouse-wip-filter-header">
+                <div><h3 class="text-base font-semibold text-gray-800 dark:text-white/90">Filter Warehouse WIP</h3><p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Saring berdasarkan tanggal produksi, status, kode WIP, atau lot.</p></div>
+                <div class="flex shrink-0 items-center gap-2">
+                    <button type="submit" class="inline-flex h-10 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">Cari</button>
+                    <button id="warehouse-wip-reset" type="button" class="inline-flex h-10 items-center justify-center rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">Reset</button>
+                </div>
+            </div>
+            <div class="warehouse-wip-filter-fields p-4 sm:p-6">
+                <div>
+                    <label for="warehouse-wip-start-date" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Dari Tanggal</label>
+                    <input id="warehouse-wip-start-date" name="start_date" type="text" value="{{ request('start_date') }}" autocomplete="off" placeholder="YYYY-MM-DD" data-date-filter="start_date" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                </div>
+                <div>
+                    <label for="warehouse-wip-end-date" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Sampai Tanggal</label>
+                    <input id="warehouse-wip-end-date" name="end_date" type="text" value="{{ request('end_date') }}" autocomplete="off" placeholder="YYYY-MM-DD" data-date-filter="end_date" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                </div>
+                <div>
+                    <label for="warehouse-wip-status" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Status</label>
+                    <select id="warehouse-wip-status" name="status" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                        <option value="">Semua</option>
+                        <option value="in_stock" @selected(request('status') === 'in_stock')>Tersedia</option>
+                        <option value="issued" @selected(request('status') === 'issued')>Habis</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="warehouse-wip-code" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">WIP Code</label>
+                    <input id="warehouse-wip-code" name="wip_code" type="text" value="{{ request('wip_code') }}" maxlength="255" placeholder="WIP Code" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                </div>
+                <div>
+                    <label for="warehouse-wip-lot" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Lot Production</label>
+                    <input id="warehouse-wip-lot" name="lot_production" type="text" value="{{ request('lot_production') }}" maxlength="255" placeholder="Lot Production" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                </div>
+                <div class="warehouse-wip-checkbox-filter">
+                    <label for="warehouse-wip-show-cancelled" class="inline-flex h-11 items-center gap-2 whitespace-nowrap text-sm font-medium text-gray-700 dark:text-gray-300">
+                        <input id="warehouse-wip-show-cancelled" name="show_cancelled" type="checkbox" value="1" @checked(request()->boolean('show_cancelled')) class="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-900">
+                        Tampilkan yang dibatalkan
+                    </label>
+                </div>
+            </div>
+        </form>
+    </section>
+
+    <section class="warehouse-wip-table-card min-w-0 max-w-full overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
+        <div class="flex flex-col gap-3 border-b border-gray-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:border-gray-800">
+            <div><h3 class="text-base font-semibold text-gray-800 dark:text-white/90">Daftar Warehouse WIP</h3><p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Roll WIP yang terbentuk dari hasil Join Foam.</p></div>
+            @can('warehouse-wip.export')
+            <div class="flex shrink-0 items-center gap-2">
+                <a id="warehouse-wip-export" href="{{ route('warehouse-wip.export') }}" class="inline-flex h-10 shrink-0 items-center justify-center rounded-lg bg-success-500 px-4 text-sm font-medium text-white shadow-theme-xs transition hover:bg-success-600">Print Excel</a>
+                <a id="warehouse-wip-pdf" href="{{ route('warehouse-wip.pdf') }}" class="inline-flex h-10 shrink-0 items-center justify-center rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 shadow-theme-xs transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">Print PDF</a>
+            </div>
+            @endcan
+        </div>
+        <div class="warehouse-wip-table-scroll min-w-0">
+            <table id="warehouse-wip-table" class="warehouse-wip-data-table w-full whitespace-nowrap text-left" style="min-width: 1120px;">
+                <thead>
+                    <tr class="border-b border-gray-100 dark:border-gray-800">
+                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p></th>
+                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">WIP Code</p></th>
+                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Roll</p></th>
+                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty</p></th>
+                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty Sisa</p></th>
+                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lot Production</p></th>
+                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Jadwal</p></th>
+                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lokasi</p></th>
+                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Status</p></th>
+                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Tanggal Produksi</p></th>
+                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aksi</p></th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<div id="warehouse-wip-movements-modal" class="warehouse-wip-modal fixed inset-0 z-[99999] hidden items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="warehouse-wip-movements-title">
+    <div class="relative my-auto flex max-h-[calc(100vh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
+        <div class="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
+            <div class="min-w-0"><h3 id="warehouse-wip-movements-title" class="text-lg font-semibold text-gray-800 dark:text-white/90">Riwayat Warehouse WIP</h3><p id="warehouse-wip-movements-subtitle" class="mt-1 text-sm text-gray-500 dark:text-gray-400"></p></div>
+            <button type="button" data-close-warehouse-wip-modal class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-white" aria-label="Tutup modal"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+        </div>
+        <div id="warehouse-wip-movements-content" class="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6" aria-live="polite"><p class="text-sm text-gray-500 dark:text-gray-400">Memuat riwayat stok...</p></div>
+    </div>
+</div>
+
+@vite(['resources/js/warehouse-wip.js'])
+@endsection

@@ -106,6 +106,7 @@ class PdfReport
     {
         $labels = [
             'status' => 'Status',
+            'wip_code' => 'WIP Code',
             'foam_code' => 'Foam Code',
             'lot_foaming' => 'Lot Foaming',
             'type_foam' => 'Type Foam',
@@ -114,6 +115,7 @@ class PdfReport
             'scrim_type' => 'Scrim Type',
             'contains_trial' => 'Tipe WIP',
             'show_zero' => 'Stok 0',
+            'show_cancelled' => 'WIP dibatalkan',
         ];
 
         $active = [];
@@ -124,6 +126,8 @@ class PdfReport
 
             $value = $filters[$key];
             if ($key === 'show_zero') {
+                $value = 'Ditampilkan';
+            } elseif ($key === 'show_cancelled') {
                 $value = 'Ditampilkan';
             } elseif ($key === 'contains_trial') {
                 $value = $value ? 'Mengandung TRIAL' : 'Semua Jadwal';

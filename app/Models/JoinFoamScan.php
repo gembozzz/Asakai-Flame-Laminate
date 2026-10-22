@@ -13,6 +13,7 @@ class JoinFoamScan extends Model
         'barcode_raw',
         'warehouse_foam_id',
         'warehouse_foam_movement_id',
+        'warehouse_wip_id',
         'foam_code_scan',
         'scrim_code_used',
         'scrim_shortage',
@@ -52,6 +53,11 @@ class JoinFoamScan extends Model
     public function movement(): BelongsTo
     {
         return $this->belongsTo(WarehouseFoamMovement::class, 'warehouse_foam_movement_id');
+    }
+
+    public function warehouseWip(): BelongsTo
+    {
+        return $this->belongsTo(WarehouseWip::class);
     }
 
     public function scrimMovements(): MorphMany

@@ -254,54 +254,87 @@
                         <h2>Quality Internal</h2>
                         <p>Pantauan internal reject dan dokumentasi foto defect</p>
                     </header>
-                    <div class="s-kpi slide-content">
-                        <div class="kpi-row c2">
-                            <div
-                                class="dash-card kpi quality-source-card quality-source-internal rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
-                                <p class="kpi-label">Total Internal Reject</p>
-                                <p class="kpi-num" id="kQualInternal" data-to="0">0</p>
-                                <p class="kpi-sub">meter pada rentang terpilih</p>
-                            </div>
-                            <div
-                                class="dash-card kpi quality-source-card quality-source-internal rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
-                                <p class="kpi-label">Defect Internal Terbanyak</p>
-                                <p class="kpi-num" id="kQualInternalTop">-</p>
-                                <p class="kpi-sub" id="kQualInternalTopSub">Tidak ada data</p>
-                            </div>
-                        </div>
-
-                        <div class="dash-card span8 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
-                            data-flow data-flow-source="internal" data-flow-range="quality">
-                            <div class="dash-head">
-                                <div>
-                                    <h3 class="dash-title text-gray-800 dark:text-white/90">Internal Reject</h3>
-                                    <p class="dash-sub" data-flow-sub>Total qty per defect type</p>
+                    <div class="s-kpi slide-content quality-layout-v2">
+                        <div class="quality-defect-column span8" data-quality-pareto="internal">
+                            <div class="dash-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
+                                data-flow data-flow-source="internal" data-flow-range="quality">
+                                <div class="dash-head">
+                                    <div>
+                                        <h3 class="dash-title text-gray-800 dark:text-white/90">Defect Kemarin</h3>
+                                        <p class="dash-sub" data-flow-sub>Total qty per defect type</p>
+                                    </div>
+                                    <div class="range-box">
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+                                            stroke-linejoin="round">
+                                            <rect x="3" y="5" width="18" height="16" rx="3" />
+                                            <path d="M8 3v4M16 3v4M3 10h18" />
+                                        </svg>
+                                        <input type="text" readonly data-range="quality" placeholder="Pilih tanggal">
+                                    </div>
                                 </div>
-                                <div class="range-box">
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                        stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                                        <rect x="3" y="5" width="18" height="16" rx="3" />
-                                        <path d="M8 3v4M16 3v4M3 10h18" />
-                                    </svg>
-                                    <input type="text" readonly data-range="quality" placeholder="Pilih tanggal">
+                                <div class="flow-bar">
+                                    <div class="seg" data-flow-view>
+                                        <button type="button" data-view="total" class="on">Total per defect</button>
+                                        <button type="button" data-view="daily">Tren harian</button>
+                                    </div>
+                                    <div class="seg" data-flow-src style="display:none">
+                                        <button type="button" data-src="internal" class="on">Internal</button>
+                                        <button type="button" data-src="outflow">External</button>
+                                    </div>
                                 </div>
-                            </div>
-                            <div class="flow-bar">
-                                <div class="seg" data-flow-view>
-                                    <button type="button" data-view="total" class="on">Total per defect</button>
-                                    <button type="button" data-view="daily">Tren harian</button>
-                                </div>
-                                <div class="seg" data-flow-src style="display:none">
-                                    <button type="button" data-src="internal" class="on">Internal</button>
-                                    <button type="button" data-src="outflow">External</button>
+                                <div class="dash-body">
+                                    <div data-flow-chart style="height:100%"></div>
                                 </div>
                             </div>
-                            <div class="dash-body">
-                                <div data-flow-chart style="height:100%"></div>
-                            </div>
+                            <article
+                                class="dash-card quality-pareto-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <div class="dash-head quality-pareto-heading">
+                                    <div>
+                                        <h3 class="dash-title text-gray-800 dark:text-white/90">Defect Bulanan</h3>
+                                        <p class="dash-sub">Internal Reject · qty dan persentase kumulatif</p>
+                                    </div>
+                                    <div class="quality-pareto-controls production-month-controls">
+                                        <button type="button" data-quality-pareto-previous
+                                            aria-label="Bulan sebelumnya">‹</button>
+                                        <div class="range-box">
+                                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+                                                stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+                                                stroke-linejoin="round">
+                                                <rect x="3" y="5" width="18" height="16" rx="3" />
+                                                <path d="M8 3v4M16 3v4M3 10h18" />
+                                            </svg>
+                                            <input type="text" readonly data-quality-pareto-month
+                                                aria-label="Pilih bulan Pareto internal" placeholder="Pilih bulan">
+                                        </div>
+                                        <button type="button" data-quality-pareto-next
+                                            aria-label="Bulan berikutnya">›</button>
+                                    </div>
+                                </div>
+                                <div class="dash-body quality-pareto-body">
+                                    <div data-quality-pareto-chart></div>
+                                    <p class="production-empty-message" data-quality-pareto-empty hidden>
+                                        Belum ada data pada bulan ini
+                                    </p>
+                                </div>
+                            </article>
                         </div>
 
                         <div class="quality-gallery-column span4">
+                            <div class="quality-kpi-row">
+                                <div
+                                    class="dash-card kpi quality-kpi-card quality-source-card quality-source-internal rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                    <p class="kpi-label">Total Internal Reject</p>
+                                    <p class="kpi-num" id="kQualInternal" data-to="0">0</p>
+                                    <p class="kpi-sub">meter pada rentang terpilih</p>
+                                </div>
+                                <div
+                                    class="dash-card kpi quality-kpi-card quality-source-card quality-source-internal rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                    <p class="kpi-label">Defect Terbanyak</p>
+                                    <p class="kpi-num" id="kQualInternalTop">-</p>
+                                    <p class="kpi-sub" id="kQualInternalTopSub">Tidak ada data</p>
+                                </div>
+                            </div>
                             <div class="dash-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
                                 data-gallery data-gallery-source="internal">
                                 <div class="dash-head">
@@ -338,54 +371,87 @@
                         <h2>Quality External</h2>
                         <p>Pantauan defect external dan dokumentasi foto defect</p>
                     </header>
-                    <div class="s-kpi slide-content">
-                        <div class="kpi-row c2">
-                            <div
-                                class="dash-card kpi quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
-                                <p class="kpi-label">Total External</p>
-                                <p class="kpi-num" id="kQualOutflow" data-to="0">0</p>
-                                <p class="kpi-sub">meter pada rentang terpilih</p>
-                            </div>
-                            <div
-                                class="dash-card kpi quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
-                                <p class="kpi-label">Defect External Terbanyak</p>
-                                <p class="kpi-num" id="kQualExternalTop">-</p>
-                                <p class="kpi-sub" id="kQualExternalTopSub">Tidak ada data</p>
-                            </div>
-                        </div>
-
-                        <div class="dash-card span8 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
-                            data-flow data-flow-source="outflow" data-flow-range="quality">
-                            <div class="dash-head">
-                                <div>
-                                    <h3 class="dash-title text-gray-800 dark:text-white/90">External Defect</h3>
-                                    <p class="dash-sub" data-flow-sub>Total qty per defect type</p>
+                    <div class="s-kpi slide-content quality-layout-v2">
+                        <div class="quality-defect-column span8" data-quality-pareto="outflow">
+                            <div class="dash-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
+                                data-flow data-flow-source="outflow" data-flow-range="quality">
+                                <div class="dash-head">
+                                    <div>
+                                        <h3 class="dash-title text-gray-800 dark:text-white/90">Defect Kemarin</h3>
+                                        <p class="dash-sub" data-flow-sub>Total qty per defect type</p>
+                                    </div>
+                                    <div class="range-box">
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+                                            stroke-linejoin="round">
+                                            <rect x="3" y="5" width="18" height="16" rx="3" />
+                                            <path d="M8 3v4M16 3v4M3 10h18" />
+                                        </svg>
+                                        <input type="text" readonly data-range="quality" placeholder="Pilih tanggal">
+                                    </div>
                                 </div>
-                                <div class="range-box">
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                        stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                                        <rect x="3" y="5" width="18" height="16" rx="3" />
-                                        <path d="M8 3v4M16 3v4M3 10h18" />
-                                    </svg>
-                                    <input type="text" readonly data-range="quality" placeholder="Pilih tanggal">
+                                <div class="flow-bar">
+                                    <div class="seg" data-flow-view>
+                                        <button type="button" data-view="total" class="on">Total per defect</button>
+                                        <button type="button" data-view="daily">Tren harian</button>
+                                    </div>
+                                    <div class="seg" data-flow-src style="display:none">
+                                        <button type="button" data-src="internal">Internal</button>
+                                        <button type="button" data-src="outflow" class="on">External</button>
+                                    </div>
                                 </div>
-                            </div>
-                            <div class="flow-bar">
-                                <div class="seg" data-flow-view>
-                                    <button type="button" data-view="total" class="on">Total per defect</button>
-                                    <button type="button" data-view="daily">Tren harian</button>
-                                </div>
-                                <div class="seg" data-flow-src style="display:none">
-                                    <button type="button" data-src="internal">Internal</button>
-                                    <button type="button" data-src="outflow" class="on">External</button>
+                                <div class="dash-body">
+                                    <div data-flow-chart style="height:100%"></div>
                                 </div>
                             </div>
-                            <div class="dash-body">
-                                <div data-flow-chart style="height:100%"></div>
-                            </div>
+                            <article
+                                class="dash-card quality-pareto-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                <div class="dash-head quality-pareto-heading">
+                                    <div>
+                                        <h3 class="dash-title text-gray-800 dark:text-white/90">Defect Bulanan</h3>
+                                        <p class="dash-sub">External · qty dan persentase kumulatif</p>
+                                    </div>
+                                    <div class="quality-pareto-controls production-month-controls">
+                                        <button type="button" data-quality-pareto-previous
+                                            aria-label="Bulan sebelumnya">‹</button>
+                                        <div class="range-box">
+                                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+                                                stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+                                                stroke-linejoin="round">
+                                                <rect x="3" y="5" width="18" height="16" rx="3" />
+                                                <path d="M8 3v4M16 3v4M3 10h18" />
+                                            </svg>
+                                            <input type="text" readonly data-quality-pareto-month
+                                                aria-label="Pilih bulan Pareto external" placeholder="Pilih bulan">
+                                        </div>
+                                        <button type="button" data-quality-pareto-next
+                                            aria-label="Bulan berikutnya">›</button>
+                                    </div>
+                                </div>
+                                <div class="dash-body quality-pareto-body">
+                                    <div data-quality-pareto-chart></div>
+                                    <p class="production-empty-message" data-quality-pareto-empty hidden>
+                                        Belum ada data pada bulan ini
+                                    </p>
+                                </div>
+                            </article>
                         </div>
 
                         <div class="quality-gallery-column span4">
+                            <div class="quality-kpi-row">
+                                <div
+                                    class="dash-card kpi quality-kpi-card quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                    <p class="kpi-label">Total External</p>
+                                    <p class="kpi-num" id="kQualOutflow" data-to="0">0</p>
+                                    <p class="kpi-sub">meter pada rentang terpilih</p>
+                                </div>
+                                <div
+                                    class="dash-card kpi quality-kpi-card quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                    <p class="kpi-label">Defect Terbanyak</p>
+                                    <p class="kpi-num" id="kQualExternalTop">-</p>
+                                    <p class="kpi-sub" id="kQualExternalTopSub">Tidak ada data</p>
+                                </div>
+                            </div>
                             <div class="dash-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
                                 data-gallery data-gallery-source="outflow">
                                 <div class="dash-head">
@@ -491,9 +557,9 @@
                                     </p>
                                 </div>
                                 <div class="range-box production-date-picker">
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
-                                        stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
-                                        stroke-linejoin="round" aria-hidden="true">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
+                                        aria-hidden="true">
                                         <rect x="3" y="5" width="18" height="16" rx="3" />
                                         <path d="M8 3v4M16 3v4M3 10h18" />
                                     </svg>
@@ -515,7 +581,8 @@
                                 <div class="production-chart-heading">
                                     <h3 class="dash-title text-gray-800 dark:text-white/90">Downtime</h3>
                                     <p class="dash-sub production-today-summary">
-                                        <span>Tanggal: <strong data-production-downtime-date>Memuat tanggal...</strong></span>
+                                        <span>Tanggal: <strong data-production-downtime-date>Memuat
+                                                tanggal...</strong></span>
                                         <span class="production-last-workday-badge" data-production-downtime-fallback
                                             hidden>Hari kerja terakhir</span>
                                     </p>
@@ -758,6 +825,7 @@ $dashboardConfig = [
 'safetyAccidentsUrl' => route('dashboard.safety.accidents'),
 'photosUrl' => route('dashboard.photos'),
 'chartUrl' => route('dashboard.chart', ['chart' => '__NAME__']),
+'qualityParetoUrl' => route('dashboard.quality.pareto'),
 'productionAchievementUrl' => route('dashboard.production.achievement'),
 'productionTodayUrl' => route('dashboard.production.today'),
 'productionDowntimeUrl' => route('dashboard.production.downtime'),

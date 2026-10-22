@@ -289,6 +289,15 @@ class RoleController extends Controller
                 'warehouse-scrim-summary.view',
                 'warehouse-scrim-summary.export',
             ],
+            'Warehouse WIP' => [
+                'warehouse-wip.view',
+                'warehouse-wip.update',
+                'warehouse-wip.export',
+            ],
+            'Warehouse WIP Summary' => [
+                'warehouse-wip-summary.view',
+                'warehouse-wip-summary.export',
+            ],
         ];
     }
 }

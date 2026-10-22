@@ -173,13 +173,7 @@
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Meter</p>
                                 </th>
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
-                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aktual</p>
-                                </th>
-                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
-                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Keterangan</p>
-                                </th>
-                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
-                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Status</p>
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Status / Aktual</p>
                                 </th>
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Stok</p>
@@ -192,6 +186,29 @@
                         <tbody>
                             @foreach ($header->items as $item)
                             <tr class="border-b border-gray-100 dark:border-gray-800">
+                                @php
+                                    $actualMeter = (float) ($item->actual_meter ?? 0);
+                                    $targetMeter = (float) ($item->meter ?? 0);
+                                    $actualMeterDisplay = rtrim(rtrim(number_format($actualMeter, 2, ',', '.'), '0'), ',');
+                                    $targetMeterDisplay = rtrim(rtrim(number_format($targetMeter, 2, ',', '.'), '0'), ',');
+                                    $hasActual = $item->isTrial()
+                                        ? $actualMeter > 0
+                                        : (int) ($item->actual_roll ?? 0) > 0;
+                                    $targetReached = $item->isTrial()
+                                        ? ($targetMeter > 0 && $actualMeter >= $targetMeter)
+                                        : ((int) ($item->roll ?? 0) > 0 && (int) ($item->actual_roll ?? 0) >= (int) $item->roll);
+                                    $statusTooltip = match ($item->status) {
+                                        'Selesai' => 'Selesai',
+                                        'Sedang jalan' => 'Berjalan',
+                                        default => 'Belum mulai',
+                                    };
+                                    $statusBadgeText = $hasActual ? $actualMeterDisplay.' m' : 'Belum jalan';
+                                    $statusBadgeClass = ! $hasActual
+                                        ? 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
+                                        : ($targetReached
+                                            ? 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400'
+                                            : 'bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400');
+                                @endphp
                                 <td class="px-5 py-3 sm:px-6 rtl:text-right">
                                     <p class="text-theme-sm text-gray-500 dark:text-gray-400">{{ $loop->iteration }}</p>
                                 </td>
@@ -257,29 +274,12 @@
                                         $item->meter_display : '-' }}
                                     </p>
                                 </td>
-                                <td class="px-5 py-3 sm:px-6">
-                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ ($item->actual_roll ??
-                                        0) > 0 ? $item->actual_meter_display : ($item->actual !== null ?
-                                        $item->actual_display : '-') }}
-                                    </p>
-                                </td>
-                                <td class="px-5 py-3 sm:px-6">
-                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $item->keterangan ??
-                                        '-' }}</p>
-                                </td>
-                                <td class="px-5 py-3 sm:px-6">
-                                    @if ($item->status === 'Selesai')
-                                    <span
-                                        class="inline-flex rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-500/10 dark:text-success-400">Selesai</span>
-                                    @elseif ($item->status === 'Sedang jalan')
-                                    <span
-                                        class="inline-flex rounded-full bg-warning-50 px-2.5 py-1 text-xs font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">Sedang
-                                        jalan</span>
-                                    @else
-                                    <span
-                                        class="inline-flex rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">Belum
-                                        jalan</span>
-                                    @endif
+                                <td class="px-5 py-3 sm:px-6" data-order="{{ $actualMeter }}"
+                                    data-search="{{ $statusTooltip }} {{ $statusBadgeText }}">
+                                    <span title="{{ $statusTooltip }} · Aktual {{ $actualMeterDisplay }} dari target {{ $targetMeterDisplay }} m"
+                                        class="inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium {{ $statusBadgeClass }}">
+                                        {{ $statusBadgeText }}
+                                    </span>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6">
                                     @php($scrimStock = $stockIndicators[$item->id]['scrim_stock'] ?? [])

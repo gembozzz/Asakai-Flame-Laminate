@@ -102,6 +102,13 @@ class RolePermissionSeeder extends Seeder
             'warehouse-scrim-summary.view',
             'warehouse-scrim-summary.export',
 
+            'warehouse-wip.view',
+            'warehouse-wip.update',
+            'warehouse-wip.export',
+
+            'warehouse-wip-summary.view',
+            'warehouse-wip-summary.export',
+
             'user.view',
             'user.create',
             'user.edit',

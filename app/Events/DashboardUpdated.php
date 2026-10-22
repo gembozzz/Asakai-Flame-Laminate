@@ -11,7 +11,7 @@ class DashboardUpdated implements ShouldBroadcastNow, ShouldDispatchAfterCommit
 {
     use Dispatchable;
 
-    // 'prod' | 'flow' | 'acc' | 'abs'  (sama dengan nama bagian di dashboard)
+    // Chart name yang sama dengan bagian terkait di dashboard.
     public function __construct(public string $chart) {}
 
     public function broadcastOn(): array

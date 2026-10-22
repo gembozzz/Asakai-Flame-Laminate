@@ -4,6 +4,134 @@
     font-size: 0.875rem;
 }
 
+.warehouse-wip-kpi-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+
+.warehouse-wip-kpi-card {
+    display: flex;
+    min-width: 0;
+    min-height: 6rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.warehouse-wip-kpi-card > div:first-child {
+    min-width: 0;
+}
+
+.warehouse-wip-kpi-card p:first-child {
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.125rem;
+}
+
+.warehouse-wip-kpi-card p:last-child {
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 2rem;
+}
+
+.warehouse-wip-filter-form {
+    display: flex;
+    flex-direction: column;
+}
+
+.warehouse-wip-filter-header {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border-bottom: 1px solid #f2f4f7;
+    padding: 1rem;
+}
+
+.dark .warehouse-wip-filter-header {
+    border-color: #1d2939;
+}
+
+.warehouse-wip-filter-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: end;
+    gap: 1rem;
+}
+
+.warehouse-wip-filter-fields > div {
+    min-width: 0;
+}
+
+.warehouse-wip-filter-fields input:not([type="checkbox"]),
+.warehouse-wip-filter-fields select {
+    width: 100%;
+    min-width: 0;
+}
+
+.warehouse-wip-checkbox-filter {
+    display: flex;
+    min-height: 2.75rem;
+    align-items: flex-end;
+}
+
+.warehouse-wip-checkbox-filter label {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    gap: 0.625rem;
+    white-space: nowrap;
+}
+
+.warehouse-wip-table-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+}
+
+.warehouse-wip-data-table th:first-child,
+.warehouse-wip-data-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    min-width: 4rem;
+    background-color: #fff;
+}
+
+.warehouse-wip-data-table th:last-child,
+.warehouse-wip-data-table td:last-child {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    background-color: #fff;
+}
+
+.warehouse-wip-data-table thead th:first-child,
+.warehouse-wip-data-table thead th:last-child {
+    z-index: 3;
+    background-color: #f9fafb;
+}
+
+.dark .warehouse-wip-data-table th:first-child,
+.dark .warehouse-wip-data-table td:first-child,
+.dark .warehouse-wip-data-table th:last-child,
+.dark .warehouse-wip-data-table td:last-child {
+    background-color: #101828;
+}
+
+.dark .warehouse-wip-data-table thead th:first-child,
+.dark .warehouse-wip-data-table thead th:last-child {
+    background-color: #1d2939;
+}
+
+.warehouse-wip-modal {
+    z-index: 1000003 !important;
+    box-sizing: border-box;
+    overscroll-behavior: contain;
+}
+
 .dt-container .dt-layout-row {
     display: flex;
     flex-wrap: wrap;
@@ -132,7 +260,10 @@
 #warehouse-foam-summary-app,
 .warehouse-scrim-table-card,
 #warehouse-scrim-app,
-#warehouse-scrim-summary-app {
+#warehouse-scrim-summary-app,
+.warehouse-wip-table-card,
+#warehouse-wip-app,
+#warehouse-wip-summary-app {
     min-width: 0;
     max-width: 100%;
 }
@@ -311,12 +442,14 @@
 }
 
 .dark #warehouse-foam-summary-detail-content > div,
+.dark #warehouse-wip-summary-detail-content > div,
 .dark #warehouse-scrim-summary-detail-content > div {
     border-color: #344054;
     background-color: #101828;
 }
 
 .dark #warehouse-foam-summary-detail-content thead,
+.dark #warehouse-wip-summary-detail-content thead,
 .dark #warehouse-scrim-summary-detail-content thead {
     background-color: #1d2939;
 }
@@ -341,11 +474,24 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
+    .warehouse-wip-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
     .warehouse-scrim-filter-fields {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
+    .warehouse-wip-filter-fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
     .warehouse-scrim-filter-header {
+        flex-direction: row;
+        align-items: center;
+    }
+
+    .warehouse-wip-filter-header {
         flex-direction: row;
         align-items: center;
         padding-right: 1.5rem;
@@ -361,6 +507,14 @@
     .warehouse-scrim-kpi-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
+
+    .warehouse-wip-kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    #warehouse-wip-summary-app .warehouse-wip-kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
 }
 
 @media (min-width: 1280px) {
@@ -373,6 +527,10 @@
     }
 
     #warehouse-scrim-filter .warehouse-scrim-filter-fields {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .warehouse-wip-filter-fields {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 

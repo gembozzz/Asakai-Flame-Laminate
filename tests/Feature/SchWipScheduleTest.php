@@ -103,6 +103,12 @@ class SchWipScheduleTest extends TestCase
             $table->timestamp('received_at');
         });
 
+        Schema::create('warehouse_wips', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('sch_wip_id');
+            $table->string('status')->default('in_stock');
+        });
+
         Schema::create('join_foam_scans', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('wip_schedule_item_id')->constrained('sch_wips')->cascadeOnDelete();
@@ -115,6 +121,7 @@ class SchWipScheduleTest extends TestCase
     {
         Schema::dropIfExists('join_foam_scans');
         Schema::dropIfExists('join_foam_trial_usages');
+        Schema::dropIfExists('warehouse_wips');
         Schema::dropIfExists('warehouse_foams');
         Schema::dropIfExists('warehouse_scrims');
         Schema::dropIfExists('sch_wips');
@@ -1073,6 +1080,29 @@ class SchWipScheduleTest extends TestCase
 
         $this->assertDatabaseHas('sch_wip_headers', ['wip_id' => $header->wip_id]);
         $this->assertDatabaseHas('join_foam_trial_usages', ['wip_schedule_item_id' => $item->id]);
+    }
+
+    public function test_schedule_with_a_warehouse_wip_roll_cannot_be_deleted(): void
+    {
+        $header = SchWipHeader::create(['schedule_date' => '2026-10-13']);
+        $item = $header->items()->create(['wip_code' => 'WIP-ROLL']);
+        DB::table('warehouse_wips')->insert([
+            'sch_wip_id' => $item->id,
+            'status' => 'in_stock',
+        ]);
+
+        try {
+            app(SchWipController::class)->destroySchedule($header);
+            $this->fail('A schedule with Warehouse WIP stock must not be deleted.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(
+                'Hapus scan di Join Foam terlebih dahulu.',
+                $exception->errors()['schedule'][0],
+            );
+        }
+
+        $this->assertDatabaseHas('sch_wip_headers', ['wip_id' => $header->wip_id]);
+        $this->assertDatabaseHas('warehouse_wips', ['sch_wip_id' => $item->id]);
     }
 
     public function test_edit_schedule_uses_create_form_with_existing_rows(): void
