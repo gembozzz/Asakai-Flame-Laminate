@@ -1,0 +1,46 @@
+<table>
+    <thead>
+        <tr>
+            <th>No.</th>
+            <th>WIP Code</th>
+            <th>Foam Code</th>
+            <th>Type Foam</th>
+            <th>Width</th>
+            <th>Thickness</th>
+            <th>Scrim</th>
+            <th>Scrim Code</th>
+            <th>Scrim Width</th>
+            <th>FT</th>
+            <th>Roll</th>
+            <th>Meter</th>
+            <th>Status / Aktual</th>
+            <th>Stok WIP</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach ($rows->groupBy(fn ($row) => $row->tanggal->toDateString()) as $date => $dateRows)
+        <tr><td colspan="14">{{ \Illuminate\Support\Carbon::parse($date)->format('Y-m-d') }}</td></tr>
+        @foreach ($dateRows->groupBy('shift') as $shift => $shiftRows)
+        <tr><td colspan="14">Shift {{ $shift }}</td></tr>
+        @foreach ($shiftRows as $row)
+        <tr>
+            <td>{{ $row->no_urut }}</td>
+            <td>{{ $row->wip_code }}{{ $row->hasCompleteSpecification() ? '' : ' (Spesifikasi belum lengkap)' }}{{ $row->getAttribute('presentation_specification_conflict') ? ' (Spesifikasi berbeda; ditampilkan terpisah)' : '' }}</td>
+            <td>{{ $row->foam_code }}</td>
+            <td>{{ $row->type_foam }}</td>
+            <td>{{ $row->width }}</td>
+            <td>{{ $row->thickness }}</td>
+            <td>{{ $row->scrim }}</td>
+            <td>{{ $row->scrim_code }}</td>
+            <td>{{ $row->scrim_width }}</td>
+            <td>{{ $row->wip_ft }}</td>
+            <td>{{ $row->roll }}</td>
+            <td>{{ $row->meter }}</td>
+            <td>{{ (float) $row->meter > 0 && (float) $row->actual_meter >= (float) $row->meter ? 'Selesai' : ((float) $row->actual_meter > 0 ? $row->actual_meter.' m' : 'Belum jalan') }}</td>
+            <td>{{ $stockIndicators[$row->id]['status'] ?? 'Belum ada stok' }}</td>
+        </tr>
+        @endforeach
+        @endforeach
+        @endforeach
+    </tbody>
+</table>

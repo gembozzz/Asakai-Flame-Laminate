@@ -32,6 +32,10 @@ class SchWipStockAvailabilityService
     {
         $items = SchWip::query()
             ->join('sch_wip_headers', 'sch_wip_headers.wip_id', '=', 'sch_wips.schwip_id')
+            ->whereNull('sch_wip_headers.archived_at')
+            ->whereRaw(
+                "sch_wip_headers.revisi = (SELECT MAX(latest.revisi) FROM sch_wip_headers AS latest WHERE latest.schedule_date = sch_wip_headers.schedule_date AND COALESCE(latest.shift, '') = COALESCE(sch_wip_headers.shift, '') AND latest.archived_at IS NULL)"
+            )
             ->leftJoinSub(
                 DB::table('join_foam_trial_usages')
                     ->select('wip_schedule_item_id')
@@ -45,6 +49,7 @@ class SchWipStockAvailabilityService
                 'sch_wips.id',
             )
             ->orderBy('sch_wip_headers.schedule_date')
+            ->orderByRaw("CASE sch_wip_headers.shift WHEN 'Shift 1' THEN 1 WHEN 'Shift 2' THEN 2 ELSE 0 END")
             ->orderBy('sch_wips.id')
             ->get([
                 'sch_wips.*',
@@ -88,6 +93,24 @@ class SchWipStockAvailabilityService
             $foamAlt = $normalizedFoamAlt !== '' && $normalizedFoamAlt !== $normalizedFoamCode ? $foamAlt : '';
 
             $plannedMeter = is_numeric($item->meter) ? (float) $item->meter : null;
+            $roll = is_numeric($item->roll) ? (int) $item->roll : null;
+            $rollAlt = (int) ($item->roll_alt ?? 0);
+            $qtyFoam = is_numeric($item->qty_foam) ? (float) $item->qty_foam : null;
+            $qtyFoamAltValue = trim((string) $item->qty_foam_alt) === ''
+                ? $item->qty_foam
+                : $item->qty_foam_alt;
+            $qtyFoamAlt = is_numeric($qtyFoamAltValue) ? (float) $qtyFoamAltValue : null;
+            $usesSplitQuota = ! $item->isTrial()
+                && $roll !== null
+                && $rollAlt > 0
+                && $qtyFoam !== null
+                && $qtyFoamAlt !== null;
+            $usesMeterFallback = ! $item->isTrial()
+                && $rollAlt > 0
+                && ! $usesSplitQuota;
+            $meterFallbackNote = $usesMeterFallback
+                ? ' | Qty Foam atau Qty Foam Alt tidak numerik; kebutuhan memakai Meter jadwal.'
+                : '';
             $isFinished = $item->isTrial()
                 ? $plannedMeter !== null && $plannedMeter > 0 && (float) $item->total_trial_meter >= $plannedMeter
                 : $item->status === 'Selesai';
@@ -99,13 +122,14 @@ class SchWipStockAvailabilityService
 
             if (! $item->isTrial()
                 && ($item->roll === null || trim((string) $item->roll) === '')
+                && ! $usesSplitQuota
                 && $plannedMeter === null) {
                 $byItem[$item->id] = $this->indicator('roll_missing', 'Roll belum diisi', $foamAlt);
 
                 continue;
             }
 
-            if ($plannedMeter === null) {
+            if ($plannedMeter === null && ! $usesSplitQuota) {
                 $byItem[$item->id] = $this->indicator('qty_missing', 'Meter belum diisi', $foamAlt);
 
                 continue;
@@ -114,7 +138,17 @@ class SchWipStockAvailabilityService
             $actualMeter = $item->isTrial()
                 ? (float) $item->linked_trial_meter
                 : (float) ($item->actual_meter ?? 0);
-            $required = round(max($plannedMeter - $actualMeter, 0), 3);
+            $actualRoll = (int) ($item->actual_roll ?? 0);
+            $actualRollAlt = (int) ($item->actual_roll_alt ?? 0);
+            $mainRequired = $usesSplitQuota
+                ? round(max(($roll - $rollAlt) - max($actualRoll - $actualRollAlt, 0), 0) * $qtyFoam, 3)
+                : null;
+            $altRequired = $usesSplitQuota
+                ? round(max($rollAlt - $actualRollAlt, 0) * $qtyFoamAlt, 3)
+                : null;
+            $required = $usesSplitQuota
+                ? round($mainRequired + $altRequired, 3)
+                : round(max((float) $plannedMeter - $actualMeter, 0), 3);
 
             if ($normalizedFoamCode === '' && $normalizedFoamAlt === '') {
                 $isShort = $required > 0;
@@ -122,7 +156,8 @@ class SchWipStockAvailabilityService
                     ...$this->indicator('no_stock', 'Belum ada stok', $foamAlt),
                     'title' => 'Stok tersedia: 0 m'
                         .' | Sisa kebutuhan baris: '.$this->formatMeters($required).' m'
-                        .' | Kebutuhan jadwal sebelumnya: 0 m',
+                        .' | Kebutuhan jadwal sebelumnya: 0 m'
+                        .$meterFallbackNote,
                     'required' => $required,
                     'shortage' => $isShort ? $required : 0.0,
                     'is_short' => $isShort,
@@ -160,11 +195,21 @@ class SchWipStockAvailabilityService
                     ? ($consumedByFoamCode[$normalizedFoamAlt] ?? 0.0)
                     : 0.0);
 
-            $fromMain = min($required, $mainAvailable);
+            $fromMain = $usesSplitQuota
+                ? min($mainRequired, $mainAvailable)
+                : min($required, $mainAvailable);
             $remainingNeed = round($required - $fromMain, 3);
-            $fromAlt = min($remainingNeed, $altAvailable);
+            $fromAlt = $usesSplitQuota
+                ? min($altRequired, $altAvailable)
+                : min($remainingNeed, $altAvailable);
+            $mainShortage = $usesSplitQuota ? round(max($mainRequired - $fromMain, 0), 3) : 0.0;
+            $altShortage = $usesSplitQuota
+                ? round(max($altRequired - $fromAlt, 0), 3)
+                : round(max($remainingNeed - $fromAlt, 0), 3);
             $difference = round($available - $required, 3);
-            $isShort = $required > 0 && $difference < 0;
+            $isShort = $required > 0 && ($usesSplitQuota
+                ? $mainShortage + $altShortage > 0
+                : $difference < 0);
 
             if ($normalizedFoamCode !== '') {
                 $remainingStockByFoamCode[$normalizedFoamCode] = round($mainAvailable - $fromMain, 3);
@@ -186,10 +231,19 @@ class SchWipStockAvailabilityService
                 $label = 'Belum ada stok';
             } elseif ($isShort) {
                 $state = 'shortage';
-                $label = 'Kurang '.$this->formatMeters(abs($difference)).' m';
+                $shortages = [];
+                if ($usesSplitQuota && $mainShortage > 0) {
+                    $shortages[] = 'Kurang '.$this->formatMeters($mainShortage).' m (utama)';
+                }
+                if ($usesSplitQuota && $altShortage > 0) {
+                    $shortages[] = 'Kurang '.$this->formatMeters($altShortage).' m (alt)';
+                }
+                $label = $usesSplitQuota
+                    ? implode(', ', $shortages)
+                    : 'Kurang '.$this->formatMeters(abs($difference)).' m';
             } elseif ($fromAlt > 0) {
                 $state = 'sufficient_alt';
-                $label = 'Cukup (pakai Alt)';
+                $label = 'Cukup (sebagian alt)';
             } else {
                 $state = 'sufficient';
                 $label = 'Cukup';
@@ -198,15 +252,23 @@ class SchWipStockAvailabilityService
             $byItem[$item->id] = [
                 'state' => $state,
                 'label' => $label,
-                'title' => 'Stok tersedia: '.$this->formatMeters($available).' m'
-                    .' | Dari foam utama: '.$this->formatMeters($fromMain).' m'
-                    .' | Dari foam alt '.($foamAlt !== '' ? $foamAlt : '-').': '.$this->formatMeters($fromAlt).' m'
+                'title' => ($usesSplitQuota
+                    ? 'Stok utama '.$foamCode.': '.$this->formatMeters($mainAvailable).' m'
+                        .' | Kebutuhan utama: '.$this->formatMeters($mainRequired).' m'
+                        .' | Stok alt '.$foamAlt.': '.$this->formatMeters($altAvailable).' m'
+                        .' | Kebutuhan alt: '.$this->formatMeters($altRequired).' m'
+                    : 'Stok tersedia: '.$this->formatMeters($available).' m'
+                        .' | Dari foam utama: '.$this->formatMeters($fromMain).' m'
+                        .' | Dari foam alt '.($foamAlt !== '' ? $foamAlt : '-').': '.$this->formatMeters($fromAlt).' m')
                     .' | Sisa kebutuhan baris: '.$this->formatMeters($required).' m'
-                    .' | Kebutuhan jadwal sebelumnya: '.$this->formatMeters($previousDemand).' m',
+                    .' | Kebutuhan jadwal sebelumnya: '.$this->formatMeters($previousDemand).' m'
+                    .$meterFallbackNote,
                 'available' => $available,
                 'required' => $required,
                 'previous_demand' => $previousDemand,
-                'shortage' => $isShort ? abs($difference) : 0.0,
+                'shortage' => $isShort
+                    ? ($usesSplitQuota ? round($mainShortage + $altShortage, 3) : abs($difference))
+                    : 0.0,
                 'is_short' => $isShort,
                 'foam_alt' => $foamAlt,
             ];
@@ -216,7 +278,9 @@ class SchWipStockAvailabilityService
                     'foam_code' => $foamCode,
                     'wip_code' => (string) ($item->wip_code ?? ''),
                     'label' => $label,
-                    'shortage' => abs($difference),
+                    'shortage' => $usesSplitQuota
+                        ? round($mainShortage + $altShortage, 3)
+                        : abs($difference),
                 ];
             }
         }

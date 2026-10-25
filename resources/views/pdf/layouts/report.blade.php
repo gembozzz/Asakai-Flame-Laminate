@@ -28,6 +28,27 @@
             object-fit: contain;
         }
 
+        .report-brand-header {
+            border-collapse: collapse;
+            width: 100%;
+        }
+
+        .report-brand-header td {
+            padding: 0;
+            vertical-align: top;
+            width: 50%;
+        }
+
+        .report-header-aside {
+            text-align: right;
+        }
+
+        .report-header-qr {
+            height: 45px;
+            margin-top: 4px;
+            width: 45px;
+        }
+
         .report-brand {
             color: #475569;
             font-size: 9pt;
@@ -131,9 +152,16 @@
 
 <body>
     <header class="report-header">
-        <img class="report-logo" src="{{ asset('./assets/src/images/logo/inoac.png') }}"
-            alt="PT Inoac Polytechno Indonesia">
-        <div class="report-brand">Dept Flame Laminate</div>
+        <table class="report-brand-header">
+            <tr>
+                <td>
+                    <img class="report-logo" src="{{ asset('./assets/src/images/logo/inoac.png') }}"
+                        alt="PT Inoac Polytechno Indonesia">
+                    <div class="report-brand">Dept Flame Laminate</div>
+                </td>
+                <td class="report-header-aside">@yield('report-header-aside')</td>
+            </tr>
+        </table>
         <h1>{{ $title }}</h1>
         <table class="report-meta">
             <tr>

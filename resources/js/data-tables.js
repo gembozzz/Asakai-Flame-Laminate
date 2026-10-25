@@ -67,7 +67,11 @@ const initializeDataTables = () => {
             }));
         const ajaxUrl = table.dataset.datatableAjax;
         const serverSide = Boolean(ajaxUrl);
-        const pageLength = Number(table.dataset.datatablePageLength) || 10;
+        const configuredPageLength = table.dataset.datatablePageLength;
+        const rowCount = table.tBodies[0]?.rows.length ?? 0;
+        const pageLength = configuredPageLength === 'auto'
+            ? (rowCount > 25 ? 50 : rowCount > 10 ? 25 : 10)
+            : Number(configuredPageLength) || 10;
         const topEndSelector = table.dataset.datatableTopEnd;
         const topEnd = topEndSelector
             ? document.querySelector(topEndSelector)
@@ -136,6 +140,97 @@ const initializeDataTables = () => {
 
 let wipPickerInstance = null;
 let wipPickerPromise = null;
+
+let itemMasterPickerInstance = null;
+
+const initializeItemMasterPicker = () => {
+    const table = document.getElementById('item-master-picker-table');
+    const errorMessage = document.getElementById('item-master-picker-error');
+
+    if (!table || itemMasterPickerInstance) {
+        return;
+    }
+
+    itemMasterPickerInstance = new DataTable(table, {
+        autoWidth: false,
+        ajax: {
+            url: table.dataset.itemMasterListUrl,
+            dataSrc: 'data',
+            error() {
+                errorMessage.textContent = 'Daftar Item Master gagal dimuat.';
+                errorMessage.classList.remove('hidden');
+            },
+        },
+        columns: [
+            { data: 'id_barang', render: DataTable.render.text() },
+            { data: 'customer', render: DataTable.render.text() },
+            { data: 'model', render: DataTable.render.text() },
+            { data: 'fabric_code', render: DataTable.render.text() },
+            { data: 'fabric', render: DataTable.render.text() },
+            { data: 'color', render: DataTable.render.text() },
+            { data: 'wip_code', render: DataTable.render.text() },
+            {
+                data: null,
+                orderable: false,
+                searchable: false,
+                render() {
+                    return '<button type="button" class="btn-select-item-master rounded-lg bg-brand-500 px-3 py-2 text-xs font-medium text-white transition hover:bg-brand-600">Pilih</button>';
+                },
+            },
+        ],
+        processing: true,
+        serverSide: true,
+        order: [[0, 'asc']],
+        pageLength: 10,
+        lengthMenu: [10, 25, 50, 100],
+        layout: {
+            topStart: 'pageLength',
+            topEnd: 'search',
+            bottomStart: 'info',
+            bottomEnd: 'paging',
+        },
+        language: {
+            emptyTable: 'Belum ada data Item Master.',
+            info: 'Menampilkan _START_ sampai _END_ dari _TOTAL_ data',
+            infoEmpty: 'Menampilkan 0 sampai 0 dari 0 data',
+            infoFiltered: '(disaring dari _MAX_ total data)',
+            lengthMenu: 'Tampilkan _MENU_ data',
+            search: 'Cari:',
+            zeroRecords: 'Item Master yang dicari tidak ditemukan.',
+            paginate: {
+                first: 'Pertama',
+                last: 'Terakhir',
+                next: 'Berikutnya',
+                previous: 'Sebelumnya',
+            },
+        },
+    });
+
+    table.tBodies[0].addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) {
+            return;
+        }
+
+        const button = event.target.closest('.btn-select-item-master');
+        if (!button) {
+            return;
+        }
+
+        const item = itemMasterPickerInstance.row(button.closest('tr')).data();
+        if (!item) {
+            return;
+        }
+
+        window.dispatchEvent(new CustomEvent('sch-prod:item-master-selected', {
+            detail: { id_barang: item.id_barang },
+        }));
+    });
+};
+
+window.addEventListener('sch-prod:item-master-picker-open', () => {
+    initializeItemMasterPicker();
+    itemMasterPickerInstance?.columns.adjust();
+});
 
 const initializeWipPicker = async () => {
     const table = document.getElementById('wip-picker-table');

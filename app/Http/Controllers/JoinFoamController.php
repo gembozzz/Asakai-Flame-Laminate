@@ -35,6 +35,7 @@ class JoinFoamController extends Controller
 
         $header = SchWipHeader::query()
             ->whereRaw('LOWER(TRIM(wip_id)) = ?', [$scheduleCode])
+            ->whereNull('archived_at')
             ->with([
                 'items.scans' => fn ($query) => $query->with('scrimMovements')->orderByDesc('scanned_at')->orderByDesc('id'),
                 'items.trialUsages.user',
@@ -80,6 +81,7 @@ class JoinFoamController extends Controller
         $scheduleCode = mb_strtolower(trim($validated['schedule_code']));
         $header = SchWipHeader::query()
             ->whereRaw('LOWER(TRIM(wip_id)) = ?', [$scheduleCode])
+            ->whereNull('archived_at')
             ->first();
 
         if (! $header) {
@@ -89,12 +91,15 @@ class JoinFoamController extends Controller
         try {
             $result = DB::transaction(function () use ($header, $barcode, $segments, $request): array {
                 $item = null;
+                $selectedFoamType = null;
                 $matchingRegularFound = false;
                 $matchingTrialFound = false;
+                $fullRollType = null;
                 $candidates = $header->items()->orderBy('id')->lockForUpdate()->get();
 
                 foreach ($candidates as $candidate) {
-                    if (! $this->matchesFoam($candidate, trim($segments[2]))) {
+                    $foamType = $this->matchesFoam($candidate, $segments[2]);
+                    if ($foamType === null) {
                         continue;
                     }
 
@@ -111,11 +116,26 @@ class JoinFoamController extends Controller
                         ]);
                     }
 
-                    if ($candidate->scans()->count() < (int) $candidate->roll) {
+                    $isAltScan = $foamType === 'alt';
+                    $actualRoll = $candidate->scans()->count();
+                    $actualRollAlt = $candidate->scans()->where('is_alt', true)->count();
+                    $rollAlt = (int) ($candidate->roll_alt ?? 0);
+                    $hasCapacity = $isAltScan
+                        ? ($rollAlt > 0
+                            ? $actualRollAlt < $rollAlt
+                            : $actualRoll < (int) $candidate->roll)
+                        : ($rollAlt > 0
+                            ? $actualRoll - $actualRollAlt < (int) $candidate->roll - $rollAlt
+                            : $actualRoll < (int) $candidate->roll);
+
+                    if ($hasCapacity) {
                         $item = $candidate;
+                        $selectedFoamType = $foamType;
 
                         break;
                     }
+
+                    $fullRollType ??= $isAltScan ? 'alt' : 'utama';
                 }
 
                 if (! $matchingRegularFound && $matchingTrialFound) {
@@ -130,7 +150,7 @@ class JoinFoamController extends Controller
                 }
                 if (! $item) {
                     throw ValidationException::withMessages([
-                        'barcode' => 'Semua WIP dengan foam ini sudah terpenuhi.',
+                        'barcode' => 'Roll foam '.$fullRollType.' untuk WIP ini sudah terpenuhi.',
                     ]);
                 }
 
@@ -178,7 +198,7 @@ class JoinFoamController extends Controller
                 $scan = $item->scans()->create([
                     'barcode_raw' => $barcode,
                     'foam_code_scan' => $segments[2],
-                    'is_alt' => $this->matchesFoamAlt($item, $segments[2]),
+                    'is_alt' => $selectedFoamType === 'alt',
                     'aktual' => $actual,
                     'lot_looper' => trim($segments[1]),
                     'lot_produksi' => trim($segments[7]),
@@ -229,7 +249,16 @@ class JoinFoamController extends Controller
                     'items.trialUsages.warehouseFoam',
                 ]);
 
-                $message = (string) $item->wip_code.' · roll '.$item->scans()->count().'/'.(int) $item->roll
+                $actualRoll = $item->scans()->count();
+                $actualRollAlt = $item->scans()->where('is_alt', true)->count();
+                $rollTypeTarget = $scan->is_alt
+                    ? ((int) $item->roll_alt > 0 ? (int) $item->roll_alt : (int) $item->roll)
+                    : max((int) $item->roll - (int) $item->roll_alt, 0);
+                $rollTypeActual = $scan->is_alt
+                    ? $actualRollAlt
+                    : max($actualRoll - $actualRollAlt, 0);
+                $message = (string) $item->wip_code.' · roll '.($scan->is_alt ? 'alt ' : 'utama ')
+                    .$rollTypeActual.'/'.$rollTypeTarget
                     .' · '.$this->formatMeters($actual).' m tercatat. Sisa roll: '
                     .$this->formatMeters($roll ? (float) $roll->qty_remaining - $actual : 0).' m.';
                 if ($roll && $actual < (float) $item->qty_foam) {
@@ -606,6 +635,7 @@ class JoinFoamController extends Controller
         if ($item->isTrial()) {
             $item->forceFill([
                 'actual_roll' => 0,
+                'actual_roll_alt' => 0,
                 'actual_meter' => $item->trialUsages()->sum('meter'),
             ])->save();
 
@@ -614,6 +644,7 @@ class JoinFoamController extends Controller
 
         $item->forceFill([
             'actual_roll' => $item->scans()->count(),
+            'actual_roll_alt' => $item->scans()->where('is_alt', true)->count(),
             'actual_meter' => $item->scans()->sum('aktual'),
         ])->save();
     }
@@ -658,6 +689,7 @@ class JoinFoamController extends Controller
             'foam_alt' => $foamAlt,
             'type_foam' => $item->type_foam,
             'qty_foam' => $item->qty_foam,
+            'qty_foam_alt' => $item->qty_foam_alt,
             'width' => $item->width,
             'thickness' => $item->thickness,
             'scrim' => $item->scrim,
@@ -665,8 +697,12 @@ class JoinFoamController extends Controller
             'scrim_width' => $item->scrim_width,
             'ft' => $item->wip_ft,
             'target_roll' => $targetRoll,
+            'roll_alt' => (int) ($item->roll_alt ?? 0),
             'target_meter' => $item->meter,
             'actual_roll' => $actualRoll,
+            'actual_roll_alt' => $item->isTrial() ? 0 : (int) $item->actual_roll_alt,
+            'roll_utama' => $item->isTrial() ? 0 : max($targetRoll - (int) ($item->roll_alt ?? 0), 0),
+            'actual_roll_utama' => $item->isTrial() ? 0 : max($actualRoll - (int) $item->actual_roll_alt, 0),
             'actual_meter' => $actualMeter,
             'status' => $status,
             'keterangan' => $item->keterangan,
@@ -675,6 +711,7 @@ class JoinFoamController extends Controller
             'scans' => $item->scans->map(fn (JoinFoamScan $scan): array => [
                 'id' => $scan->getKey(),
                 'lot_looper' => $scan->lot_looper,
+                'foam_code_scan' => $scan->foam_code_scan,
                 'lot_produksi' => $scan->lot_produksi,
                 'lot_foaming' => $scan->lot_produksi,
                 'aktual' => $scan->aktual,
@@ -725,29 +762,27 @@ class JoinFoamController extends Controller
             ->value('foam_code') ?? ''));
     }
 
-    private function matchesFoam(SchWip $item, string $foamCode): bool
-    {
-        $barcodeFoamCode = mb_strtoupper(trim($foamCode));
-
-        return $barcodeFoamCode !== ''
-            && ($barcodeFoamCode === mb_strtoupper(trim($this->resolveFoamCode($item)))
-                || $barcodeFoamCode === mb_strtoupper(trim((string) $item->foam_alt)));
-    }
-
-    private function matchesFoamAlt(SchWip $item, string $foamCode): bool
+    private function matchesFoam(SchWip $item, string $foamCode): ?string
     {
         $barcodeFoamCode = mb_strtoupper(trim($foamCode));
         $foamCodeMain = mb_strtoupper(trim($this->resolveFoamCode($item)));
         $foamCodeAlt = mb_strtoupper(trim((string) $item->foam_alt));
 
-        return $foamCodeAlt !== ''
-            && $foamCodeAlt !== $foamCodeMain
-            && $barcodeFoamCode === $foamCodeAlt;
+        if ($barcodeFoamCode === '' || $barcodeFoamCode === $foamCodeMain) {
+            return $barcodeFoamCode !== '' && $barcodeFoamCode === $foamCodeMain ? 'main' : null;
+        }
+        if ($foamCodeAlt !== '' && $foamCodeAlt !== $foamCodeMain && $barcodeFoamCode === $foamCodeAlt) {
+            return 'alt';
+        }
+
+        return null;
     }
 
     private function formatSummary(iterable $items): array
     {
         $items = collect($items);
+        $targetRollAlt = $items->sum(fn (SchWip $item): int => ! $item->isTrial() ? (int) ($item->roll_alt ?? 0) : 0);
+        $actualRollAlt = $items->sum(fn (SchWip $item): int => ! $item->isTrial() ? (int) $item->actual_roll_alt : 0);
 
         return [
             'wip_count' => $items->count(),
@@ -757,6 +792,8 @@ class JoinFoamController extends Controller
                 ->count(),
             'target_roll' => $items->sum(fn (SchWip $item): int => ! $item->isTrial() && is_numeric($item->roll) ? (int) $item->roll : 0),
             'actual_roll' => $items->sum(fn (SchWip $item): int => $item->isTrial() ? 0 : (int) $item->actual_roll),
+            'target_roll_alt' => $targetRollAlt,
+            'actual_roll_alt' => $actualRollAlt,
             'target_meter' => $items->sum(fn (SchWip $item): float => (float) $item->meter),
             'actual_meter' => $items->sum(fn (SchWip $item): float => $item->isTrial()
                 ? (float) $item->trialUsages->sum(fn (JoinFoamTrialUsage $usage): float => (float) $usage->meter)

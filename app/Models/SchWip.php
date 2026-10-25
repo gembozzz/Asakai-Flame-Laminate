@@ -20,11 +20,13 @@ class SchWip extends Model
         'no_setting',
         'wip_code',
         'roll',
+        'roll_alt',
         'meter',
         'actual',
         'keterangan',
         'foam_code',
         'foam_alt',
+        'qty_foam_alt',
         'type_foam',
         'qty_foam',
         'width',
@@ -41,36 +43,47 @@ class SchWip extends Model
             'start' => 'datetime',
             'finish' => 'datetime',
             'roll' => 'integer',
+            'roll_alt' => 'integer',
+            'actual_roll' => 'integer',
+            'actual_roll_alt' => 'integer',
             'meter' => 'decimal:3',
             'actual' => 'decimal:3',
-            'actual_roll' => 'integer',
             'actual_meter' => 'decimal:3',
         ];
     }
 
     public function getStatusAttribute(): string
     {
-        $actual = $this->isTrial()
-            ? (float) $this->actual_meter
-            : ((int) $this->actual_roll > 0
-                ? (float) $this->actual_meter
-                : (float) $this->actual);
-        $target = (float) $this->meter;
+        if ($this->isTrial()) {
+            $actual = (float) $this->actual_meter;
+            $target = (float) $this->meter;
 
-        if ($target > 0 && $actual >= $target) {
-            return 'Selesai';
-        }
+            if ($target > 0 && $actual >= $target) {
+                return 'Selesai';
+            }
 
-        if ($actual > 0) {
-            return 'Sedang jalan';
-        }
+            if ($actual > 0) {
+                return 'Sedang jalan';
+            }
+        } else {
+            $targetRoll = (int) $this->roll;
+            $actualRoll = (int) $this->actual_roll;
 
-        if ($this->finish) {
-            return 'Selesai';
+            if ($targetRoll > 0 && $actualRoll >= $targetRoll) {
+                return 'Selesai';
+            }
+
+            if ($actualRoll > 0) {
+                return 'Sedang jalan';
+            }
         }
 
         if ($this->start) {
             return 'Sedang jalan';
+        }
+
+        if ($this->isTrial() && $this->finish) {
+            return 'Selesai';
         }
 
         return 'Belum jalan';

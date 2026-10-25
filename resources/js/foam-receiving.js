@@ -457,17 +457,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function deleteReceiving(button) {
         const id = button.dataset.foamReceivingDelete;
-        const confirmResult = window.Swal
-            ? await window.Swal.fire({
-                title: 'Hapus data receiving?',
-                text: 'Data yang dihapus tidak dapat dikembalikan.',
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonText: 'Ya, hapus',
-                cancelButtonText: 'Batal',
-                confirmButtonColor: '#d92d20',
-            })
-            : { isConfirmed: window.confirm('Hapus data receiving ini?') };
+        if (!window.Swal) {
+            console.error('SweetAlert2 tidak tersedia untuk konfirmasi hapus receiving.');
+            return;
+        }
+        const confirmResult = await window.Swal.fire({
+            title: 'Hapus data receiving?',
+            text: 'Data yang dihapus tidak dapat dikembalikan.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, hapus',
+            cancelButtonText: 'Batal',
+            confirmButtonColor: '#d92d20',
+        });
         if (!confirmResult.isConfirmed) return;
 
         button.disabled = true;

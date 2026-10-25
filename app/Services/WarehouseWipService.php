@@ -49,21 +49,28 @@ class WarehouseWipService
                 ->lockForUpdate()
                 ->get();
 
-            $processedScans = $lockedItem->scans()
+            $processedQuery = $lockedItem->scans()
                 ->where(function ($query) use ($lockedScan): void {
                     $query->where('scanned_at', '<', $lockedScan->scanned_at)
                         ->orWhere(function ($query) use ($lockedScan): void {
                             $query->where('scanned_at', $lockedScan->scanned_at)
                                 ->where('id', '<=', $lockedScan->getKey());
                         });
-                })
-                ->count();
+                });
+            $processedScans = (clone $processedQuery)->count();
+            $processedMainScans = (clone $processedQuery)->where('is_alt', false)->count();
+            $processedAltScans = (clone $processedQuery)->where('is_alt', true)->count();
 
             $plan = $this->planPendingRolls(
                 $pendingScans,
                 $processedScans,
                 (int) $lockedItem->roll,
                 $this->scansPerWipRoll(),
+                $this->hasDifferentFoamQuantities($lockedItem),
+                $processedMainScans,
+                $processedAltScans,
+                max((int) $lockedItem->roll - (int) ($lockedItem->roll_alt ?? 0), 0),
+                (int) ($lockedItem->roll_alt ?? 0),
             );
             $createdRolls = new EloquentCollection;
 
@@ -151,22 +158,78 @@ class WarehouseWipService
         int $processedScans,
         int $targetRolls,
         int $scansPerRoll,
+        bool $separateByAlt = false,
+        ?int $processedMainScans = null,
+        ?int $processedAltScans = null,
+        ?int $targetMainRolls = null,
+        ?int $targetAltRolls = null,
     ): array {
         if ($scansPerRoll < 1) {
             throw new UnexpectedValueException('WAREHOUSE_JOIN_FOAM_SCANS_PER_WIP_ROLL harus berupa integer minimal 1.');
         }
 
-        $waiting = $pendingScans->values();
         $groups = [];
-        while ($waiting->count() >= $scansPerRoll) {
-            $groups[] = $waiting->splice(0, $scansPerRoll)->values();
+        if (! $separateByAlt) {
+            $waiting = $pendingScans->values();
+            while ($waiting->count() >= $scansPerRoll) {
+                $groups[] = $waiting->splice(0, $scansPerRoll)->values();
+            }
+
+            if ($targetRolls > 0 && $processedScans >= $targetRolls && $waiting->isNotEmpty()) {
+                $groups[] = $waiting->splice(0, $scansPerRoll)->values();
+            }
+
+            return ['groups' => $groups, 'waiting' => $waiting->values()];
         }
 
-        if ($targetRolls > 0 && $processedScans >= $targetRolls && $waiting->isNotEmpty()) {
-            $groups[] = $waiting->splice(0, $scansPerRoll)->values();
+        $queues = ['main' => collect(), 'alt' => collect()];
+        foreach ($pendingScans as $scan) {
+            $key = $scan->is_alt ? 'alt' : 'main';
+            $queues[$key]->push($scan);
+            if ($queues[$key]->count() >= $scansPerRoll) {
+                $groups[] = $queues[$key]->splice(0, $scansPerRoll)->values();
+            }
         }
 
-        return ['groups' => $groups, 'waiting' => $waiting->values()];
+        $quotaReached = [
+            'main' => $processedMainScans !== null && $targetMainRolls !== null
+                ? $targetMainRolls > 0 && $processedMainScans >= $targetMainRolls
+                : $targetRolls > 0 && $processedScans >= $targetRolls,
+            'alt' => $processedAltScans !== null && $targetAltRolls !== null
+                ? $targetAltRolls > 0 && $processedAltScans >= $targetAltRolls
+                : $targetRolls > 0 && $processedScans >= $targetRolls,
+        ];
+        foreach (['main', 'alt'] as $key) {
+            if ($quotaReached[$key] && $queues[$key]->isNotEmpty()) {
+                $groups[] = $queues[$key]->values();
+                $queues[$key] = collect();
+            }
+        }
+
+        $waitingIds = collect($queues)->flatMap(fn (Collection $queue) => $queue->pluck('id'))->flip();
+        $waiting = $pendingScans
+            ->filter(fn (JoinFoamScan $scan): bool => $waitingIds->has($scan->getKey()))
+            ->values();
+
+        return ['groups' => $groups, 'waiting' => $waiting];
+    }
+
+    private function hasDifferentFoamQuantities(SchWip $item): bool
+    {
+        if ((int) $item->roll_alt <= 0 || trim((string) $item->foam_alt) === '') {
+            return false;
+        }
+
+        $main = trim((string) $item->qty_foam);
+        $alt = trim((string) $item->qty_foam_alt);
+        if ($alt === '') {
+            return false;
+        }
+        if (is_numeric($main) && is_numeric($alt)) {
+            return (float) $main !== (float) $alt;
+        }
+
+        return mb_strtolower($main) !== mb_strtolower($alt);
     }
 
     private function createRollFromScans(SchWip $item, Collection $scans, ?int $userId): WarehouseWip

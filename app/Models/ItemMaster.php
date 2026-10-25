@@ -22,6 +22,7 @@ class ItemMaster extends Model
         'id_barang',
         'customer',
         'model',
+        'fabric_code',
         'fabric',
         'color',
         'foam',

@@ -6,7 +6,8 @@
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
     <div>
         <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">Wip Schedule</h2>
-        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Jadwal Wip dikelompokkan berdasarkan tanggal.</p>
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Jadwal WIP per tanggal dan shift. Perubahan disimpan
+            sebagai revisi baru.</p>
     </div>
     @can('sch-wip.create')
     <a href="{{ route('sch-wip.create') }}"
@@ -25,22 +26,33 @@
     @endif
 
     <section class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] sm:p-6">
-        <x-date-filter :action="route('sch-wip.index', request()->only('contains_trial'))" />
+        <x-date-filter :action="route('sch-wip.index', request()->only('contains_trial', 'show_archived'))" />
     </section>
 
-    <form method="GET" action="{{ route('sch-wip.index') }}" class="flex items-center gap-3">
+    <form method="GET" action="{{ route('sch-wip.index') }}" class="flex flex-wrap items-center gap-3">
         @if (request('start_date'))
         <input type="hidden" name="start_date" value="{{ request('start_date') }}">
         @endif
         @if (request('end_date'))
         <input type="hidden" name="end_date" value="{{ request('end_date') }}">
         @endif
-        <label for="trial-filter" class="text-sm font-medium text-gray-700 dark:text-gray-300">Tipe WIP</label>
-        <select id="trial-filter" name="contains_trial" onchange="this.form.submit()"
-            class="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-            <option value="">Semua Jadwal</option>
-            <option value="1" @selected(request('contains_trial')==='1' )>Mengandung TRIAL</option>
-        </select>
+        <div class="flex items-center gap-3">
+            <label for="trial-filter" class="text-sm font-medium text-gray-700 dark:text-gray-300">Tipe WIP</label>
+            <select id="trial-filter" name="contains_trial" onchange="this.form.submit()" style="width: 12rem"
+                class="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                <option value="">Semua Jadwal</option>
+                <option value="1" @selected(request('contains_trial')==='1' )>Mengandung TRIAL</option>
+            </select>
+        </div>
+        <div class="flex items-center gap-3">
+            <label for="schedule-status-filter" class="text-sm font-medium text-gray-700 dark:text-gray-300">Status
+                Jadwal</label>
+            <select id="schedule-status-filter" name="show_archived" onchange="this.form.submit()" style="width: 12rem"
+                class="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                <option value="0" @selected(!request()->boolean('show_archived'))>Jadwal aktif</option>
+                <option value="1" @selected(request()->boolean('show_archived'))>Arsip</option>
+            </select>
+        </div>
     </form>
 
     @forelse ($headers as $header)
@@ -53,6 +65,14 @@
                 </h3>
                 <p class="mt-1 text-theme-sm text-gray-500 dark:text-gray-400">
                     {{ $header->wip_id }}
+                    @if ($header->archived_at)
+                    <span class="mx-1">·</span>
+                    <span class="font-medium text-warning-600 dark:text-warning-400">Diarsipkan</span>
+                    @endif
+                    <span class="mx-1">·</span>
+                    Revisi {{ $header->revisi }}
+                    <span class="mx-1">·</span>
+                    {{ $header->shift ?: 'Tanpa shift (jadwal lama)' }}
                     <span class="mx-1">·</span>
                     {{ $header->items_count }} WIP
                     @if ($header->trial_items_count > 0)
@@ -89,11 +109,14 @@
                 <a href="{{ route('sch-wip.pdf', $header) }}" target="_blank" rel="noopener"
                     class="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-gray-50 px-4 py-2 text-sm font-medium text-gray-700 shadow-theme-xs transition hover:bg-gray-100 dark:border-gray-500 dark:bg-gray-700 dark:text-white dark:hover:bg-gray-600">
                     <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                        <path d="M5 2.5A1.5 1.5 0 0 0 3.5 4v12A1.5 1.5 0 0 0 5 17.5h10a1.5 1.5 0 0 0 1.5-1.5V7l-4.5-4.5H5Zm6.5 1.75L14.75 7.5H12a.5.5 0 0 1-.5-.5V4.25ZM5 4h5v3a1.5 1.5 0 0 0 1.5 1.5h3.5V16H5V4Z" />
-                        <path d="M6.5 11a.5.5 0 0 1 .5-.5h6a.5.5 0 0 1 0 1H7a.5.5 0 0 1-.5-.5Zm0 2.5A.5.5 0 0 1 7 13h6a.5.5 0 0 1 0 1H7a.5.5 0 0 1-.5-.5Z" />
+                        <path
+                            d="M5 2.5A1.5 1.5 0 0 0 3.5 4v12A1.5 1.5 0 0 0 5 17.5h10a1.5 1.5 0 0 0 1.5-1.5V7l-4.5-4.5H5Zm6.5 1.75L14.75 7.5H12a.5.5 0 0 1-.5-.5V4.25ZM5 4h5v3a1.5 1.5 0 0 0 1.5 1.5h3.5V16H5V4Z" />
+                        <path
+                            d="M6.5 11a.5.5 0 0 1 .5-.5h6a.5.5 0 0 1 0 1H7a.5.5 0 0 1-.5-.5Zm0 2.5A.5.5 0 0 1 7 13h6a.5.5 0 0 1 0 1H7a.5.5 0 0 1-.5-.5Z" />
                     </svg>
                     Print PDF
                 </a>
+                @if (! $header->archived_at)
                 @can('sch-wip.edit')
                 <a href="{{ route('sch-wip.schedule.edit', $header) }}"
                     class="inline-flex items-center gap-2 rounded-lg bg-warning-500 px-4 py-2 text-sm font-medium text-white shadow-theme-xs transition hover:bg-warning-600">
@@ -102,22 +125,36 @@
                             d="M19.3 3.8a2.25 2.25 0 0 0-3.18 0L5.83 14.07a2 2 0 0 0-.56.94l-1.22 4a.75.75 0 0 0 .92.92l4-1.22a2 2 0 0 0 .94-.56L20.2 7.88a2.25 2.25 0 0 0 0-3.18l-.9-.9Z"
                             stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
                     </svg>
-                    Edit Jadwal
+                    Buat Revisi
                 </a>
                 @endcan
+                @endif
                 @can('sch-wip.delete')
-                <form method="POST" action="{{ route('sch-wip.schedule.destroy', $header) }}">
+                @if ($header->archived_at)
+                <form method="POST" action="{{ route('sch-wip.schedule.restore', $header) }}">
+                    @csrf
+                    <button type="submit"
+                        class="inline-flex items-center gap-2 rounded-lg bg-success-500 px-4 py-2 text-sm font-medium text-white shadow-theme-xs transition hover:bg-success-600">
+                        Pulihkan
+                    </button>
+                </form>
+                @else
+                <form method="POST" action="{{ route('sch-wip.schedule.archive', $header) }}"
+                    data-confirm-icon="question" data-confirm-title="Arsipkan jadwal ini?"
+                    data-confirm-text="Jadwal akan disembunyikan dari daftar aktif, tetapi seluruh riwayat dan data Warehouse WIP tetap tersimpan."
+                    data-confirm-button-text="Ya, arsipkan" data-confirm-color="#465fff">
                     @csrf
                     @method('DELETE')
-                    <button type="submit" aria-label="Hapus jadwal {{ $header->wip_id }}"
+                    <button type="submit" aria-label="Arsipkan jadwal {{ $header->wip_id }}"
                         class="inline-flex items-center gap-2 rounded-lg bg-error-500 px-4 py-2 text-sm font-medium text-white shadow-theme-xs transition hover:bg-error-600">
                         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                             <path d="M4 7h16M10 11v6m4-6v6M5 7l1 13h12l1-13M9 7V4h6v3" stroke="currentColor"
                                 stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
                         </svg>
-                        Hapus Jadwal
+                        Arsipkan Jadwal
                     </button>
                 </form>
+                @endif
                 @endcan
             </div>
         </div>
@@ -125,8 +162,8 @@
             <div
                 class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                 <div class="custom-scrollbar data-table-scroll-wrapper">
-                    <table class="w-full whitespace-nowrap" style="min-width: 1600px;" data-datatable
-                        data-datatable-scroll>
+                    <table class="w-full whitespace-nowrap" style="min-width: 1450px;" data-datatable
+                        data-datatable-compact data-datatable-scroll>
                         <thead>
                             <tr class="border-b border-gray-100 dark:border-gray-800">
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
@@ -140,6 +177,9 @@
                                 </th>
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Foam Code</p>
+                                </th>
+                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Foam Alt</p>
                                 </th>
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Type Foam</p>
@@ -170,13 +210,17 @@
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Roll</p>
                                 </th>
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Roll Alt</p>
+                                </th>
+                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Meter</p>
                                 </th>
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
-                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Status / Aktual</p>
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Status /
+                                        Aktual</p>
                                 </th>
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
-                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Stok</p>
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Stok Foam</p>
                                 </th>
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Stok Scrim</p>
@@ -187,27 +231,35 @@
                             @foreach ($header->items as $item)
                             <tr class="border-b border-gray-100 dark:border-gray-800">
                                 @php
-                                    $actualMeter = (float) ($item->actual_meter ?? 0);
-                                    $targetMeter = (float) ($item->meter ?? 0);
-                                    $actualMeterDisplay = rtrim(rtrim(number_format($actualMeter, 2, ',', '.'), '0'), ',');
-                                    $targetMeterDisplay = rtrim(rtrim(number_format($targetMeter, 2, ',', '.'), '0'), ',');
-                                    $hasActual = $item->isTrial()
-                                        ? $actualMeter > 0
-                                        : (int) ($item->actual_roll ?? 0) > 0;
-                                    $targetReached = $item->isTrial()
-                                        ? ($targetMeter > 0 && $actualMeter >= $targetMeter)
-                                        : ((int) ($item->roll ?? 0) > 0 && (int) ($item->actual_roll ?? 0) >= (int) $item->roll);
-                                    $statusTooltip = match ($item->status) {
-                                        'Selesai' => 'Selesai',
-                                        'Sedang jalan' => 'Berjalan',
-                                        default => 'Belum mulai',
-                                    };
-                                    $statusBadgeText = $hasActual ? $actualMeterDisplay.' m' : 'Belum jalan';
-                                    $statusBadgeClass = ! $hasActual
-                                        ? 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
-                                        : ($targetReached
-                                            ? 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400'
-                                            : 'bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400');
+                                $actualMeter = (float) ($item->actual_meter ?? 0);
+                                $targetMeter = (float) ($item->meter ?? 0);
+                                $actualMeterDisplay = rtrim(rtrim(number_format($actualMeter, 2, ',', '.'), '0'), ',');
+                                $targetMeterDisplay = rtrim(rtrim(number_format($targetMeter, 2, ',', '.'), '0'), ',');
+                                $hasActual = $item->isTrial()
+                                ? $actualMeter > 0
+                                : (int) ($item->actual_roll ?? 0) > 0;
+                                $targetReached = $item->isTrial()
+                                ? ($targetMeter > 0 && $actualMeter >= $targetMeter)
+                                : ((int) ($item->roll ?? 0) > 0 && (int) ($item->actual_roll ?? 0) >= (int)
+                                $item->roll);
+                                $statusTooltip = match ($item->status) {
+                                'Selesai' => 'Selesai',
+                                'Sedang jalan' => 'Berjalan',
+                                default => 'Belum mulai',
+                                };
+                                $actualRoll = (int) ($item->actual_roll ?? 0);
+                                $actualRollAlt = (int) ($item->actual_roll_alt ?? 0);
+                                $targetRoll = (int) ($item->roll ?? 0);
+                                $targetRollAlt = (int) ($item->roll_alt ?? 0);
+                                $statusTooltip .= ' · Utama '.max($actualRoll - $actualRollAlt, 0).'/'.max($targetRoll -
+                                $targetRollAlt, 0)
+                                .' roll, Alt '.$actualRollAlt.'/'.$targetRollAlt.' roll';
+                                $statusBadgeText = $hasActual ? $actualMeterDisplay.' m' : 'Belum jalan';
+                                $statusBadgeClass = ! $hasActual
+                                ? 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
+                                : ($targetReached
+                                ? 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400'
+                                : 'bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400');
                                 @endphp
                                 <td class="px-5 py-3 sm:px-6 rtl:text-right">
                                     <p class="text-theme-sm text-gray-500 dark:text-gray-400">{{ $loop->iteration }}</p>
@@ -227,12 +279,12 @@
                                     </p>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6">
-                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $item->foam_code ?? '-' }}</p>
-                                    @if (trim((string) $item->foam_alt) !== '')
-                                    <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                                        Alt: {{ $item->foam_alt }}
-                                    </p>
-                                    @endif
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $item->foam_code ?? '-'
+                                        }}</p>
+                                </td>
+                                <td class="px-5 py-3 sm:px-6">
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $item->foam_alt ?? '-'
+                                        }}</p>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6">
                                     <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $item->type_foam ?? '-'
@@ -259,7 +311,8 @@
                                         '-' }}</p>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6">
-                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $item->scrim_code ?? '-' }}</p>
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $item->scrim_code ??
+                                        '-' }}</p>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6">
                                     <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $item->wip_ft ?? '-' }}
@@ -270,32 +323,21 @@
                                     </p>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6">
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $item->roll_alt ?? 0 }}
+                                    </p>
+                                </td>
+                                <td class="px-5 py-3 sm:px-6">
                                     <p class="text-theme-sm text-gray-800 dark:text-white/90">{{ $item->meter !== null ?
                                         $item->meter_display : '-' }}
                                     </p>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6" data-order="{{ $actualMeter }}"
                                     data-search="{{ $statusTooltip }} {{ $statusBadgeText }}">
-                                    <span title="{{ $statusTooltip }} · Aktual {{ $actualMeterDisplay }} dari target {{ $targetMeterDisplay }} m"
+                                    <span
+                                        title="{{ $statusTooltip }} · Aktual {{ $actualMeterDisplay }} dari target {{ $targetMeterDisplay }} m"
                                         class="inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium {{ $statusBadgeClass }}">
                                         {{ $statusBadgeText }}
                                     </span>
-                                </td>
-                                <td class="px-5 py-3 sm:px-6">
-                                    @php($scrimStock = $stockIndicators[$item->id]['scrim_stock'] ?? [])
-                                    @if (($scrimStock['state'] ?? '') === 'finished')
-                                    <span class="text-theme-sm text-gray-500 dark:text-gray-400">-</span>
-                                    @elseif (($scrimStock['state'] ?? '') === 'sufficient')
-                                    <span title="{{ $scrimStock['title'] ?? '' }}"
-                                        class="inline-flex whitespace-nowrap rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-500/10 dark:text-success-400">{{ $scrimStock['label'] }}</span>
-                                    @elseif (in_array(($scrimStock['state'] ?? ''), ['shortage', 'no_stock'], true))
-                                    <span title="{{ $scrimStock['title'] ?? '' }}"
-                                        class="inline-flex whitespace-nowrap rounded-full bg-error-50 px-2.5 py-1 text-xs font-medium text-error-700 dark:bg-error-500/10 dark:text-error-400">{{ $scrimStock['label'] }}</span>
-                                    @elseif (($scrimStock['state'] ?? '') === 'missing')
-                                    <span class="inline-flex whitespace-nowrap rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">{{ $scrimStock['label'] }}</span>
-                                    @else
-                                    <span class="text-theme-sm text-gray-500 dark:text-gray-400">-</span>
-                                    @endif
                                 </td>
                                 <td class="px-5 py-3 sm:px-6">
                                     @if (($stockIndicators[$item->id]['state'] ?? 'finished') === 'finished')
@@ -327,6 +369,26 @@
                                     </span>
                                     @endif
                                 </td>
+                                <td class="px-5 py-3 sm:px-6">
+                                    @php($scrimStock = $stockIndicators[$item->id]['scrim_stock'] ?? [])
+                                    @if (($scrimStock['state'] ?? '') === 'finished')
+                                    <span class="text-theme-sm text-gray-500 dark:text-gray-400">-</span>
+                                    @elseif (($scrimStock['state'] ?? '') === 'sufficient')
+                                    <span title="{{ $scrimStock['title'] ?? '' }}"
+                                        class="inline-flex whitespace-nowrap rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-500/10 dark:text-success-400">{{
+                                        $scrimStock['label'] }}</span>
+                                    @elseif (in_array(($scrimStock['state'] ?? ''), ['shortage', 'no_stock'], true))
+                                    <span title="{{ $scrimStock['title'] ?? '' }}"
+                                        class="inline-flex whitespace-nowrap rounded-full bg-error-50 px-2.5 py-1 text-xs font-medium text-error-700 dark:bg-error-500/10 dark:text-error-400">{{
+                                        $scrimStock['label'] }}</span>
+                                    @elseif (($scrimStock['state'] ?? '') === 'missing')
+                                    <span
+                                        class="inline-flex whitespace-nowrap rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">{{
+                                        $scrimStock['label'] }}</span>
+                                    @else
+                                    <span class="text-theme-sm text-gray-500 dark:text-gray-400">-</span>
+                                    @endif
+                                </td>
                             </tr>
                             @endforeach
                         </tbody>
@@ -337,9 +399,8 @@
     </section>
     @empty
     <div
-        class="rounded-2xl border border-gray-200 bg-white px-5 py-10 text-center text-sm text-gray-500 dark:border-gray-800 dark:bg-white/[0.03] dark:text-gray-400">
-        Belum ada jadwal.
-    </div>
+        class="rounded-2xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500 dark:border-gray-800 dark:bg-white/[0.03] dark:text-gray-400">
+        {{ request()->boolean('show_archived') ? 'Belum ada jadwal di arsip.' : 'Belum ada jadwal.' }}</div>
     @endforelse
 
     <div>{{ $headers->links() }}</div>

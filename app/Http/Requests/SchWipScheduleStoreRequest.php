@@ -3,7 +3,9 @@
 namespace App\Http\Requests;
 
 use App\Models\SchWip;
+use App\Support\ScheduleShift;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class SchWipScheduleStoreRequest extends FormRequest
 {
@@ -21,6 +23,7 @@ class SchWipScheduleStoreRequest extends FormRequest
     {
         $rules = [
             'schedule_date' => ['required', 'date'],
+            'shift' => ['required', 'string', Rule::in(ScheduleShift::OPTIONS)],
             'items' => ['required', 'array', 'min:1'],
             'items.*' => ['required', 'array'],
         ];
@@ -38,11 +41,13 @@ class SchWipScheduleStoreRequest extends FormRequest
             $rules["$prefix.foam_alt"] = ['nullable', 'string', 'max:255', "different:$prefix.foam_code"];
             $rules["$prefix.type_foam"] = $trial ? ['required', 'string', 'max:255'] : ['nullable', 'string'];
             $rules["$prefix.roll"] = ['nullable', 'integer', 'min:0'];
+            $rules["$prefix.roll_alt"] = ['nullable', 'integer', 'min:0'];
             $rules["$prefix.meter"] = $trial
                 ? ['required', 'numeric', 'min:0.01']
                 : ['nullable', 'numeric', 'min:0'];
             $rules["$prefix.actual"] = ['nullable', 'numeric', 'min:0'];
             $rules["$prefix.qty_foam"] = $trial ? ['nullable', 'numeric'] : ['nullable'];
+            $rules["$prefix.qty_foam_alt"] = ['nullable', 'numeric', 'min:0.01'];
             $rules["$prefix.width"] = $trial ? ['nullable', 'numeric'] : ['nullable'];
             $rules["$prefix.thickness"] = $trial ? ['nullable', 'numeric'] : ['nullable'];
             $rules["$prefix.scrim"] = ['nullable', 'string'];
@@ -65,6 +70,8 @@ class SchWipScheduleStoreRequest extends FormRequest
         $messages = [
             'schedule_date.required' => 'Tanggal Jadwal wajib diisi.',
             'schedule_date.date' => 'Tanggal Jadwal tidak valid.',
+            'shift.required' => 'Shift wajib dipilih.',
+            'shift.in' => 'Shift harus Shift 1 atau Shift 2.',
             'items.required' => 'Tambahkan minimal satu baris WIP.',
             'items.array' => 'Format daftar baris WIP tidak valid.',
             'items.min' => 'Tambahkan minimal satu baris WIP.',
@@ -92,6 +99,10 @@ class SchWipScheduleStoreRequest extends FormRequest
             $messages["$prefix.type_foam.string"] = "Baris $line: Type Foam harus berupa teks.";
             $messages["$prefix.type_foam.max"] = "Baris $line: Type Foam terlalu panjang.";
             $messages["$prefix.roll.integer"] = "Baris $line: Roll harus berupa bilangan bulat.";
+            $messages["$prefix.roll_alt.integer"] = "Baris $line: Roll Alt harus berupa bilangan bulat.";
+            $messages["$prefix.roll_alt.min"] = "Baris $line: Roll Alt minimal 0.";
+            $messages["$prefix.qty_foam_alt.numeric"] = "Baris $line: Qty Foam Alt harus berupa angka.";
+            $messages["$prefix.qty_foam_alt.min"] = "Baris $line: Qty Foam Alt minimal 0,01 m.";
             $messages["$prefix.meter.numeric"] = "Baris $line: Meter harus berupa angka.";
             $messages["$prefix.meter.required"] = "Baris $line: Meter wajib diisi untuk TRIAL.";
             $messages["$prefix.meter.min"] = "Baris $line: Meter minimal 0,01 untuk TRIAL.";

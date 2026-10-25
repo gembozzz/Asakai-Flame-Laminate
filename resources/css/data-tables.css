@@ -185,13 +185,26 @@
     background-color: #101828;
 }
 
-.wip-picker-overlay {
-    padding-left: calc(var(--wip-picker-left-offset, 0px) + 1rem);
+.schedule-picker-overlay[role="dialog"] {
+    align-items: center !important;
+    justify-content: center !important;
+    overflow-y: auto !important;
+    padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom)) !important;
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2147483647 !important;
+}
+
+.schedule-picker-overlay[role="dialog"] > .schedule-picker-panel {
+    flex: 0 1 auto;
+    max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+    margin-block: auto !important;
 }
 
 @media (min-width: 640px) {
-    .wip-picker-overlay {
-        padding-left: calc(var(--wip-picker-left-offset, 0px) + 1.5rem);
+    .schedule-picker-overlay[role="dialog"] {
+        padding-right: 1.5rem !important;
+        padding-left: 1.5rem !important;
     }
 }
 
@@ -205,44 +218,6 @@
 
 .dark #wip-picker-table tbody tr:hover {
     background-color: #1d2939;
-}
-
-.schedule-wip-table input.schedule-wip-input--wip {
-    width: 5.5rem;
-    min-width: 5.5rem;
-    max-width: 5.5rem;
-}
-
-.schedule-wip-table input.schedule-wip-input--foam-code,
-.schedule-wip-table input.schedule-wip-input--keterangan,
-.schedule-wip-table input.schedule-wip-input--scrim {
-    width: 8rem;
-    min-width: 8rem;
-    max-width: 8rem;
-}
-
-.schedule-wip-table input.schedule-wip-input--type-foam {
-    width: 6rem;
-    min-width: 6rem;
-    max-width: 6rem;
-}
-
-.schedule-wip-table input.schedule-wip-input--qty-foam,
-.schedule-wip-table input.schedule-wip-input--thickness,
-.schedule-wip-table input.schedule-wip-input--wip-ft,
-.schedule-wip-table input.schedule-wip-input--roll {
-    width: 3rem;
-    min-width: 3rem;
-    max-width: 3rem;
-}
-
-.schedule-wip-table input.schedule-wip-input--width,
-.schedule-wip-table input.schedule-wip-input--scrim-width,
-.schedule-wip-table input.schedule-wip-input--meter,
-.schedule-wip-table input.schedule-wip-input--actual {
-    width: 5rem;
-    min-width: 5rem;
-    max-width: 5rem;
 }
 
 .dt-container .dt-scroll {
@@ -278,6 +253,10 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
+}
+
+.warehouse-fabric-summary-kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
 }
 
 .warehouse-foam-kpi-card {
@@ -508,6 +487,10 @@
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
+    .warehouse-fabric-summary-kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
     .warehouse-wip-kpi-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
@@ -519,6 +502,10 @@
 
 @media (min-width: 1280px) {
     #warehouse-foam-filter .warehouse-foam-filter-fields {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    #warehouse-fabric-filter .warehouse-scrim-filter-fields {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
@@ -540,6 +527,10 @@
 
     .warehouse-scrim-summary-kpi-grid {
         grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .warehouse-fabric-summary-kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 
@@ -721,6 +712,42 @@
 .dt-container table.dataTable thead th,
 .dt-container table.dataTable tfoot th {
     font-weight: 700;
+}
+
+.dt-container table.dataTable[data-datatable-wip-style] thead th {
+    font-weight: 500;
+    color: #667085;
+}
+
+.dark .dt-container table.dataTable[data-datatable-wip-style] thead th {
+    color: #98a2b3;
+}
+
+.dt-container table.dataTable[data-datatable-wip-style] > tbody > tr > td {
+    color: #1d2939;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+}
+
+.dark .dt-container table.dataTable[data-datatable-wip-style] > tbody > tr > td {
+    color: rgb(255 255 255 / 90%);
+}
+
+.dt-container table.dataTable[data-datatable-compact] > thead > tr > th,
+.dt-container table.dataTable[data-datatable-compact] > thead > tr > td {
+    padding: 6px 7px;
+    font-size: 0.75rem;
+}
+
+.dt-container table.dataTable[data-datatable-compact] > tbody > tr > td {
+    padding: 6px 7px;
+    font-size: 0.75rem;
+    line-height: 1.125rem;
+}
+
+.dt-container table.dataTable[data-datatable-compact] > tbody > tr > td > p {
+    font-size: 0.75rem;
+    line-height: 1.125rem;
 }
 
 .dt-container table.dataTable > thead > tr > th,

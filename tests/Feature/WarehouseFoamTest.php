@@ -73,6 +73,9 @@ class WarehouseFoamTest extends TestCase
         Schema::create('sch_wip_headers', function (Blueprint $table): void {
             $table->string('wip_id')->primary();
             $table->date('schedule_date')->nullable();
+            $table->string('shift')->nullable();
+            $table->unsignedInteger('revisi')->default(0);
+            $table->timestamp('archived_at')->nullable();
             $table->timestamps();
         });
         Schema::create('sch_wips', function (Blueprint $table): void {

@@ -10,6 +10,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
 class ItemMasterFormTest extends TestCase
@@ -22,6 +24,7 @@ class ItemMasterFormTest extends TestCase
             $table->unsignedBigInteger('id_barang')->primary();
             $table->string('customer')->nullable();
             $table->string('model')->nullable();
+            $table->string('fabric_code')->nullable()->index();
             $table->string('fabric')->nullable();
             $table->string('color')->nullable();
             $table->string('foam')->nullable();
@@ -52,6 +55,7 @@ class ItemMasterFormTest extends TestCase
         $fields = [
             'id_barang' => '123456',
             'customer' => 'Customer',
+            'fabric_code' => '  FABRIC-CODE-1  ',
             'foam_code' => 'GRULGHGR24014503.1',
             'foam_alt' => 'GRULGHGR24014503.2',
             'foam_width' => '1450.5',
@@ -68,6 +72,7 @@ class ItemMasterFormTest extends TestCase
 
         $this->assertDatabaseHas('item_masters', [
             'id_barang' => '123456',
+            'fabric_code' => 'FABRIC-CODE-1',
             'foam_alt' => 'GRULGHGR24014503.2',
             'foam_width' => 1450.5,
             'scrim_code' => 'SCRIM-01',
@@ -95,6 +100,7 @@ class ItemMasterFormTest extends TestCase
             'id_barang' => '123456',
             'customer' => 'Customer',
             'fabric' => 'Fabric',
+            'fabric_code' => '  FABRIC-CODE-2  ',
             'foam' => 'Foam',
             'ft' => 'FT',
             'backing' => 'Backing',
@@ -113,6 +119,7 @@ class ItemMasterFormTest extends TestCase
 
         $this->assertDatabaseHas('item_masters', [
             'id_barang' => '123456',
+            'fabric_code' => 'FABRIC-CODE-2',
             'foam_alt' => 'GRULGHGR24014503.2',
             'foam_width' => 1450.5,
             'scrim_code' => 'SCRIM-01',
@@ -132,6 +139,7 @@ class ItemMasterFormTest extends TestCase
             'id_barang' => '123458',
             'customer' => null,
             'model' => null,
+            'fabric_code' => null,
             'foam_alt' => null,
             'scrim_code' => null,
             'id_setting' => null,
@@ -213,6 +221,7 @@ class ItemMasterFormTest extends TestCase
             'id_barang',
             'customer',
             'model',
+            'fabric_code',
             'fabric',
             'color',
             'foam',
@@ -228,6 +237,14 @@ class ItemMasterFormTest extends TestCase
             'Qty/Roll (mtr)',
             'Speed',
         ], (new ItemMasterTemplateExport)->array()[0]);
+
+        $itemMasterView = file_get_contents(resource_path('views/item-master/item-master.blade.php'));
+        $this->assertNotFalse($itemMasterView);
+        $fabricCodeColumn = strpos($itemMasterView, 'data-datatable-column="fabric_code"');
+        $fabricColumn = strpos($itemMasterView, 'data-datatable-column="fabric"');
+        $this->assertNotFalse($fabricCodeColumn);
+        $this->assertNotFalse($fabricColumn);
+        $this->assertLessThan($fabricColumn, $fabricCodeColumn);
     }
 
     public function test_import_accepts_old_template_and_new_display_headings(): void
@@ -243,8 +260,8 @@ class ItemMasterFormTest extends TestCase
 
             file_put_contents(
                 $newPath,
-                "id_barang,customer,foam_code,foam_alt,foam_width,scrim_code,scrim_width,Id Settings,Qty/Roll (mtr),Speed\n"
-                ."123462,New Customer,FOAM-A,FOAM-B,1450.5,SCRIM-A,1500,184,30.25,35.5\n",
+                "id_barang,customer,fabric_code,foam_code,foam_alt,foam_width,scrim_code,scrim_width,Id Settings,Qty/Roll (mtr),Speed\n"
+                ."123462,New Customer,FABRIC-CODE-NEW,FOAM-A,FOAM-B,1450.5,SCRIM-A,1500,184,30.25,35.5\n",
             );
             Excel::import(new ItemMasterImport, $newPath);
         } finally {
@@ -254,18 +271,82 @@ class ItemMasterFormTest extends TestCase
 
         $this->assertDatabaseHas('item_masters', [
             'id_barang' => '123461',
+            'fabric_code' => null,
             'foam_alt' => null,
             'id_setting' => null,
             'qty_roll' => null,
         ]);
         $this->assertDatabaseHas('item_masters', [
             'id_barang' => '123462',
+            'fabric_code' => 'FABRIC-CODE-NEW',
             'foam_alt' => 'FOAM-B',
             'foam_width' => 1450.5,
             'scrim_code' => 'SCRIM-A',
             'id_setting' => '184',
             'qty_roll' => 30.25,
             'speed' => 35.5,
+        ]);
+    }
+
+    public function test_import_detects_heading_after_leading_blank_rows_and_skips_blank_data_rows(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'item-master-leading-blank-');
+        rename($path, $path .= '.csv');
+
+        try {
+            file_put_contents(
+                $path,
+                "\n\nid_barang,customer,model,fabric_code,fabric\n123463,Customer,Model,FABRIC-3,Fabric\n\n",
+            );
+            $heading = ItemMasterImport::detectHeading($path);
+
+            $this->assertSame(['sheet' => 0, 'row' => 3], $heading);
+            Excel::import(new ItemMasterImport($heading['row'], $heading['sheet']), $path);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertDatabaseHas('item_masters', [
+            'id_barang' => '123463',
+            'fabric_code' => 'FABRIC-3',
+            'fabric' => 'Fabric',
+        ]);
+    }
+
+    public function test_import_uses_only_the_worksheet_with_item_master_headings(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'item-master-multi-sheet-');
+        rename($path, $path .= '.xlsx');
+        $workbook = new Spreadsheet;
+        $itemMasterSheet = $workbook->getActiveSheet();
+        $itemMasterSheet->setTitle('Worksheet');
+        $itemMasterSheet->fromArray(
+            [['ID Barang', 'Customer', 'Model', 'Fabric Code', 'Fabric'], ['123464', 'Customer', 'Model', 'FC-4', 'Fabric']],
+        );
+        $otherSheet = $workbook->createSheet();
+        $otherSheet->setTitle('Sheet1');
+        $otherSheet->fromArray(
+            [['Description', 'Value'], ['Other row', 'Other value'], ['Another row', 'Another value']],
+        );
+        (new Xlsx($workbook))->save($path);
+        $workbook->disconnectWorksheets();
+
+        try {
+            $heading = ItemMasterImport::detectHeading($path);
+            $this->assertSame(['sheet' => 0, 'row' => 1], $heading);
+            $import = new ItemMasterImport($heading['row'], $heading['sheet']);
+            Excel::import($import, $path);
+            $this->assertSame(1, $import->count);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertDatabaseHas('item_masters', [
+            'id_barang' => '123464',
+            'fabric_code' => 'FC-4',
+        ]);
+        $this->assertDatabaseMissing('item_masters', [
+            'id_barang' => 'Other row',
         ]);
     }
 }

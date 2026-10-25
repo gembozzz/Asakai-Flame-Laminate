@@ -28,6 +28,7 @@ class ItemMasterController extends Controller
                 'id_barang',
                 'customer',
                 'model',
+                'fabric_code',
                 'fabric',
                 'color',
                 'foam',
@@ -68,10 +69,13 @@ class ItemMasterController extends Controller
      */
     public function store(Request $request)
     {
+        $this->trimFabricCode($request);
+
         $validateData = $request->validate([
             'id_barang' => 'required|string|max:50',
             'customer' => 'nullable|string|max:255',
             'model' => 'nullable|string|max:255',
+            'fabric_code' => ['nullable', 'string', 'max:255'],
             'fabric' => 'nullable|string|max:255',
             'color' => 'nullable|string|max:255',
             'foam' => 'nullable|string|max:255',
@@ -114,10 +118,13 @@ class ItemMasterController extends Controller
      */
     public function update(Request $request, ItemMaster $itemMaster)
     {
+        $this->trimFabricCode($request);
+
         $validateData = $request->validate([
             'id_barang' => 'required|string|max:50',
             'customer' => 'nullable|string|max:255',
             'model' => 'nullable|string|max:255',
+            'fabric_code' => ['nullable', 'string', 'max:255'],
             'fabric' => 'nullable|string|max:255',
             'color' => 'nullable|string|max:255',
             'foam' => 'nullable|string|max:255',
@@ -155,7 +162,14 @@ class ItemMasterController extends Controller
             'file' => 'required|file|mimes:xlsx,xls,csv|max:5120',
         ]);
 
-        $import = new ItemMasterImport;
+        $heading = ItemMasterImport::detectHeading($request->file('file')->getRealPath());
+        if ($heading === null) {
+            return back()->withErrors([
+                'file' => 'Header Item Master tidak ditemukan pada 10 baris pertama sheet mana pun di file.',
+            ]);
+        }
+
+        $import = new ItemMasterImport($heading['row'], $heading['sheet']);
 
         try {
             DB::transaction(fn() => Excel::import($import, $request->file('file')));
@@ -175,5 +189,16 @@ class ItemMasterController extends Controller
     public function downloadTemplate()
     {
         return Excel::download(new ItemMasterTemplateExport, 'template-item-master.xlsx');
+    }
+
+    private function trimFabricCode(Request $request): void
+    {
+        $fabricCode = $request->input('fabric_code');
+        if (! is_string($fabricCode)) {
+            return;
+        }
+
+        $fabricCode = trim($fabricCode);
+        $request->merge(['fabric_code' => $fabricCode === '' ? null : $fabricCode]);
     }
 }

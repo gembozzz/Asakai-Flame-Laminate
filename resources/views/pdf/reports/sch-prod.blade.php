@@ -1,0 +1,77 @@
+@extends('pdf.layouts.report')
+
+@php
+$singleHeader = $headers->count() === 1 ? $headers->first() : null;
+@endphp
+
+@section('report-header-aside')
+@if ($singleHeader)
+<strong>Shift {{ $singleHeader->shift }} · Revisi {{ $singleHeader->revisi }}</strong>
+<br>
+<img class="report-header-qr" src="{{ $qrCodes[$singleHeader->prod_id] }}" alt="QR {{ $singleHeader->prod_id }}">
+@endif
+@endsection
+
+@section('report-content')
+<table class="report-table">
+    <thead>
+        <tr>
+            <th>No.</th>
+            <th>Start</th>
+            <th>Finish</th>
+            <th>NO. ID</th>
+            <th>No. Setting</th>
+            <th>Customer</th>
+            <th>Fabric Code</th>
+            <th>Fabric</th>
+            <th>Color</th>
+            <th>FT</th>
+            <th>Foam</th>
+            <th>Size Foam</th>
+            <th>Tricot</th>
+            <th>Meter</th>
+            <th>Roll</th>
+            <th>Act Mtr</th>
+            <th>Act R</th>
+            <th>Remark</th>
+        </tr>
+    </thead>
+    <tbody>
+        @forelse ($headers as $header)
+        @if (! $singleHeader) · {{ $header->shift }} · Revisi
+        {{ $header->revisi }}@endif
+        @unless ($singleHeader)
+        <img src="{{ $qrCodes[$header->prod_id] }}" alt="QR {{ $header->prod_id }}"
+            style="width: 45px; height: 45px; vertical-align: middle;">
+        @endunless
+        @foreach ($header->items as $item)
+        <tr>
+            <td>{{ $item->no_urut }}</td>
+            <td>{{ $item->start_time ? substr((string) $item->start_time, 0, 5) : '' }}</td>
+            <td>{{ $item->time_status === 'needs_reschedule' ? 'Perlu penjadwalan ulang' : ($item->finish_time ?
+                substr((string) $item->finish_time, 0, 5) : 'Jam belum dapat dihitung') }}</td>
+            <td>{{ $item->id_barang }}</td>
+            <td>{{ $item->no_setting }}</td>
+            <td>{{ $item->customer }}</td>
+            <td>{{ $item->fabric_code }}</td>
+            <td>{{ $item->fabric }}</td>
+            <td>{{ $item->color }}</td>
+            <td>{{ $item->ft }}</td>
+            <td>{{ $item->foam }}</td>
+            <td>{{ $item->size_foam }}</td>
+            <td>{{ $item->tricot }}</td>
+            <td>{{ $item->meter }}</td>
+            <td>{{ $item->roll }}</td>
+            <td>{{ $item->actual_meter }}</td>
+            <td>{{ $item->actual_roll }}</td>
+            <td>{{ $item->remark }}</td>
+        </tr>
+        @endforeach
+        @empty
+        <tr>
+            <td class="empty-state" colspan="18">Tidak ada data pada filter ini.</td>
+        </tr>
+        @endforelse
+    </tbody>
+</table>
+@endsection

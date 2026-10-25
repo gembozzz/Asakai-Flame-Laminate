@@ -9,6 +9,7 @@
     idBarang: @js(old('id_barang', '')),
     customer: @js(old('customer', '')),
     model: @js(old('model', '')),
+    fabricCode: @js(old('fabric_code', '')),
     fabric: @js(old('fabric', '')),
     color: @js(old('color', '')),
     foam: @js(old('foam', '')),
@@ -33,6 +34,7 @@
         this.idBarang = data.id_barang ?? '';
         this.customer = data.customer ?? '';
         this.model = data.model ?? '';
+        this.fabricCode = data.fabric_code ?? '';
         this.fabric = data.fabric ?? '';
         this.color = data.color ?? '';
         this.foam = data.foam ?? '';
@@ -167,6 +169,25 @@
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
 
                                     @error('model')
+                                    <p class="mt-1.5 text-xs text-error-500">
+                                        {{ $message }}
+                                    </p>
+                                    @enderror
+                                </div>
+
+                                {{-- FABRIC CODE --}}
+                                <div>
+                                    <label for="edit-item-master-fabric-code"
+                                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                        Fabric Code
+                                    </label>
+
+                                    <input id="edit-item-master-fabric-code" name="fabric_code" type="text"
+                                        maxlength="255"
+                                        x-model="fabricCode" autocomplete="off" placeholder="Masukkan fabric code"
+                                        class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
+
+                                    @error('fabric_code')
                                     <p class="mt-1.5 text-xs text-error-500">
                                         {{ $message }}
                                     </p>

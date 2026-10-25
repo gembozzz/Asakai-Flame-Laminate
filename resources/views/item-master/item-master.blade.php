@@ -73,7 +73,7 @@
             <div
                 class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
                 <div class="custom-scrollbar data-table-scroll-wrapper">
-                    <table class="item-master-data-table w-full whitespace-nowrap" style="min-width: 2200px;"
+                    <table class="item-master-data-table w-full whitespace-nowrap" style="min-width: 2350px;"
                         data-datatable data-datatable-scroll data-datatable-ajax="{{ route('item-master.data') }}"
                         data-datatable-page-length="25">
                         <thead>
@@ -98,6 +98,12 @@
                                 <th data-datatable-column="model" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Model
+                                    </p>
+                                </th>
+                                <th data-datatable-column="fabric_code"
+                                    class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
+                                        Fabric Code
                                     </p>
                                 </th>
                                 <th data-datatable-column="fabric" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
@@ -194,6 +200,11 @@
                                 </td>
                                 <td class="px-5 py-3 sm:px-6 rtl:text-right">
                                     <p class="text-theme-sm text-gray-800 dark:text-white/90">
+                                        {{ $itemMaster->fabric_code }}
+                                    </p>
+                                </td>
+                                <td class="px-5 py-3 sm:px-6 rtl:text-right">
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">
                                         {{ $itemMaster->fabric }}
                                     </p>
                                 </td>
@@ -259,6 +270,7 @@
                                     'id_barang' => $itemMaster->id_barang,
                                     'customer' => $itemMaster->customer,
                                     'model' => $itemMaster->model,
+                                    'fabric_code' => $itemMaster->fabric_code,
                                     'fabric' => $itemMaster->fabric,
                                     'color' => $itemMaster->color,
                                     'foam' => $itemMaster->foam,
@@ -315,7 +327,7 @@
                             </tr>
                             @empty
                             <tr data-datatable-empty-state>
-                                <td colspan="{{ auth()->user()->canAny(['item-master.edit', 'item-master.delete']) ? 19 : 18 }}"
+                                <td colspan="{{ auth()->user()->canAny(['item-master.edit', 'item-master.delete']) ? 20 : 19 }}"
                                     class="px-5 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
                                     @if (request()->filled('start_date') || request()->filled('end_date'))
                                     Tidak ada Item Master pada rentang tanggal tersebut.

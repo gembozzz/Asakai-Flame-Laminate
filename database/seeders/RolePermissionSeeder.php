@@ -71,6 +71,9 @@ class RolePermissionSeeder extends Seeder
             'sch-wip.edit',
             'sch-wip.delete',
 
+            'sch-join-wip.view',
+            'sch-join-wip.export',
+
             'join-foam.view',
             'join-foam.scan',
             'join-foam.scan-delete',
@@ -85,6 +88,19 @@ class RolePermissionSeeder extends Seeder
             'scrim-receiving.edit',
             'scrim-receiving.delete',
             'scrim-receiving.export',
+
+            'fabric-receiving.view',
+            'fabric-receiving.create',
+            'fabric-receiving.edit',
+            'fabric-receiving.delete',
+            'fabric-receiving.export',
+
+            'warehouse-fabric.view',
+            'warehouse-fabric.update',
+            'warehouse-fabric.export',
+
+            'warehouse-fabric-summary.view',
+            'warehouse-fabric-summary.export',
 
             'warehouse-foam.view',
             'warehouse-foam.update',

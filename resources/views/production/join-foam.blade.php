@@ -61,7 +61,7 @@
                 data-datatable-page-length="10">
                 <thead>
                     <tr class="border-b border-gray-100 dark:border-gray-800">
-                        <th class="px-5 py-3 text-left sm:px-6">
+                        <th class="sticky left-0 z-20 bg-white px-5 py-3 text-left dark:bg-gray-900 sm:px-6">
                             <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p>
                         </th>
                         <th class="px-5 py-3 text-left sm:px-6">
@@ -70,11 +70,14 @@
                         <th class="px-5 py-3 text-left sm:px-6">
                             <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">WIP Code</p>
                         </th>
-                        {{-- <th class="px-5 py-3 text-left sm:px-6">
-                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Foam Code</p>
-                        </th> --}}
                         <th class="px-5 py-3 text-left sm:px-6">
                             <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Type Foam</p>
+                        </th>
+                        <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Foam Code</p>
+                        </th>
+                        <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Foam Alternatif</p>
                         </th>
                         <th class="px-5 py-3 text-left sm:px-6">
                             <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty Foam</p>
@@ -98,12 +101,16 @@
                             <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Roll</p>
                         </th>
                         <th class="px-5 py-3 text-left sm:px-6">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Roll Alt</p>
+                        </th>
+                        <th class="px-5 py-3 text-left sm:px-6">
                             <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Meter</p>
                         </th>
                         <th class="px-5 py-3 text-left sm:px-6">
                             <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Status / Aktual</p>
                         </th>
-                        <th class="px-5 py-3 text-left sm:px-6">
+                        <th
+                            class="sticky right-0 z-20 min-w-[12rem] bg-white px-5 py-3 text-left dark:bg-gray-900 sm:px-6">
                             <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aksi</p>
                         </th>
                     </tr>
@@ -138,7 +145,8 @@
         <header
             class="flex shrink-0 items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
             <div>
-                <h2 id="join-foam-history-title" class="text-lg font-semibold text-gray-800 dark:text-white/90">Riwayat</h2>
+                <h2 id="join-foam-history-title" class="text-lg font-semibold text-gray-800 dark:text-white/90">Riwayat
+                </h2>
                 <p id="join-foam-history-subtitle" class="mt-1 text-sm text-gray-500 dark:text-gray-400"></p>
             </div>
             <button id="close-join-foam-history" type="button" aria-label="Tutup riwayat scan"
@@ -150,23 +158,31 @@
         </header>
         <div class="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
             <div id="join-foam-scan-history-panel">
+                <p id="join-foam-history-progress" class="mb-3 text-sm font-medium text-gray-700 dark:text-gray-300">
+                </p>
                 <div class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
                     <table class="w-full min-w-[50rem] text-left">
                         <thead class="bg-gray-50 dark:bg-gray-800/50">
                             <tr>
-                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Looper</th>
-                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming</th>
+                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Looper
+                                </th>
+                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Foam</th>
+                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming
+                                </th>
                                 <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll WIP</th>
-                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Aktual (m)</th>
+                                <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Aktual (m)
+                                </th>
                                 <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Scrim</th>
                                 <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Jam Scan</th>
                                 <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Aksi</th>
                             </tr>
                         </thead>
-                        <tbody id="join-foam-history-rows" class="divide-y divide-gray-100 dark:divide-gray-800"></tbody>
+                        <tbody id="join-foam-history-rows" class="divide-y divide-gray-100 dark:divide-gray-800">
+                        </tbody>
                     </table>
                 </div>
-                <p id="join-foam-history-empty" class="hidden py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                <p id="join-foam-history-empty"
+                    class="hidden py-6 text-center text-sm text-gray-500 dark:text-gray-400">
                     Belum ada scan untuk baris WIP ini.</p>
             </div>
             <div id="join-foam-trial-history-panel" class="hidden">
@@ -276,6 +292,7 @@
         const historyModal = document.getElementById('join-foam-history-modal');
         const historyTitle = document.getElementById('join-foam-history-title');
         const historySubtitle = document.getElementById('join-foam-history-subtitle');
+        const historyProgress = document.getElementById('join-foam-history-progress');
         const scanHistoryPanel = document.getElementById('join-foam-scan-history-panel');
         const historyRows = document.getElementById('join-foam-history-rows');
         const historyEmpty = document.getElementById('join-foam-history-empty');
@@ -310,9 +327,9 @@
 
         table.addEventListener('datatable:configuring', (event) => {
             event.detail.options.columnDefs = [
-                { targets: [0, 13], orderable: false, searchable: false },
+                { targets: [0, 16], orderable: false, searchable: false },
                 {
-                    targets: 12,
+                    targets: 15,
                     render: {
                         _: 'display',
                         sort: 'sort',
@@ -410,13 +427,16 @@
             const status = String(item.status || 'Belum mulai');
             const actualDisplay = formatMeter(actualMeter);
             const targetDisplay = formatMeter(targetMeter);
+            const rollProgress = Number(item.roll_alt || 0) > 0
+                ? ` · Utama ${Number(item.actual_roll_utama || 0)}/${Number(item.roll_utama || 0)} roll, Alt ${Number(item.actual_roll_alt || 0)}/${Number(item.roll_alt || 0)} roll`
+                : '';
             const badgeText = hasActual ? `${actualDisplay} m` : 'Belum jalan';
             const badgeClass = !hasActual
                 ? 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
                 : (targetReached
                     ? 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400'
                     : 'bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400');
-            const title = `${status} · Aktual ${actualDisplay} dari target ${targetDisplay} m · WIP terbentuk: ${Number(item.wip_rolls_formed || 0)} roll, menunggu: ${Number(item.wip_pending_scans || 0)} scan`;
+            const title = `${status} · Aktual ${actualDisplay} dari target ${targetDisplay} m${rollProgress} · WIP terbentuk: ${Number(item.wip_rolls_formed || 0)} roll, menunggu: ${Number(item.wip_pending_scans || 0)} scan`;
 
             return {
                 display: `<span title="${escapeHtml(title)}" data-order="${actualMeter}" class="inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${badgeClass}">${escapeHtml(badgeText)}</span>`,
@@ -617,8 +637,9 @@
                     ? '<span class="inline-flex rounded-full bg-warning-50 px-2.5 py-1 text-xs font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">TRIAL</span>'
                     : '<span class="inline-flex rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-400">REGULAR</span>',
                 `<span class="font-medium text-gray-800 dark:text-white/90">${escapeHtml(item.wip_code || '-')}</span>`,
-                // `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.foam_code || '-')}</span>`,
                 `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.type_foam || '-')}</span>`,
+                `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.foam_code || '-')}</span>`,
+                `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.foam_alt || '-')}</span>`,
                 `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.qty_foam ?? '-')}</span>`,
                 `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.width ?? '-')}</span>`,
                 `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.thickness ?? '-')}</span>`,
@@ -626,12 +647,13 @@
                 `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.scrim_width ?? '-')}</span>`,
                 `<span class="text-gray-800 dark:text-white/90">${escapeHtml(item.ft ?? '-')}</span>`,
                 `<span class="text-gray-800 dark:text-white/90">${item.wip_type === 'TRIAL' && !item.target_roll ? '-' : `${formatNumber(item.actual_roll)} / ${formatNumber(item.target_roll)}`}</span>`,
+                `<span class="text-gray-800 dark:text-white/90">${item.wip_type === 'TRIAL' || Number(item.roll_alt || 0) === 0 ? '-' : `${formatNumber(item.actual_roll_alt)} / ${formatNumber(item.roll_alt)}`}</span>`,
                 `<span class="text-gray-800 dark:text-white/90">${formatNumber(item.target_meter)}</span>`,
                 {
                     ...statusBadge(item),
                     type: Number(item.actual_meter || 0),
                 },
-                `<div class="flex items-center gap-2"><button type="button" data-history-item-id="${escapeHtml(item.id)}" class="inline-flex items-center rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">Riwayat</button>${canInputTrial && item.wip_type === 'TRIAL' ? `<button type="button" data-trial-item-id="${escapeHtml(item.id)}" class="inline-flex items-center rounded-lg border border-brand-200 px-3 py-1.5 text-xs font-medium text-brand-600 transition hover:bg-brand-50 dark:border-brand-500/30 dark:text-brand-400 dark:hover:bg-brand-500/10">Isi Trial</button>` : ''}</div>`
+                `<div class="flex min-w-max items-center gap-2"><button type="button" data-history-item-id="${escapeHtml(item.id)}" class="inline-flex items-center rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">Riwayat</button>${canInputTrial && item.wip_type === 'TRIAL' ? `<button type="button" data-trial-item-id="${escapeHtml(item.id)}" class="inline-flex items-center rounded-lg border border-brand-200 px-3 py-1.5 text-xs font-medium text-brand-600 transition hover:bg-brand-50 dark:border-brand-500/30 dark:text-brand-400 dark:hover:bg-brand-500/10">Isi Trial</button>` : ''}</div>`
             ];
         }
 
@@ -639,7 +661,10 @@
             if (!schedule || !summary) {
                 return;
             }
-            scheduleSummary.textContent = `${schedule.wip_id} · ${summary.wip_count} WIP · Roll scan: ${formatNumber(summary.actual_roll)} / ${formatNumber(summary.target_roll)} · Roll WIP: ${formatNumber(summary.wip_rolls || 0)} · Total meter: ${formatNumber(summary.actual_meter)} / ${formatNumber(summary.target_meter)}`;
+            const altSummary = Number(summary.target_roll_alt || 0) > 0
+                ? ` · Roll alt: ${formatNumber(summary.actual_roll_alt)} / ${formatNumber(summary.target_roll_alt)}`
+                : '';
+            scheduleSummary.textContent = `${schedule.wip_id} · ${summary.wip_count} WIP · Roll scan: ${formatNumber(summary.actual_roll)} / ${formatNumber(summary.target_roll)}${altSummary} · Roll WIP: ${formatNumber(summary.wip_rolls || 0)} · Total meter: ${formatNumber(summary.actual_meter)} / ${formatNumber(summary.target_meter)}`;
         }
 
         function updateVisibleRows() {
@@ -665,7 +690,7 @@
             }
 
             dataTable.row(rowIndex).data(renderRow(item));
-            const statusCell = dataTable.cell(rowIndex, 12).node();
+            const statusCell = dataTable.cell(rowIndex, 15).node();
             if (statusCell) {
                 statusCell.dataset.order = String(Number(item.actual_meter || 0));
             }
@@ -692,9 +717,14 @@
             const isTrial = item.wip_type === 'TRIAL';
             historyTitle.textContent = isTrial ? 'Riwayat Input Trial' : 'Riwayat Scan';
             scanHistoryPanel.classList.toggle('hidden', isTrial);
+            historyProgress.textContent = `Utama ${formatNumber(item.actual_roll_utama)} / ${formatNumber(item.roll_utama)} roll · Alt ${formatNumber(item.actual_roll_alt)} / ${formatNumber(item.roll_alt)} roll`;
             historyRows.innerHTML = item.scans.map((scan) => `
                 <tr>
                     <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${escapeHtml(scan.lot_looper || '-')}</td>
+                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">
+                        ${escapeHtml(scan.foam_code_scan || '-')}
+                        ${scan.is_alt ? '<span class="ml-2 inline-flex rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">Alt</span>' : ''}
+                    </td>
                     <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">
                         ${escapeHtml(scan.lot_foaming || '-')}
                         ${scan.is_alt ? '<span class="ml-2 inline-flex rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">Alt</span>' : ''}
@@ -730,7 +760,7 @@
 
         function openHistory(item) {
             historyItemId = Number(item.id);
-            historySubtitle.textContent = `${item.wip_code || '-'} · Foam Code ${item.foam_code || '-'}${item.foam_alt ? ` · Alt ${item.foam_alt}` : ''}`;
+            historySubtitle.textContent = `${item.wip_code || '-'} · Utama ${item.foam_code || '-'}${item.foam_alt ? ` · Alt ${item.foam_alt}` : ''}`;
             renderHistory(item);
             historyModal.classList.remove('hidden');
             historyModal.classList.add('flex');

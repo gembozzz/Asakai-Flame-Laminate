@@ -18,9 +18,9 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('item_masters', function (Blueprint $table): void {
-            $table->decimal('foam_width', 10, 2)->nullable()->change();
-            $table->decimal('qty_roll', 10, 2)->nullable()->change();
-            $table->decimal('speed', 10, 2)->nullable()->change();
+            $table->double('foam_width')->nullable()->change();
+            $table->double('qty_roll')->nullable()->change();
+            $table->double('speed')->nullable()->change();
         });
     }
 };

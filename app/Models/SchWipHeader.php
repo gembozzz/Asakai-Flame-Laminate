@@ -15,6 +15,8 @@ class SchWipHeader extends Model
 
     protected $fillable = [
         'schedule_date',
+        'shift',
+        'revisi',
     ];
 
     protected static function booted(): void
@@ -22,6 +24,11 @@ class SchWipHeader extends Model
         static::creating(function (self $header): void {
             if (! $header->wip_id && $header->schedule_date) {
                 $header->wip_id = 'wip-'.$header->schedule_date->format('ymd');
+                if (trim((string) $header->shift) !== '') {
+                    $shiftSlug = mb_strtolower(trim((string) $header->shift));
+                    $shiftSlug = preg_replace('/[^a-z0-9]+/i', '-', $shiftSlug);
+                    $header->wip_id .= '-'.$shiftSlug;
+                }
             }
         });
     }
@@ -30,6 +37,8 @@ class SchWipHeader extends Model
     {
         return [
             'schedule_date' => 'date',
+            'revisi' => 'integer',
+            'archived_at' => 'datetime',
         ];
     }
 

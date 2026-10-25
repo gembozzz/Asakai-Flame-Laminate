@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\URL;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -29,6 +31,7 @@ class SchWipScheduleTest extends TestCase
 
         Schema::create('item_masters', function (Blueprint $table): void {
             $table->unsignedBigInteger('id_barang')->primary();
+            $table->string('fabric_code')->nullable();
             $table->string('wip_code')->nullable();
             $table->string('foam_code')->nullable();
             $table->string('foam_alt')->nullable();
@@ -51,7 +54,11 @@ class SchWipScheduleTest extends TestCase
 
         Schema::create('sch_wip_headers', function (Blueprint $table): void {
             $table->string('wip_id')->primary();
-            $table->date('schedule_date')->unique();
+            $table->date('schedule_date');
+            $table->string('shift', 50)->nullable();
+            $table->unsignedInteger('revisi')->default(0);
+            $table->timestamp('archived_at')->nullable();
+            $table->unique(['schedule_date', 'shift', 'revisi']);
             $table->timestamps();
         });
 
@@ -65,13 +72,16 @@ class SchWipScheduleTest extends TestCase
             $table->string('wip_code')->nullable()->index();
             $table->string('wip_type')->default('REGULAR');
             $table->unsignedInteger('roll')->nullable();
+            $table->unsignedInteger('roll_alt')->default(0);
             $table->decimal('meter', 12, 3)->nullable();
             $table->unsignedInteger('actual_roll')->default(0);
+            $table->unsignedInteger('actual_roll_alt')->default(0);
             $table->decimal('actual_meter', 12, 3)->default(0);
             $table->decimal('actual', 12, 3)->nullable();
             $table->text('keterangan')->nullable();
             $table->string('foam_code')->nullable();
             $table->string('foam_alt')->nullable();
+            $table->string('qty_foam_alt')->nullable();
             $table->string('type_foam')->nullable();
             $table->string('qty_foam')->nullable();
             $table->string('width')->nullable();
@@ -113,6 +123,7 @@ class SchWipScheduleTest extends TestCase
             $table->id();
             $table->foreignId('wip_schedule_item_id')->constrained('sch_wips')->cascadeOnDelete();
             $table->string('barcode_raw')->unique();
+            $table->boolean('is_alt')->default(false);
             $table->timestamps();
         });
     }
@@ -140,10 +151,12 @@ class SchWipScheduleTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame([
             'wip_code' => 'WIP-001',
+            'fabric_code' => 'FABRIC-123',
             'foam_code' => 'QRRFBL24014503.2',
             'foam_alt' => null,
             'type_foam' => 'Master Foam Type',
             'qty_foam' => '240',
+            'qty_foam_alt' => null,
             'width' => '1450',
             'thickness' => '3.2',
             'scrim' => 'Scrim',
@@ -172,10 +185,12 @@ class SchWipScheduleTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame([
             'wip_code' => 'BBA03',
+            'fabric_code' => null,
             'foam_code' => 'GRULG1GR24014502.8',
             'foam_alt' => null,
             'type_foam' => 'ULG1-GR',
             'qty_foam' => '240',
+            'qty_foam_alt' => null,
             'width' => '1450',
             'thickness' => '2.8',
             'scrim' => null,
@@ -239,6 +254,7 @@ class SchWipScheduleTest extends TestCase
         $this->createItemMaster();
         $request = Request::create('/sch-wip', 'POST', [
             'schedule_date' => '2026-10-13',
+            'shift' => 'Shift 1',
             'items' => [
                 [
                     'wip_type' => 'REGULAR',
@@ -263,12 +279,12 @@ class SchWipScheduleTest extends TestCase
 
         $response = app(SchWipController::class)->store($request);
 
-        $this->assertSame(route('sch-wip.create'), $response->getTargetUrl());
+        $this->assertSame(route('sch-wip.index'), $response->getTargetUrl());
         $this->assertNull(session('success'));
         $this->assertCount(2, session('stockWarning.items'));
         $this->assertSame(1, SchWipHeader::count());
         $this->assertSame(2, SchWip::count());
-        $this->assertSame('wip-261013', SchWipHeader::first()->wip_id);
+        $this->assertSame('wip-261013-shift-1-r0', SchWipHeader::first()->wip_id);
         $this->assertDatabaseHas('sch_wips', [
             'wip_code' => 'WIP-001',
             'meter' => '480.000',
@@ -283,12 +299,89 @@ class SchWipScheduleTest extends TestCase
             'scrim_width' => '1500',
             'wip_ft' => 'FT-01',
         ]);
-        $this->assertSame('wip-261013', SchWip::first()->schwip_id);
+        $this->assertSame('wip-261013-shift-1-r0', SchWip::first()->schwip_id);
         $this->assertSame(2, SchWipHeader::first()->items()->count());
         $this->assertDatabaseHas('sch_wips', [
             'wip_code' => 'WIP-001',
             'meter' => '240.000',
         ]);
+    }
+
+    public function test_store_creates_a_new_revision_for_an_existing_date_and_shift(): void
+    {
+        $this->createItemMaster();
+        $controller = app(SchWipController::class);
+
+        foreach (['10', '20'] as $meter) {
+            $controller->store(Request::create('/sch-wip', 'POST', [
+                'schedule_date' => '2026-10-22',
+                'shift' => 'Shift 1',
+                'items' => [[
+                    'wip_type' => 'REGULAR',
+                    'wip_code' => 'WIP-001',
+                    'roll' => '1',
+                    'meter' => $meter,
+                ]],
+            ]));
+        }
+
+        $headers = SchWipHeader::query()->orderBy('revisi')->get();
+        $this->assertSame([0, 1], $headers->pluck('revisi')->all());
+        $this->assertSame([
+            'wip-261022-shift-1-r0',
+            'wip-261022-shift-1-r1',
+        ], $headers->pluck('wip_id')->all());
+        $this->assertSame(['240.000', '240.000'], SchWip::query()->orderBy('id')->pluck('meter')->all());
+
+        $latestHeaders = $controller->index(Request::create('/sch-wip', 'GET'))->getData()['headers'];
+        $this->assertCount(1, $latestHeaders);
+        $this->assertSame(1, $latestHeaders->first()->revisi);
+        $this->assertSame('240.000', $latestHeaders->first()->items->sole()->meter);
+    }
+
+    public function test_schedule_wip_supports_two_shifts_per_date_and_preserves_legacy_ids(): void
+    {
+        $this->createItemMaster();
+        foreach (['Shift 1', 'Shift 2'] as $shift) {
+            app(SchWipController::class)->store(Request::create('/sch-wip', 'POST', [
+                'schedule_date' => '2026-10-20',
+                'shift' => $shift,
+                'items' => [[
+                    'wip_type' => 'REGULAR',
+                    'wip_code' => 'WIP-001',
+                    'roll' => '1',
+                ]],
+            ]));
+        }
+
+        $this->assertSame(
+            ['wip-261020-shift-1-r0', 'wip-261020-shift-2-r0'],
+            SchWipHeader::query()->orderBy('shift')->pluck('wip_id')->all(),
+        );
+        $legacyHeader = SchWipHeader::create(['schedule_date' => '2026-10-21']);
+        $this->assertNull($legacyHeader->shift);
+        $this->assertSame('wip-261021', $legacyHeader->wip_id);
+
+        $newExportRoute = app('router')->getRoutes()->match(
+            Request::create('/sch-wip/wip-261020-shift-1/export', 'GET'),
+        );
+        $this->assertSame('sch-wip.export', $newExportRoute->getName());
+    }
+
+    public function test_schedule_wip_requires_a_supported_shift(): void
+    {
+        $this->createItemMaster();
+
+        try {
+            app(SchWipController::class)->store(Request::create('/sch-wip', 'POST', [
+                'schedule_date' => '2026-10-20',
+                'shift' => 'Shift 3',
+                'items' => [['wip_type' => 'REGULAR', 'wip_code' => 'WIP-001']],
+            ]));
+            $this->fail('Unsupported shifts must be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertSame('Shift harus Shift 1 atau Shift 2.', $exception->errors()['shift'][0]);
+        }
     }
 
     public function test_regular_wip_snapshots_scrim_code_from_item_master(): void
@@ -297,6 +390,7 @@ class SchWipScheduleTest extends TestCase
 
         app(SchWipController::class)->store(Request::create('/sch-wip', 'POST', [
             'schedule_date' => '2026-10-18',
+            'shift' => 'Shift 1',
             'items' => [[
                 'wip_type' => 'REGULAR',
                 'wip_code' => 'WIP-001',
@@ -359,9 +453,11 @@ class SchWipScheduleTest extends TestCase
             'wip_type' => 'REGULAR',
             'wip_code' => 'WIP-FINISHED',
             'scrim_code' => 'TRI20020',
+            'roll' => 1,
             'meter' => 10,
             'finish' => '2026-10-12 10:00:00',
         ]);
+        $finished->forceFill(['actual_roll' => 1])->save();
         DB::table('warehouse_scrims')->insert([
             [
                 'scrim_code' => 'TRI20020',
@@ -406,6 +502,7 @@ class SchWipScheduleTest extends TestCase
     {
         $request = Request::create('/sch-wip', 'POST', [
             'schedule_date' => '2026-10-15',
+            'shift' => 'Shift 1',
             'items' => [
                 [
                     'wip_type' => 'TRIAL',
@@ -433,6 +530,8 @@ class SchWipScheduleTest extends TestCase
         $this->assertTrue($item->isTrial());
         $this->assertSame('TRIAL', $item->wip_code);
         $this->assertSame('FOAM-TRIAL-01', $item->foam_code);
+        $this->assertSame(0, $item->roll_alt);
+        $this->assertNull($item->qty_foam_alt);
         $this->assertSame('Manual Foam', $item->type_foam);
         $this->assertSame('20', $item->qty_foam);
         $this->assertSame('1200', $item->width);
@@ -445,6 +544,7 @@ class SchWipScheduleTest extends TestCase
 
         app(SchWipController::class)->store(Request::create('/sch-wip', 'POST', [
             'schedule_date' => '2026-10-16',
+            'shift' => 'Shift 1',
             'items' => [
                 ['wip_type' => 'REGULAR', 'wip_code' => 'WIP-001', 'roll' => '1'],
                 ['wip_type' => 'TRIAL', 'wip_code' => 'ignored', 'foam_code' => ' trial-a ', 'type_foam' => 'Trial', 'roll' => '2', 'meter' => '20'],
@@ -466,13 +566,17 @@ class SchWipScheduleTest extends TestCase
 
         app(SchWipController::class)->store(Request::create('/sch-wip', 'POST', [
             'schedule_date' => '2026-10-15',
+            'shift' => 'Shift 1',
             'items' => [['wip_type' => 'REGULAR', 'wip_code' => ' trial ']],
         ]));
     }
 
     public function test_trial_schedule_cannot_change_foam_code_after_a_scan(): void
     {
-        $header = SchWipHeader::create(['schedule_date' => '2026-10-15']);
+        $header = SchWipHeader::create([
+            'schedule_date' => '2026-10-15',
+            'shift' => 'Shift 1',
+        ]);
         $item = $header->items()->create([
             'wip_type' => 'TRIAL',
             'wip_code' => 'TRIAL',
@@ -489,6 +593,7 @@ class SchWipScheduleTest extends TestCase
             app(SchWipController::class)->updateSchedule(
                 Request::create('/sch-wip/schedule/'.$header->wip_id, 'PUT', [
                     'schedule_date' => '2026-10-15',
+                    'shift' => 'Shift 1',
                     'items' => [[
                         'id' => $item->id,
                         'wip_type' => 'TRIAL',
@@ -531,6 +636,7 @@ class SchWipScheduleTest extends TestCase
             app(SchWipController::class)->updateSchedule(
                 Request::create('/sch-wip/schedule/'.$header->wip_id, 'PUT', [
                     'schedule_date' => '2026-10-15',
+                    'shift' => 'Shift 1',
                     'items' => [[
                         'id' => $item->id,
                         'wip_type' => 'REGULAR',
@@ -579,12 +685,12 @@ class SchWipScheduleTest extends TestCase
         $headers = $view->getData()['headers'];
         $day = $headers->first();
 
-        $this->assertSame('sch-wip.sch-wip', $view->name());
+        $this->assertSame('sch-wip.index', $view->name());
         $this->assertCount(1, $headers);
         $this->assertSame(2, $day->items_count);
         $this->assertSame(3, $day->items_sum_roll);
         $this->assertEquals(30.5, (float) $day->items_sum_meter);
-        $this->assertSame(['Sedang jalan', 'Selesai'], $day->items->pluck('status')->all());
+        $this->assertSame(['Sedang jalan', 'Sedang jalan'], $day->items->pluck('status')->all());
         $this->assertSame('Selasa, 13 Oktober 2026', $day->schedule_date->translatedFormat('l, d F Y'));
     }
 
@@ -605,19 +711,36 @@ class SchWipScheduleTest extends TestCase
         $this->assertSame(1, $headers->first()->trial_items_count);
     }
 
-    public function test_status_uses_actual_meter_against_target_and_displays_without_trailing_zeroes(): void
+    public function test_index_separates_active_and_archived_schedule_headers(): void
+    {
+        $active = SchWipHeader::create(['schedule_date' => '2026-10-13', 'shift' => 'Shift 1']);
+        $archived = SchWipHeader::create(['schedule_date' => '2026-10-12', 'shift' => 'Shift 1']);
+        $archived->forceFill(['archived_at' => now()])->save();
+
+        $activeView = app(SchWipController::class)->index(Request::create('/sch-wip', 'GET'));
+        $archivedView = app(SchWipController::class)->index(Request::create('/sch-wip?show_archived=1', 'GET'));
+
+        $this->assertSame([$active->wip_id], $activeView->getData()['headers']->pluck('wip_id')->all());
+        $this->assertSame([$archived->wip_id], $archivedView->getData()['headers']->pluck('wip_id')->all());
+    }
+
+    public function test_regular_status_uses_actual_roll_and_displays_meter_without_trailing_zeroes(): void
     {
         $header = SchWipHeader::create(['schedule_date' => '2026-10-13']);
         $inProgress = $header->items()->create([
             'wip_code' => 'WIP-PROGRESS',
+            'roll' => 2,
             'meter' => 60,
             'actual' => 30,
         ]);
+        $inProgress->forceFill(['actual_roll' => 1])->save();
         $complete = $header->items()->create([
             'wip_code' => 'WIP-COMPLETE',
+            'roll' => 2,
             'meter' => 60,
             'actual' => 60,
         ]);
+        $complete->forceFill(['actual_roll' => 2])->save();
 
         $this->assertSame('Sedang jalan', $inProgress->status);
         $this->assertSame('Selesai', $complete->status);
@@ -686,10 +809,11 @@ class SchWipScheduleTest extends TestCase
             'qty_foam' => '10',
             'roll' => 9,
             'meter' => 90,
-            'actual_roll' => 1,
+            'actual_roll' => 9,
             'actual_meter' => 90,
             'actual' => 90,
         ]);
+        $finished->forceFill(['actual_roll' => 9])->save();
 
         $secondHeader = SchWipHeader::create(['schedule_date' => '2026-10-11']);
         $laterItem = $secondHeader->items()->create([
@@ -720,6 +844,41 @@ class SchWipScheduleTest extends TestCase
         $this->assertEquals(10, $indicators[$laterItem->id]['shortage']);
         $this->assertSame('no_stock', $indicators[$noStockItem->id]['state']);
         $this->assertSame(2, $view->getData()['headers']->firstWhere('wip_id', $secondHeader->wip_id)->stock_shortage_count);
+    }
+
+    public function test_stock_allocation_orders_same_date_by_shift_before_item_id(): void
+    {
+        DB::table('warehouse_foams')->insert([
+            'foam_code' => 'FOAM-SHIFT',
+            'qty' => 100,
+            'qty_remaining' => 100,
+            'status' => 'in_stock',
+        ]);
+        $shiftTwo = SchWipHeader::create([
+            'schedule_date' => '2026-10-11',
+            'shift' => 'Shift 2',
+        ]);
+        $shiftTwoItem = $shiftTwo->items()->create([
+            'wip_code' => 'WIP-SHARED',
+            'foam_code' => 'FOAM-SHIFT',
+            'roll' => 1,
+            'meter' => 80,
+        ]);
+        $shiftOne = SchWipHeader::create([
+            'schedule_date' => '2026-10-11',
+            'shift' => 'Shift 1',
+        ]);
+        $shiftOneItem = $shiftOne->items()->create([
+            'wip_code' => 'WIP-SHARED',
+            'foam_code' => 'FOAM-SHIFT',
+            'roll' => 1,
+            'meter' => 80,
+        ]);
+
+        $indicators = app(SchWipStockAvailabilityService::class)->calculate()['by_item'];
+
+        $this->assertSame(0.0, $indicators[$shiftOneItem->id]['previous_demand']);
+        $this->assertSame(80.0, $indicators[$shiftTwoItem->id]['previous_demand']);
     }
 
     public function test_stock_indicators_use_remaining_regular_and_trial_demand_without_requiring_trial_rolls(): void
@@ -753,6 +912,7 @@ class SchWipScheduleTest extends TestCase
             'actual_roll' => 1,
             'actual_meter' => 240,
         ]);
+        $finished->forceFill(['actual_roll' => 1])->save();
         DB::table('sch_wips')->where('id', $finished->id)->update([
             'actual_roll' => 1,
             'actual_meter' => 240,
@@ -811,10 +971,84 @@ class SchWipScheduleTest extends TestCase
             ->getData()['stockIndicators'];
 
         $this->assertSame('sufficient_alt', $indicators[$item->id]['state']);
-        $this->assertSame('Cukup (pakai Alt)', $indicators[$item->id]['label']);
+        $this->assertSame('Cukup (sebagian alt)', $indicators[$item->id]['label']);
         $this->assertSame('FOAM-ALT', $indicators[$item->id]['foam_alt']);
         $this->assertStringContainsString('Dari foam utama: 40 m', $indicators[$item->id]['title']);
         $this->assertStringContainsString('Dari foam alt FOAM-ALT: 60 m', $indicators[$item->id]['title']);
+    }
+
+    public function test_split_foam_stock_allocates_each_type_once_and_reports_kind_specific_shortage(): void
+    {
+        DB::table('warehouse_foams')->insert([
+            ['foam_code' => 'FOAM-MAIN', 'qty' => 200, 'qty_remaining' => 200, 'status' => 'in_stock'],
+            ['foam_code' => 'FOAM-ALT', 'qty' => 50, 'qty_remaining' => 50, 'status' => 'in_stock'],
+        ]);
+
+        $header = SchWipHeader::create(['schedule_date' => '2026-10-12']);
+        $first = $header->items()->create([
+            'wip_code' => 'WIP-SPLIT-1',
+            'foam_code' => 'FOAM-MAIN',
+            'foam_alt' => 'FOAM-ALT',
+            'qty_foam' => '100',
+            'qty_foam_alt' => '50',
+            'roll' => 3,
+            'roll_alt' => 1,
+            'meter' => 350,
+        ]);
+        $second = $header->items()->create([
+            'wip_code' => 'WIP-SPLIT-2',
+            'foam_code' => 'FOAM-OTHER',
+            'foam_alt' => 'FOAM-ALT',
+            'qty_foam' => '100',
+            'qty_foam_alt' => '50',
+            'roll' => 1,
+            'roll_alt' => 1,
+            'meter' => 150,
+        ]);
+        $finished = $header->items()->create([
+            'wip_code' => 'WIP-SPLIT-FINISHED',
+            'foam_code' => 'FOAM-ALT',
+            'qty_foam' => '50',
+            'roll' => 1,
+            'roll_alt' => 0,
+            'meter' => 50,
+        ]);
+        $finished->forceFill(['actual_roll' => 1])->save();
+
+        $indicators = app(SchWipController::class)
+            ->index(Request::create('/sch-wip', 'GET'))
+            ->getData()['stockIndicators'];
+
+        $this->assertSame('sufficient_alt', $indicators[$first->id]['state']);
+        $this->assertSame('Cukup (sebagian alt)', $indicators[$first->id]['label']);
+        $this->assertEquals(250, $indicators[$first->id]['required']);
+        $this->assertStringContainsString('Kebutuhan utama: 200 m', $indicators[$first->id]['title']);
+        $this->assertStringContainsString('Kebutuhan alt: 50 m', $indicators[$first->id]['title']);
+        $this->assertSame('shortage', $indicators[$second->id]['state']);
+        $this->assertSame('Kurang 50 m (alt)', $indicators[$second->id]['label']);
+        $this->assertSame('finished', $indicators[$finished->id]['state']);
+    }
+
+    public function test_split_foam_stock_falls_back_to_manual_meter_when_foam_quantities_are_not_numeric(): void
+    {
+        $header = SchWipHeader::create(['schedule_date' => '2026-10-12']);
+        $item = $header->items()->create([
+            'wip_code' => 'WIP-SPLIT-FALLBACK',
+            'foam_code' => 'FOAM-MAIN',
+            'foam_alt' => 'FOAM-ALT',
+            'qty_foam' => 'unknown',
+            'qty_foam_alt' => 'unknown',
+            'roll' => 2,
+            'roll_alt' => 1,
+            'meter' => 75,
+        ]);
+
+        $indicator = app(SchWipController::class)
+            ->index(Request::create('/sch-wip', 'GET'))
+            ->getData()['stockIndicators'][$item->id];
+
+        $this->assertEquals(75, $indicator['required']);
+        $this->assertStringContainsString('Qty Foam atau Qty Foam Alt tidak numerik', $indicator['title']);
     }
 
     public function test_regular_schedule_snapshots_master_foam_alt_and_allows_manual_override(): void
@@ -824,6 +1058,7 @@ class SchWipScheduleTest extends TestCase
 
         app(SchWipController::class)->store(Request::create('/sch-wip', 'POST', [
             'schedule_date' => '2026-10-14',
+            'shift' => 'Shift 1',
             'items' => [
                 ['wip_type' => 'REGULAR', 'wip_code' => 'WIP-001', 'roll' => '1'],
                 ['wip_type' => 'REGULAR', 'wip_code' => 'WIP-001', 'foam_alt' => 'FOAM-OVERRIDE', 'roll' => '1'],
@@ -843,6 +1078,7 @@ class SchWipScheduleTest extends TestCase
         try {
             app(SchWipController::class)->store(Request::create('/sch-wip', 'POST', [
                 'schedule_date' => '2026-10-14',
+                'shift' => 'Shift 1',
                 'items' => [[
                     'wip_type' => 'REGULAR',
                     'wip_code' => 'WIP-001',
@@ -857,6 +1093,70 @@ class SchWipScheduleTest extends TestCase
                 $exception->errors()['items.0.foam_alt'][0],
             );
         }
+    }
+
+    public function test_roll_alt_must_fit_total_roll_and_requires_an_alternate_foam_code(): void
+    {
+        $this->createItemMaster();
+
+        foreach ([
+            [
+                'foam_alt' => 'FOAM-ALT',
+                'roll' => '2',
+                'roll_alt' => '3',
+                'message' => 'Baris 1: Roll Alt tidak boleh melebihi Roll total.',
+            ],
+            [
+                'roll' => '2',
+                'roll_alt' => '1',
+                'message' => 'Baris 1: Roll Alt harus 0 jika Foam Alt kosong.',
+            ],
+        ] as $invalidRow) {
+            try {
+                app(SchWipController::class)->store(Request::create('/sch-wip', 'POST', [
+                    'schedule_date' => '2026-10-14',
+                    'shift' => 'Shift 1',
+                    'items' => [[
+                        'wip_type' => 'REGULAR',
+                        'wip_code' => 'WIP-001',
+                        'roll' => $invalidRow['roll'],
+                        'roll_alt' => $invalidRow['roll_alt'],
+                        'foam_alt' => $invalidRow['foam_alt'] ?? null,
+                    ]],
+                ]));
+                $this->fail('Invalid Roll Alt values must be rejected.');
+            } catch (ValidationException $exception) {
+                $this->assertSame($invalidRow['message'], $exception->errors()['items.0.roll_alt'][0]);
+            }
+        }
+
+        $this->assertSame(0, SchWip::query()->count());
+    }
+
+    public function test_regular_schedule_calculates_meter_from_foam_quantity_and_roll(): void
+    {
+        $this->createItemMaster();
+
+        app(SchWipController::class)->store(Request::create('/sch-wip', 'POST', [
+            'schedule_date' => '2026-10-14',
+            'shift' => 'Shift 1',
+            'items' => [[
+                'wip_type' => 'REGULAR',
+                'wip_code' => 'WIP-001',
+                'foam_alt' => 'FOAM-ALT-SNAPSHOT',
+                'qty_foam_alt' => '120',
+                'roll' => '3',
+                'roll_alt' => '1',
+                'meter' => '777',
+            ]],
+        ]));
+
+        $item = SchWip::query()->sole();
+        $this->assertSame(3, $item->roll);
+        $this->assertSame(1, $item->roll_alt);
+        $this->assertSame('120', $item->qty_foam_alt);
+        $this->assertSame('FOAM-ALT-SNAPSHOT', $item->foam_alt);
+        $this->assertSame('720.000', $item->meter);
     }
 
     public function test_schedule_stock_uses_saved_foam_alt_after_item_master_changes(): void
@@ -903,6 +1203,7 @@ class SchWipScheduleTest extends TestCase
             app(SchWipController::class)->updateSchedule(
                 Request::create('/sch-wip/schedule/'.$header->wip_id, 'PUT', [
                     'schedule_date' => '2026-10-15',
+                    'shift' => 'Shift 1',
                     'items' => [[
                         'id' => $item->id,
                         'wip_type' => 'TRIAL',
@@ -921,6 +1222,67 @@ class SchWipScheduleTest extends TestCase
                 'Baris 1: Foam Alt tidak dapat diubah karena baris ini sudah memiliki scan atau input trial Join Foam.',
                 $exception->errors()['items.0.foam_alt'][0],
             );
+        }
+    }
+
+    public function test_qty_foam_alt_and_roll_alt_cannot_be_reduced_below_alt_scan_usage(): void
+    {
+        $this->createItemMaster();
+        $header = SchWipHeader::create(['schedule_date' => '2026-10-15']);
+        $item = $header->items()->create([
+            'wip_type' => 'REGULAR',
+            'wip_code' => 'WIP-001',
+            'foam_code' => 'QRRFBL24014503.2',
+            'foam_alt' => 'FOAM-ALT',
+            'qty_foam' => '240',
+            'qty_foam_alt' => '120',
+            'roll' => 3,
+            'roll_alt' => 1,
+            'meter' => 720,
+        ]);
+        $item->forceFill(['actual_roll' => 1, 'actual_roll_alt' => 1])->save();
+        DB::table('join_foam_scans')->insert([
+            'wip_schedule_item_id' => $item->id,
+            'barcode_raw' => 'BARCODE-ALT-USED',
+            'is_alt' => true,
+        ]);
+
+        foreach ([
+            [
+                'roll_alt' => '0',
+                'qty_foam_alt' => '120',
+                'message' => 'Baris 1: Roll Alt tidak boleh kurang dari jumlah scan foam alt aktual.',
+                'field' => 'items.0.roll_alt',
+            ],
+            [
+                'roll_alt' => '1',
+                'qty_foam_alt' => '200',
+                'message' => 'Baris 1: Qty Foam Alt tidak dapat diubah karena baris ini sudah memiliki scan atau input trial Join Foam.',
+                'field' => 'items.0.qty_foam_alt',
+            ],
+        ] as $invalid) {
+            try {
+                app(SchWipController::class)->updateSchedule(
+                    Request::create('/sch-wip/schedule/'.$header->wip_id, 'PUT', [
+                        'schedule_date' => '2026-10-15',
+                        'shift' => 'Shift 1',
+                        'items' => [[
+                            'id' => $item->id,
+                            'wip_type' => 'REGULAR',
+                            'wip_code' => 'WIP-001',
+                            'foam_alt' => 'FOAM-ALT',
+                            'qty_foam_alt' => $invalid['qty_foam_alt'],
+                            'roll' => '3',
+                            'roll_alt' => $invalid['roll_alt'],
+                            'meter' => '720',
+                        ]],
+                    ]),
+                    $header,
+                );
+                $this->fail('Alt foam plan changes that conflict with scan usage must be rejected.');
+            } catch (ValidationException $exception) {
+                $this->assertSame($invalid['message'], $exception->errors()[$invalid['field']][0]);
+            }
         }
     }
 
@@ -991,15 +1353,17 @@ class SchWipScheduleTest extends TestCase
 
         $response = app(SchWipController::class)->store(Request::create('/sch-wip', 'POST', [
             'schedule_date' => '2026-10-14',
+            'shift' => 'Shift 1',
             'items' => [[
                 'wip_type' => 'REGULAR',
                 'wip_code' => 'WIP-001',
                 'roll' => '1',
+                'meter' => '240',
             ]],
         ]));
 
         $warning = session('stockWarning');
-        $this->assertSame(route('sch-wip.create'), $response->getTargetUrl());
+        $this->assertSame(route('sch-wip.index'), $response->getTargetUrl());
         $this->assertSame('QRRFBL24014503.2', $warning['items'][0]['foam_code']);
         $this->assertSame('Kurang 140 m', $warning['items'][0]['label']);
         $this->assertSame(1, SchWip::count());
@@ -1015,46 +1379,64 @@ class SchWipScheduleTest extends TestCase
             'qty_remaining' => 300,
             'status' => 'in_stock',
         ]);
-        $header = SchWipHeader::create(['schedule_date' => '2026-10-15']);
+        $header = SchWipHeader::create([
+            'schedule_date' => '2026-10-15',
+            'shift' => 'Shift 1',
+        ]);
         $item = $header->items()->create([
             'wip_code' => 'WIP-001',
             'foam_code' => 'QRRFBL24014503.2',
             'qty_foam' => '240',
             'roll' => 1,
+            'meter' => 240,
         ]);
 
         app(SchWipController::class)->updateSchedule(
             Request::create('/sch-wip/schedule/'.$header->wip_id, 'PUT', [
                 'schedule_date' => '2026-10-15',
+                'shift' => 'Shift 1',
                 'items' => [[
                     'id' => $item->id,
                     'wip_type' => 'REGULAR',
                     'wip_code' => 'WIP-001',
                     'roll' => '2',
+                    'meter' => '480',
                 ]],
             ]),
             $header,
         );
 
         $this->assertSame('Kurang 180 m', session('stockWarning.items.0.label'));
-        $this->assertSame(2, $item->fresh()->roll);
+        $revisedHeader = SchWipHeader::query()
+            ->whereDate('schedule_date', '2026-10-15')
+            ->where('shift', 'Shift 1')
+            ->where('revisi', 1)
+            ->firstOrFail();
+        $this->assertSame(1, $item->fresh()->roll);
+        $this->assertSame(2, $revisedHeader->items()->sole()->roll);
         $this->assertEquals(300, DB::table('warehouse_foams')->value('qty_remaining'));
     }
 
-    public function test_destroy_schedule_deletes_header_and_cascades_to_its_items(): void
+    public function test_archive_schedule_preserves_header_items_and_warehouse_wip_history(): void
     {
         $header = SchWipHeader::create(['schedule_date' => '2026-10-13']);
-        $header->items()->create(['wip_code' => 'WIP-DELETE']);
+        $item = $header->items()->create(['wip_code' => 'WIP-ARCHIVE']);
+        DB::table('warehouse_wips')->insert([
+            'sch_wip_id' => $item->id,
+            'status' => 'cancelled',
+        ]);
 
-        $response = app(SchWipController::class)->destroySchedule($header);
+        $response = app(SchWipController::class)->archiveSchedule($header);
 
         $this->assertSame(route('sch-wip.index'), $response->getTargetUrl());
-        $this->assertSame('Jadwal WIP wip-261013 berhasil dihapus.', session('success'));
-        $this->assertDatabaseMissing('sch_wip_headers', ['wip_id' => 'wip-261013']);
-        $this->assertDatabaseMissing('sch_wips', ['wip_code' => 'WIP-DELETE']);
+        $this->assertStringContainsString('berhasil diarsipkan', session('success'));
+        $this->assertDatabaseHas('sch_wip_headers', ['wip_id' => 'wip-261013']);
+        $this->assertDatabaseHas('sch_wips', ['wip_code' => 'WIP-ARCHIVE']);
+        $this->assertDatabaseHas('warehouse_wips', ['sch_wip_id' => $item->id, 'status' => 'cancelled']);
+        $this->assertNotNull($header->fresh()->archived_at);
     }
 
-    public function test_destroy_schedule_is_rejected_when_a_trial_usage_exists(): void
+    public function test_archive_schedule_preserves_join_foam_activity_and_can_be_restored(): void
     {
         $header = SchWipHeader::create(['schedule_date' => '2026-10-13']);
         $item = $header->items()->create([
@@ -1068,41 +1450,43 @@ class SchWipScheduleTest extends TestCase
             'meter' => 5,
         ]);
 
-        try {
-            app(SchWipController::class)->destroySchedule($header);
-            $this->fail('A schedule with a trial usage must not be deleted.');
-        } catch (ValidationException $exception) {
-            $this->assertSame(
-                'Hapus scan atau input trial di Join Foam terlebih dahulu agar stok roll kembali.',
-                $exception->errors()['schedule'][0],
-            );
-        }
+        $response = app(SchWipController::class)->archiveSchedule($header);
 
+        $this->assertSame(route('sch-wip.index'), $response->getTargetUrl());
+        $this->assertStringContainsString('berhasil diarsipkan', session('success'));
+        $this->assertDatabaseHas('sch_wip_headers', ['wip_id' => $header->wip_id]);
+        $this->assertDatabaseHas('join_foam_trial_usages', ['wip_schedule_item_id' => $item->id]);
+        $this->assertNotNull($header->fresh()->archived_at);
+
+        $response = app(SchWipController::class)->restoreSchedule($header->fresh());
+
+        $this->assertSame(route('sch-wip.index'), $response->getTargetUrl());
+        $this->assertStringContainsString('berhasil dipulihkan', session('success'));
+        $this->assertNull($header->fresh()->archived_at);
         $this->assertDatabaseHas('sch_wip_headers', ['wip_id' => $header->wip_id]);
         $this->assertDatabaseHas('join_foam_trial_usages', ['wip_schedule_item_id' => $item->id]);
     }
 
-    public function test_schedule_with_a_warehouse_wip_roll_cannot_be_deleted(): void
+    public function test_archiving_a_schedule_archives_all_revisions_for_its_date_and_shift(): void
     {
-        $header = SchWipHeader::create(['schedule_date' => '2026-10-13']);
-        $item = $header->items()->create(['wip_code' => 'WIP-ROLL']);
-        DB::table('warehouse_wips')->insert([
-            'sch_wip_id' => $item->id,
-            'status' => 'in_stock',
+        $firstRevision = SchWipHeader::create([
+            'wip_id' => 'wip-261013-shift-1-r0',
+            'schedule_date' => '2026-10-13',
+            'shift' => 'Shift 1',
+            'revisi' => 0,
         ]);
+        $latestRevision = new SchWipHeader;
+        $latestRevision->forceFill([
+            'wip_id' => 'wip-261013-shift-1-r1',
+            'schedule_date' => '2026-10-13',
+            'shift' => 'Shift 1',
+            'revisi' => 1,
+        ])->save();
 
-        try {
-            app(SchWipController::class)->destroySchedule($header);
-            $this->fail('A schedule with Warehouse WIP stock must not be deleted.');
-        } catch (ValidationException $exception) {
-            $this->assertSame(
-                'Hapus scan di Join Foam terlebih dahulu.',
-                $exception->errors()['schedule'][0],
-            );
-        }
+        app(SchWipController::class)->archiveSchedule($latestRevision);
 
-        $this->assertDatabaseHas('sch_wip_headers', ['wip_id' => $header->wip_id]);
-        $this->assertDatabaseHas('warehouse_wips', ['sch_wip_id' => $item->id]);
+        $this->assertNotNull($firstRevision->fresh()->archived_at);
+        $this->assertNotNull($latestRevision->fresh()->archived_at);
     }
 
     public function test_edit_schedule_uses_create_form_with_existing_rows(): void
@@ -1118,7 +1502,7 @@ class SchWipScheduleTest extends TestCase
 
         $view = app(SchWipController::class)->editSchedule($header);
 
-        $this->assertSame('sch-wip.sch-wip-create', $view->name());
+        $this->assertSame('sch-wip.form', $view->name());
         $this->assertSame($header->wip_id, $view->getData()['header']->wip_id);
         $this->assertSame('REGULAR', $view->getData()['rowItems'][0]['wip_type']);
         $this->assertSame('WIP-001', $view->getData()['rowItems'][0]['wip_code']);
@@ -1146,6 +1530,7 @@ class SchWipScheduleTest extends TestCase
         $response = app(SchWipController::class)->updateSchedule(
             Request::create('/sch-wip/schedule/'.$header->wip_id, 'PUT', [
                 'schedule_date' => '2026-10-14',
+                'shift' => 'Shift 1',
                 'items' => [
                     [
                         'id' => $updatedItem->id,
@@ -1175,23 +1560,25 @@ class SchWipScheduleTest extends TestCase
         $this->assertSame(route('sch-wip.index'), $response->getTargetUrl());
         $this->assertNull(session('success'));
         $this->assertCount(2, session('stockWarning.items'));
-        $this->assertSame('wip-261014', $updatedItem->schwip_id);
-        $this->assertSame('WIP-001', $updatedItem->wip_code);
-        $this->assertSame('QRRFBL24014503.2', $updatedItem->foam_code);
-        $this->assertSame('38.000', $updatedItem->actual);
-        $this->assertSame('960.000', $updatedItem->meter);
-        $this->assertSame('2026-10-13 08:00:00', $updatedItem->start->toDateTimeString());
-        $this->assertSame('2026-10-13 09:00:00', $updatedItem->finish->toDateTimeString());
-        $this->assertSame('SET-1', $updatedItem->no_setting);
-        $this->assertDatabaseMissing('sch_wips', ['id' => $removedItem->id]);
+        $this->assertSame($header->wip_id, $updatedItem->schwip_id);
+        $this->assertSame('WIP-OLD', $updatedItem->wip_code);
+        $this->assertSame('10.000', $updatedItem->meter);
+        $this->assertDatabaseHas('sch_wips', [
+            'schwip_id' => $newHeader->wip_id,
+            'wip_code' => 'WIP-001',
+            'meter' => '960.000',
+            'actual' => '38.000',
+            'keterangan' => 'Diperbarui',
+        ]);
+        $this->assertDatabaseHas('sch_wips', ['id' => $removedItem->id]);
         $this->assertSame(2, $newHeader->items()->count());
         $this->assertDatabaseHas('sch_wips', [
-            'schwip_id' => 'wip-261014',
+            'schwip_id' => $newHeader->wip_id,
             'wip_code' => 'WIP-001',
             'meter' => '480.000',
             'keterangan' => 'Baris baru',
         ]);
-        $this->assertDatabaseMissing('sch_wip_headers', ['wip_id' => 'wip-261013']);
+        $this->assertDatabaseHas('sch_wip_headers', ['wip_id' => 'wip-261013']);
     }
 
     public function test_edit_schedule_can_append_a_trial_row_without_an_existing_id(): void
@@ -1206,6 +1593,7 @@ class SchWipScheduleTest extends TestCase
         app(SchWipController::class)->updateSchedule(
             Request::create('/sch-wip/schedule/'.$header->wip_id, 'PUT', [
                 'schedule_date' => '2026-10-13',
+                'shift' => 'Shift 1',
                 'items' => [
                     [
                         'id' => $regularItem->id,
@@ -1214,6 +1602,7 @@ class SchWipScheduleTest extends TestCase
                         'roll' => '2',
                     ],
                     [
+                        'id' => '',
                         'wip_type' => 'TRIAL',
                         'wip_code' => 'ignored',
                         'foam_code' => ' trial-foam ',
@@ -1225,9 +1614,13 @@ class SchWipScheduleTest extends TestCase
             $header,
         );
 
-        $this->assertSame(2, $header->items()->count());
+        $shiftHeader = SchWipHeader::query()
+            ->whereDate('schedule_date', '2026-10-13')
+            ->where('shift', 'Shift 1')
+            ->firstOrFail();
+        $this->assertSame(2, $shiftHeader->items()->count());
         $this->assertDatabaseHas('sch_wips', [
-            'schwip_id' => $header->wip_id,
+            'schwip_id' => $shiftHeader->wip_id,
             'wip_type' => 'TRIAL',
             'wip_code' => 'TRIAL',
             'foam_code' => 'TRIAL-FOAM',
@@ -1239,7 +1632,7 @@ class SchWipScheduleTest extends TestCase
     public function test_export_contains_schedule_details_and_reuses_wip_id_qr(): void
     {
         $header = SchWipHeader::create(['schedule_date' => '2099-01-01']);
-        $header->items()->create([
+        $exportItem = $header->items()->create([
             'wip_code' => 'WIP-EXPORT',
             'foam_code' => 'QRRFBL24014503.2',
             'type_foam' => 'RF-BL',
@@ -1251,10 +1644,14 @@ class SchWipScheduleTest extends TestCase
             'scrim_width' => '1500',
             'wip_ft' => 'FT-01',
             'roll' => 2,
+            'roll_alt' => 1,
+            'foam_alt' => 'FOAM-ALT',
+            'qty_foam_alt' => '120',
             'meter' => 20.5,
             'actual' => 18,
             'keterangan' => 'Join kain',
         ]);
+        $exportItem->forceFill(['actual_roll' => 1, 'actual_roll_alt' => 1])->save();
 
         $qrPath = storage_path('app/qr/'.$header->wip_id.'.png');
         $tempPath = tempnam(sys_get_temp_dir(), 'sch-wip-export-');
@@ -1273,26 +1670,34 @@ class SchWipScheduleTest extends TestCase
             $spreadsheet = IOFactory::load($tempPath);
             $sheet = $spreadsheet->getActiveSheet();
             $this->assertSame('PT Inoac Polytechno Indonesia', $sheet->getCell('A1')->getValue());
-            $this->assertSame('ID Jadwal: wip-990101 | Tipe WIP ditentukan per baris', $sheet->getCell('A2')->getValue());
+            $this->assertSame('ID Jadwal: wip-990101 | Revisi 0 | Tanpa shift (jadwal lama) | Tipe WIP ditentukan per baris', $sheet->getCell('A2')->getValue());
             $this->assertSame('Tanggal: Kamis, 01 Januari 2099', $sheet->getCell('A3')->getValue());
             $this->assertSame('Tipe', $sheet->getCell('B6')->getValue());
             $this->assertSame('WIP Code', $sheet->getCell('C6')->getValue());
             $this->assertSame('Foam Alt', $sheet->getCell('E6')->getValue());
-            $this->assertSame('Status', $sheet->getCell('R6')->getValue());
-            $this->assertSame('Stok', $sheet->getCell('S6')->getValue());
-            $this->assertSame('Stok Scrim', $sheet->getCell('T6')->getValue());
+            $this->assertSame('Qty Foam Alt', $sheet->getCell('H6')->getValue());
+            $this->assertSame('Roll Alt', $sheet->getCell('P6')->getValue());
+            $this->assertSame('Roll Utama', $sheet->getCell('Q6')->getValue());
+            $this->assertSame('Status', $sheet->getCell('U6')->getValue());
+            $this->assertSame('Stok', $sheet->getCell('V6')->getValue());
+            $this->assertSame('Stok Scrim', $sheet->getCell('W6')->getValue());
             $this->assertSame('REGULAR', $sheet->getCell('B7')->getValue());
             $this->assertSame('WIP-EXPORT', $sheet->getCell('C7')->getValue());
-            $this->assertSame('Sedang jalan', $sheet->getCell('R7')->getValue());
-            $this->assertSame('Belum ada stok', $sheet->getCell('S7')->getValue());
-            $this->assertSame('Belum ada stok', $sheet->getCell('T7')->getValue());
-            $this->assertSame(20.5, $sheet->getCell('O7')->getValue());
-            $this->assertNull($sheet->getCell('P7')->getValue());
+            $this->assertSame('FOAM-ALT', $sheet->getCell('E7')->getValue());
+            $this->assertSame('120', (string) $sheet->getCell('H7')->getValue());
+            $this->assertSame('Sedang jalan', $sheet->getCell('U7')->getValue());
+            $this->assertSame('Belum ada stok', $sheet->getCell('V7')->getValue());
+            $this->assertSame('Belum ada stok', $sheet->getCell('W7')->getValue());
+            $this->assertSame(2, $sheet->getCell('O7')->getValue());
+            $this->assertSame(1, $sheet->getCell('P7')->getValue());
+            $this->assertSame(1, $sheet->getCell('Q7')->getValue());
+            $this->assertSame(20.5, $sheet->getCell('R7')->getValue());
+            $this->assertNull($sheet->getCell('S7')->getValue());
             $this->assertSame(PageSetup::ORIENTATION_LANDSCAPE, $sheet->getPageSetup()->getOrientation());
             $this->assertTrue(file_exists($qrPath));
             $this->assertSame('image/png', mime_content_type($qrPath));
             $this->assertCount(1, $sheet->getDrawingCollection());
-            $this->assertSame('U1', $sheet->getDrawingCollection()[0]->getCoordinates());
+            $this->assertSame('X1', $sheet->getDrawingCollection()[0]->getCoordinates());
             $this->assertSame(110, $sheet->getDrawingCollection()[0]->getHeight());
 
             touch($qrPath, time() - 30);
@@ -1314,6 +1719,12 @@ class SchWipScheduleTest extends TestCase
         }
     }
 
+    public function test_schedule_wip_import_route_is_removed(): void
+    {
+        $this->assertNull(app('router')->getRoutes()->getByName('sch-wip.import'));
+        $this->assertFalse(method_exists(SchWipController::class, 'import'));
+    }
+
     public function test_pdf_export_streams_the_selected_schedule_inline(): void
     {
         $this->withoutMiddleware([
@@ -1327,6 +1738,29 @@ class SchWipScheduleTest extends TestCase
             'roll' => 2,
             'meter' => 12.5,
         ]);
+        $reportHtml = view('pdf.reports.sch-wip', [
+            'header' => $header->load('items'),
+            'qrCode' => 'data:image/png;base64,',
+            'stockIndicators' => [],
+            'summary' => ['Jumlah WIP' => 1, 'Total roll' => 2, 'Total meter' => 12.5],
+            'title' => 'Schedule WIP Test',
+            'period' => '13/10/2026',
+            'printedAt' => now(),
+            'printedBy' => 'Test',
+            'activeFilters' => [],
+        ])->render();
+        preg_match('/<table class="report-table">.*?<thead>.*?<tr>(.*?)<\/tr>/s', $reportHtml, $headerRow);
+        preg_match_all('/<th\b[^>]*>(.*?)<\/th>/s', $headerRow[1] ?? '', $headerMatches);
+        $pdfHeaders = array_map(
+            fn (string $value): string => trim(strip_tags($value)),
+            $headerMatches[1] ?? [],
+        );
+        $this->assertSame([
+            'No', 'Tipe', 'WIP Code', 'Foam Code', 'Foam Alt', 'Type Foam', 'Qty Foam',
+            'Qty Foam Alt', 'Width', 'Thickness', 'Scrim', 'Scrim Width', 'Scrim Code', 'FT',
+            'Roll', 'Roll Alt', 'Roll Utama', 'Meter', 'Aktual', 'Keterangan', 'Status', 'Stok',
+            'Stok Scrim',
+        ], $pdfHeaders);
 
         $response = $this->get(parse_url(route('sch-wip.pdf', $header), PHP_URL_PATH));
 
@@ -1344,6 +1778,7 @@ class SchWipScheduleTest extends TestCase
         );
         $request = Request::create('/sch-wip', 'POST', [
             'schedule_date' => '2026-10-13',
+            'shift' => 'Shift 1',
             'items' => [
                 ['wip_type' => 'REGULAR', 'wip_code' => 'WIP-001', 'roll' => '2'],
                 ['wip_type' => 'REGULAR', 'wip_code' => 'WIP-001', 'roll' => '1', 'keterangan' => 'force-failure'],
@@ -1381,6 +1816,7 @@ class SchWipScheduleTest extends TestCase
         $response = app(SchWipController::class)->update(
             Request::create('/sch-wip/'.$item->id, 'PUT', [
                 'schedule_date' => '2026-10-13',
+                'shift' => 'Shift 1',
                 'wip_type' => 'REGULAR',
                 'wip_code' => 'WIP-001',
                 'roll' => '3',
@@ -1395,19 +1831,26 @@ class SchWipScheduleTest extends TestCase
         $this->assertSame(route('sch-wip.index'), $response->getTargetUrl());
         $this->assertNull(session('success'));
         $this->assertCount(1, session('stockWarning.items'));
-        $this->assertSame(1, SchWipHeader::count());
-        $this->assertSame('2026-10-13', $item->fresh()->header->schedule_date->toDateString());
-        $this->assertSame('QRRFBL24014503.2', $item->fresh()->foam_code);
-        $this->assertSame('28.500', $item->fresh()->actual);
-        $this->assertSame('Aktual kurang karena material terlambat', $item->fresh()->keterangan);
-        $this->assertSame('2026-10-12 08:00:00', $item->fresh()->start->toDateTimeString());
-        $this->assertSame('SET-1', $item->fresh()->no_setting);
+        $this->assertSame(2, SchWipHeader::count());
+        $this->assertSame('2026-10-12', $item->fresh()->header->schedule_date->toDateString());
+        $this->assertSame('WIP-001', $item->fresh()->wip_code);
+        $revisedItem = SchWipHeader::query()
+            ->whereDate('schedule_date', '2026-10-13')
+            ->firstOrFail()
+            ->items()
+            ->sole();
+        $this->assertSame('QRRFBL24014503.2', $revisedItem->foam_code);
+        $this->assertSame('28.500', $revisedItem->actual);
+        $this->assertSame('Aktual kurang karena material terlambat', $revisedItem->keterangan);
+        $this->assertSame('2026-10-12 08:00:00', $revisedItem->start->toDateTimeString());
+        $this->assertSame('SET-1', $revisedItem->no_setting);
     }
 
     private function createItemMaster(?string $scrimCode = null): void
     {
         ItemMaster::create([
             'id_barang' => 12345,
+            'fabric_code' => 'FABRIC-123',
             'wip_code' => 'WIP-001',
             'foam_code' => 'QRRFBL24014503.2',
             'scrim_code' => $scrimCode,

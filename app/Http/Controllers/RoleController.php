@@ -237,6 +237,11 @@ class RoleController extends Controller
                 'sch-wip.delete',
             ],
 
+            'Schedule Join WIP' => [
+                'sch-join-wip.view',
+                'sch-join-wip.export',
+            ],
+
             'Production Schedule' => [
                 'sch-prod.view',
                 'sch-prod.create',
@@ -262,6 +267,13 @@ class RoleController extends Controller
                 'scrim-receiving.delete',
                 'scrim-receiving.export',
             ],
+            'Fabric Receiving' => [
+                'fabric-receiving.view',
+                'fabric-receiving.create',
+                'fabric-receiving.edit',
+                'fabric-receiving.delete',
+                'fabric-receiving.export',
+            ],
             'Downtime' => [
                 'downtime.view',
                 'downtime.create',
@@ -284,6 +296,15 @@ class RoleController extends Controller
                 'warehouse-scrim.view',
                 'warehouse-scrim.update',
                 'warehouse-scrim.export',
+            ],
+            'Warehouse Fabric' => [
+                'warehouse-fabric.view',
+                'warehouse-fabric.update',
+                'warehouse-fabric.export',
+            ],
+            'Warehouse Fabric Summary' => [
+                'warehouse-fabric-summary.view',
+                'warehouse-fabric-summary.export',
             ],
             'Warehouse Scrim Summary' => [
                 'warehouse-scrim-summary.view',

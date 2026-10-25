@@ -1,16 +1,29 @@
 @extends('layouts.app')
 
-@section('title', (isset($header) ? 'Edit Jadwal WIP' : 'Buat Jadwal WIP').' | Asakai Flame Laminate')
+@section('title', (isset($header) ? 'Buat Revisi Jadwal WIP' : 'Buat Jadwal WIP').' | Asakai Flame Laminate')
 
 @section('content')
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-    <div>
+    <div class="sm:col-span-3">
         <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">
-            {{ isset($header) ? 'Edit Jadwal WIP' : 'Buat Jadwal WIP' }}
+            {{ isset($header) ? 'Buat Revisi Jadwal WIP' : 'Buat Jadwal WIP' }}
         </h2>
         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            {{ isset($header) ? 'Ubah tanggal dan baris WIP dalam jadwal ini.' : 'Pilih tanggal lalu tambahkan beberapa WIP sekaligus.' }}
+            {{ isset($header) ? 'Revisi disimpan sebagai riwayat baru tanpa mengubah revisi sebelumnya.' : 'Pilih
+            tanggal dan shift, lalu
+            tambahkan beberapa WIP sekaligus.' }}
         </p>
+        @if (isset($header))
+        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            Sumber revisi: {{ $header->wip_id }} (Revisi {{ $header->revisi }}). Revisi berikutnya dibuat otomatis saat
+            disimpan.
+        </p>
+        @if ($hasScheduleActivity ?? false)
+        <p class="mt-1 text-xs text-warning-700 dark:text-warning-400">
+            Jadwal memiliki aktivitas Join Foam atau stok WIP. Tanggal, shift, serta data utama baris aktif dikunci.
+        </p>
+        @endif
+        @endif
     </div>
     <a href="{{ route('sch-wip.index') }}"
         class="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">
@@ -18,7 +31,7 @@
     </a>
 </div>
 
-<div class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+<div class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
     <form method="POST"
         action="{{ isset($header) ? route('sch-wip.schedule.update', $header) : route('sch-wip.store') }}"
         id="schedule-form">
@@ -27,37 +40,74 @@
         @method('PUT')
         @endif
         <div class="space-y-5 p-5 sm:p-6">
-            @if (session('success'))
-            <div class="rounded-lg border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-400"
-                role="status">
-                {{ session('success') }}
+            @if ($errors->any())
+            <div class="rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400"
+                role="alert">
+                <p class="font-medium">Periksa kembali data Schedule WIP.</p>
+                @foreach ($errors->all() as $message)
+                <p class="mt-1">{{ $message }}</p>
+                @endforeach
             </div>
             @endif
 
-            <div class="max-w-sm">
-                <div>
-                    <label for="schedule_date"
-                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Tanggal Jadwal</label>
-                    <input id="schedule_date" name="schedule_date" type="date"
-                        value="{{ old('schedule_date', isset($header) ? $header->schedule_date->toDateString() : now()->toDateString()) }}" required
-                        class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                    @error('schedule_date')
-                    <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
-                    @enderror
+            <section
+                class="rounded-xl border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-900/40">
+                <h3 class="mb-4 text-sm font-semibold text-gray-800 dark:text-white/90">Informasi schedule</h3>
+                <div class="flex flex-wrap items-end gap-4">
+                    <div class="min-w-0 flex-1 basis-full sm:basis-64">
+                        <label for="schedule_date"
+                            class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Tanggal</label>
+                        <input id="schedule_date" name="schedule_date" type="date"
+                            value="{{ old('schedule_date', isset($header) ? $header->schedule_date->toDateString() : now()->toDateString()) }}"
+                            required @disabled($hasScheduleActivity ?? false)
+                            class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none focus:border-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                        @if ($hasScheduleActivity ?? false)
+                        <input type="hidden" name="schedule_date"
+                            value="{{ old('schedule_date', $header->schedule_date->toDateString()) }}">
+                        @endif
+                        @error('schedule_date')
+                        <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <div class="min-w-0 flex-1 basis-full sm:basis-64">
+                        <label for="shift"
+                            class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Shift</label>
+                        @php($selectedShift = old('shift', isset($header) ? ($header->shift ?? '') : ''))
+                        <select id="shift" name="shift" required @disabled($hasScheduleActivity ?? false)
+                            class="h-11 w-full rounded-lg border border-gray-300 bg-white px-4 text-sm text-gray-800 shadow-theme-xs outline-none focus:border-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                            @if ($selectedShift && !in_array($selectedShift, \App\Support\ScheduleShift::OPTIONS, true))
+                            <option value="" selected disabled>Shift lama: {{ $selectedShift }} — pilih Shift 1 atau
+                                Shift 2</option>
+                            @else
+                            @if (isset($header) && $selectedShift === '')
+                            <option value="" selected disabled>Tanpa shift (jadwal lama) — pilih Shift 1 atau Shift 2
+                            </option>
+                            @else
+                            <option value="" disabled @selected($selectedShift==='' )>Pilih shift</option>
+                            @endif
+                            @endif
+                            @foreach (\App\Support\ScheduleShift::OPTIONS as $shiftOption)
+                            <option value="{{ $shiftOption }}" @selected($selectedShift===$shiftOption)>{{ $shiftOption
+                                }}</option>
+                            @endforeach
+                        </select>
+                        @if ($hasScheduleActivity ?? false)
+                        <input type="hidden" name="shift" value="{{ old('shift', $header->shift) }}">
+                        @endif
+                        @error('shift')
+                        <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <button type="button" id="add-row"
+                        class="ml-auto inline-flex items-center gap-2 rounded-lg border border-brand-500 px-4 py-2 text-sm font-medium text-brand-500 transition hover:bg-brand-50 dark:hover:bg-brand-500/10">
+                        <span aria-hidden="true">+</span> Tambah Baris
+                    </button>
                 </div>
-            </div>
+            </section>
 
-            @error('items')
-            <p class="text-sm text-error-500" role="alert">{{ $message }}</p>
-            @enderror
-            @foreach ($errors->getMessages() as $field => $messages)
-            @if (str_starts_with($field, 'items.') && $field !== 'items')
-            <p class="text-sm text-error-500" role="alert">{{ $messages[0] }}</p>
-            @endif
-            @endforeach
-
-            <div class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
-                <table class="schedule-wip-table w-full min-w-[1900px] text-left">
+            <div
+                class="custom-scrollbar overflow-x-auto rounded-xl border border-gray-200 bg-gray-50/70 dark:border-gray-800 dark:bg-gray-900/40">
+                <table class="schedule-wip-table w-full min-w-[2350px] text-left">
                     <thead class="bg-gray-50 dark:bg-gray-800/50">
                         <tr class="border-b border-gray-100 dark:border-gray-800">
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Tipe</th>
@@ -65,29 +115,26 @@
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Foam Code</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Foam Alt</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Type Foam</th>
-                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Qty Foam (Roll)</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Qty Foam (m)</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Width (mm)</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Thickness (mm)</th>
-                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Scrim</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Scrim Code</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Scrim</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Scrim Width</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">FT</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Roll</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Meter</th>
-                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Aktual</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Keterangan</th>
-                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Aksi</th>
+                            <th
+                                class="sticky right-0 z-10 bg-gray-50 px-3 py-3 text-xs font-medium text-gray-500 dark:bg-gray-800/50">
+                                Aksi</th>
                         </tr>
                     </thead>
                     <tbody id="rows" class="divide-y divide-gray-100 dark:divide-gray-800"></tbody>
                 </table>
             </div>
 
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <button type="button" id="add-row"
-                    class="inline-flex items-center gap-2 rounded-lg border border-brand-500 px-4 py-2 text-sm font-medium text-brand-500 transition hover:bg-brand-50 dark:hover:bg-brand-500/10">
-                    <span aria-hidden="true">+</span> Tambah Baris
-                </button>
+            <div class="flex justify-end">
                 <button type="submit"
                     class="inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-600">
                     {{ isset($header) ? 'Perbarui Jadwal' : 'Simpan Jadwal' }}
@@ -99,99 +146,111 @@
 
 <template id="row-template">
     <tr>
-        <td class="px-3 py-3 align-top">
-            <select class="in-type h-10 rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+        <td class="px-2 py-2 align-top">
+            <select style="width: 7rem"
+                class="in-type h-9 rounded-lg border border-gray-300 bg-white px-2 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
                 <option value="REGULAR">REGULAR</option>
                 <option value="TRIAL">TRIAL</option>
             </select>
             <input type="hidden" class="locked-type">
         </td>
-        <td class="px-3 py-3 align-top">
+        <td class="px-2 py-2 align-top">
             <input type="hidden" class="in-id">
+            <input type="hidden" class="locked-wip-code">
             <div class="flex items-center gap-1">
                 <input type="text"
-                    class="in-wip schedule-wip-input--wip h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:text-white/90"
-                    placeholder="WIP Code" autocomplete="off">
+                    class="in-wip h-9 w-16 shrink-0 rounded border border-gray-300 bg-transparent px-2 text-xs text-gray-800 dark:border-gray-700 dark:text-white/90"
+                    placeholder="WIP" autocomplete="off">
                 <button type="button"
-                    class="btn-wip-picker inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-600 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
+                    class="btn-wip-picker inline-flex h-9 w-9 shrink-0 items-center justify-center rounded border border-gray-300 bg-white text-gray-600 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
                     aria-label="Pilih WIP Code dari daftar">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.8" />
-                        <path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-                        <path d="M8 10.8h5.6M10.8 8v5.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                        <circle cx="10.8" cy="10.8" r="6.3" stroke="currentColor" stroke-width="1.8" />
+                        <path d="m15.5 15.5 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
                     </svg>
                 </button>
             </div>
         </td>
-        <td class="px-3 py-3"><input type="text"
-                class="f-foam_code schedule-wip-input--foam-code rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-                readonly>
+        <td class="px-2 py-2"><input type="text"
+                class="f-foam_code h-9 w-36 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                placeholder="Foam Code" readonly>
             <input type="hidden" class="locked-foam-code">
         </td>
-        <td class="px-3 py-3 align-top">
-            <label class="sr-only">Foam Alt</label>
-            <input type="text" maxlength="255"
-                class="f-foam_alt h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:text-white/90"
-                placeholder="Foam Alt">
+        <td class="px-2 py-2 align-top">
+            <label class="label-foam-alt sr-only" for="schedule-wip-foam-alt-template">Foam Alt</label>
+            <input id="schedule-wip-foam-alt-template" type="text" maxlength="255"
+                class=" f-foam_alt h-9 w-32 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                placeholder="Foam Alt" readonly>
             <input type="hidden" class="locked-foam-alt">
+            <input type="hidden" class="f-qty_foam_alt">
+            <input type="hidden" class="locked-qty-foam-alt">
             <p class="foam-alt-error mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
-        <td class="px-3 py-3"><input type="text"
-                class="f-type_foam schedule-wip-input--type-foam rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-                readonly></td>
-        <td class="px-3 py-3"><input type="text"
-                class="f-qty_foam schedule-wip-input--qty-foam rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-                readonly>
+        <td class="px-2 py-2"><input type="text"
+                class="f-type_foam h-9 w-24 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                placeholder="Type" readonly>
+            <input type="hidden" class="locked-type-foam">
+        </td>
+        <td class="px-2 py-2"><input type="text"
+                class="f-qty_foam h-9 w-16 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                placeholder="Qty" readonly>
             <input type="hidden" class="locked-qty-foam">
         </td>
-        <td class="px-3 py-3"><input type="text"
-                class="f-width schedule-wip-input--width rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-                readonly></td>
-        <td class="px-3 py-3"><input type="text"
-                class="f-thickness schedule-wip-input--thickness rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-                readonly></td>
-        <td class="px-3 py-3"><input type="text"
-                class="f-scrim schedule-wip-input--scrim rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-                readonly></td>
-        <td class="px-3 py-3 align-top">
+        <td class="px-2 py-2"><input type="text"
+                class="f-width h-9 w-16 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                placeholder="Width" readonly></td>
+        <td class="px-2 py-2"><input type="text"
+                class="f-thickness h-9 w-16 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                placeholder="Thickness" readonly></td>
+        <td class="px-2 py-2 align-top">
             <label class="sr-only">Scrim Code</label>
             <input type="text" maxlength="255" list="schedule-wip-scrim-code-options"
-                class="f-scrim_code schedule-wip-input--scrim-code h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:text-white/90"
-                placeholder="Scrim Code" autocomplete="off">
+                class="f-scrim_code h-9 w-36 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                placeholder="Scrim Code" autocomplete="off" readonly>
             <input type="hidden" class="locked-scrim-code">
             <p class="scrim-code-error mt-1.5 hidden text-xs text-error-500" role="alert"></p>
         </td>
-        <td class="px-3 py-3"><input type="text"
-                class="f-scrim_width schedule-wip-input--scrim-width rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-                readonly></td>
-        <td class="px-3 py-3"><input type="text"
-                class="f-wip_ft schedule-wip-input--wip-ft rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-                readonly></td>
-        <td class="px-3 py-3"><input type="number" min="0" step="1"
-                class="in-roll schedule-wip-input--roll h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:text-white/90"
-                placeholder="Roll"></td>
-        <td class="px-3 py-3"><input type="number" min="0" step="any"
-                class="in-meter schedule-wip-input--meter h-10 cursor-not-allowed rounded-lg border border-gray-300 bg-gray-100 px-3 text-sm text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-                placeholder="Otomatis dari Qty × Roll" readonly></td>
-        <td class="px-3 py-3"><input type="number" min="0" step="any"
-                class="in-actual schedule-wip-input--actual h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:text-white/90"
-                placeholder="Aktual"></td>
-        <td class="px-3 py-3"><input type="text"
-                class="in-keterangan schedule-wip-input--keterangan h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:text-white/90"
-                placeholder="Keterangan"></td>
-        <td class="px-3 py-3 align-top">
+        <td class="px-2 py-2"><input type="text"
+                class="f-scrim h-9 w-24 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                placeholder="Scrim" readonly></td>
+        <td class="px-2 py-2"><input type="text"
+                class="f-scrim_width h-9 w-16 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                placeholder="S Width" readonly></td>
+        <td class="px-2 py-2"><input type="text"
+                class="f-wip_ft h-9 w-16 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                placeholder="WIP FT" readonly></td>
+        <td class="px-2 py-2">
+            <label class="label-roll sr-only" for="schedule-wip-roll-template">Roll</label>
+            <input id="schedule-wip-roll-template" type="number" min="0" step="1"
+                class="in-roll h-9 w-16 rounded border border-gray-300 bg-transparent px-2 text-xs text-gray-800 dark:border-gray-700 dark:text-white/90"
+                placeholder="Roll">
+            <input type="hidden" class="in-roll_alt">
+        </td>
+        <td class="px-2 py-2 align-top">
+            <label class="label-meter sr-only" for="schedule-wip-meter-template">Meter</label>
+            <input id="schedule-wip-meter-template" type="number" min="0" step="any"
+                class="in-meter h-9 w-16 rounded border border-gray-300 bg-transparent px-2 text-xs text-gray-800 dark:border-gray-700 dark:text-white/90"
+                placeholder="Meter">
+            <p class="meter-error hidden text-xs text-error-500" role="alert"></p>
+        </td>
+        <td class="px-2 py-2"><input type="text"
+                class="in-keterangan h-9 w-48 rounded border border-gray-300 bg-transparent px-2 text-xs text-gray-800 dark:border-gray-700 dark:text-white/90"
+                placeholder="Keterangan">
+            <input type="hidden" class="in-actual">
+        </td>
+        <td class="sticky right-0 bg-white px-2 py-2 align-top dark:bg-gray-900">
             <button type="button"
-                class="btn-remove bg-error-500 shadow-theme-xs hover:bg-error-600 inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-white transition">
+                class="btn-remove inline-flex items-center gap-2 rounded-lg border border-error-300 px-3 py-2 text-xs text-error-600 transition hover:bg-error-50 dark:border-error-500/40 dark:text-error-400 dark:hover:bg-error-500/10">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path
                         d="M14.7223 12.7585C14.7426 12.3448 14.4237 11.9929 14.01 11.9726C13.5963 11.9522 13.2444 12.2711 13.2241 12.6848L12.9999 17.2415C12.9796 17.6552 13.2985 18.0071 13.7122 18.0274C14.1259 18.0478 14.4778 17.7289 14.4981 17.3152L14.7223 12.7585Z"
-                        fill="#ffffff" />
+                        fill="currentColor" />
                     <path
                         d="M9.98802 11.9726C9.5743 11.9929 9.25542 12.3448 9.27577 12.7585L9.49993 17.3152C9.52028 17.7289 9.87216 18.0478 10.2859 18.0274C10.6996 18.0071 11.0185 17.6552 10.9981 17.2415L10.774 12.6848C10.7536 12.2711 10.4017 11.9522 9.98802 11.9726Z"
-                        fill="#ffffff" />
+                        fill="currentColor" />
                     <path fill-rule="evenodd" clip-rule="evenodd"
                         d="M10.249 2C9.00638 2 7.99902 3.00736 7.99902 4.25V5H5.5C4.25736 5 3.25 6.00736 3.25 7.25C3.25 8.28958 3.95503 9.16449 4.91303 9.42267L5.54076 19.8848C5.61205 21.0729 6.59642 22 7.78672 22H16.2113C17.4016 22 18.386 21.0729 18.4573 19.8848L19.085 9.42267C20.043 9.16449 20.748 8.28958 20.748 7.25C20.748 6.00736 19.7407 5 18.498 5H15.999V4.25C15.999 3.00736 14.9917 2 13.749 2H10.249ZM14.499 5V4.25C14.499 3.83579 14.1632 3.5 13.749 3.5H10.249C9.83481 3.5 9.49902 3.83579 9.49902 4.25V5H14.499ZM5.5 6.5C5.08579 6.5 4.75 6.83579 4.75 7.25C4.75 7.66421 5.08579 8 5.5 8H18.498C18.9123 8 19.248 7.66421 19.248 7.25C19.248 6.83579 18.9123 6.5 18.498 6.5H5.5ZM6.42037 9.5H17.5777L16.96 19.7949C16.9362 20.191 16.6081 20.5 16.2113 20.5H7.78672C7.38995 20.5 7.06183 20.191 7.03807 19.7949L6.42037 9.5Z"
-                        fill="#ffffff" />
+                        fill="currentColor" />
                 </svg>
             </button>
         </td>
@@ -199,43 +258,26 @@
 </template>
 <datalist id="schedule-wip-scrim-code-options"></datalist>
 
-<div id="wip-picker-modal"
-    class="wip-picker-overlay fixed inset-0 hidden items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6"
-    style="z-index: 1000000;"
-    role="dialog" aria-modal="true" aria-labelledby="wip-picker-title">
-    <div class="relative my-auto flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900"
-        style="max-width: min(100%, 64rem);">
-        <div class="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
-            <div>
-                <h2 id="wip-picker-title" class="text-lg font-semibold text-gray-800 dark:text-white/90">Daftar WIP</h2>
-                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Pilih WIP Code untuk baris jadwal ini.</p>
-            </div>
-            <button type="button" class="btn-close-wip-picker flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-white" aria-label="Tutup daftar WIP">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-                </svg>
-            </button>
-        </div>
-        <div class="min-h-0 flex-1 overflow-auto px-5 py-5 sm:px-6">
-            <p id="wip-picker-error" class="mb-3 hidden text-sm text-error-500" role="alert"></p>
-            <div class="wip-picker-table-wrap overflow-x-auto">
-                <table id="wip-picker-table" class="display w-full text-left"
-                    data-wip-list-url="{{ route('item-masters.wip-list') }}">
-                    <thead>
-                        <tr>
-                            <th>WIP Code</th>
-                            <th>Foam Code</th>
-                            <th>Foam Alt</th>
-                            <th>Foam</th>
-                            <th>Aksi</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
-            </div>
-        </div>
+<x-schedule-picker-modal modal-id="wip-picker-modal" title-id="wip-picker-title" title="Daftar WIP"
+    subtitle="Pilih WIP Code untuk baris jadwal ini." error-id="wip-picker-error" error-message=""
+    close-button-class="btn-close-wip-picker" panel-class="max-w-5xl"
+    panel-style="max-width: min(64rem, calc(100vw - 2rem));">
+    <div class="wip-picker-table-wrap overflow-x-auto">
+        <table id="wip-picker-table" class="display w-full text-left"
+            data-wip-list-url="{{ route('item-masters.wip-list') }}">
+            <thead>
+                <tr>
+                    <th>WIP Code</th>
+                    <th>Foam Code</th>
+                    <th>Foam Alt</th>
+                    <th>Foam</th>
+                    <th>Aksi</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
     </div>
-</div>
+</x-schedule-picker-modal>
 
 <script>
     (() => {
@@ -244,8 +286,8 @@
     const pickerModal = document.getElementById('wip-picker-modal');
     const pickerTable = document.getElementById('wip-picker-table');
     document.body.appendChild(pickerModal);
-    const sidebar = document.querySelector('.sidebar');
     const oldItems = @json(old('items', $rowItems ?? []));
+    const activityById = @json($activityById ?? []);
     const validationErrors = @json($errors->getMessages());
     const itemMasterUrl = @json(route('item-masters.show', ['wipCode' => '__WIP_CODE__']));
     const scrimSearchUrl = @json(route('sch-wip.scrim-search'));
@@ -254,30 +296,6 @@
     let scrimSearchVersion = 0;
     let activeWipInput = null;
     let nextIndex = 0;
-
-    function updatePickerPosition() {
-        const desktopLayout = window.matchMedia('(min-width: 1280px)').matches;
-        const fullscreen = Boolean(
-            document.fullscreenElement
-            || document.webkitFullscreenElement
-            || document.documentElement.classList.contains('fs-mode')
-        );
-        const sidebarVisible = sidebar
-            && getComputedStyle(sidebar).display !== 'none'
-            && sidebar.getBoundingClientRect().right > 0;
-        const leftOffset = desktopLayout && !fullscreen && sidebarVisible
-            ? sidebar.getBoundingClientRect().right
-            : 0;
-
-        pickerModal.style.setProperty('--wip-picker-left-offset', `${leftOffset}px`);
-    }
-
-    window.addEventListener('resize', updatePickerPosition);
-    document.addEventListener('fullscreenchange', updatePickerPosition);
-    document.addEventListener('webkitfullscreenchange', updatePickerPosition);
-    if (sidebar && 'ResizeObserver' in window) {
-        new ResizeObserver(updatePickerPosition).observe(sidebar);
-    }
 
     function clearRow(tr) {
         tr.querySelectorAll('[class*="f-"]').forEach((field) => {
@@ -289,19 +307,31 @@
         clearRow(tr);
         tr.querySelector('.in-wip').value = '';
         tr.querySelector('.in-roll').value = '';
+        tr.querySelector('.in-roll_alt').value = '0';
         tr.querySelector('.in-meter').value = '';
         tr.querySelector('.in-actual').value = '';
         tr.querySelector('.in-keterangan').value = '';
     }
 
-    function updatePlannedMeter(tr) {
-        const qty = Number(tr.querySelector('.f-qty_foam').value);
-        const roll = Number(tr.querySelector('.in-roll').value);
-        const meter = tr.querySelector('.in-meter');
+    function updateRegularMeter(tr) {
+        const rollInput = tr.querySelector('.in-roll');
+        const meterInput = tr.querySelector('.in-meter');
+        const isTrial = tr.querySelector('.in-type').value === 'TRIAL';
 
-        meter.value = Number.isFinite(qty) && qty > 0 && Number.isFinite(roll)
-            && tr.querySelector('.in-roll').value !== ''
-            ? String(qty * roll)
+        meterInput.readOnly = !isTrial;
+        meterInput.classList.toggle('bg-gray-50', !isTrial);
+        meterInput.classList.toggle('dark:bg-gray-800', !isTrial);
+        meterInput.classList.toggle('bg-transparent', isTrial);
+        if (isTrial) {
+            return;
+        }
+
+        const quantityValue = tr.querySelector('.f-qty_foam').value.trim();
+        const quantity = Number(quantityValue);
+        const rolls = Number(rollInput.value);
+        meterInput.value = quantityValue !== '' && rollInput.value !== ''
+            && Number.isFinite(quantity) && Number.isFinite(rolls)
+            ? String(quantity * rolls)
             : '';
     }
 
@@ -314,6 +344,7 @@
         input.setCustomValidity('');
         input.removeAttribute('title');
         clearRow(tr);
+        tr.querySelector('.in-meter').value = '';
 
         if (!code) {
             return;
@@ -347,7 +378,7 @@
                 .forEach((field) => {
                     tr.querySelector(`.f-${field}`).value = data[field] ?? '';
                 });
-            updatePlannedMeter(tr);
+            updateRegularMeter(tr);
         } catch (error) {
             if (input.value.trim() === code) {
                 const errorMessage = error.message || 'Gagal mengambil detail item master.';
@@ -363,7 +394,16 @@
         const tr = fragment.querySelector('tr');
         const rowType = values.wip_type === 'TRIAL' ? 'TRIAL' : 'REGULAR';
         const hasScans = Boolean(values.has_scans);
-        const hasActivity = hasScans || Boolean(values.has_trial_usages);
+        const hasActivity = values.has_activity ?? (hasScans || Boolean(values.has_trial_usages));
+        [
+            ['.f-foam_alt', '.label-foam-alt', 'foam-alt'],
+            ['.in-roll', '.label-roll', 'roll'],
+            ['.in-meter', '.label-meter', 'meter'],
+        ].forEach(([inputSelector, labelSelector, field]) => {
+            const id = `schedule-wip-${field}-${index}`;
+            tr.querySelector(inputSelector).id = id;
+            tr.querySelector(labelSelector).htmlFor = id;
+        });
 
         tr.querySelector('.in-id').name = `items[${index}][id]`;
         tr.querySelector('.in-type').value = rowType;
@@ -374,6 +414,8 @@
         tr.querySelector('.locked-foam-code').name = `items[${index}][foam_code]`;
         tr.querySelector('.f-foam_alt').name = `items[${index}][foam_alt]`;
         tr.querySelector('.locked-foam-alt').name = `items[${index}][foam_alt]`;
+        tr.querySelector('.f-qty_foam_alt').name = `items[${index}][qty_foam_alt]`;
+        tr.querySelector('.locked-qty-foam-alt').name = `items[${index}][qty_foam_alt]`;
         tr.querySelector('.f-type_foam').name = `items[${index}][type_foam]`;
         tr.querySelector('.f-qty_foam').name = `items[${index}][qty_foam]`;
         tr.querySelector('.locked-qty-foam').name = `items[${index}][qty_foam]`;
@@ -385,17 +427,20 @@
         tr.querySelector('.f-scrim_width').name = `items[${index}][scrim_width]`;
         tr.querySelector('.f-wip_ft').name = `items[${index}][wip_ft]`;
         tr.querySelector('.in-roll').name = `items[${index}][roll]`;
+        tr.querySelector('.in-roll_alt').name = `items[${index}][roll_alt]`;
         tr.querySelector('.in-meter').name = `items[${index}][meter]`;
         tr.querySelector('.in-actual').name = `items[${index}][actual]`;
         tr.querySelector('.in-keterangan').name = `items[${index}][keterangan]`;
         tr.querySelector('.in-id').value = values.id ?? '';
         tr.querySelector('.in-wip').value = values.wip_code ?? '';
         tr.querySelector('.in-roll').value = values.roll ?? '';
+        tr.querySelector('.in-roll_alt').value = values.roll_alt ?? 0;
         tr.querySelector('.in-meter').value = values.meter == null ? '' : String(Number(values.meter));
         tr.querySelector('.in-actual').value = values.actual ?? '';
         tr.querySelector('.in-keterangan').value = values.keterangan ?? '';
         tr.querySelector('.f-foam_code').value = values.foam_code ?? '';
         tr.querySelector('.f-foam_alt').value = values.foam_alt ?? '';
+        tr.querySelector('.f-qty_foam_alt').value = values.qty_foam_alt ?? '';
         tr.querySelector('.f-type_foam').value = values.type_foam ?? '';
         tr.querySelector('.f-qty_foam').value = values.qty_foam ?? '';
         tr.querySelector('.f-width').value = values.width ?? '';
@@ -423,7 +468,17 @@
         rows.appendChild(fragment);
         const addedRow = rows.lastElementChild;
         applyRowType(addedRow);
+        updateRegularMeter(addedRow);
         if (hasActivity) {
+            const wipInput = addedRow.querySelector('.in-wip');
+            wipInput.disabled = true;
+            addedRow.querySelector('.locked-wip-code').name = `items[${index}][wip_code]`;
+            addedRow.querySelector('.locked-wip-code').value = wipInput.value;
+            addedRow.querySelector('.locked-wip-code').disabled = false;
+            addedRow.querySelector('.btn-wip-picker').disabled = true;
+            addedRow.querySelector('.btn-wip-picker').title = 'WIP Code tidak dapat diubah karena baris ini memiliki aktivitas.';
+            addedRow.querySelector('.btn-remove').disabled = true;
+            addedRow.querySelector('.btn-remove').title = 'Baris dengan aktivitas tidak dapat dihapus.';
             const typeInput = addedRow.querySelector('.in-type');
             typeInput.disabled = true;
             addedRow.querySelector('.locked-type').value = rowType;
@@ -440,15 +495,21 @@
             qtyInput.disabled = true;
             addedRow.querySelector('.locked-qty-foam').value = qtyInput.value;
             addedRow.querySelector('.locked-qty-foam').disabled = false;
+            const qtyFoamAltInput = addedRow.querySelector('.f-qty_foam_alt');
+            qtyFoamAltInput.disabled = true;
+            addedRow.querySelector('.locked-qty-foam-alt').value = qtyFoamAltInput.value;
+            addedRow.querySelector('.locked-qty-foam-alt').disabled = false;
             const scrimCodeInput = addedRow.querySelector('.f-scrim_code');
             scrimCodeInput.disabled = true;
             addedRow.querySelector('.locked-scrim-code').value = scrimCodeInput.value;
             addedRow.querySelector('.locked-scrim-code').disabled = false;
         } else {
+            addedRow.querySelector('.locked-wip-code').disabled = true;
             addedRow.querySelector('.locked-type').disabled = true;
             addedRow.querySelector('.locked-foam-code').disabled = true;
             addedRow.querySelector('.locked-foam-alt').disabled = true;
             addedRow.querySelector('.locked-qty-foam').disabled = true;
+            addedRow.querySelector('.locked-qty-foam-alt').disabled = true;
             addedRow.querySelector('.locked-scrim-code').disabled = true;
         }
         if (rowType === 'TRIAL') {
@@ -468,6 +529,7 @@
         const foamAlt = tr.querySelector('.f-foam_alt');
         const typeFoam = tr.querySelector('.f-type_foam');
         const qtyFoam = tr.querySelector('.f-qty_foam');
+        const qtyFoamAlt = tr.querySelector('.f-qty_foam_alt');
         const width = tr.querySelector('.f-width');
         const thickness = tr.querySelector('.f-thickness');
         const scrim = tr.querySelector('.f-scrim');
@@ -497,18 +559,16 @@
             tr.querySelector('.locked-foam-code').value = foamCode.value;
             tr.querySelector('.locked-foam-alt').value = foamAlt.value;
             tr.querySelector('.locked-qty-foam').value = qtyFoam.value;
+            tr.querySelector('.locked-qty-foam-alt').value = qtyFoamAlt.value;
             tr.querySelector('.locked-scrim-code').value = scrimCode.value;
         }
         scrimCode.disabled = tr.dataset.hasActivity === 'true';
         foamAlt.disabled = tr.dataset.hasActivity === 'true';
+        qtyFoamAlt.disabled = tr.dataset.hasActivity === 'true';
         roll.required = false;
         roll.min = '0';
         meter.required = isTrial;
-        meter.readOnly = !isTrial;
-        meter.classList.toggle('cursor-not-allowed', !isTrial);
-        meter.classList.toggle('bg-gray-100', !isTrial);
-        meter.classList.toggle('dark:bg-gray-800', !isTrial);
-        meter.classList.toggle('bg-transparent', isTrial);
+        updateRegularMeter(tr);
     }
 
     function rowHasValues(tr) {
@@ -517,7 +577,7 @@
             return true;
         }
 
-        return Array.from(tr.querySelectorAll('input:not(.in-id):not(.in-wip):not(.locked-type):not(.locked-foam-code):not(.locked-foam-alt)'))
+        return Array.from(tr.querySelectorAll('input:not(.in-id):not(.in-wip):not(.in-roll_alt):not(.in-actual):not(.locked-type):not(.locked-foam-code):not(.locked-foam-alt)'))
             .some((field) => field.value.trim() !== '');
     }
 
@@ -526,19 +586,53 @@
         addedRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         addedRow.querySelector('.in-wip').focus();
     });
-    rows.addEventListener('change', (event) => {
+    rows.addEventListener('change', async (event) => {
         if (event.target.matches('.in-type')) {
             const tr = event.target.closest('tr');
+            const typeInput = event.target;
             const previousType = tr.dataset.wipType;
-            if (rowHasValues(tr)
-                && !window.confirm('Mengganti tipe akan mengosongkan baris ini. Lanjutkan?')) {
-                event.target.value = previousType;
-                return;
+            if (rowHasValues(tr)) {
+                if (!window.Swal) {
+                    typeInput.value = previousType;
+                    console.error('SweetAlert2 tidak tersedia untuk konfirmasi perubahan tipe WIP.');
+                    return;
+                }
+                if (tr.dataset.typeChangePending === 'true') return;
+
+                tr.dataset.typeChangePending = 'true';
+                typeInput.disabled = true;
+                try {
+                    const result = await window.Swal.fire({
+                        icon: 'warning',
+                        title: 'Ganti tipe WIP?',
+                        text: 'Mengganti tipe akan mengosongkan baris ini. Lanjutkan?',
+                        showCancelButton: true,
+                        confirmButtonText: 'Ya, ganti tipe',
+                        cancelButtonText: 'Batal',
+                        confirmButtonColor: '#d92d20',
+                        cancelButtonColor: '#667085',
+                        reverseButtons: true,
+                        focusCancel: true,
+                        width: 'min(28rem, calc(100vw - 2rem))',
+                        customClass: { popup: 'delete-confirm-popup' },
+                    });
+                    if (!result.isConfirmed) {
+                        typeInput.value = previousType;
+                        return;
+                    }
+                } catch (error) {
+                    typeInput.value = previousType;
+                    console.error('Gagal menampilkan konfirmasi perubahan tipe WIP.', error);
+                    return;
+                } finally {
+                    delete tr.dataset.typeChangePending;
+                    typeInput.disabled = false;
+                }
             }
             resetRow(tr);
-            tr.dataset.wipType = event.target.value;
+            tr.dataset.wipType = typeInput.value;
             applyRowType(tr);
-            if (event.target.value === 'TRIAL') {
+            if (typeInput.value === 'TRIAL') {
                 tr.querySelector('.in-wip').value = 'TRIAL';
             }
             return;
@@ -548,9 +642,8 @@
         }
     });
     rows.addEventListener('input', (event) => {
-        if (event.target.matches('.in-roll')
-            && event.target.closest('tr').querySelector('.in-type').value === 'REGULAR') {
-            updatePlannedMeter(event.target.closest('tr'));
+        if (event.target.matches('.in-roll, .f-qty_foam')) {
+            updateRegularMeter(event.target.closest('tr'));
         }
         if (event.target.matches('.f-scrim_code')) {
             window.clearTimeout(scrimSearchTimer);
@@ -605,7 +698,6 @@
         const pickerButton = event.target.closest('.btn-wip-picker');
         if (pickerButton) {
             activeWipInput = pickerButton.closest('tr').querySelector('.in-wip');
-            updatePickerPosition();
             pickerModal.classList.remove('hidden');
             pickerModal.classList.add('flex');
             document.body.classList.add('overflow-hidden');
@@ -647,7 +739,7 @@
     });
 
     if (Array.isArray(oldItems) && oldItems.length) {
-        oldItems.forEach((item) => addRow(item));
+        oldItems.forEach((item) => addRow({ ...item, ...(activityById[item.id] || {}) }));
     } else {
         addRow();
     }

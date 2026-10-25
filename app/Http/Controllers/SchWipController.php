@@ -8,10 +8,14 @@ use App\Http\Requests\SchWipScheduleUpdateRequest;
 use App\Models\ItemMaster;
 use App\Models\SchWip;
 use App\Models\SchWipHeader;
+use App\Services\SchWipScheduleService;
 use App\Services\SchWipStockAvailabilityService;
 use App\Support\PdfReport;
+use App\Support\ScheduleShift;
+use App\Support\ScheduleQrCode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -23,12 +27,22 @@ class SchWipController extends Controller
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'contains_trial' => ['nullable', 'boolean'],
+            'show_archived' => ['nullable', 'boolean'],
         ]);
 
         $start = $request->input('start_date');
         $end = $request->input('end_date');
+        $showArchived = $request->boolean('show_archived');
 
         $headers = SchWipHeader::query()
+            ->when(
+                $showArchived,
+                fn ($query) => $query->whereNotNull('archived_at'),
+                fn ($query) => $query->whereNull('archived_at'),
+            )
+            ->whereRaw(
+                'revisi = (SELECT MAX(latest.revisi) FROM sch_wip_headers AS latest WHERE latest.schedule_date = sch_wip_headers.schedule_date AND COALESCE(latest.shift, \'\') = COALESCE(sch_wip_headers.shift, \'\') AND '.($showArchived ? 'latest.archived_at IS NOT NULL' : 'latest.archived_at IS NULL').')'
+            )
             ->with(['items' => fn ($query) => $query->orderBy('id')])
             ->withCount('items')
             ->withCount(['items as trial_items_count' => fn ($query) => $query->where('wip_type', SchWip::TYPE_TRIAL)])
@@ -44,6 +58,7 @@ class SchWipController extends Controller
                 fn ($query) => $query->where('wip_type', SchWip::TYPE_TRIAL),
             ))
             ->orderByDesc('schedule_date')
+            ->orderBy('shift')
             ->paginate(7)
             ->withQueryString();
 
@@ -59,7 +74,7 @@ class SchWipController extends Controller
             );
         }
 
-        return view('sch-wip.sch-wip', [
+        return view('sch-wip.index', [
             'headers' => $headers,
             'stockIndicators' => $stockAvailability['by_item'],
         ]);
@@ -89,6 +104,7 @@ class SchWipController extends Controller
         return $pdf->stream('pdf.reports.sch-wip', [
             'filters' => ['date' => $header->schedule_date->format('Y-m-d')],
             'header' => $header,
+            'qrCode' => ScheduleQrCode::dataUri((string) $header->wip_id),
             'stockIndicators' => $stockIndicators,
             'summary' => [
                 'Jumlah WIP' => $items->count(),
@@ -98,52 +114,113 @@ class SchWipController extends Controller
         ], 'Schedule WIP '.$header->wip_id);
     }
 
-    public function destroySchedule(SchWipHeader $header)
+    public function archiveSchedule(SchWipHeader $header)
     {
         DB::transaction(function () use ($header): void {
             $lockedHeader = SchWipHeader::query()->lockForUpdate()->findOrFail($header->wip_id);
-            foreach ($lockedHeader->items()->lockForUpdate()->get() as $item) {
-                $this->assertNoJoinActivity($item);
-            }
-            $lockedHeader->delete();
+            SchWipHeader::query()
+                ->whereDate('schedule_date', $lockedHeader->schedule_date->toDateString())
+                ->where('shift', $lockedHeader->shift)
+                ->whereNull('archived_at')
+                ->lockForUpdate()
+                ->update(['archived_at' => now()]);
         });
 
         return redirect()->route('sch-wip.index')
-            ->with('success', 'Jadwal WIP '.$header->wip_id.' berhasil dihapus.');
+            ->with('success', 'Jadwal WIP '.$header->wip_id.' berhasil diarsipkan. Riwayat dan data Warehouse WIP tetap tersimpan.');
+    }
+
+    public function restoreSchedule(SchWipHeader $header)
+    {
+        $restored = DB::transaction(function () use ($header): bool {
+            $lockedHeader = SchWipHeader::query()->lockForUpdate()->findOrFail($header->wip_id);
+            $headers = SchWipHeader::query()
+                ->whereDate('schedule_date', $lockedHeader->schedule_date->toDateString())
+                ->where('shift', $lockedHeader->shift)
+                ->lockForUpdate();
+
+            if ((clone $headers)->whereNull('archived_at')->exists()) {
+                return false;
+            }
+
+            (clone $headers)
+                ->whereNotNull('archived_at')
+                ->update(['archived_at' => null]);
+
+            return true;
+        });
+
+        if (! $restored) {
+            return redirect()->route('sch-wip.index')
+                ->with('error', 'Sudah ada jadwal aktif untuk tanggal dan shift ini. Arsipkan jadwal aktif terlebih dahulu sebelum memulihkan arsip.');
+        }
+
+        return redirect()->route('sch-wip.index')
+            ->with('success', 'Jadwal WIP '.$header->wip_id.' berhasil dipulihkan dari arsip.');
     }
 
     public function create()
     {
-        return view('sch-wip.sch-wip-create', ['initialItems' => []]);
+        return view('sch-wip.form', [
+            'initialItems' => [],
+            'activityById' => [],
+        ]);
     }
 
     public function editSchedule(SchWipHeader $header)
     {
+        if ($header->archived_at !== null) {
+            return redirect()->route('sch-wip.index')
+                ->with('error', 'Jadwal yang diarsipkan harus dipulihkan sebelum dapat direvisi.');
+        }
+
         $header->load(['items' => fn ($query) => $query->orderBy('id')]);
 
-        $rowItems = $header->items->map(fn (SchWip $item): array => [
-            'id' => $item->id,
-            'wip_type' => $item->wip_type,
-            'wip_code' => $item->wip_code,
-            'foam_code' => $item->foam_code,
-            'foam_alt' => $item->foam_alt,
-            'type_foam' => $item->type_foam,
-            'qty_foam' => $item->qty_foam,
-            'width' => $item->width,
-            'thickness' => $item->thickness,
-            'scrim' => $item->scrim,
-            'scrim_code' => $item->scrim_code,
-            'scrim_width' => $item->scrim_width,
-            'wip_ft' => $item->wip_ft,
-            'roll' => $item->roll,
-            'meter' => $item->meter,
-            'actual' => $item->actual,
-            'keterangan' => $item->keterangan,
-            'has_scans' => $item->scans()->exists(),
-            'has_trial_usages' => $item->trialUsages()->exists(),
+        $rowItems = $header->items->map(function (SchWip $item): array {
+            $hasScans = $item->scans()->exists();
+            $hasTrialUsages = $item->trialUsages()->exists();
+            $hasActivity = $hasScans || $hasTrialUsages || $item->warehouseWips()->exists();
+
+            return [
+                'id' => $item->id,
+                'wip_type' => $item->wip_type,
+                'wip_code' => $item->wip_code,
+                'foam_code' => $item->foam_code,
+                'foam_alt' => $item->foam_alt,
+                'qty_foam_alt' => $item->qty_foam_alt,
+                'type_foam' => $item->type_foam,
+                'qty_foam' => $item->qty_foam,
+                'width' => $item->width,
+                'thickness' => $item->thickness,
+                'scrim' => $item->scrim,
+                'scrim_code' => $item->scrim_code,
+                'scrim_width' => $item->scrim_width,
+                'wip_ft' => $item->wip_ft,
+                'roll' => $item->roll,
+                'roll_alt' => $item->roll_alt,
+                'meter' => $item->meter,
+                'actual' => $item->actual,
+                'keterangan' => $item->keterangan,
+                'has_scans' => $hasScans,
+                'has_trial_usages' => $hasTrialUsages,
+                'has_activity' => $hasActivity,
+            ];
+        })->all();
+        $hasScheduleActivity = collect($rowItems)->contains('has_activity', true);
+        $activityById = collect($rowItems)->mapWithKeys(fn (array $item): array => [
+            $item['id'] => [
+                'has_scans' => $item['has_scans'],
+                'has_trial_usages' => $item['has_trial_usages'],
+                'has_activity' => $item['has_activity'],
+            ],
         ])->all();
 
-        return view('sch-wip.sch-wip-create', compact('header', 'rowItems'));
+        return view('sch-wip.form', compact(
+            'header',
+            'rowItems',
+            'hasScheduleActivity',
+            'activityById',
+        ));
     }
 
     public function itemMaster(string $wipCode)
@@ -165,10 +242,12 @@ class SchWipController extends Controller
 
         return response()->json([
             'wip_code' => $itemMaster->wip_code,
+            'fabric_code' => $itemMaster->fabric_code,
             'foam_code' => $itemMaster->foam_code,
             'foam_alt' => $itemMaster->foam_alt,
             'type_foam' => $itemMaster->foam,
             'qty_foam' => $foamDetails['qty_foam'],
+            'qty_foam_alt' => null,
             'width' => $foamDetails['width'],
             'thickness' => $foamDetails['thickness'],
             'scrim' => $itemMaster->backing,
@@ -221,8 +300,9 @@ class SchWipController extends Controller
         return response()->json($itemMasterCodes->merge($warehouseCodes)->unique()->take(20)->values());
     }
 
-    public function store(Request $request)
+    public function store(Request $request, ?SchWipScheduleService $service = null)
     {
+        $service = $service ?? app(SchWipScheduleService::class);
         $items = $request->input('items', []);
         $validated = $request->validate(
             SchWipScheduleStoreRequest::rulesFor(is_array($items) ? $items : []),
@@ -231,27 +311,21 @@ class SchWipController extends Controller
         $validated['items'] = array_values($validated['items']);
         $details = $this->attributesForScheduleItems($validated['items']);
 
-        DB::transaction(function () use ($validated, $details): void {
-            $header = SchWipHeader::firstOrCreate(['schedule_date' => $validated['schedule_date']]);
-
-            foreach ($details as $detail) {
-                $header->items()->create($detail);
-            }
-        });
-
-        $header = SchWipHeader::query()
-            ->whereDate('schedule_date', $validated['schedule_date'])
-            ->firstOrFail();
+        $header = $service->create($validated, array_map(
+            fn (array $detail): array => ['id' => null, 'attributes' => $detail],
+            $details,
+        ));
 
         return $this->scheduleSaveResponse(
             $header,
-            'sch-wip.create',
-            'Jadwal WIP berhasil disimpan.',
+            'sch-wip.index',
+            'Jadwal WIP '.$header->wip_id.' berhasil dibuat.',
         );
     }
 
-    public function updateSchedule(Request $request, SchWipHeader $header)
+    public function updateSchedule(Request $request, SchWipHeader $header, ?SchWipScheduleService $service = null)
     {
+        $service = $service ?? app(SchWipScheduleService::class);
         $items = $request->input('items', []);
         $validated = $request->validate(
             SchWipScheduleUpdateRequest::rulesFor(is_array($items) ? $items : []),
@@ -259,123 +333,23 @@ class SchWipController extends Controller
         );
         $validated['items'] = array_values($validated['items']);
 
-        $existingItems = $header->items()->get()->keyBy('id');
-        $submittedIds = collect($validated['items'])
-            ->pluck('id')
-            ->filter()
-            ->map(fn ($id): int => (int) $id);
-
-        if ($submittedIds->diff($existingItems->keys())->isNotEmpty()) {
-            throw ValidationException::withMessages([
-                'items' => 'Baris WIP yang dipilih tidak termasuk dalam jadwal ini.',
-            ]);
-        }
-
         $attributes = $this->attributesForScheduleItems($validated['items']);
         $details = [];
         foreach ($validated['items'] as $index => $item) {
             $details[] = [
-                'id' => isset($item['id']) ? (int) $item['id'] : null,
+                'id' => isset($item['id']) && is_numeric($item['id']) && (int) $item['id'] > 0
+                    ? (int) $item['id']
+                    : null,
                 'attributes' => $attributes[$index],
-                'index' => $index,
             ];
         }
 
-        DB::transaction(function () use ($validated, $header, $existingItems, $submittedIds, $details): void {
-            $lockedItems = $header->items()->lockForUpdate()->get()->keyBy('id');
-            foreach ($lockedItems as $existing) {
-                if (! $submittedIds->contains((int) $existing->id)) {
-                    $this->assertNoJoinActivity($existing);
-                }
-            }
-
-            foreach ($details as $detail) {
-                if ($detail['id'] === null) {
-                    continue;
-                }
-
-                $existing = $lockedItems->get($detail['id']);
-                if (! $existing) {
-                    throw ValidationException::withMessages([
-                        'items' => 'Baris WIP yang dipilih tidak termasuk dalam jadwal ini.',
-                    ]);
-                }
-                if ($existing->schwip_id !== $header->wip_id) {
-                    throw ValidationException::withMessages([
-                        'items' => 'Baris WIP yang dipilih tidak termasuk dalam jadwal ini.',
-                    ]);
-                }
-
-                $hasScans = $existing->scans()->exists();
-                $hasTrialUsages = $existing->trialUsages()->exists();
-                $hasActivity = $hasScans || $hasTrialUsages;
-                if ($hasActivity && $existing->wip_type !== $detail['attributes']['wip_type']) {
-                    throw ValidationException::withMessages([
-                        "items.{$detail['index']}.wip_type" => 'Baris '.($detail['index'] + 1).': Tipe tidak dapat diubah karena baris ini sudah memiliki pemakaian Join Foam.',
-                    ]);
-                }
-                if ($hasActivity
-                    && $this->normalizedFoamCode($existing->foam_code) !== $this->normalizedFoamCode($detail['attributes']['foam_code'] ?? null)) {
-                    throw ValidationException::withMessages([
-                        "items.{$detail['index']}.foam_code" => 'Baris '.($detail['index'] + 1).': Foam Code tidak dapat diubah karena baris ini sudah memiliki scan atau input trial Join Foam.',
-                    ]);
-                }
-                if ($hasActivity
-                    && $this->normalizedFoamCode($existing->foam_alt) !== $this->normalizedFoamCode($detail['attributes']['foam_alt'] ?? null)) {
-                    throw ValidationException::withMessages([
-                        "items.{$detail['index']}.foam_alt" => 'Baris '.($detail['index'] + 1).': Foam Alt tidak dapat diubah karena baris ini sudah memiliki scan atau input trial Join Foam.',
-                    ]);
-                }
-                if ($hasActivity
-                    && (float) $existing->qty_foam !== (float) ($detail['attributes']['qty_foam'] ?? 0)) {
-                    throw ValidationException::withMessages([
-                        "items.{$detail['index']}.qty_foam" => 'Baris '.($detail['index'] + 1).': Qty Foam tidak dapat diubah karena baris ini sudah memiliki scan atau input trial Join Foam.',
-                    ]);
-                }
-                if ($hasActivity
-                    && trim((string) $existing->scrim_code) !== trim((string) ($detail['attributes']['scrim_code'] ?? ''))) {
-                    throw ValidationException::withMessages([
-                        "items.{$detail['index']}.scrim_code" => 'Baris '.($detail['index'] + 1).': Scrim Code tidak dapat diubah karena baris ini sudah memiliki scan atau input trial Join Foam.',
-                    ]);
-                }
-            }
-
-            $oldWipId = $header->wip_id;
-            $newHeader = $header->schedule_date->toDateString() === $validated['schedule_date']
-                ? $header
-                : SchWipHeader::firstOrCreate(['schedule_date' => $validated['schedule_date']]);
-
-            foreach ($details as $detail) {
-                if ($detail['id'] !== null) {
-                    $lockedItems->get($detail['id'])->update([
-                        'schwip_id' => $newHeader->wip_id,
-                        ...$detail['attributes'],
-                    ]);
-
-                    continue;
-                }
-
-                $newHeader->items()->create($detail['attributes']);
-            }
-
-            $header->items()
-                ->whereIn('id', $existingItems->keys())
-                ->whereNotIn('id', $submittedIds->all())
-                ->delete();
-
-            if ($oldWipId !== $newHeader->wip_id && ! $header->items()->exists()) {
-                $header->delete();
-            }
-        });
-
-        $destinationHeader = SchWipHeader::query()
-            ->whereDate('schedule_date', $validated['schedule_date'])
-            ->firstOrFail();
+        $destinationHeader = $service->revise($header, $validated, $details);
 
         return $this->scheduleSaveResponse(
             $destinationHeader,
             'sch-wip.index',
-            'Jadwal WIP '.$destinationHeader->wip_id.' berhasil diperbarui.',
+            'Revisi jadwal WIP '.$destinationHeader->wip_id.' berhasil dibuat.',
         );
     }
 
@@ -386,18 +360,21 @@ class SchWipController extends Controller
         return redirect()->route('sch-wip.schedule.edit', $schWip->header);
     }
 
-    public function update(Request $request, SchWip $schWip)
+    public function update(Request $request, SchWip $schWip, ?SchWipScheduleService $service = null)
     {
+        $service = $service ?? app(SchWipScheduleService::class);
         $schWip->load('header');
         $type = $request->input('wip_type');
         $validated = $request->validate([
             'schedule_date' => ['required', 'date'],
+            'shift' => ['required', 'string', Rule::in(ScheduleShift::OPTIONS)],
             'wip_type' => ['required', 'in:REGULAR,TRIAL'],
             'wip_code' => $type === SchWip::TYPE_TRIAL ? ['nullable', 'string'] : ['required', 'string'],
             'foam_code' => $type === SchWip::TYPE_TRIAL ? ['required', 'string', 'max:255'] : ['nullable', 'string'],
             'foam_alt' => ['nullable', 'string', 'max:255', 'different:foam_code'],
             'type_foam' => $type === SchWip::TYPE_TRIAL ? ['required', 'string', 'max:255'] : ['nullable', 'string'],
             'qty_foam' => $type === SchWip::TYPE_TRIAL ? ['nullable', 'numeric'] : ['nullable'],
+            'qty_foam_alt' => ['nullable', 'numeric', 'min:0.01'],
             'width' => $type === SchWip::TYPE_TRIAL ? ['nullable', 'numeric'] : ['nullable'],
             'thickness' => $type === SchWip::TYPE_TRIAL ? ['nullable', 'numeric'] : ['nullable'],
             'scrim' => ['nullable', 'string'],
@@ -405,15 +382,22 @@ class SchWipController extends Controller
             'scrim_width' => $type === SchWip::TYPE_TRIAL ? ['nullable', 'numeric'] : ['nullable'],
             'wip_ft' => $type === SchWip::TYPE_TRIAL ? ['nullable', 'numeric'] : ['nullable'],
             'roll' => ['nullable', 'integer', 'min:0'],
+            'roll_alt' => ['nullable', 'integer', 'min:0'],
             'meter' => $type === SchWip::TYPE_TRIAL
                 ? ['required', 'numeric', 'min:0.01']
                 : ['nullable', 'numeric', 'min:0'],
             'actual' => ['nullable', 'numeric', 'min:0'],
             'keterangan' => ['nullable', 'string'],
         ], [
+            'shift.required' => 'Shift wajib dipilih.',
+            'shift.in' => 'Shift harus Shift 1 atau Shift 2.',
             'foam_code.required' => 'Foam Code wajib diisi untuk TRIAL.',
             'foam_alt.different' => 'Foam Alt tidak boleh sama dengan Foam Code.',
             'foam_alt.max' => 'Foam Alt maksimal 255 karakter.',
+            'qty_foam_alt.numeric' => 'Qty Foam Alt harus berupa angka.',
+            'qty_foam_alt.min' => 'Qty Foam Alt minimal 0,01 m.',
+            'roll_alt.integer' => 'Roll Alt harus berupa bilangan bulat.',
+            'roll_alt.min' => 'Roll Alt minimal 0.',
             'type_foam.required' => 'Type Foam wajib diisi untuk TRIAL.',
             'meter.required' => 'Meter wajib diisi untuk TRIAL.',
             'meter.min' => 'Meter minimal 0,01 untuk TRIAL.',
@@ -425,90 +409,52 @@ class SchWipController extends Controller
         ]);
 
         $attributes = $this->attributesForScheduleItems([$validated])[0];
-        DB::transaction(function () use ($validated, $schWip, $attributes): void {
-            $lockedItem = SchWip::query()->lockForUpdate()->findOrFail($schWip->getKey());
-            $hasScans = $lockedItem->scans()->exists();
-            $hasTrialUsages = $lockedItem->trialUsages()->exists();
-            $hasActivity = $hasScans || $hasTrialUsages;
-            if ($hasActivity && $lockedItem->wip_type !== $attributes['wip_type']) {
-                throw ValidationException::withMessages([
-                    'wip_type' => 'Tipe tidak dapat diubah karena baris ini sudah memiliki pemakaian Join Foam.',
-                ]);
-            }
-            if ($hasActivity
-                && trim((string) $lockedItem->scrim_code) !== trim((string) ($attributes['scrim_code'] ?? ''))) {
-                throw ValidationException::withMessages([
-                    'scrim_code' => 'Scrim Code tidak dapat diubah karena baris ini sudah memiliki scan atau input trial Join Foam.',
-                ]);
-            }
-            if ($hasActivity
-                && $this->normalizedFoamCode($lockedItem->foam_code) !== $this->normalizedFoamCode($attributes['foam_code'] ?? null)) {
-                throw ValidationException::withMessages([
-                    'foam_code' => 'Foam Code tidak dapat diubah karena baris ini sudah memiliki scan atau input trial Join Foam.',
-                ]);
-            }
-            if ($hasActivity
-                && $this->normalizedFoamCode($lockedItem->foam_alt) !== $this->normalizedFoamCode($attributes['foam_alt'] ?? null)) {
-                throw ValidationException::withMessages([
-                    'foam_alt' => 'Foam Alt tidak dapat diubah karena baris ini sudah memiliki scan atau input trial Join Foam.',
-                ]);
-            }
-            if ($hasActivity
-                && (float) $lockedItem->qty_foam !== (float) ($attributes['qty_foam'] ?? 0)) {
-                throw ValidationException::withMessages([
-                    'qty_foam' => 'Qty Foam tidak dapat diubah karena baris ini sudah memiliki scan atau input trial Join Foam.',
-                ]);
-            }
+        $header = $schWip->header()->with('items')->firstOrFail();
+        $itemFields = array_flip((new SchWip)->getFillable());
+        unset($itemFields['schwip_id']);
+        $details = $header->items->map(fn (SchWip $item): array => [
+            'id' => $item->id,
+            'attributes' => array_intersect_key($item->getAttributes(), $itemFields),
+        ])->all();
 
-            $oldHeader = $lockedItem->header;
-            $newHeader = $oldHeader->schedule_date->toDateString() === $validated['schedule_date']
-                ? $oldHeader
-                : SchWipHeader::firstOrCreate(['schedule_date' => $validated['schedule_date']]);
-            $lockedItem->update(['schwip_id' => $newHeader->wip_id, ...$attributes]);
-
-            if ($oldHeader->wip_id !== $newHeader->wip_id && ! $oldHeader->items()->exists()) {
-                $oldHeader->delete();
+        foreach ($details as &$detail) {
+            if ($detail['id'] === $schWip->id) {
+                $detail['attributes'] = $attributes;
+                break;
             }
-        });
+        }
+        unset($detail);
 
-        $updatedHeader = $schWip->fresh()->header;
+        $updatedHeader = $service->revise($header, $validated, $details);
 
         return $this->scheduleSaveResponse(
             $updatedHeader,
             'sch-wip.index',
-            'Jadwal WIP '.$updatedHeader->wip_id.' berhasil diperbarui.',
+            'Revisi jadwal WIP '.$updatedHeader->wip_id.' berhasil dibuat.',
         );
     }
 
-    public function destroy(SchWip $schWip)
+    public function destroy(SchWip $schWip, ?SchWipScheduleService $service = null)
     {
-        DB::transaction(function () use ($schWip): void {
-            $item = SchWip::query()->lockForUpdate()->findOrFail($schWip->getKey());
-            $this->assertNoJoinActivity($item);
-            $item->delete();
-
-            if (! $item->header->items()->exists()) {
-                $item->header->delete();
-            }
-        });
+        $service = $service ?? app(SchWipScheduleService::class);
+        $header = $schWip->header()->with('items')->firstOrFail();
+        $itemFields = array_flip((new SchWip)->getFillable());
+        unset($itemFields['schwip_id']);
+        $details = $header->items
+            ->reject(fn (SchWip $item): bool => $item->id === $schWip->id)
+            ->map(fn (SchWip $item): array => [
+                'id' => $item->id,
+                'attributes' => array_intersect_key($item->getAttributes(), $itemFields),
+            ])
+            ->values()
+            ->all();
+        $newHeader = $service->revise($header, [
+            'schedule_date' => $header->schedule_date->toDateString(),
+            'shift' => $header->shift,
+        ], $details);
 
         return redirect()->route('sch-wip.index')
-            ->with('success', 'WIP berhasil dihapus.');
-    }
-
-    private function assertNoJoinActivity(SchWip $item): void
-    {
-        if ($item->warehouseWips()->exists()) {
-            throw ValidationException::withMessages([
-                'schedule' => 'Hapus scan di Join Foam terlebih dahulu.',
-            ]);
-        }
-
-        if ($item->scans()->exists() || $item->trialUsages()->exists()) {
-            throw ValidationException::withMessages([
-                'schedule' => 'Hapus scan atau input trial di Join Foam terlebih dahulu agar stok roll kembali.',
-            ]);
-        }
+            ->with('success', 'Revisi jadwal WIP '.$newHeader->wip_id.' berhasil dibuat.');
     }
 
     private function scheduleSaveResponse(SchWipHeader $header, string $route, string $successMessage)
@@ -561,15 +507,6 @@ class SchWipController extends Controller
         ];
     }
 
-    private function plannedMeter(?string $qtyFoam, mixed $roll, mixed $meter): mixed
-    {
-        if ($qtyFoam !== null && is_numeric($qtyFoam) && is_numeric($roll)) {
-            return (float) $qtyFoam * (int) $roll;
-        }
-
-        return $meter;
-    }
-
     private function attributesForScheduleItems(array $items): array
     {
         $regularItems = [];
@@ -590,6 +527,30 @@ class SchWipController extends Controller
             $attributes = $item['wip_type'] === SchWip::TYPE_TRIAL
                 ? $this->trialAttributes($item)
                 : $regularAttributes[$index];
+            if ($item['wip_type'] === SchWip::TYPE_REGULAR) {
+                $quantity = $attributes['qty_foam'] ?? null;
+                $rolls = $attributes['roll'] ?? null;
+                $attributes['meter'] = is_numeric($quantity) && is_numeric($rolls)
+                    ? (float) $quantity * (int) $rolls
+                    : null;
+            }
+            $rollAlt = (int) ($attributes['roll_alt'] ?? 0);
+            $roll = $attributes['roll'] ?? null;
+            if ($item['wip_type'] === SchWip::TYPE_TRIAL && (int) ($item['roll_alt'] ?? 0) > 0) {
+                throw ValidationException::withMessages([
+                    "items.$index.roll_alt" => 'Baris '.($index + 1).': Roll Alt tidak berlaku untuk TRIAL.',
+                ]);
+            }
+            if ($rollAlt > 0 && ($roll === null || $rollAlt > (int) $roll)) {
+                throw ValidationException::withMessages([
+                    "items.$index.roll_alt" => 'Baris '.($index + 1).': Roll Alt tidak boleh melebihi Roll total.',
+                ]);
+            }
+            if ($rollAlt > 0 && $this->normalizedFoamCode($attributes['foam_alt'] ?? null) === '') {
+                throw ValidationException::withMessages([
+                    "items.$index.roll_alt" => 'Baris '.($index + 1).': Roll Alt harus 0 jika Foam Alt kosong.',
+                ]);
+            }
             if ($this->normalizedFoamCode($attributes['foam_alt'] ?? null) !== ''
                 && $this->normalizedFoamCode($attributes['foam_alt'] ?? null) === $this->normalizedFoamCode($attributes['foam_code'] ?? null)) {
                 throw ValidationException::withMessages([
@@ -641,13 +602,14 @@ class SchWipController extends Controller
                 'wip_type' => SchWip::TYPE_REGULAR,
                 'wip_code' => $itemMaster->wip_code,
                 'roll' => $item['roll'] ?? null,
-                'meter' => $this->plannedMeter($foamDetails['qty_foam'], $item['roll'] ?? null, $item['meter'] ?? null),
+                'roll_alt' => $item['roll_alt'] ?? 0,
                 'actual' => $item['actual'] ?? null,
                 'keterangan' => $item['keterangan'] ?? null,
                 'foam_code' => $itemMaster->foam_code,
                 'foam_alt' => $this->nullableFoamAlt(
                     array_key_exists('foam_alt', $item) ? $item['foam_alt'] : $itemMaster->foam_alt,
                 ),
+                'qty_foam_alt' => $this->nullableFoamAlt($item['qty_foam_alt'] ?? null),
                 ...$foamDetails,
                 'type_foam' => $itemMaster->foam,
                 'scrim' => $itemMaster->backing,
@@ -669,6 +631,7 @@ class SchWipController extends Controller
             'wip_code' => SchWip::TYPE_TRIAL,
             'foam_code' => mb_strtoupper(trim($item['foam_code'])),
             'foam_alt' => $this->nullableFoamAlt($item['foam_alt'] ?? null),
+            'qty_foam_alt' => null,
             'type_foam' => trim($item['type_foam']),
             'qty_foam' => $item['qty_foam'] ?? null,
             'width' => $item['width'] ?? null,
@@ -678,6 +641,7 @@ class SchWipController extends Controller
             'scrim_width' => $item['scrim_width'] ?? null,
             'wip_ft' => $item['wip_ft'] ?? null,
             'roll' => $item['roll'] ?? null,
+            'roll_alt' => 0,
             'meter' => $item['meter'] ?? null,
             'actual' => $item['actual'] ?? null,
             'keterangan' => $item['keterangan'] ?? null,
@@ -695,4 +659,5 @@ class SchWipController extends Controller
 
         return $foamAlt === '' ? null : $foamAlt;
     }
+
 }

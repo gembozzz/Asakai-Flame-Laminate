@@ -12,6 +12,7 @@ class ItemMasterTemplateExport implements FromArray
             'id_barang',
             'customer',
             'model',
+            'fabric_code',
             'fabric',
             'color',
             'foam',

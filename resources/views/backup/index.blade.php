@@ -115,7 +115,12 @@
                                         @can('backup.restore')
                                         <form action="{{ route('backup.restore', $backup['name']) }}" method="POST"
                                             x-data="{ loading: false }"
-                                            @submit="confirm(@js('Restore dari ' . $backup['name'] . '? Data dan foto saat ini akan ditimpa.')) ? (loading = true) : $event.preventDefault()">
+                                            data-confirm-title="Restore backup?"
+                                            data-confirm-text="{{ 'Restore dari ' . $backup['name'] . '? Data dan foto saat ini akan ditimpa.' }}"
+                                            data-confirm-button-text="Ya, restore"
+                                            data-confirm-icon="warning"
+                                            data-confirm-color="#465fff"
+                                            @submit="if ($event.target.dataset.submissionPending === 'true') loading = true">
                                             @csrf
                                             <button type="submit" :disabled="loading"
                                                 class="bg-brand-500 shadow-theme-xs hover:bg-brand-600 inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-60">

@@ -2673,6 +2673,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     ['Id Barang', it.item.id_barang],
                     ['Customer', it.item.customer],
                     ['Model', it.item.model],
+                    ...(it.item.fabric_code ? [['Fabric Code', it.item.fabric_code]] : []),
                     ['Fabric', it.item.fabric],
                     ['Color', it.item.color],
                     ['Foam', it.item.foam],

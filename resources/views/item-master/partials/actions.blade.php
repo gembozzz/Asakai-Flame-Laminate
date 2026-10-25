@@ -5,6 +5,7 @@ $editPayloadJson = json_encode([
 'id_barang' => $itemMaster->id_barang,
 'customer' => $itemMaster->customer,
 'model' => $itemMaster->model,
+'fabric_code' => $itemMaster->fabric_code,
 'fabric' => $itemMaster->fabric,
 'color' => $itemMaster->color,
 'foam' => $itemMaster->foam,

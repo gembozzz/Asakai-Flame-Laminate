@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Exports;
+
+use App\Support\ScheduleQrCode;
+use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
+use Maatwebsite\Excel\Concerns\FromView;
+use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithDrawings;
+use PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
+
+class SchProdExport implements FromView, ShouldAutoSize, WithDrawings
+{
+    public function __construct(
+        private readonly Collection $headers,
+        private readonly array $stockIndicators,
+    ) {}
+
+    public function view(): View
+    {
+        return view('sch-prod.export', [
+            'headers' => $this->headers,
+            'stockIndicators' => $this->stockIndicators,
+        ]);
+    }
+
+    public function drawings(): array
+    {
+        $drawings = [];
+        $row = 2;
+
+        foreach ($this->headers as $header) {
+            $drawing = new Drawing;
+            $drawing->setName('QR '.$header->prod_id);
+            $drawing->setDescription('QR code '.$header->prod_id);
+            $drawing->setPath(ScheduleQrCode::filePath((string) $header->prod_id));
+            $drawing->setHeight(75);
+            $drawing->setCoordinates('AA'.$row);
+            $drawings[] = $drawing;
+            $row += $header->items->count() + 1;
+        }
+
+        return $drawings;
+    }
+}

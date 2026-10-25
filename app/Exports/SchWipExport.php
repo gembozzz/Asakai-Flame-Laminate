@@ -55,7 +55,7 @@ class SchWipExport implements FromView, ShouldAutoSize, WithDrawings, WithEvents
         $drawing->setDescription('QR code '.$this->header->wip_id);
         $drawing->setPath($path);
         $drawing->setHeight(110);
-        $drawing->setCoordinates('U1');
+        $drawing->setCoordinates('X1');
 
         return [$drawing];
     }
@@ -73,7 +73,7 @@ class SchWipExport implements FromView, ShouldAutoSize, WithDrawings, WithEvents
                     ->setFitToHeight(0);
                 $sheet->getPageSetup()->setFitToPage(true);
 
-                $sheet->getStyle("A6:T{$lastRow}")->applyFromArray([
+                $sheet->getStyle("A6:W{$lastRow}")->applyFromArray([
                     'borders' => [
                         'allBorders' => [
                             'borderStyle' => Border::BORDER_THIN,
@@ -82,7 +82,7 @@ class SchWipExport implements FromView, ShouldAutoSize, WithDrawings, WithEvents
                     ],
                 ]);
 
-                $sheet->getStyle('A6:T6')->applyFromArray([
+                $sheet->getStyle('A6:W6')->applyFromArray([
                     'font' => ['bold' => true],
                     'fill' => [
                         'fillType' => Fill::FILL_SOLID,
@@ -94,14 +94,14 @@ class SchWipExport implements FromView, ShouldAutoSize, WithDrawings, WithEvents
                     ],
                 ]);
 
-                $sheet->getStyle('A1:T1')->applyFromArray([
+                $sheet->getStyle('A1:W1')->applyFromArray([
                     'font' => ['bold' => true, 'size' => 16],
                     'alignment' => [
                         'horizontal' => Alignment::HORIZONTAL_LEFT,
                         'vertical' => Alignment::VERTICAL_CENTER,
                     ],
                 ]);
-                $sheet->getStyle('A2:T3')->applyFromArray([
+                $sheet->getStyle('A2:W3')->applyFromArray([
                     'font' => ['size' => 11],
                     'alignment' => [
                         'horizontal' => Alignment::HORIZONTAL_LEFT,

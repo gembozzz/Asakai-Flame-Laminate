@@ -211,18 +211,16 @@
                 request()->routeIs('ppe', 'work-accident') => 'Safety',
                 request()->routeIs('prod-achiev', 'downtime', 'downtime.*') => 'Production A',
                 request()->routeIs('internal-reject', 'outflow-defect') => 'Quality A',
-                request()->routeIs('sch-prod', 'sch-wip.*') => 'PPIC',
-                request()->routeIs('join-foam', 'join-foam.*', 'join-wip', 'join-fabric', 'maketory') => 'Production',
-                request()->routeIs('foam-receiving.*') => 'Quality',
-                request()->routeIs('scrim-receiving.*') => 'Quality',
+                request()->routeIs('sch-prod', 'sch-prod.*', 'sch-wip.*', 'sch-join-wip.*',
+                'sch-join-fabric.*') => 'PPIC',
+                request()->routeIs('join-foam', 'join-foam.*', 'join-wip', 'join-wip.*',
+                'join-fabric', 'join-fabric.*', 'maketory', 'maketory.*') => 'Production',
+                request()->routeIs('foam-receiving.*', 'scrim-receiving.*', 'fabric-receiving.*') => 'Quality',
+                request()->routeIs('warehouse-foam.summary.*') => 'Summary',
                 request()->routeIs('warehouse-wip.summary.*') => 'Summary',
                 request()->routeIs('warehouse-scrim.summary.*') => 'Summary',
-                request()->routeIs('warehouse-wip.index', 'warehouse-wip.data', 'warehouse-wip.update-location',
-                'warehouse-wip.movements', 'warehouse-wip.export', 'warehouse-wip.pdf') => 'Warehouse',
-                request()->routeIs('warehouse-scrim.index', 'warehouse-scrim.data', 'warehouse-scrim.update-location',
-                'warehouse-scrim.export') => 'Warehouse',
-                request()->routeIs('warehouse-foam.summary.*') => 'Summary',
-                request()->routeIs('warehouse-foam.*') => 'Warehouse',
+                request()->routeIs('warehouse-fabric.summary.*') => 'Summary',
+                request()->routeIs('warehouse-foam.*', 'warehouse-scrim.*', 'warehouse-fabric.*', 'warehouse-wip.*') => 'Warehouse',
                 request()->routeIs('role.index', 'user', 'backup.index', 'settings.version') => 'Setting',
                 default => '',
                 };
@@ -581,10 +579,12 @@
                     </div>
 
                     <!-- Menu Group 3-->
+                    @canany(['sch-prod.view', 'sch-wip.view', 'sch-join-wip.view',
+                    'join-foam.view', 'join-wip.view', 'join-fabric.view', 'maketory.view'])
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
-                            <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">FLAME
-                                LAMINATE</span>
+                            <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">PERENCANAAN &amp;
+                                PRODUKSI</span>
 
                             <svg :class="sidebarToggle ? 'lg:block hidden' : 'hidden'"
                                 class="mx-auto fill-current menu-group-icon" width="24" height="24" viewBox="0 0 24 24"
@@ -597,13 +597,13 @@
 
                         <ul class="mb-6 flex flex-col gap-1">
                             <!-- Menu PPIC -->
-                            @canany(['sch-prod.view','sch-wip.view'])
+                            @canany(['sch-prod.view','sch-wip.view','sch-join-wip.view'])
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'PPIC' ? '' : 'PPIC')"
-                                    class="menu-item group {{ request()->routeIs('sch-prod', 'sch-wip.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    class="menu-item group {{ $selectedMenu === 'PPIC' ? 'menu-item-active' : 'menu-item-inactive' }}">
 
                                     <!-- PPIC Icon -->
-                                    <svg class="{{ request()->routeIs('sch-prod', 'sch-wip.*') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                    <svg class="{{ $selectedMenu === 'PPIC' ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
                                         width="24" height="24" viewBox="0 0 24 24" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path
@@ -654,7 +654,7 @@
 
                                         <li>
                                             <a href="{{ route('sch-prod') }}"
-                                                class="menu-item group {{ request()->routeIs('sch-prod') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                class="menu-item group {{ request()->routeIs('sch-prod', 'sch-prod.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Production Schedule
                                             </a>
                                         </li>
@@ -664,6 +664,14 @@
                                                 Wip Schedule
                                             </a>
                                         </li>
+                                        @can('sch-join-wip.view')
+                                        <li>
+                                            <a href="{{ route('sch-join-wip.index') }}"
+                                                class="menu-item group {{ request()->routeIs('sch-join-wip.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Join WIP Schedule
+                                            </a>
+                                        </li>
+                                        @endcan
                                     </ul>
                                 </div>
                                 <!-- Dropdown Menu End -->
@@ -674,10 +682,10 @@
                             @canany(['join-foam.view','join-wip.view','join-fabric.view','maketory.view'])
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'Production' ? '' : 'Production')"
-                                    class="menu-item group {{ request()->routeIs('join-foam', 'join-wip', 'join-fabric', 'maketory') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    class="menu-item group {{ $selectedMenu === 'Production' ? 'menu-item-active' : 'menu-item-inactive' }}">
 
                                     <!-- Production Icon -->
-                                    <svg class="{{ request()->routeIs('join-foam', 'join-wip', 'join-fabric', 'maketory') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                    <svg class="{{ $selectedMenu === 'Production' ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
                                         width="24" height="25" viewBox="0 0 24 25" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path
@@ -738,14 +746,35 @@
                             </li>
                             @endcanany
                             <!-- Menu Production -->
+                        </ul>
+                    </div>
+                    @endcanany
+
+                    <!-- Menu Group 4-->
+                    @canany(['fabric-receiving.view', 'foam-receiving.view', 'scrim-receiving.view',
+                    'warehouse-fabric.view', 'warehouse-fabric-summary.view', 'warehouse-foam.view', 'warehouse-scrim.view', 'warehouse-wip.view'])
+                    <div>
+                        <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
+                            <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">MATERIAL</span>
+
+                            <svg :class="sidebarToggle ? 'lg:block hidden' : 'hidden'"
+                                class="mx-auto fill-current menu-group-icon" width="24" height="24" viewBox="0 0 24 24"
+                                fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path fill-rule="evenodd" clip-rule="evenodd"
+                                    d="M5.99915 10.2451C6.96564 10.2451 7.74915 11.0286 7.74915 11.9951V12.0051C7.74915 12.9716 6.96564 13.7551 5.99915 13.7551C5.03265 13.7551 4.24915 12.9716 4.24915 12.0051V11.9951C4.24915 11.0286 5.03265 10.2451 5.99915 10.2451ZM17.9991 10.2451C18.9656 10.2451 19.7491 11.0286 19.7491 11.9951V12.0051C19.7491 12.9716 18.9656 13.7551 17.9991 13.7551C17.0326 13.7551 16.2491 12.9716 16.2491 12.0051V11.9951C16.2491 11.0286 17.0326 10.2451 17.9991 10.2451ZM13.7491 11.9951C13.7491 11.0286 12.9656 10.2451 11.9991 10.2451C11.0326 10.2451 10.2491 11.0286 10.2491 11.9951V12.0051C10.2491 12.9716 11.0326 13.7551 11.9991 13.7551C12.9656 13.7551 13.7491 12.9716 13.7491 12.0051V11.9951Z"
+                                    fill="" />
+                            </svg>
+                        </h3>
+
+                        <ul class="mb-6 flex flex-col gap-1">
                             <!-- Menu Quality -->
                             @canany(['fabric-receiving.view', 'foam-receiving.view', 'scrim-receiving.view'])
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'Quality' ? '' : 'Quality')"
-                                    class="menu-item group {{ request()->routeIs('fabric-receiving', 'foam-receiving.index', 'scrim-receiving.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    class="menu-item group {{ $selectedMenu === 'Quality' ? 'menu-item-active' : 'menu-item-inactive' }}">
 
                                     <!-- Quality Icon -->
-                                    <svg class="{{ request()->routeIs('fabric-receiving', 'foam-receiving.index', 'scrim-receiving.*') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                    <svg class="{{ $selectedMenu === 'Quality' ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
                                         width="24" height="25" viewBox="0 0 24 25" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path fill-rule="evenodd" clip-rule="evenodd"
@@ -789,9 +818,12 @@
                                                 Scrim Receiving
                                             </a>
                                             @endcan
-                                            <a href="#" class="menu-item group">
+                                            @can('fabric-receiving.view')
+                                            <a href="{{ route('fabric-receiving.index') }}"
+                                                class="menu-item group {{ request()->routeIs('fabric-receiving.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Fabric Receiving
                                             </a>
+                                            @endcan
                                         </li>
                                     </ul>
                                 </div>
@@ -804,10 +836,10 @@
                             'warehouse-wip.view'])
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'Warehouse' ? '' : 'Warehouse')"
-                                    class="menu-item group {{ request()->routeIs('warehouse-foam.index', 'warehouse-foam.data', 'warehouse-foam.update-location', 'warehouse-foam.issue', 'warehouse-foam.undo-issue', 'warehouse-foam.export', 'warehouse-scrim.index', 'warehouse-scrim.data', 'warehouse-scrim.update-location', 'warehouse-scrim.export', 'warehouse-wip.index', 'warehouse-wip.data', 'warehouse-wip.update-location', 'warehouse-wip.movements', 'warehouse-wip.export', 'warehouse-wip.pdf') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    class="menu-item group {{ $selectedMenu === 'Warehouse' ? 'menu-item-active' : 'menu-item-inactive' }}">
 
                                     <!-- Warehouse Icon -->
-                                    <svg class="{{ request()->routeIs('warehouse-foam.index', 'warehouse-foam.data', 'warehouse-foam.update-location', 'warehouse-foam.issue', 'warehouse-foam.undo-issue', 'warehouse-foam.export', 'warehouse-scrim.index', 'warehouse-scrim.data', 'warehouse-scrim.update-location', 'warehouse-scrim.export', 'warehouse-wip.index', 'warehouse-wip.data', 'warehouse-wip.update-location', 'warehouse-wip.movements', 'warehouse-wip.export', 'warehouse-wip.pdf') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                    <svg class="{{ $selectedMenu === 'Warehouse' ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
                                         width="24" height="24" viewBox="0 0 24 24" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path fill-rule="evenodd" clip-rule="evenodd"
@@ -862,23 +894,45 @@
                                             </a>
                                         </li>
                                         @endcan
+                                        @can('warehouse-fabric.view')
                                         <li>
-                                            <a href="#" class="menu-item group">
+                                            <a href="{{ route('warehouse-fabric.index') }}"
+                                                class="menu-item group {{ request()->routeIs('warehouse-fabric.index') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Warehouse Fabric
                                             </a>
                                         </li>
+                                        @endcan
                                     </ul>
                                 </div>
                                 <!-- Dropdown Menu End -->
                             </li>
                             <!-- Menu Quality -->
                             @endcanany
-                            @canany(['warehouse-foam-summary.view', 'warehouse-scrim-summary.view',
-                            'warehouse-wip-summary.view'])
+                        </ul>
+                    </div>
+                    @endcanany
+
+                    <!-- Menu Group 5-->
+                    @canany(['warehouse-foam-summary.view', 'warehouse-scrim-summary.view',
+                    'warehouse-fabric-summary.view', 'warehouse-wip-summary.view'])
+                    <div>
+                        <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
+                            <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">LAPORAN</span>
+
+                            <svg :class="sidebarToggle ? 'lg:block hidden' : 'hidden'"
+                                class="mx-auto fill-current menu-group-icon" width="24" height="24" viewBox="0 0 24 24"
+                                fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path fill-rule="evenodd" clip-rule="evenodd"
+                                    d="M5.99915 10.2451C6.96564 10.2451 7.74915 11.0286 7.74915 11.9951V12.0051C7.74915 12.9716 6.96564 13.7551 5.99915 13.7551C5.03265 13.7551 4.24915 12.9716 4.24915 12.0051V11.9951C4.24915 11.0286 5.03265 10.2451 5.99915 10.2451ZM17.9991 10.2451C18.9656 10.2451 19.7491 11.0286 19.7491 11.9951V12.0051C17.9991 13.7551 17.0326 13.7551 16.2491 12.0051V11.9951C16.2491 11.0286 17.0326 10.2451 17.9991 10.2451ZM13.7491 11.9951C13.7491 11.0286 12.9656 10.2451 11.9991 10.2451C11.0326 10.2451 10.2491 11.0286 10.2491 11.9951V12.0051C10.2491 12.9716 11.0326 13.7551 11.9991 13.7551C12.9656 13.7551 13.7491 12.9716 13.7491 12.0051V11.9951Z"
+                                    fill="" />
+                            </svg>
+                        </h3>
+
+                        <ul class="mb-6 flex flex-col gap-1">
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'Summary' ? '' : 'Summary')"
-                                    class="menu-item group {{ request()->routeIs('warehouse-foam.summary.*', 'warehouse-scrim.summary.*', 'warehouse-wip.summary.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                    <svg class="{{ request()->routeIs('warehouse-foam.summary.*', 'warehouse-scrim.summary.*', 'warehouse-wip.summary.*') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                    class="menu-item group {{ $selectedMenu === 'Summary' ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    <svg class="{{ $selectedMenu === 'Summary' ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
                                         width="24" height="24" viewBox="0 0 24 24" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path d="M4 19V5m0 14h16M8 15l3-4 3 2 5-6" stroke="currentColor"
@@ -915,6 +969,14 @@
                                             </a>
                                         </li>
                                         @endcan
+                                        @can('warehouse-fabric-summary.view')
+                                        <li>
+                                            <a href="{{ route('warehouse-fabric.summary.index') }}"
+                                                class="menu-item group {{ request()->routeIs('warehouse-fabric.summary.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Fabric Summary
+                                            </a>
+                                        </li>
+                                        @endcan
                                         @can('warehouse-wip-summary.view')
                                         <li>
                                             <a href="{{ route('warehouse-wip.summary.index') }}"
@@ -926,12 +988,12 @@
                                     </ul>
                                 </div>
                             </li>
-                            @endcanany
                         </ul>
                     </div>
+                    @endcanany
 
                     @canany(['role.view', 'user.view', 'backup.view', 'version.view'])
-                    <!-- Menu Group 4-->
+                    <!-- Menu Group 6-->
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
                             <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">Setting</span>
@@ -1376,11 +1438,8 @@
                 };
 
                 if (!window.Swal) {
-                    if (window.confirm('Anda yakin ingin keluar dari aplikasi?')) {
-                        submitLogout();
-                    } else {
-                        cancelLogout();
-                    }
+                    cancelLogout();
+                    console.error('SweetAlert2 tidak tersedia untuk konfirmasi logout.');
                     return;
                 }
 
@@ -1448,26 +1507,21 @@
                     };
 
                     if (!window.Swal) {
-                        if (window.confirm(isEdit
-                            ? 'Simpan perubahan data?'
-                            : 'Simpan data ini?')) {
-                            submitForm();
-                        } else {
-                            cancelSubmit();
-                        }
+                        cancelSubmit();
+                        console.error('SweetAlert2 tidak tersedia untuk konfirmasi simpan.');
                         return;
                     }
 
                     window.Swal.fire({
-                        icon: 'question',
-                        title: isEdit ? 'Simpan perubahan?' : 'Simpan data?',
-                        text: isEdit
+                        icon: form.dataset.confirmIcon || 'question',
+                        title: form.dataset.confirmTitle || (isEdit ? 'Simpan perubahan?' : 'Simpan data?'),
+                        text: form.dataset.confirmText || (isEdit
                             ? 'Pastikan perubahan data sudah benar.'
-                            : 'Pastikan data yang dimasukkan sudah benar.',
+                            : 'Pastikan data yang dimasukkan sudah benar.'),
                         showCancelButton: true,
-                        confirmButtonText: isEdit ? 'Ya, simpan perubahan' : 'Ya, simpan',
-                        cancelButtonText: 'Batal',
-                        confirmButtonColor: '#465fff',
+                        confirmButtonText: form.dataset.confirmButtonText || (isEdit ? 'Ya, simpan perubahan' : 'Ya, simpan'),
+                        cancelButtonText: form.dataset.cancelButtonText || 'Batal',
+                        confirmButtonColor: form.dataset.confirmColor || '#465fff',
                         cancelButtonColor: '#667085',
                         reverseButtons: true,
                         focusCancel: true,
@@ -1500,23 +1554,20 @@
             const cancelDelete = () => { delete form.dataset.deleteConfirmationPending; };
 
             if (!window.Swal) {
-                if (window.confirm('Hapus data ini? Data yang dihapus tidak dapat dipulihkan.')) {
-                    submitDelete();
-                } else {
-                    cancelDelete();
-                }
+                cancelDelete();
+                console.error('SweetAlert2 tidak tersedia untuk konfirmasi hapus.');
                 return;
             }
 
             window.Swal.fire({
-                icon: 'warning',
+                icon: form.dataset.confirmIcon || 'warning',
                 iconColor: '#f04438',
-                title: 'Hapus data ini?',
-                text: 'Data yang dihapus tidak dapat dipulihkan.',
+                title: form.dataset.confirmTitle || 'Hapus data ini?',
+                text: form.dataset.confirmText || 'Data yang dihapus tidak dapat dipulihkan.',
                 showCancelButton: true,
-                confirmButtonText: 'Ya, hapus data',
-                cancelButtonText: 'Batal',
-                confirmButtonColor: '#d92d20',
+                confirmButtonText: form.dataset.confirmButtonText || 'Ya, hapus data',
+                cancelButtonText: form.dataset.cancelButtonText || 'Batal',
+                confirmButtonColor: form.dataset.confirmColor || '#d92d20',
                 cancelButtonColor: '#667085',
                 reverseButtons: true,
                 focusCancel: true,
