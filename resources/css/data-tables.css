@@ -7,14 +7,27 @@
 .join-wip-detail-modal {
     box-sizing: border-box;
     overscroll-behavior: contain;
-    padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom));
+    padding: calc(1rem + env(safe-area-inset-top)) 1rem
+        calc(1rem + env(safe-area-inset-bottom));
     position: fixed !important;
     inset: 0 !important;
     z-index: 1000001 !important;
 }
 
 .join-wip-detail-modal > div {
-    max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    max-height: calc(
+        100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+    );
+}
+
+.join-wip-detail-modal > .join-wip-defect-dialog {
+    width: min(100%, 86rem);
+    max-width: 86rem;
+}
+
+#join-wip-actual-modal > div {
+    width: min(100%, 48rem);
+    max-width: 48rem;
 }
 
 .join-wip-defect-fields {
@@ -30,13 +43,25 @@
 }
 
 @keyframes join-wip-scan-success {
-    0% { border-color: #12b76a; box-shadow: 0 0 0 4px rgb(18 183 106 / 0.18); }
-    100% { border-color: transparent; box-shadow: 0 0 0 0 transparent; }
+    0% {
+        border-color: #12b76a;
+        box-shadow: 0 0 0 4px rgb(18 183 106 / 0.18);
+    }
+    100% {
+        border-color: transparent;
+        box-shadow: 0 0 0 0 transparent;
+    }
 }
 
 @keyframes join-wip-scan-error {
-    0% { border-color: #f04438; box-shadow: 0 0 0 4px rgb(240 68 56 / 0.18); }
-    100% { border-color: transparent; box-shadow: 0 0 0 0 transparent; }
+    0% {
+        border-color: #f04438;
+        box-shadow: 0 0 0 4px rgb(240 68 56 / 0.18);
+    }
+    100% {
+        border-color: transparent;
+        box-shadow: 0 0 0 0 transparent;
+    }
 }
 
 .warehouse-wip-kpi-grid {
@@ -224,7 +249,8 @@
     align-items: center !important;
     justify-content: center !important;
     overflow-y: auto !important;
-    padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom)) !important;
+    padding: calc(1rem + env(safe-area-inset-top)) 1rem
+        calc(1rem + env(safe-area-inset-bottom)) !important;
     position: fixed !important;
     inset: 0 !important;
     z-index: 2147483647 !important;
@@ -232,7 +258,9 @@
 
 .schedule-picker-overlay[role="dialog"] > .schedule-picker-panel {
     flex: 0 1 auto;
-    max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+    max-height: calc(
+        100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+    ) !important;
     margin-block: auto !important;
 }
 
@@ -609,30 +637,74 @@
     background: #98a2b3;
 }
 
-.warehouse-foam-table-card .dt-scroll-head table.warehouse-foam-data-table th:first-child,
-.warehouse-foam-table-card .dt-scroll-body table.warehouse-foam-data-table > tbody > tr > td:first-child,
-.warehouse-scrim-table-card .dt-scroll-head table.warehouse-scrim-data-table th:first-child,
-.warehouse-scrim-table-card .dt-scroll-body table.warehouse-scrim-data-table > tbody > tr > td:first-child {
+.warehouse-foam-table-card
+    .dt-scroll-head
+    table.warehouse-foam-data-table
+    th:first-child,
+.warehouse-foam-table-card
+    .dt-scroll-body
+    table.warehouse-foam-data-table
+    > tbody
+    > tr
+    > td:first-child,
+.warehouse-scrim-table-card
+    .dt-scroll-head
+    table.warehouse-scrim-data-table
+    th:first-child,
+.warehouse-scrim-table-card
+    .dt-scroll-body
+    table.warehouse-scrim-data-table
+    > tbody
+    > tr
+    > td:first-child {
     position: sticky;
     left: 0;
     z-index: 2;
     background-color: #fff;
 }
 
-.warehouse-foam-table-card .dt-scroll-head table.warehouse-foam-data-table th:last-child,
-.warehouse-foam-table-card .dt-scroll-body table.warehouse-foam-data-table > tbody > tr > td:last-child,
-.warehouse-scrim-table-card .dt-scroll-head table.warehouse-scrim-data-table th:last-child,
-.warehouse-scrim-table-card .dt-scroll-body table.warehouse-scrim-data-table > tbody > tr > td:last-child {
+.warehouse-foam-table-card
+    .dt-scroll-head
+    table.warehouse-foam-data-table
+    th:last-child,
+.warehouse-foam-table-card
+    .dt-scroll-body
+    table.warehouse-foam-data-table
+    > tbody
+    > tr
+    > td:last-child,
+.warehouse-scrim-table-card
+    .dt-scroll-head
+    table.warehouse-scrim-data-table
+    th:last-child,
+.warehouse-scrim-table-card
+    .dt-scroll-body
+    table.warehouse-scrim-data-table
+    > tbody
+    > tr
+    > td:last-child {
     position: sticky;
     right: 0;
     z-index: 2;
     background-color: #fff;
 }
 
-.warehouse-foam-table-card .dt-scroll-head table.warehouse-foam-data-table th:first-child,
-.warehouse-foam-table-card .dt-scroll-head table.warehouse-foam-data-table th:last-child,
-.warehouse-scrim-table-card .dt-scroll-head table.warehouse-scrim-data-table th:first-child,
-.warehouse-scrim-table-card .dt-scroll-head table.warehouse-scrim-data-table th:last-child {
+.warehouse-foam-table-card
+    .dt-scroll-head
+    table.warehouse-foam-data-table
+    th:first-child,
+.warehouse-foam-table-card
+    .dt-scroll-head
+    table.warehouse-foam-data-table
+    th:last-child,
+.warehouse-scrim-table-card
+    .dt-scroll-head
+    table.warehouse-scrim-data-table
+    th:first-child,
+.warehouse-scrim-table-card
+    .dt-scroll-head
+    table.warehouse-scrim-data-table
+    th:last-child {
     z-index: 3;
 }
 
@@ -651,14 +723,54 @@
     background: #475467;
 }
 
-.dark .warehouse-foam-table-card .dt-scroll-head table.warehouse-foam-data-table th:first-child,
-.dark .warehouse-foam-table-card .dt-scroll-head table.warehouse-foam-data-table th:last-child,
-.dark .warehouse-foam-table-card .dt-scroll-body table.warehouse-foam-data-table > tbody > tr > td:first-child,
-.dark .warehouse-foam-table-card .dt-scroll-body table.warehouse-foam-data-table > tbody > tr > td:last-child,
-.dark .warehouse-scrim-table-card .dt-scroll-head table.warehouse-scrim-data-table th:first-child,
-.dark .warehouse-scrim-table-card .dt-scroll-head table.warehouse-scrim-data-table th:last-child,
-.dark .warehouse-scrim-table-card .dt-scroll-body table.warehouse-scrim-data-table > tbody > tr > td:first-child,
-.dark .warehouse-scrim-table-card .dt-scroll-body table.warehouse-scrim-data-table > tbody > tr > td:last-child {
+.dark
+    .warehouse-foam-table-card
+    .dt-scroll-head
+    table.warehouse-foam-data-table
+    th:first-child,
+.dark
+    .warehouse-foam-table-card
+    .dt-scroll-head
+    table.warehouse-foam-data-table
+    th:last-child,
+.dark
+    .warehouse-foam-table-card
+    .dt-scroll-body
+    table.warehouse-foam-data-table
+    > tbody
+    > tr
+    > td:first-child,
+.dark
+    .warehouse-foam-table-card
+    .dt-scroll-body
+    table.warehouse-foam-data-table
+    > tbody
+    > tr
+    > td:last-child,
+.dark
+    .warehouse-scrim-table-card
+    .dt-scroll-head
+    table.warehouse-scrim-data-table
+    th:first-child,
+.dark
+    .warehouse-scrim-table-card
+    .dt-scroll-head
+    table.warehouse-scrim-data-table
+    th:last-child,
+.dark
+    .warehouse-scrim-table-card
+    .dt-scroll-body
+    table.warehouse-scrim-data-table
+    > tbody
+    > tr
+    > td:first-child,
+.dark
+    .warehouse-scrim-table-card
+    .dt-scroll-body
+    table.warehouse-scrim-data-table
+    > tbody
+    > tr
+    > td:last-child {
     background-color: #101828;
 }
 
@@ -764,7 +876,12 @@
     line-height: 1.25rem;
 }
 
-.dark .dt-container table.dataTable[data-datatable-wip-style] > tbody > tr > td {
+.dark
+    .dt-container
+    table.dataTable[data-datatable-wip-style]
+    > tbody
+    > tr
+    > td {
     color: rgb(255 255 255 / 90%);
 }
 

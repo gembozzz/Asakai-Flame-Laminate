@@ -318,7 +318,7 @@ const bootJoinWip = () => {
         const types = schedule?.defect_types || [];
         defectFields.innerHTML = types.map((type) => {
             const current = existing.get(String(type.id));
-            return `<label class="grid grid-cols-[minmax(0,1fr)_8rem] items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-800"><span class="text-sm text-gray-700 dark:text-gray-300">${escapeHtml(type.name)}</span><input data-defect-meter data-defect-type-id="${type.id}" type="number" min="0.01" step="0.01" value="${escapeHtml(current?.meter ?? '')}" placeholder="meter" class="h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"></label>`;
+            return `<label class="flex min-w-0 flex-col gap-2 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-800"><span class="text-sm font-medium text-gray-700 dark:text-gray-300">${escapeHtml(type.name)}</span><input data-defect-meter data-defect-type-id="${type.id}" type="number" min="0.01" step="0.01" value="${escapeHtml(current?.meter ?? '')}" placeholder="meter" class="h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"></label>`;
         }).join('');
 
         for (const defect of (entry?.defects || []).filter((item) => !item.defect_type_id)) {
@@ -328,7 +328,7 @@ const bootJoinWip = () => {
     };
     const appendOtherDefect = (defect = {}) => {
         const row = document.createElement('div');
-        row.className = 'grid grid-cols-[minmax(0,1fr)_8rem_auto] items-center gap-2 rounded-lg border border-gray-200 p-2 dark:border-gray-800';
+        row.className = 'col-span-full grid grid-cols-[minmax(0,1fr)_8rem_auto] items-center gap-2 rounded-lg border border-gray-200 p-2 dark:border-gray-800';
         row.innerHTML = `<input data-defect-other-name type="text" maxlength="100" value="${escapeHtml(defect.defect_name_other || '')}" placeholder="Nama defect" required class="h-9 min-w-0 rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"><input data-defect-meter type="number" min="0.01" step="0.01" value="${escapeHtml(defect.meter || '')}" placeholder="meter" required class="h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"><button type="button" data-remove-other-defect class="rounded-lg px-2 py-1 text-sm text-error-600 hover:bg-error-50 dark:text-error-400 dark:hover:bg-error-500/10">Hapus</button>`;
         defectFields.append(row);
     };

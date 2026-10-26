@@ -214,7 +214,7 @@
     class="join-foam-detail-modal fixed inset-0 z-[999999] hidden items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6"
     role="dialog" aria-modal="true" aria-labelledby="join-foam-trial-title">
     <div
-        class="relative my-auto flex w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
+        class="join-foam-trial-dialog relative my-auto flex w-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
         <header
             class="flex shrink-0 items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
             <div>
@@ -959,6 +959,11 @@
 
     .join-foam-detail-modal>div {
         max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    }
+
+    #join-foam-trial-modal>.join-foam-trial-dialog {
+        width: min(100%, 48rem);
+        max-width: 48rem;
     }
 
     .join-foam-row-highlight td {

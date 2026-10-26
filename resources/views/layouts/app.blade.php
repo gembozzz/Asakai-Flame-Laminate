@@ -724,25 +724,29 @@
                                     <ul :class="sidebarToggle ? 'xl:hidden' : 'flex'"
                                         class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
 
-                                        <!-- Out Flow -->
                                         <li>
                                             <a href="{{ route('join-foam') }}"
                                                 class="menu-item group {{ request()->routeIs('join-foam') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Join Foam
                                             </a>
-                                            @can('join-wip.view')
+                                        </li>
+                                        @can('join-wip.view')
+                                        <li>
                                             <a href="{{ route('join-wip.index') }}"
                                                 class="menu-item group {{ request()->routeIs('join-wip.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Join WIP
                                             </a>
-                                            @endcan
+                                        </li>
+                                        @endcan
+                                        <li>
                                             <a href="#" class="menu-item group">
                                                 Join Fabric
                                             </a>
+                                        </li>
+                                        <li>
                                             <a href="#" class="menu-item group">
                                                 Maketory
                                             </a>
-                                        </li>
                                     </ul>
                                 </div>
                                 <!-- Dropdown Menu End -->
@@ -807,27 +811,30 @@
                                     <ul :class="sidebarToggle ? 'xl:hidden' : 'flex'"
                                         class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
 
-                                        <!-- Out Flow -->
+                                        @can('foam-receiving.view')
                                         <li>
-                                            @can('foam-receiving.view')
                                             <a href="{{ route('foam-receiving.index') }}"
                                                 class="menu-item group {{ request()->routeIs('foam-receiving.index') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Foam Receiving
                                             </a>
-                                            @endcan
-                                            @can('scrim-receiving.view')
+                                        </li>
+                                        @endcan
+                                        @can('scrim-receiving.view')
+                                        <li>
                                             <a href="{{ route('scrim-receiving.index') }}"
                                                 class="menu-item group {{ request()->routeIs('scrim-receiving.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Scrim Receiving
                                             </a>
-                                            @endcan
-                                            @can('fabric-receiving.view')
+                                        </li>
+                                        @endcan
+                                        @can('fabric-receiving.view')
+                                        <li>
                                             <a href="{{ route('fabric-receiving.index') }}"
                                                 class="menu-item group {{ request()->routeIs('fabric-receiving.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Fabric Receiving
                                             </a>
-                                            @endcan
                                         </li>
+                                        @endcan
                                     </ul>
                                 </div>
                                 <!-- Dropdown Menu End -->
