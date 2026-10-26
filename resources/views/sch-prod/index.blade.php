@@ -63,9 +63,9 @@
                 <h3 class="font-medium text-gray-800 dark:text-white/90">{{ $header->schedule_date->translatedFormat('l,
                     d F Y') }} · {{ $header->shift }}</h3>
                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $header->prod_id }} · Revisi {{
-                    $header->revisi }} · {{ $header->items->count() }} produk · Total {{
-                    number_format((float) $header->items->sum('meter'), 2, ',', '.') }} m · {{
-                    (int) $header->items->sum('roll') }} roll</p>
+                    $header->revisi }} · {{ $header->products->count() }} produk · Total {{
+                    number_format((float) $header->displayRows->where('row_type', 'product')->sum('meter'), 2, ',', '.') }} m · {{
+                    (int) $header->displayRows->where('row_type', 'product')->sum('roll') }} roll</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 @can('sch-prod.view')
@@ -160,118 +160,22 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @php
-                            $schedulePauses = [
-                            ['start' => 420, 'end' => 435, 'label' => 'Asakai', 'class' => 'text-warning-600
-                            dark:text-warning-400'],
-                            ['start' => 435, 'end' => 450, 'label' => 'JSU', 'class' => 'text-brand-600
-                            dark:text-brand-400'],
-                            ['start' => 600, 'end' => 610, 'label' => 'Break', 'class' => 'text-warning-600
-                            dark:text-warning-400'],
-                            ['start' => 610, 'end' => 625, 'label' => 'JSU', 'class' => 'text-brand-600
-                            dark:text-brand-400'],
-                            ['start' => 725, 'end' => 780, 'label' => 'Ishoma', 'class' => 'text-warning-600
-                            dark:text-warning-400'],
-                            ['start' => 780, 'end' => 800, 'label' => 'JSU', 'class' => 'text-brand-600
-                            dark:text-brand-400'],
-                            ['start' => 960, 'end' => 970, 'label' => 'Break', 'class' => 'text-warning-600
-                            dark:text-warning-400'],
-                            ['start' => 970, 'end' => 985, 'label' => 'JSU', 'class' => 'text-brand-600
-                            dark:text-brand-400'],
-                            ];
-                            $displayRowNumber = 3;
-                            @endphp
-                            @foreach ([
-                            ['start' => '07:00', 'end' => '07:15', 'label' => 'Asakai', 'class' => 'text-warning-600
-                            dark:text-warning-400'],
-                            ['start' => '07:15', 'end' => '07:30', 'label' => 'JSU', 'class' =>
-                            'text-brand-600 dark:text-brand-400'],
-                            ] as $openingPause)
-                            <tr class="border-b border-gray-100 dark:border-gray-800">
-                                <td class="px-5 py-3 sm:px-6 rtl:text-right">{{ $loop->iteration }}</td>
-                                <td class="px-3 py-3 text-sm" data-order="{{ $openingPause['start'] }}">
-                                    <span class="whitespace-nowrap text-xs {{ $openingPause['class'] }}">
-                                        {{ $openingPause['start'] }} – {{ $openingPause['end'] }}
-                                    </span>
-                                </td>
-                                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                <td class="px-3 py-3 text-sm {{ $openingPause['class'] }}">{{ $openingPause['label'] }}</td>
-                            </tr>
-                            @endforeach
-                            @foreach ($header->items as $item)
-                            @php
-                            $startTime = $item->start_time ? substr((string) $item->start_time, 0, 5) : null;
-                            $finishTime = $item->finish_time ? substr((string) $item->finish_time, 0, 5) : null;
-                            $startMinute = $startTime ? ((int) substr($startTime, 0, 2) * 60) + (int) substr($startTime,
-                            3, 2) : null;
-                            $finishMinute = $finishTime ? ((int) substr($finishTime, 0, 2) * 60) + (int)
-                            substr($finishTime, 3, 2) : null;
-                            $timeSegments = [];
-                            if ($startMinute !== null && $finishMinute !== null && $finishMinute >= $startMinute) {
-                            $cursorMinute = $startMinute;
-                            foreach ($schedulePauses as $schedulePause) {
-                            if ($schedulePause['start'] >= $finishMinute || $schedulePause['end'] <= $startMinute) {
-                                continue; } if ($cursorMinute < $schedulePause['start']) {
-                                $productionEnd=min($schedulePause['start'], $finishMinute); $timeSegments[]=[ 'start'=>
-                                $cursorMinute,
-                                'end' => $productionEnd,
-                                'label' => 'Produksi',
-                                'class' => 'text-gray-700 dark:text-gray-300',
-                                ];
-                                }
-                                $pauseStart = max($startMinute, $schedulePause['start']);
-                                $pauseEnd = min($finishMinute, $schedulePause['end']);
-                                if ($pauseStart < $pauseEnd) { $timeSegments[]=[ 'start'=> $pauseStart,
-                                    'end' => $pauseEnd,
-                                    'label' => $schedulePause['label'],
-                                    'class' => $schedulePause['class'],
-                                    ];
-                                    $cursorMinute = $pauseEnd;
-                                    }
-                                    }
-                                    if ($cursorMinute < $finishMinute) { $timeSegments[]=[ 'start'=> $cursorMinute,
-                                        'end' => $finishMinute,
-                                        'label' => 'Produksi',
-                                        'class' => 'text-gray-700 dark:text-gray-300',
-                                        ];
-                                        }
-                                        }
-                                        if ($timeSegments === []) {
-                                        $timeSegments[] = [
-                                        'start' => null,
-                                        'end' => null,
-                                        'label' => null,
-                                        'class' => 'text-gray-700 dark:text-gray-300',
-                                        ];
-                                        }
+                                        @foreach ($header->displayRows as $item)
+                                        @php
+                                        $startTime = $item->start_time ? substr((string) $item->start_time, 0, 5) : null;
+                                        $finishTime = $item->finish_time ? substr((string) $item->finish_time, 0, 5) : null;
+                                        $isBreak = $item->row_type === 'break';
+                                        $startMinute = $startTime ? ((int) substr($startTime, 0, 2) * 60) + (int) substr($startTime, 3, 2) : null;
+                                        $pauseClass = $item->break_label === 'JSU' ? 'text-brand-600 dark:text-brand-400' : 'text-warning-600 dark:text-warning-400';
                                         @endphp
-                                        @foreach ($timeSegments as $timeSegment)
-                                        <tr class="border-b border-gray-100 dark:border-gray-800">
-                                            <td class="px-5 py-3 sm:px-6 rtl:text-right">{{ $displayRowNumber++ }}</td>
-                                            <td class="px-3 py-3 text-sm" data-order="{{ $timeSegment['start'] }}">
-                                                @if ($timeSegment['start'] !== null)
-                                                <span class="whitespace-nowrap text-xs {{ $timeSegment['class'] }}">
-                                                    {{ sprintf('%02d:%02d', intdiv($timeSegment['start'], 60),
-                                                    $timeSegment['start'] % 60) }}
-                                                    – {{ sprintf('%02d:%02d', intdiv($timeSegment['end'], 60),
-                                                    $timeSegment['end'] % 60) }}
-                                                </span>
-                                                @elseif ($item->time_status === 'needs_reschedule')
+                                                    <tr class="border-b border-gray-100 dark:border-gray-800">
+                                                        <td class="px-5 py-3 sm:px-6 rtl:text-right">{{ $item->no_urut }}</td>
+                                                        <td class="px-3 py-3 text-sm" data-order="{{ $startMinute ?? '' }}">
+                                                @if ($isBreak && $startTime && $finishTime)
+                                                <span class="whitespace-nowrap text-xs {{ $pauseClass }}">{{ $startTime }} – {{ $finishTime }}</span>
+                                                @elseif (! $isBreak && $startTime && $finishTime)
+                                                <span class="whitespace-nowrap text-xs text-gray-700 dark:text-gray-300">{{ $startTime }} – {{ $finishTime }}</span>
+                                                @elseif (! $isBreak && $item->time_status === 'needs_reschedule')
                                                 <span class="font-medium text-error-600 dark:text-error-400">Perlu
                                                     penjadwalan ulang</span>
                                                 @else
@@ -279,7 +183,7 @@
                                                     dihitung</span>
                                                 @endif
                                             </td>
-                                            @if ($timeSegment['label'] === 'Produksi')
+                                            @if (! $isBreak)
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
                                                 $item->id_barang }}</td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
@@ -306,7 +210,9 @@
                                             </td>
                                             <td class="px-3 py-3 text-sm"
                                                 title="{{ $item->joinWip ? ($stockIndicators[$item->joinWip->id]['tooltip'] ?? '') : '' }}">
-                                                @if (! $item->wip_code)
+                                                @if ($item->getAttribute('display_continuation'))
+                                                <span class="text-gray-500">-</span>
+                                                @elseif (! $item->wip_code)
                                                 <span
                                                     class="rounded-full bg-gray-100 px-2.5 py-1 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-300">WIP
                                                     belum diisi</span>
@@ -345,26 +251,25 @@
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
                                                 $item->remark }}</td>
                                             @else
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300"></td>
-                                            <td class="px-3 py-3 text-sm {{ $timeSegment['class'] }}">{{ $timeSegment['label'] }}</td>
-                                                @endif
+                                            <td class="px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-xs font-medium {{ $pauseClass }}">{{ $item->break_label }}</td>
+                                            @endif
                                         </tr>
-                                        @endforeach
                                         @endforeach
                         </tbody>
                     </table>

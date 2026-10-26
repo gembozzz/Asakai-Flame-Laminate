@@ -1,0 +1,83 @@
+{
+    "items": [
+        {
+            "roll": 85,
+            "speed": 60,
+            "meter": 85,
+            "qty_roll": 1
+        },
+        {
+            "roll": 33,
+            "speed": 24.75,
+            "meter": 1800,
+            "qty_roll": 54.54545454545455
+        }
+    ],
+    "expected": {
+        "products": [
+            {
+                "start_time": "07:30",
+                "finish_time": "08:55",
+                "time_status": "scheduled",
+                "segments": [
+                    {
+                        "seq": 1,
+                        "start_time": "07:30",
+                        "finish_time": "08:55",
+                        "meter": 85,
+                        "roll": 85
+                    }
+                ]
+            },
+            {
+                "start_time": "08:55",
+                "finish_time": "10:40",
+                "time_status": "scheduled",
+                "segments": [
+                    {
+                        "seq": 1,
+                        "start_time": "08:55",
+                        "finish_time": "10:00",
+                        "meter": 1472.73,
+                        "roll": 27
+                    },
+                    {
+                        "seq": 2,
+                        "start_time": "10:25",
+                        "finish_time": "10:40",
+                        "meter": 327.27,
+                        "roll": 6
+                    }
+                ]
+            }
+        ],
+        "pauses": [
+            {
+                "start_time": "07:00",
+                "finish_time": "07:15",
+                "label": "Asakai",
+                "class": "text-warning-600 dark:text-warning-400"
+            },
+            {
+                "start_time": "07:15",
+                "finish_time": "07:30",
+                "label": "JSU",
+                "class": "text-brand-600 dark:text-brand-400"
+            },
+            {
+                "start_time": "10:00",
+                "finish_time": "10:10",
+                "label": "Break",
+                "class": "text-warning-600 dark:text-warning-400"
+            },
+            {
+                "start_time": "10:10",
+                "finish_time": "10:25",
+                "label": "JSU",
+                "class": "text-brand-600 dark:text-brand-400"
+            }
+        ],
+        "finish_time": "10:40",
+        "overtime": false
+    }
+}

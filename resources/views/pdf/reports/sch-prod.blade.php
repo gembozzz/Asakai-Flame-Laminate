@@ -44,27 +44,27 @@ $singleHeader = $headers->count() === 1 ? $headers->first() : null;
         <img src="{{ $qrCodes[$header->prod_id] }}" alt="QR {{ $header->prod_id }}"
             style="width: 45px; height: 45px; vertical-align: middle;">
         @endunless
-        @foreach ($header->items as $item)
+        @foreach ($header->displayRows as $item)
+        @php($isBreak = $item->row_type === 'break')
         <tr>
             <td>{{ $item->no_urut }}</td>
-            <td>{{ $item->start_time ? substr((string) $item->start_time, 0, 5) : '' }}</td>
-            <td>{{ $item->time_status === 'needs_reschedule' ? 'Perlu penjadwalan ulang' : ($item->finish_time ?
-                substr((string) $item->finish_time, 0, 5) : 'Jam belum dapat dihitung') }}</td>
-            <td>{{ $item->id_barang }}</td>
-            <td>{{ $item->no_setting }}</td>
-            <td>{{ $item->customer }}</td>
-            <td>{{ $item->fabric_code }}</td>
-            <td>{{ $item->fabric }}</td>
-            <td>{{ $item->color }}</td>
-            <td>{{ $item->ft }}</td>
-            <td>{{ $item->foam }}</td>
-            <td>{{ $item->size_foam }}</td>
-            <td>{{ $item->tricot }}</td>
-            <td>{{ $item->meter }}</td>
-            <td>{{ $item->roll }}</td>
-            <td>{{ $item->actual_meter }}</td>
-            <td>{{ $item->actual_roll }}</td>
-            <td>{{ $item->remark }}</td>
+            <td>{{ substr((string) $item->start_time, 0, 5) }}</td>
+            <td>{{ $isBreak ? substr((string) $item->finish_time, 0, 5) : ($item->time_status === 'needs_reschedule' ? 'Perlu penjadwalan ulang' : substr((string) $item->finish_time, 0, 5)) }}</td>
+            <td>{{ $isBreak ? '' : $item->id_barang }}</td>
+            <td>{{ $isBreak ? '' : $item->no_setting }}</td>
+            <td>{{ $isBreak ? '' : $item->customer }}</td>
+            <td>{{ $isBreak ? '' : $item->fabric_code }}</td>
+            <td>{{ $isBreak ? '' : $item->fabric }}</td>
+            <td>{{ $isBreak ? '' : $item->color }}</td>
+            <td>{{ $isBreak ? '' : $item->ft }}</td>
+            <td>{{ $isBreak ? '' : $item->foam }}</td>
+            <td>{{ $isBreak ? '' : $item->size_foam }}</td>
+            <td>{{ $isBreak ? '' : $item->tricot }}</td>
+            <td>{{ $isBreak ? '' : $item->meter }}</td>
+            <td>{{ $isBreak ? '' : $item->roll }}</td>
+            <td>{{ $isBreak ? '' : $item->actual_meter }}</td>
+            <td>{{ $isBreak ? '' : $item->actual_roll }}</td>
+            <td>{{ $isBreak ? $item->break_label : $item->remark }}</td>
         </tr>
         @endforeach
         @empty

@@ -10,6 +10,7 @@ use App\Models\SchProd;
 use App\Models\SchProdHeader;
 use App\Services\SchJoinWipStockAvailabilityService;
 use App\Services\SchJoinWipSyncService;
+use App\Services\SchProdDisplayService;
 use App\Services\SchProdScheduleService;
 use App\Support\PdfReport;
 use App\Support\ScheduleQrCode;
@@ -28,7 +29,7 @@ class SchProdController extends Controller
         ]);
         $filters = $request->only(['start_date', 'end_date', 'search']);
         $headers = $this->latestHeadersQuery()
-            ->with(['items' => fn ($query) => $query->with('joinWip')->orderBy('no_urut')])
+            ->with(['items' => fn ($query) => $query->with(['joinWip', 'segments'])->orderBy('start_time')->orderBy('no_urut')])
             ->when($filters['start_date'] ?? null, fn ($query, $date) => $query->whereDate('schedule_date', '>=', $date))
             ->when($filters['end_date'] ?? null, fn ($query, $date) => $query->whereDate('schedule_date', '<=', $date))
             ->when($filters['search'] ?? null, fn ($query, $search) => $query->where(function ($query) use ($search): void {
@@ -49,6 +50,7 @@ class SchProdController extends Controller
             ->whereIn('sch_prod_id', $this->latestProductionRowsQuery()->select('sch_prods.id'))
             ->get();
         $stockIndicators = app(SchJoinWipStockAvailabilityService::class)->calculate($stockRows);
+        app(SchProdDisplayService::class)->prepare($headers->getCollection());
 
         return view('sch-prod.index', compact('headers', 'filters', 'stockIndicators'));
     }
@@ -57,6 +59,7 @@ class SchProdController extends Controller
     {
         return view('sch-prod.form', [
             'initialItems' => [],
+            'scheduleConfiguration' => config('sch_prod'),
             'isRevision' => false,
         ]);
     }
@@ -71,12 +74,11 @@ class SchProdController extends Controller
     public function edit(Request $request, SchJoinWipSyncService $joinWipSync)
     {
         $row = SchProd::query()->with([
-            'header.items' => fn ($query) => $query->orderBy('no_urut'),
-            'header.items.joinWip',
+            'header.products' => fn ($query) => $query->with(['joinWip', 'segments'])->orderBy('no_urut'),
         ])
             ->findOrFail($request->route('schProd'));
         $header = $row->header;
-        $initialItems = $header->items->map(fn (SchProd $item): array => [
+        $initialItems = $header->products->map(fn (SchProd $item): array => [
             'id_barang' => $item->id_barang,
             'start_time' => $item->start_time ? substr((string) $item->start_time, 0, 5) : '',
             'finish_time' => $item->finish_time ? substr((string) $item->finish_time, 0, 5) : '',
@@ -96,8 +98,11 @@ class SchProdController extends Controller
             'scrim_code' => $item->scrim_code,
             'qty_roll' => $item->qty_roll,
             'speed' => $item->speed,
-            'meter' => $item->meter,
-            'roll' => $item->roll,
+            'meter' => $item->segments->isNotEmpty() ? $item->segments->sum('meter') : $item->meter,
+            'roll' => $item->segments->isNotEmpty() ? $item->segments->sum('roll') : $item->roll,
+            'total_meter' => $item->segments->isNotEmpty() ? $item->segments->sum('meter') : $item->meter,
+            'total_roll' => $item->segments->isNotEmpty() ? $item->segments->sum('roll') : $item->roll,
+            'product_group' => (string) $item->getKey(),
             'remark' => $item->remark,
             'wip_locked' => $item->joinWip ? $joinWipSync->hasActivity($item->joinWip) : false,
         ])->all();
@@ -113,6 +118,7 @@ class SchProdController extends Controller
             'header' => $header,
             'rowId' => $row->id,
             'initialItems' => $initialItems,
+            'scheduleConfiguration' => config('sch_prod'),
             'isRevision' => true,
         ]);
     }
@@ -189,7 +195,13 @@ class SchProdController extends Controller
 
     public function export(Request $request)
     {
-        $headers = $this->filteredHeadersQuery($request)->with('items.joinWip')->get();
+        $headers = $this->filteredHeadersQuery($request)
+            ->with(['items' => fn ($query) => $query
+                ->with(['joinWip', 'segments'])
+                ->orderBy('start_time')
+                ->orderBy('no_urut')])
+            ->get();
+        app(SchProdDisplayService::class)->prepare($headers);
         $stockRows = SchJoinWip::query()
             ->whereIn('sch_prod_id', $this->latestProductionRowsQuery()->select('sch_prods.id'))
             ->get();
@@ -204,9 +216,10 @@ class SchProdController extends Controller
     public function exportSchedule(string $prodId)
     {
         $header = SchProdHeader::query()
-            ->with(['items' => fn ($query) => $query->with('joinWip')->orderBy('no_urut')])
+            ->with(['items' => fn ($query) => $query->with(['joinWip', 'segments'])->orderBy('start_time')->orderBy('no_urut')])
             ->where('prod_id', $prodId)
             ->firstOrFail();
+        app(SchProdDisplayService::class)->prepare(collect([$header]));
         $stockIndicators = app(SchJoinWipStockAvailabilityService::class)->calculate(
             $this->currentScheduleJoinWips(),
         );
@@ -220,10 +233,14 @@ class SchProdController extends Controller
     public function exportPdf(Request $request, PdfReport $pdf)
     {
         $headers = $this->filteredHeadersQuery($request)
-            ->with('items.joinWip')
+            ->with(['items' => fn ($query) => $query
+                ->with(['joinWip', 'segments'])
+                ->orderBy('start_time')
+                ->orderBy('no_urut')])
             ->orderBy('schedule_date')
             ->get();
-        $items = $headers->flatMap(fn (SchProdHeader $header) => $header->items);
+        app(SchProdDisplayService::class)->prepare($headers);
+        $items = $headers->flatMap(fn (SchProdHeader $header) => $header->displayRows);
         $pdf->assertRowCount($items->count());
         $stockRows = SchJoinWip::query()
             ->whereIn('sch_prod_id', $this->latestProductionRowsQuery()->select('sch_prods.id'))
@@ -239,9 +256,9 @@ class SchProdController extends Controller
             'stockIndicators' => $stockIndicators,
             'filters' => $request->only(['start_date', 'end_date', 'search']),
             'summary' => [
-                'Jumlah baris' => $items->count(),
-                'Total roll' => (int) $items->sum('roll'),
-                'Total meter' => (float) $items->sum('meter'),
+                'Jumlah baris' => $items->where('row_type', 'product')->count(),
+                'Total roll' => (int) $items->where('row_type', 'product')->sum('roll'),
+                'Total meter' => (float) $items->where('row_type', 'product')->sum('meter'),
             ],
         ], 'Schedule Produksi');
     }
@@ -249,24 +266,26 @@ class SchProdController extends Controller
     public function exportSchedulePdf(string $prodId, PdfReport $pdf)
     {
         $header = SchProdHeader::query()
-            ->with(['items' => fn ($query) => $query->with('joinWip')->orderBy('no_urut')])
+            ->with(['items' => fn ($query) => $query->with(['joinWip', 'segments'])->orderBy('start_time')->orderBy('no_urut')])
             ->where('prod_id', $prodId)
             ->firstOrFail();
-        $pdf->assertRowCount($header->items->count());
+        app(SchProdDisplayService::class)->prepare(collect([$header]));
+        $products = $header->displayRows->where('row_type', 'product');
+        $pdf->assertRowCount($header->displayRows->count());
         $stockIndicators = app(SchJoinWipStockAvailabilityService::class)->calculate(
             $this->currentScheduleJoinWips(),
         );
 
         return $pdf->stream('pdf.reports.sch-prod', [
             'headers' => collect([$header]),
-            'items' => $header->items,
+            'items' => $header->displayRows,
             'qrCodes' => [$header->prod_id => ScheduleQrCode::dataUri((string) $header->prod_id)],
             'stockIndicators' => $stockIndicators,
             'filters' => ['date' => $header->schedule_date->toDateString()],
             'summary' => [
-                'Jumlah baris' => $header->items->count(),
-                'Total roll' => (int) $header->items->sum('roll'),
-                'Total meter' => (float) $header->items->sum('meter'),
+                'Jumlah baris' => $products->count(),
+                'Total roll' => (int) $products->sum('roll'),
+                'Total meter' => (float) $products->sum('meter'),
             ],
         ], 'Schedule Produksi '.$header->prod_id);
     }
@@ -304,7 +323,7 @@ class SchProdController extends Controller
 
     private function latestProductionRowsQuery()
     {
-        return SchProd::query()->whereIn('schprod_id', $this->latestHeadersQuery()->select('prod_id'));
+        return SchProd::query()->products()->whereIn('schprod_id', $this->latestHeadersQuery()->select('prod_id'));
     }
 
     private function currentScheduleJoinWips()
@@ -313,5 +332,4 @@ class SchProdController extends Controller
             ->whereIn('sch_prod_id', $this->latestProductionRowsQuery()->select('sch_prods.id'))
             ->get();
     }
-
 }

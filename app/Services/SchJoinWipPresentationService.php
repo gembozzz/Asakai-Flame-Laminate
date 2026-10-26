@@ -35,15 +35,12 @@ class SchJoinWipPresentationService
     {
         return $rows
             ->groupBy(fn (SchJoinWip $row): string => $this->baseKey($row))
-            ->flatMap(function (Collection $sameWipRows): Collection {
-                $specificationGroups = $sameWipRows->groupBy(
-                    fn (SchJoinWip $row): string => $this->specificationKey($row),
-                );
-                $hasSpecificationConflict = $specificationGroups->count() > 1;
+            ->map(function (Collection $sameWipRows): SchJoinWip {
+                $hasSpecificationConflict = $sameWipRows
+                    ->groupBy(fn (SchJoinWip $row): string => $this->specificationKey($row))
+                    ->count() > 1;
 
-                return $specificationGroups->map(
-                    fn (Collection $group): SchJoinWip => $this->combine($group, $hasSpecificationConflict),
-                )->values();
+                return $this->combine($sameWipRows, $hasSpecificationConflict);
             })
             ->sort(function (SchJoinWip $left, SchJoinWip $right): int {
                 $dateCompare = strcmp((string) $left->tanggal, (string) $right->tanggal);
@@ -106,6 +103,13 @@ class SchJoinWipPresentationService
         $combined->setAttribute('finish_time', $this->maxTime($rows->pluck('finish_time')));
         $combined->setAttribute('presentation_source_count', $rows->count());
         $combined->setAttribute('presentation_source_ids', $rows->pluck('id')->all());
+        $combined->setAttribute('presentation_source_details', $rows->map(
+            fn (SchJoinWip $row): array => [
+                'id_barang' => $row->productionRow?->id_barang,
+                'meter' => $row->meter,
+                'roll' => $row->roll,
+            ],
+        )->all());
         $combined->setAttribute('presentation_specification_conflict', $hasSpecificationConflict);
 
         return $combined;

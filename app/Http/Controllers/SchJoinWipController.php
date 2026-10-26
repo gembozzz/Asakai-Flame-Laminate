@@ -191,6 +191,7 @@ class SchJoinWipController extends Controller
             'wip_code' => $row->wip_code,
             'specification_conflict' => (bool) $row->getAttribute('presentation_specification_conflict'),
             'source_row_count' => (int) $row->getAttribute('presentation_source_count'),
+            'source_rows' => $row->getAttribute('presentation_source_details'),
             'foam_code' => $row->foam_code,
             'specification_incomplete' => ! $row->hasCompleteSpecification(),
             'type_foam' => $row->type_foam,

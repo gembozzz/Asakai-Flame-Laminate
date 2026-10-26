@@ -16,12 +16,20 @@ class SchProdScheduleRequest extends FormRequest
         }
 
         foreach ($items as $index => $item) {
-            if (! is_array($item) || ! is_string($item['fabric_code'] ?? null)) {
+            if (! is_array($item)) {
                 continue;
             }
 
-            $fabricCode = trim($item['fabric_code']);
-            $items[$index]['fabric_code'] = $fabricCode === '' ? null : $fabricCode;
+            if (array_key_exists('total_meter', $item)) {
+                $items[$index]['meter'] = $item['total_meter'];
+            }
+            if (array_key_exists('total_roll', $item)) {
+                $items[$index]['roll'] = $item['total_roll'];
+            }
+            if (is_string($item['fabric_code'] ?? null)) {
+                $fabricCode = trim($item['fabric_code']);
+                $items[$index]['fabric_code'] = $fabricCode === '' ? null : $fabricCode;
+            }
         }
 
         $this->merge(['items' => $items]);
@@ -39,6 +47,10 @@ class SchProdScheduleRequest extends FormRequest
             'shift' => ['required', 'string', Rule::in(ScheduleShift::OPTIONS)],
             'items' => ['required', 'array', 'min:1'],
             'items.*' => ['required', 'array'],
+            'items.*.product_group' => ['nullable', 'string', 'max:64', 'distinct'],
+            'items.*.segments' => ['prohibited'],
+            'items.*.total_meter' => ['nullable', 'numeric', 'min:0'],
+            'items.*.total_roll' => ['nullable', 'integer', 'min:0'],
             'items.*.id_barang' => ['required', 'string', 'exists:item_masters,id_barang'],
             'items.*.start_time' => ['nullable', 'date_format:H:i'],
             'items.*.finish_time' => ['nullable', 'date_format:H:i'],

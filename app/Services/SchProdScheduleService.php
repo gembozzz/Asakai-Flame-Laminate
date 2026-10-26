@@ -25,7 +25,7 @@ class SchProdScheduleService
     {
         return DB::transaction(function () use ($source, $validated, $userId): SchProdHeader {
             $lockedSource = SchProdHeader::query()
-                ->with(['items.joinWip'])
+                ->with(['products.joinWip'])
                 ->lockForUpdate()
                 ->where('prod_id', $source->prod_id)
                 ->firstOrFail();
@@ -39,6 +39,11 @@ class SchProdScheduleService
     {
         DB::transaction(function () use ($row): void {
             $locked = SchProd::query()->lockForUpdate()->findOrFail($row->id);
+            if ($locked->row_type === 'break') {
+                throw ValidationException::withMessages([
+                    'items' => 'Baris jeda dibuat otomatis dan tidak dapat dihapus satu per satu.',
+                ]);
+            }
             $this->joinWipSync->deleteForProductionRow($locked);
             $this->deleteSegmentsForProductionRow($locked);
             $locked->delete();
@@ -100,19 +105,21 @@ class SchProdScheduleService
         ]);
 
         $items = array_map(function (array $item): array {
+            $item['meter'] = $item['total_meter'] ?? $item['meter'] ?? null;
+            $item['roll'] = $item['total_roll'] ?? $item['roll'] ?? null;
             $item['roll'] = $this->plannedRoll($item);
+            unset($item['total_meter'], $item['total_roll'], $item['product_group'], $item['segments']);
 
             return $item;
         }, array_values($validated['items']));
-        $calculatedTimes = $this->timeCalculator->calculate(array_map(
-            fn (array $item): array => ['roll' => $item['roll'], 'speed' => $item['speed'] ?? null],
-            $items,
-        ));
+        $schedule = $this->timeCalculator->calculate($items);
 
         foreach ($items as $index => $item) {
-            $time = $calculatedTimes[$index];
+            $time = $schedule['products'][$index];
             $row = $header->items()->create([
                 'no_urut' => $index + 1,
+                'row_type' => 'product',
+                'break_label' => null,
                 'start_time' => $time['start_time'],
                 'finish_time' => $time['finish_time'],
                 'time_status' => $time['time_status'],
@@ -139,7 +146,21 @@ class SchProdScheduleService
                 'created_by' => $userId,
             ]);
 
+            $row->segments()->createMany($time['segments']);
             $this->joinWipSync->sync($row);
+        }
+
+        foreach ($schedule['pauses'] as $pause) {
+            $header->items()->create([
+                'no_urut' => null,
+                'row_type' => 'break',
+                'break_label' => $pause['label'],
+                'start_time' => $pause['start_time'],
+                'finish_time' => $pause['finish_time'],
+                'time_status' => 'scheduled',
+                'id_barang' => null,
+                'created_by' => $userId,
+            ]);
         }
 
         return $header;
@@ -147,7 +168,7 @@ class SchProdScheduleService
 
     private function assertActivityLocks(SchProdHeader $source, array $items): void
     {
-        $joinWipsBySequence = $source->items->keyBy('no_urut');
+        $joinWipsBySequence = $source->products->keyBy('no_urut');
         foreach (array_values($items) as $index => $item) {
             $existing = $joinWipsBySequence->get($index + 1);
             $joinWip = $existing?->joinWip;
@@ -159,7 +180,7 @@ class SchProdScheduleService
             $this->joinWipSync->assertRevisionUnchanged($joinWip, $submittedWipCode);
         }
 
-        foreach ($source->items as $existing) {
+        foreach ($source->products as $existing) {
             if (! $existing->joinWip || ! $this->joinWipSync->hasActivity($existing->joinWip)) {
                 continue;
             }
@@ -187,5 +208,4 @@ class SchProdScheduleService
 
         return (int) ceil((float) $meter / (float) $quantityPerRoll);
     }
-
 }

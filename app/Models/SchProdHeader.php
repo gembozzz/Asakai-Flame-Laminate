@@ -27,4 +27,9 @@ class SchProdHeader extends Model
     {
         return $this->hasMany(SchProd::class, 'schprod_id', 'prod_id');
     }
+
+    public function products(): HasMany
+    {
+        return $this->items()->products()->orderBy('no_urut');
+    }
 }

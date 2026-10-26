@@ -25,7 +25,7 @@
         @foreach ($shiftRows as $row)
         <tr>
             <td>{{ $row->no_urut }}</td>
-            <td>{{ $row->wip_code }}{{ $row->hasCompleteSpecification() ? '' : ' (Spesifikasi belum lengkap)' }}{{ $row->getAttribute('presentation_specification_conflict') ? ' (Spesifikasi berbeda; ditampilkan terpisah)' : '' }}</td>
+            <td>{{ $row->wip_code }} ({{ $row->getAttribute('presentation_source_count') }} baris produksi){{ $row->hasCompleteSpecification() ? '' : ' (Spesifikasi belum lengkap)' }}{{ $row->getAttribute('presentation_specification_conflict') ? ' (spesifikasi sumber berbeda)' : '' }} — {{ collect($row->getAttribute('presentation_source_details') ?? [])->map(fn ($source) => ($source['id_barang'] ?? 'ID?').' '.($source['meter'] ?? 0).' m / '.($source['roll'] ?? 0).' roll')->implode('; ') }}</td>
             <td>{{ $row->foam_code }}</td>
             <td>{{ $row->type_foam }}</td>
             <td>{{ $row->width }}</td>

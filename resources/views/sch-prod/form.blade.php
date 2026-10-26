@@ -15,10 +15,6 @@
             Pilih Item Master untuk mengisi snapshot, lalu sesuaikan detail jadwal.
             @endif
         </p>
-        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            Jam dihitung otomatis mulai 07:30. Durasi = Roll ÷ Speed (roll/jam) × 60, dengan jeda break, ishoma, dan
-            JSU. Batas lembur 18:00.
-        </p>
         @if ($isRevision)
         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
             Sumber revisi: {{ $header->prod_id }} (Revisi {{ $header->revisi }})
@@ -138,6 +134,18 @@
             <p id="sch-prod-time-warning"
                 class="hidden rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-400"
                 role="status"></p>
+            <section
+                class="grid gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-4 text-sm dark:border-gray-800 dark:bg-gray-900/40 sm:grid-cols-2 xl:grid-cols-4"
+                aria-label="Ringkasan schedule">
+                <p class="text-gray-600 dark:text-gray-300">Total meter: <strong id="sch-prod-summary-meter"
+                        class="font-semibold text-gray-800 dark:text-white/90">0 m</strong></p>
+                <p class="text-gray-600 dark:text-gray-300">Total roll: <strong id="sch-prod-summary-roll"
+                        class="font-semibold text-gray-800 dark:text-white/90">0 roll</strong></p>
+                <p class="text-gray-600 dark:text-gray-300">Jam selesai: <strong id="sch-prod-summary-finish"
+                        class="font-semibold text-gray-800 dark:text-white/90">—</strong></p>
+                <p class="text-gray-600 dark:text-gray-300">Peringatan lembur: <strong id="sch-prod-summary-overtime"
+                        class="font-semibold text-gray-800 dark:text-white/90">Tidak</strong></p>
+            </section>
             <p class="text-xs text-gray-500 dark:text-gray-400">WIP Code boleh dikosongkan. Baris tanpa WIP Code tidak
                 dibuat pada Schedule Join WIP.</p>
             <div class="flex justify-end">
@@ -282,8 +290,8 @@
             <p data-error-for="meter" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="roll" type="text" min="0" step="1" readonly
-                class="h-9 w-16 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
+            <input data-field="roll" type="number" min="0" step="1"
+                class="h-9 w-16 rounded border border-gray-300 bg-transparent px-2 text-xs dark:border-gray-700 dark:text-white/90"
                 placeholder="R">
             <p data-error-for="roll" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
@@ -296,7 +304,10 @@
             <div class="flex min-w-20 flex-col items-center gap-2">
                 <span data-locked-badge
                     class="hidden rounded-full bg-warning-50 px-2 py-1 text-xs font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">Terkunci</span>
-                <button type="button"
+                <input data-total-field="meter" type="hidden">
+                <input data-total-field="roll" type="hidden">
+                <input data-total-field="product_group" type="hidden">
+            <button type="button"
                     class="remove-sch-prod-row bg-error-500 shadow-theme-xs hover:bg-error-600 inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-white transition">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path
@@ -339,7 +350,7 @@
 </x-schedule-picker-modal>
 
 <script>
-    (() => {
+    document.addEventListener('DOMContentLoaded', () => {
     const rows = document.getElementById('sch-prod-rows');
     const template = document.getElementById('sch-prod-table-row-template');
     const itemMasterUrl = @json(route('sch-prod.item-master', ['idBarang' => '__ID__']));
@@ -349,17 +360,26 @@
     const error = document.getElementById('item-master-error');
     const itemMasterPicker = document.getElementById('item-master-picker-modal');
     const timeWarning = document.getElementById('sch-prod-time-warning');
+    const summaryMeter = document.getElementById('sch-prod-summary-meter');
+    const summaryRoll = document.getElementById('sch-prod-summary-roll');
+    const summaryFinish = document.getElementById('sch-prod-summary-finish');
+    const summaryOvertime = document.getElementById('sch-prod-summary-overtime');
+    const scheduleConfiguration = @json($scheduleConfiguration);
     const lockedFields = ['id_barang', 'no_setting', 'customer', 'model', 'fabric_code', 'fabric', 'color', 'ft', 'foam', 'size_foam', 'tricot', 'wip_code', 'foam_code', 'foam_alt', 'scrim_code', 'qty_roll', 'speed'];
     let nextIndex = 0;
-    const breaks = [[600, 625], [725, 800], [960, 985]];
 
     function addRow(item = {}, errorIndex = nextIndex) {
         const row = template.content.firstElementChild.cloneNode(true);
         const index = nextIndex++;
+        row.dataset.totalMeter = item.total_meter ?? item.meter ?? '';
+        row.dataset.totalRoll = item.total_roll ?? item.roll ?? '';
+        row.dataset.productGroup = item.product_group ?? `product-${index}`;
         row.querySelector('[data-locked-badge]').classList.toggle('hidden', !item.wip_locked);
         row.querySelectorAll('[data-field]').forEach((input) => {
             const field = input.dataset.field;
-            input.name = `items[${index}][${field}]`;
+            if (field !== 'meter' && field !== 'roll') {
+                input.name = `items[${index}][${field}]`;
+            }
             input.value = item[field] ?? '';
             const fieldError = row.querySelector(`[data-error-for="${field}"]`);
             const messages = validationErrors[`items.${errorIndex}.${field}`] ?? [];
@@ -378,6 +398,12 @@
                 input.closest('td').appendChild(hidden);
             }
         });
+        row.querySelector('[data-total-field="meter"]').name = `items[${index}][total_meter]`;
+        row.querySelector('[data-total-field="meter"]').value = row.dataset.totalMeter;
+        row.querySelector('[data-total-field="roll"]').name = `items[${index}][total_roll]`;
+        row.querySelector('[data-total-field="roll"]').value = row.dataset.totalRoll;
+        row.querySelector('[data-total-field="product_group"]').name = `items[${index}][product_group]`;
+        row.querySelector('[data-total-field="product_group"]').value = row.dataset.productGroup;
         const pickerButton = row.querySelector('.btn-item-master-picker');
         if (item.wip_locked) {
             pickerButton.disabled = true;
@@ -391,97 +417,209 @@
 
     function updateRowActions() {
         const cards = [...rows.querySelectorAll('.sch-prod-row')];
-        cards.forEach((row) => {
+        cards.forEach((row, index) => {
             row.querySelector('.remove-sch-prod-row').disabled = cards.length <= 1;
         });
     }
 
+    function setProductTotals(row, meter, roll) {
+        row.dataset.totalMeter = meter === null || meter === '' ? '' : String(meter);
+        row.dataset.totalRoll = roll === null || roll === '' ? '' : String(roll);
+        row.querySelector('[data-total-field="meter"]').value = row.dataset.totalMeter;
+        row.querySelector('[data-total-field="roll"]').value = row.dataset.totalRoll;
+    }
+
     function recalculateRoll(row) {
-        const meterValue = row.querySelector('[data-field="meter"]').value;
+        const meterValue = row.dataset.totalMeter;
         const meter = Number(meterValue);
         const quantity = Number(row.querySelector('[data-field="qty_roll"]').value);
-        const roll = row.querySelector('[data-field="roll"]');
+        const currentRoll = row.dataset.totalRoll;
         if (meterValue !== '' && meter > 0 && quantity > 0) {
-            roll.value = Math.ceil(meter / quantity);
+            setProductTotals(row, meter, Math.ceil(meter / quantity));
         } else {
-            roll.value = '';
+            setProductTotals(row, meterValue, currentRoll);
         }
     }
 
-    function movePastBreak(minute) {
-        const pause = breaks.find(([start, end]) => minute >= start && minute < end);
-        return pause ? pause[1] : minute;
-    }
+    function commitTotalInput(input) {
+        const row = input.closest('.sch-prod-row');
+        if (!row) return;
 
-    function formatTime(minute) {
-        return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+        input.dataset.pendingTotal = 'false';
+        const field = input.dataset.field;
+        const quantity = Number(row.querySelector('[data-field="qty_roll"]').value);
+        const currentMeter = Number(row.dataset.totalMeter);
+        const currentRoll = Number(row.dataset.totalRoll);
+        if (field === 'meter') {
+            const meter = input.value === '' ? '' : Number(input.value);
+            const roll = meter !== '' && quantity > 0 ? Math.ceil(meter / quantity) : currentRoll;
+            setProductTotals(row, meter, Number.isFinite(roll) ? roll : '');
+        } else {
+            const roll = input.value === '' ? '' : Math.trunc(Number(input.value));
+            const meter = roll !== '' && quantity > 0
+                ? Math.round((roll * quantity + Number.EPSILON) * 100) / 100
+                : currentMeter;
+            setProductTotals(row, Number.isFinite(meter) ? meter : '', roll);
+        }
+        recalculateSchedule();
     }
 
     function recalculateSchedule() {
-        let cursor = 450;
-        let blockedStatus = '';
+        const productRows = [...rows.querySelectorAll('.sch-prod-row')];
+        const focusedElement = rows.contains(document.activeElement) ? document.activeElement : null;
+        const activeRows = productRows.filter((row) => row.querySelector('[data-field="id_barang"]').value.trim() !== '');
+        const items = activeRows.map((row) => ({
+            roll: row.dataset.totalRoll,
+            speed: row.querySelector('[data-field="speed"]').value,
+            meter: row.dataset.totalMeter,
+            qty_roll: row.querySelector('[data-field="qty_roll"]').value,
+        }));
+        const schedule = window.calculateSchProdSchedule(items, scheduleConfiguration);
+        const resultsByRow = new Map(activeRows.map((row, index) => [row, schedule.products[index]]));
+        const events = [];
         let rescheduleRows = 0;
 
-        rows.querySelectorAll('.sch-prod-row').forEach((row) => {
+        productRows.forEach((row, index) => {
+            const result = resultsByRow.get(row);
             const startInput = row.querySelector('[data-field="start_time"]');
             const finishInput = row.querySelector('[data-field="finish_time"]');
             const status = row.querySelector('[data-time-status]');
-            const roll = Number(row.querySelector('[data-field="roll"]').value);
-            const speed = Number(row.querySelector('[data-field="speed"]').value);
-            startInput.value = '';
-            finishInput.value = '';
+            const segments = result?.segments ?? [];
+            startInput.value = segments[0]?.start_time || result?.start_time || '';
+            finishInput.value = segments[0]?.finish_time || result?.finish_time || '';
+            const totalMeter = Number(row.dataset.totalMeter);
+            const totalRoll = Number(row.dataset.totalRoll);
+            const meterInput = row.querySelector('[data-field="meter"]');
+            const rollInput = row.querySelector('[data-field="roll"]');
+            meterInput.value = segments.length ? segments[0].meter ?? '' : row.dataset.totalMeter;
+            rollInput.value = segments.length ? segments[0].roll ?? '' : row.dataset.totalRoll;
+            const totalLabel = segments.length > 1
+                ? `Total produk: ${totalMeter.toLocaleString('id-ID', { maximumFractionDigits: 2 })} m / ${totalRoll.toLocaleString('id-ID')} roll`
+                : '';
+            meterInput.title = totalLabel;
+            rollInput.title = totalLabel;
             status.textContent = '';
 
-            if (blockedStatus) {
-                if (blockedStatus === 'needs_reschedule') {
-                    status.textContent = 'Perlu penjadwalan ulang';
-                    rescheduleRows += 1;
+            if (result?.time_status === 'needs_reschedule') {
+                status.textContent = 'Perlu penjadwalan ulang';
+                rescheduleRows += 1;
+            }
+
+            events.push({ start: startInput.value || '99:99', node: row });
+
+            const continuationRows = row._schProdContinuationRows ?? [];
+            segments.slice(1).forEach((segment, segmentIndex) => {
+                let continuationRow = continuationRows[segmentIndex];
+                if (!continuationRow) {
+                    continuationRow = row.cloneNode(true);
+                    continuationRow.classList.remove('sch-prod-row');
+                    continuationRow.classList.add('sch-prod-continuation-row', 'bg-gray-50/70', 'dark:bg-gray-900/40');
+                    continuationRows[segmentIndex] = continuationRow;
                 }
-                return;
-            }
-
-            if (!Number.isFinite(roll) || roll < 1 || !Number.isFinite(speed) || speed <= 0) {
-                blockedStatus = 'incomplete';
-                return;
-            }
-
-            cursor = movePastBreak(cursor);
-            if (cursor >= 1080) {
-                blockedStatus = 'needs_reschedule';
-                status.textContent = 'Perlu penjadwalan ulang';
-                rescheduleRows += 1;
-                return;
-            }
-
-            const start = cursor;
-            let remaining = Math.ceil((roll / speed) * 60);
-            while (remaining > 0 && cursor < 1080) {
-                cursor = movePastBreak(cursor);
-                if (cursor >= 1080) break;
-                const nextBreak = breaks.find(([breakStart]) => breakStart > cursor);
-                const limit = nextBreak ? nextBreak[0] : 1080;
-                const worked = Math.min(remaining, limit - cursor, 1080 - cursor);
-                cursor += worked;
-                remaining -= worked;
-            }
-
-            startInput.value = formatTime(start);
-            if (remaining > 0) {
-                blockedStatus = 'needs_reschedule';
-                status.textContent = 'Perlu penjadwalan ulang';
-                rescheduleRows += 1;
-                return;
-            }
-
-            finishInput.value = formatTime(cursor);
+                continuationRow.querySelectorAll('[data-field]').forEach((input) => {
+                    const parentInput = row.querySelector(`[data-field="${input.dataset.field}"]`);
+                    const field = input.dataset.field;
+                    input.value = field === 'start_time'
+                        ? segment.start_time
+                        : field === 'finish_time'
+                            ? segment.finish_time
+                            : field === 'meter'
+                                ? segment.meter ?? ''
+                                : field === 'roll'
+                                    ? segment.roll ?? ''
+                                    : parentInput?.value ?? '';
+                    input.removeAttribute('name');
+                    input.removeAttribute('placeholder');
+                    input.readOnly = true;
+                    input.disabled = true;
+                    input.tabIndex = -1;
+                    input.classList.remove('bg-transparent', 'border-gray-300', 'dark:text-white/90');
+                    input.classList.add('bg-gray-50', 'border-gray-200', 'dark:bg-gray-800', 'dark:border-gray-700', 'dark:text-white/90');
+                });
+                continuationRow.querySelectorAll('input:not([data-field])').forEach((input) => {
+                    input.removeAttribute('name');
+                    input.disabled = true;
+                    input.tabIndex = -1;
+                });
+                continuationRow.querySelectorAll('[data-error-for], [data-time-status], [data-locked-badge], .btn-item-master-picker, .remove-sch-prod-row').forEach((element) => {
+                    element.classList.add('hidden');
+                    element.setAttribute('tabindex', '-1');
+                    if (element instanceof HTMLButtonElement) {
+                        element.disabled = true;
+                    }
+                });
+                events.push({ start: segment.start_time, node: continuationRow });
+            });
+            const continuationCount = Math.max(segments.length - 1, 0);
+            continuationRows.slice(continuationCount).forEach((continuationRow) => continuationRow.remove());
+            row._schProdContinuationRows = continuationRows.slice(0, continuationCount);
         });
+
+        window.getVisibleSchProdPauses(schedule, scheduleConfiguration).forEach((pause) => {
+            const pauseRow = template.content.firstElementChild.cloneNode(true);
+            pauseRow.classList.remove('sch-prod-row');
+            pauseRow.classList.add('sch-prod-break-row', 'bg-gray-50/70', 'dark:bg-gray-900/40');
+            pauseRow.querySelector('[data-field="start_time"]').value = pause.start;
+            pauseRow.querySelector('[data-field="finish_time"]').value = pause.end;
+            pauseRow.querySelectorAll('[data-field]').forEach((input) => {
+                const field = input.dataset.field;
+                input.value = field === 'start_time'
+                    ? pause.start
+                    : field === 'finish_time'
+                        ? pause.end
+                        : field === 'remark'
+                            ? pause.label
+                            : '';
+                input.removeAttribute('name');
+                input.removeAttribute('placeholder');
+                input.readOnly = true;
+                input.disabled = true;
+                input.tabIndex = -1;
+                input.classList.remove('bg-transparent', 'border-gray-300', 'dark:text-white/90');
+                input.classList.add('bg-gray-50', 'border-gray-200', 'dark:bg-gray-800', 'dark:border-gray-700', 'dark:text-white/90');
+            });
+            pauseRow.querySelectorAll('[data-error-for], [data-time-status], [data-locked-badge], .btn-item-master-picker, .remove-sch-prod-row').forEach((element) => {
+                element.classList.add('hidden');
+                element.setAttribute('tabindex', '-1');
+                if (element instanceof HTMLButtonElement) {
+                    element.disabled = true;
+                }
+            });
+            events.push({ start: pause.start, node: pauseRow });
+        });
+
+        events.sort((left, right) => left.start.localeCompare(right.start));
+        const desiredNodes = new Set(events.map((event) => event.node));
+        [...rows.children].forEach((row) => {
+            if (!desiredNodes.has(row)) {
+                row.remove();
+            }
+        });
+        let referenceNode = rows.firstElementChild;
+        events.forEach((event) => {
+            if (event.node === referenceNode) {
+                referenceNode = referenceNode.nextElementSibling;
+                return;
+            }
+
+            rows.insertBefore(event.node, referenceNode);
+        });
+        if (focusedElement instanceof HTMLElement && document.activeElement !== focusedElement) {
+            focusedElement.focus({ preventScroll: true });
+        }
 
         const warnings = [];
         if (rescheduleRows > 0) {
-            warnings.push(`${rescheduleRows} baris melewati kapasitas sampai 18:00 dan perlu penjadwalan ulang.`);
+            warnings.push(`${rescheduleRows} baris melewati kapasitas sampai ${scheduleConfiguration.overtime_end} dan perlu penjadwalan ulang.`);
         }
         timeWarning.textContent = warnings.join(' ');
         timeWarning.classList.toggle('hidden', warnings.length === 0);
+        const totalMeter = activeRows.reduce((total, row) => total + (Number(row.dataset.totalMeter) || 0), 0);
+        const totalRoll = activeRows.reduce((total, row) => total + (Number(row.dataset.totalRoll) || 0), 0);
+        summaryMeter.textContent = `${totalMeter.toLocaleString('id-ID', { maximumFractionDigits: 2 })} m`;
+        summaryRoll.textContent = `${totalRoll.toLocaleString('id-ID')} roll`;
+        summaryFinish.textContent = schedule.finish_time || '—';
+        summaryOvertime.textContent = schedule.overtime ? 'Perlu penjadwalan ulang' : 'Tidak';
         updateRowActions();
     }
 
@@ -564,12 +702,24 @@
         recalculateSchedule();
     });
     rows.addEventListener('change', (event) => {
-        if (event.target.matches('[data-field="id_barang"]')) loadItem(event.target.closest('.sch-prod-row'));
+        if (event.target.matches('[data-field="id_barang"]')) {
+            loadItem(event.target.closest('.sch-prod-row'));
+        } else if (event.target.matches('[data-field="meter"], [data-field="roll"]')) {
+            commitTotalInput(event.target);
+        }
     });
     rows.addEventListener('input', (event) => {
-        const row = event.target.closest('.sch-prod-row');
-        if (event.target.matches('[data-field="meter"], [data-field="qty_roll"]')) recalculateRoll(row);
-        if (event.target.matches('[data-field="meter"], [data-field="qty_roll"], [data-field="roll"], [data-field="speed"]')) recalculateSchedule();
+        if (event.target.matches('[data-field="meter"], [data-field="roll"]')) {
+            event.target.dataset.pendingTotal = 'true';
+        }
+    });
+    document.getElementById('sch-prod-form').addEventListener('submit', () => {
+        const activeInput = document.activeElement;
+        if (activeInput instanceof HTMLInputElement
+            && activeInput.matches('[data-field="meter"], [data-field="roll"]')
+            && activeInput.dataset.pendingTotal === 'true') {
+            commitTotalInput(activeInput);
+        }
     });
     rows.addEventListener('click', (event) => {
         const button = event.target.closest('.remove-sch-prod-row');
@@ -589,8 +739,7 @@
     } else {
         addRow();
     }
-    rows.querySelectorAll('.sch-prod-row').forEach((row) => recalculateRoll(row));
     recalculateSchedule();
-})();
+});
 </script>
 @endsection

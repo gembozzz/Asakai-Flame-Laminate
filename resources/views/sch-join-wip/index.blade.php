@@ -109,13 +109,16 @@
                     <tr class="border-b border-gray-100 dark:border-gray-800">
                         <td class="px-5 py-3 sm:px-6 rtl:text-right">
                             {{ $joinWip->no_urut }}</td>
-                        <td class="px-3 py-3 text-sm font-medium text-gray-800 dark:text-white/90">
+                        <td class="px-3 py-3 text-sm font-medium text-gray-800 dark:text-white/90"
+                            title="{{ collect($joinWip->getAttribute('presentation_source_details') ?? [])->map(fn ($source) => ($source['id_barang'] ?? 'ID?').' · '.($source['meter'] ?? 0).' m / '.($source['roll'] ?? 0).' roll')->implode(' | ') }}">
                             {{ $joinWip->wip_code }}
+                            @if ((int) $joinWip->getAttribute('presentation_source_count') > 1)
+                            <span class="block text-xs font-normal text-gray-500 dark:text-gray-400">{{ $joinWip->getAttribute('presentation_source_count') }} baris produksi</span>
+                            @endif
                             <span class="block text-xs font-normal text-gray-500 dark:text-gray-400">{{ $header->shift
                                 }} · Revisi {{ $header->revisi }}</span>
                             @if ($joinWip->getAttribute('presentation_specification_conflict'))
-                            <span class="block text-xs text-warning-600 dark:text-warning-400">Spesifikasi berbeda; baris
-                                ditampilkan terpisah</span>
+                            <span class="block text-xs text-warning-600 dark:text-warning-400">Spesifikasi sumber berbeda</span>
                             @endif
                             @unless ($joinWip->hasCompleteSpecification())
                             <span class="block text-xs text-warning-600 dark:text-warning-400">Spesifikasi belum
@@ -132,10 +135,6 @@
                         <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{ $joinWip->wip_ft }}</td>
                         <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">
                             {{ $joinWip->roll }}
-                            @if ((int) $joinWip->getAttribute('presentation_source_count') > 1)
-                            <span class="block text-xs text-gray-500 dark:text-gray-400">Gabungan dari
-                                {{ $joinWip->getAttribute('presentation_source_count') }} baris</span>
-                            @endif
                         </td>
                         <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{ $joinWip->meter }}</td>
                         <td class="px-3 py-3 text-sm">

@@ -38,7 +38,10 @@ class SchProdExport implements FromView, ShouldAutoSize, WithDrawings
             $drawing->setHeight(75);
             $drawing->setCoordinates('AA'.$row);
             $drawings[] = $drawing;
-            $row += $header->items->count() + 1;
+            $displayRows = $header->relationLoaded('displayRows')
+                ? $header->getRelation('displayRows')
+                : null;
+            $row += ($displayRows?->count() ?? $header->items->count()) + 1;
         }
 
         return $drawings;

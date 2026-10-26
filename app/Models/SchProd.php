@@ -3,12 +3,16 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SchProd extends Model
 {
     protected $fillable = [
         'schprod_id',
         'no_urut',
+        'row_type',
+        'break_label',
         'start_time',
         'finish_time',
         'time_status',
@@ -58,6 +62,18 @@ class SchProd extends Model
     public function joinWip(): \Illuminate\Database\Eloquent\Relations\HasOne
     {
         return $this->hasOne(SchJoinWip::class, 'sch_prod_id');
+    }
+
+    public function segments(): HasMany
+    {
+        return $this->hasMany(SchProdSegment::class, 'sch_prod_id')->orderBy('seq');
+    }
+
+    public function scopeProducts(Builder $query): Builder
+    {
+        return $query->where(function (Builder $query): void {
+            $query->where('row_type', 'product')->orWhereNull('row_type');
+        });
     }
 
 }
