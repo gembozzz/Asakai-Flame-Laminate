@@ -21,7 +21,7 @@
             <th>Foam Alt</th>
             <th>Scrim Code</th>
             <th>Qty Roll</th>
-            <th>Speed</th>
+            <th>Speed (m/menit)</th>
             <th>Meter</th>
             <th>Roll</th>
             <th>Actual Meter</th>

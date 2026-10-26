@@ -162,7 +162,7 @@
                                     </p>
                                 </th>
                                 <th data-datatable-column="speed" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
-                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Speed</p>
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Speed (m/menit)</p>
                                 </th>
                                 @canany(['item-master.edit', 'item-master.delete'])
                                 <th data-datatable-column="action"

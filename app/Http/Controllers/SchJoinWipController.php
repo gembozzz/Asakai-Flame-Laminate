@@ -9,6 +9,7 @@ use App\Services\SchJoinWipPresentationService;
 use App\Services\SchJoinWipStockAvailabilityService;
 use App\Support\PdfReport;
 use App\Support\ScheduleQrCode;
+use App\Support\ScheduleCode;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -113,7 +114,7 @@ class SchJoinWipController extends Controller
                 ->filter()
                 ->unique()
                 ->mapWithKeys(fn (string $prodId) => [
-                    $prodId => ScheduleQrCode::dataUri($prodId),
+                    $prodId => ScheduleQrCode::dataUri(ScheduleCode::toJoinWip($prodId)),
                 ])
                 ->all(),
             'stockIndicators' => $stockIndicators,

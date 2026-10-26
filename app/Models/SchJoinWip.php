@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SchJoinWip extends Model
 {
@@ -47,6 +48,11 @@ class SchJoinWip extends Model
     public function productionRow(): BelongsTo
     {
         return $this->belongsTo(SchProd::class, 'sch_prod_id');
+    }
+
+    public function entries(): HasMany
+    {
+        return $this->hasMany(JoinWipEntry::class, 'sch_join_wip_id');
     }
 
     public function hasCompleteSpecification(): bool

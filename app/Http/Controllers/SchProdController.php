@@ -98,6 +98,7 @@ class SchProdController extends Controller
             'scrim_code' => $item->scrim_code,
             'qty_roll' => $item->qty_roll,
             'speed' => $item->speed,
+            'preparation_menit' => $item->preparation_menit ?? 0,
             'meter' => $item->segments->isNotEmpty() ? $item->segments->sum('meter') : $item->meter,
             'roll' => $item->segments->isNotEmpty() ? $item->segments->sum('roll') : $item->roll,
             'total_meter' => $item->segments->isNotEmpty() ? $item->segments->sum('meter') : $item->meter,

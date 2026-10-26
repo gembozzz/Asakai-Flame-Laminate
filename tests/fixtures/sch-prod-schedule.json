@@ -2,13 +2,13 @@
     "items": [
         {
             "roll": 85,
-            "speed": 60,
+            "speed": 1,
             "meter": 85,
             "qty_roll": 1
         },
         {
             "roll": 33,
-            "speed": 24.75,
+            "speed": 22.5,
             "meter": 1800,
             "qty_roll": 54.54545454545455
         }
@@ -19,9 +19,13 @@
                 "start_time": "07:30",
                 "finish_time": "08:55",
                 "time_status": "scheduled",
+                "process_minutes": 85,
+                "preparation_minutes": 0,
+                "duration_minutes": 85,
                 "segments": [
                     {
                         "seq": 1,
+                        "segment_type": "process",
                         "start_time": "07:30",
                         "finish_time": "08:55",
                         "meter": 85,
@@ -33,19 +37,24 @@
                 "start_time": "08:55",
                 "finish_time": "10:40",
                 "time_status": "scheduled",
+                "process_minutes": 80,
+                "preparation_minutes": 0,
+                "duration_minutes": 80,
                 "segments": [
                     {
                         "seq": 1,
+                        "segment_type": "process",
                         "start_time": "08:55",
                         "finish_time": "10:00",
-                        "meter": 1472.73,
+                        "meter": 1462.5,
                         "roll": 27
                     },
                     {
                         "seq": 2,
+                        "segment_type": "process",
                         "start_time": "10:25",
                         "finish_time": "10:40",
-                        "meter": 327.27,
+                        "meter": 337.5,
                         "roll": 6
                     }
                 ]

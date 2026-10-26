@@ -32,6 +32,9 @@ class JoinFoamController extends Controller
             'schedule_code' => ['required', 'string', 'max:255'],
         ]);
         $scheduleCode = mb_strtolower(trim($validated['schedule_code']));
+        if (str_starts_with($scheduleCode, 'jwip-')) {
+            return response()->json(['message' => 'Ini QR Join WIP. Gunakan halaman Join WIP.'], 422);
+        }
 
         $header = SchWipHeader::query()
             ->whereRaw('LOWER(TRIM(wip_id)) = ?', [$scheduleCode])
@@ -79,6 +82,9 @@ class JoinFoamController extends Controller
         }
 
         $scheduleCode = mb_strtolower(trim($validated['schedule_code']));
+        if (str_starts_with($scheduleCode, 'jwip-')) {
+            return response()->json(['message' => 'Ini QR Join WIP. Gunakan halaman Join WIP.'], 422);
+        }
         $header = SchWipHeader::query()
             ->whereRaw('LOWER(TRIM(wip_id)) = ?', [$scheduleCode])
             ->whereNull('archived_at')

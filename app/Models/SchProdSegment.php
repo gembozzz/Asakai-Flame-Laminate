@@ -10,6 +10,7 @@ class SchProdSegment extends Model
     protected $fillable = [
         'sch_prod_id',
         'seq',
+        'segment_type',
         'start_time',
         'finish_time',
         'meter',

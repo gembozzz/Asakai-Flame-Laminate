@@ -730,9 +730,12 @@
                                                 class="menu-item group {{ request()->routeIs('join-foam') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Join Foam
                                             </a>
-                                            <a href="#" class="menu-item group">
-                                                Join Wip
+                                            @can('join-wip.view')
+                                            <a href="{{ route('join-wip.index') }}"
+                                                class="menu-item group {{ request()->routeIs('join-wip.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Join WIP
                                             </a>
+                                            @endcan
                                             <a href="#" class="menu-item group">
                                                 Join Fabric
                                             </a>
@@ -1404,7 +1407,7 @@
                 return;
             }
 
-            window.alert(message);
+            console.error('SweetAlert2 tidak tersedia untuk menampilkan notifikasi.', message);
         });
         @endif
 

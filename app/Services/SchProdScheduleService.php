@@ -108,6 +108,9 @@ class SchProdScheduleService
             $item['meter'] = $item['total_meter'] ?? $item['meter'] ?? null;
             $item['roll'] = $item['total_roll'] ?? $item['roll'] ?? null;
             $item['roll'] = $this->plannedRoll($item);
+            $item['preparation_menit'] = is_numeric($item['preparation_menit'] ?? null)
+                ? max(0, (int) $item['preparation_menit'])
+                : 0;
             unset($item['total_meter'], $item['total_roll'], $item['product_group'], $item['segments']);
 
             return $item;
@@ -140,6 +143,7 @@ class SchProdScheduleService
                 'scrim_code' => $item['scrim_code'] ?? null,
                 'qty_roll' => $item['qty_roll'] ?? null,
                 'speed' => $item['speed'] ?? null,
+                'preparation_menit' => $item['preparation_menit'],
                 'meter' => $item['meter'] ?? null,
                 'roll' => $item['roll'],
                 'remark' => $item['remark'] ?? null,

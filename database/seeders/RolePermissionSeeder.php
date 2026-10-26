@@ -74,6 +74,10 @@ class RolePermissionSeeder extends Seeder
             'sch-join-wip.view',
             'sch-join-wip.export',
 
+            'join-wip.entry',
+            'join-wip.defect',
+            'join-wip.delete',
+
             'join-foam.view',
             'join-foam.scan',
             'join-foam.scan-delete',

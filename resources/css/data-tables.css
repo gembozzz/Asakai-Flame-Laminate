@@ -4,6 +4,41 @@
     font-size: 0.875rem;
 }
 
+.join-wip-detail-modal {
+    box-sizing: border-box;
+    overscroll-behavior: contain;
+    padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom));
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 1000001 !important;
+}
+
+.join-wip-detail-modal > div {
+    max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+
+.join-wip-defect-fields {
+    max-height: min(48vh, 24rem);
+}
+
+.join-wip-scan-success {
+    animation: join-wip-scan-success 1.5s ease-out;
+}
+
+.join-wip-scan-error {
+    animation: join-wip-scan-error 1.5s ease-out;
+}
+
+@keyframes join-wip-scan-success {
+    0% { border-color: #12b76a; box-shadow: 0 0 0 4px rgb(18 183 106 / 0.18); }
+    100% { border-color: transparent; box-shadow: 0 0 0 0 transparent; }
+}
+
+@keyframes join-wip-scan-error {
+    0% { border-color: #f04438; box-shadow: 0 0 0 4px rgb(240 68 56 / 0.18); }
+    100% { border-color: transparent; box-shadow: 0 0 0 0 transparent; }
+}
+
 .warehouse-wip-kpi-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

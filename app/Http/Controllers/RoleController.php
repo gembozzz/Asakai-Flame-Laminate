@@ -242,6 +242,13 @@ class RoleController extends Controller
                 'sch-join-wip.export',
             ],
 
+            'Join WIP' => [
+                'join-wip.view',
+                'join-wip.entry',
+                'join-wip.defect',
+                'join-wip.delete',
+            ],
+
             'Production Schedule' => [
                 'sch-prod.view',
                 'sch-prod.create',

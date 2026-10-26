@@ -26,7 +26,7 @@ class ItemMasterTemplateExport implements FromArray
             'scrim_width',
             'Id Settings',
             'Qty/Roll (mtr)',
-            'Speed',
+            'Speed (m/menit)',
         ]];
     }
 }

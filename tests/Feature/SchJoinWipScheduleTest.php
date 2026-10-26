@@ -18,6 +18,7 @@ use App\Services\SchProdDisplayService;
 use App\Services\SchProdScheduleService;
 use App\Services\SchProdTimeCalculator;
 use App\Support\PdfReport;
+use App\Support\ScheduleCode;
 use App\Support\ScheduleQrCode;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
@@ -96,6 +97,7 @@ class SchJoinWipScheduleTest extends TestCase
             $table->string('scrim_code')->nullable();
             $table->double('qty_roll')->nullable();
             $table->double('speed')->nullable();
+            $table->unsignedInteger('preparation_menit')->default(0);
             $table->double('meter')->nullable();
             $table->unsignedInteger('roll')->nullable();
             $table->double('actual_meter')->default(0);
@@ -111,6 +113,7 @@ class SchJoinWipScheduleTest extends TestCase
                 ->constrained('sch_prods')
                 ->restrictOnDelete();
             $table->unsignedInteger('seq');
+            $table->string('segment_type', 16)->default('process');
             $table->time('start_time');
             $table->time('finish_time');
             $table->decimal('meter', 10, 2)->nullable();
@@ -440,17 +443,17 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertSame('10:00:00', $joinWip->start_time);
     }
 
-    public function test_schedule_times_are_calculated_in_order_with_breaks_and_roll_per_hour_speed(): void
+    public function test_schedule_times_are_calculated_in_order_with_breaks_and_meter_per_minute_speed(): void
     {
         $this->createItemMaster();
         $data = $this->scheduleData(meter: 150);
         $data['items'][0]['qty_roll'] = 1;
-        $data['items'][0]['speed'] = 60;
+        $data['items'][0]['speed'] = 1;
         $data['items'][] = [
             'id_barang' => 101,
             'meter' => 1,
             'qty_roll' => 1,
-            'speed' => 60,
+            'speed' => 1,
         ];
 
         $header = app(SchProdScheduleService::class)->create($data, null);
@@ -463,19 +466,37 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertSame('10:26', $items[1]->finish_time);
     }
 
-    public function test_example_meter_and_speed_produce_ceiled_roll_per_hour_duration(): void
+    public function test_example_meter_speed_and_preparation_produce_expected_duration(): void
     {
         $this->createItemMaster();
-        $data = $this->scheduleData(meter: 800);
-        $data['items'][0]['qty_roll'] = 40;
+        $data = $this->scheduleData(meter: 500);
+        $data['items'][0]['qty_roll'] = 25;
         $data['items'][0]['speed'] = 35;
+        $data['items'][0]['preparation_menit'] = 12;
 
         $header = app(SchProdScheduleService::class)->create($data, null);
         $item = $header->products()->firstOrFail();
 
         $this->assertSame(20, $item->roll);
+        $this->assertSame(12, $item->preparation_menit);
         $this->assertSame('07:30', $item->start_time);
-        $this->assertSame('08:05', $item->finish_time);
+        $this->assertSame('07:57', $item->finish_time);
+        $this->assertCount(1, $item->segments);
+        $this->assertSame('07:30', substr((string) $item->segments->first()->start_time, 0, 5));
+        $this->assertSame('07:57', substr((string) $item->segments->first()->finish_time, 0, 5));
+        $this->assertSame('process', $item->segments->first()->segment_type);
+        $this->assertEqualsWithDelta(500.0, $item->segments->sum('meter'), 0.001);
+        $this->assertSame(20, $item->segments->sum('roll'));
+        $displayRows = app(SchProdDisplayService::class)
+            ->prepare(collect([$header]))
+            ->first()
+            ->displayRows
+            ->where('id', $item->id);
+        $this->assertCount(1, $displayRows);
+        $this->assertSame('07:30', substr((string) $displayRows->first()->start_time, 0, 5));
+        $this->assertSame('07:57', substr((string) $displayRows->first()->finish_time, 0, 5));
+        $this->assertEqualsWithDelta(500.0, $displayRows->sum('meter'), 0.001);
+        $this->assertSame(20, $displayRows->sum('roll'));
     }
 
     public function test_schedule_times_flag_rows_that_do_not_fit_before_overtime_end(): void
@@ -483,12 +504,12 @@ class SchJoinWipScheduleTest extends TestCase
         $this->createItemMaster();
         $data = $this->scheduleData(meter: 506);
         $data['items'][0]['qty_roll'] = 1;
-        $data['items'][0]['speed'] = 60;
+        $data['items'][0]['speed'] = 1;
         $data['items'][] = [
             'id_barang' => 101,
             'meter' => 1,
             'qty_roll' => 1,
-            'speed' => 60,
+            'speed' => 1,
         ];
 
         $header = app(SchProdScheduleService::class)->create($data, null);
@@ -506,7 +527,7 @@ class SchJoinWipScheduleTest extends TestCase
         $this->createItemMaster();
         $data = $this->scheduleData(meter: 85);
         $data['items'][0]['qty_roll'] = 1;
-        $data['items'][0]['speed'] = 60;
+        $data['items'][0]['speed'] = 1;
         $data['items'][] = [
             'id_barang' => 101,
             'meter' => 2,
@@ -515,7 +536,7 @@ class SchJoinWipScheduleTest extends TestCase
             'total_roll' => 33,
             'product_group' => 'aab10-group',
             'qty_roll' => 1800 / 33,
-            'speed' => 24.75,
+            'speed' => 22.5,
             'start_time' => '11:11',
             'finish_time' => '12:22',
             'segments' => [['start_time' => '00:00', 'finish_time' => '00:01', 'meter' => 99999, 'roll' => 999]],
@@ -586,12 +607,18 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertStringNotContainsString('rows.replaceChildren()', $form);
         $this->assertStringContainsString('rows.insertBefore(event.node, referenceNode)', $form);
         $this->assertStringContainsString('focusedElement.focus({ preventScroll: true })', $form);
-        $this->assertStringContainsString('row.cloneNode(true)', $form);
+        $this->assertStringContainsString('parentRow.cloneNode(true)', $form);
         $this->assertStringContainsString('sch-prod-continuation-row', $form);
         $this->assertStringContainsString('input.disabled = true', $form);
         $this->assertStringContainsString('input.removeAttribute(\'name\')', $form);
         $this->assertStringContainsString('id="sch-prod-summary-meter"', $form);
         $this->assertStringContainsString('id="sch-prod-summary-roll"', $form);
+        $this->assertStringContainsString('data-field="preparation_menit"', $form);
+        $this->assertStringContainsString('data-field="process_minutes"', $form);
+        $this->assertStringContainsString('data-field="duration_minutes"', $form);
+        $this->assertStringContainsString('ceil(Meter ÷ Speed (m/menit)) + Preparation (menit)', $form);
+        $this->assertStringNotContainsString('Persiapan ·', $form);
+        $this->assertStringNotContainsString('_schProdPreparationRows', $form);
         $this->assertStringContainsString('continuationRows.slice(continuationCount).forEach', $form);
         $this->assertStringContainsString('activeRows.reduce', $form);
         $this->assertStringContainsString('row.dataset.totalMeter = item.total_meter ?? item.meter', $form);
@@ -621,13 +648,13 @@ class SchJoinWipScheduleTest extends TestCase
         $this->createItemMaster();
         $data = $this->scheduleData(meter: 85);
         $data['items'][0]['qty_roll'] = 1;
-        $data['items'][0]['speed'] = 60;
+        $data['items'][0]['speed'] = 1;
         $data['items'][] = [
             'id_barang' => 101,
             'meter' => 1800,
             'roll' => 33,
             'qty_roll' => 1800 / 33,
-            'speed' => 24.75,
+            'speed' => 22.5,
         ];
 
         $header = app(SchProdScheduleService::class)->create($data, null);
@@ -649,9 +676,63 @@ class SchJoinWipScheduleTest extends TestCase
     public function test_time_calculator_handles_multiple_pauses_short_products_and_shared_fixture(): void
     {
         $calculator = app(SchProdTimeCalculator::class);
+        $prepared = $calculator->calculate([
+            ['roll' => 20, 'speed' => 35, 'meter' => 500, 'preparation_menit' => 12],
+        ])['products'][0];
+        $this->assertSame(15, $prepared['process_minutes']);
+        $this->assertSame(12, $prepared['preparation_minutes']);
+        $this->assertSame(27, $prepared['duration_minutes']);
+        $this->assertSame([
+            ['process', '07:30', '07:57', 500.0, 20],
+        ], array_map(
+            fn (array $segment): array => [
+                $segment['segment_type'],
+                $segment['start_time'],
+                $segment['finish_time'],
+                $segment['meter'],
+                $segment['roll'],
+            ],
+            $prepared['segments'],
+        ));
+
+        $preparedAcrossBreak = $calculator->calculate([
+            ['roll' => 30, 'speed' => 1, 'meter' => 30, 'preparation_menit' => 180],
+        ])['products'][0];
+        $this->assertSame([
+            ['process', '07:30', '10:00', 0, 0],
+            ['process', '10:25', '11:25', 30.0, 30],
+        ], array_map(
+            fn (array $segment): array => [
+                $segment['segment_type'],
+                $segment['start_time'],
+                $segment['finish_time'],
+                $segment['meter'],
+                $segment['roll'],
+            ],
+            $preparedAcrossBreak['segments'],
+        ));
+
+        $emptyPreparation = $calculator->calculate([
+            ['roll' => 20, 'speed' => 35, 'meter' => 500],
+        ])['products'][0];
+        $this->assertSame(0, $emptyPreparation['preparation_minutes']);
+        $this->assertSame(15, $emptyPreparation['duration_minutes']);
+
+        $exactDivision = $calculator->calculate([
+            ['roll' => 20, 'speed' => 35, 'meter' => 700],
+        ])['products'][0];
+        $this->assertSame(20, $exactDivision['process_minutes']);
+
+        $incomplete = $calculator->calculate([
+            ['roll' => 20, 'speed' => 35, 'meter' => null],
+            ['roll' => 1, 'speed' => 1, 'meter' => 1],
+        ])['products'];
+        $this->assertSame('incomplete', $incomplete[0]['time_status']);
+        $this->assertSame('blocked', $incomplete[1]['time_status']);
+
         $crossing = $calculator->calculate([
-            ['roll' => 285, 'speed' => 60, 'meter' => 285, 'qty_roll' => 1],
-            ['roll' => 5, 'speed' => 60, 'meter' => 5, 'qty_roll' => 1],
+            ['roll' => 285, 'speed' => 1, 'meter' => 285, 'qty_roll' => 1],
+            ['roll' => 5, 'speed' => 1, 'meter' => 5, 'qty_roll' => 1],
         ]);
 
         $this->assertCount(3, $crossing['products'][0]['segments']);
@@ -664,21 +745,21 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertSame('13:55', $crossing['products'][1]['start_time']);
 
         $short = $calculator->calculate([
-            ['roll' => 150, 'speed' => 60, 'meter' => 150, 'qty_roll' => 1],
-            ['roll' => 1, 'speed' => 60, 'meter' => 1, 'qty_roll' => 1],
+            ['roll' => 150, 'speed' => 1, 'meter' => 150, 'qty_roll' => 1],
+            ['roll' => 1, 'speed' => 1, 'meter' => 1, 'qty_roll' => 1],
         ]);
         $this->assertSame('10:00', $short['products'][0]['finish_time']);
         $this->assertSame('10:25', $short['products'][1]['start_time']);
         $this->assertCount(1, $short['products'][0]['segments']);
 
         $noPause = $calculator->calculate([
-            ['roll' => 30, 'speed' => 60, 'meter' => 30, 'qty_roll' => 1],
+            ['roll' => 30, 'speed' => 1, 'meter' => 30, 'qty_roll' => 1],
         ]);
         $this->assertSame('08:00', $noPause['products'][0]['finish_time']);
         $this->assertCount(1, $noPause['products'][0]['segments']);
 
         $idFour = $calculator->calculate([
-            ['roll' => 188, 'speed' => 60, 'meter' => 1200, 'qty_roll' => 1200 / 188],
+            ['roll' => 188, 'speed' => 1200 / 188, 'meter' => 1200, 'qty_roll' => 1200 / 188],
         ])['products'][0];
         $this->assertSame([
             ['start_time' => '07:30', 'finish_time' => '10:00'],
@@ -694,9 +775,9 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertSame(188, collect($idFour['segments'])->sum('roll'));
 
         $quantityAllocation = $calculator->calculate([
-            ['roll' => 20, 'speed' => 20 * 60 / 167, 'meter' => 780, 'qty_roll' => 39],
+            ['roll' => 20, 'speed' => 780 / 167, 'meter' => 780, 'qty_roll' => 39],
         ])['products'][0]['segments'];
-        $this->assertSame([[18, 702.0], [2, 78.0]], array_map(
+        $this->assertSame([[18, 700.6], [2, 79.4]], array_map(
             fn (array $segment): array => [$segment['roll'], $segment['meter']],
             $quantityAllocation,
         ));
@@ -710,15 +791,17 @@ class SchJoinWipScheduleTest extends TestCase
         $this->createItemMaster();
         $data = $this->scheduleData(meter: 150);
         $data['items'][0]['qty_roll'] = 1;
-        $data['items'][0]['speed'] = 60;
-        $data['items'][] = ['id_barang' => 101, 'meter' => 1, 'qty_roll' => 1, 'speed' => 60];
+        $data['items'][0]['speed'] = 1;
+        $data['items'][0]['preparation_menit'] = 12;
+        $data['items'][] = ['id_barang' => 101, 'meter' => 1, 'qty_roll' => 1, 'speed' => 1];
         $service = app(SchProdScheduleService::class);
         $first = $service->create($data, null);
         $data['items'][0]['meter'] = 149;
 
         $revision = $service->revise($first, $data, null);
 
-        $this->assertSame('09:59', substr((string) $revision->products->last()->start_time, 0, 5));
+        $this->assertSame(12, $revision->products->first()->preparation_menit);
+        $this->assertSame('10:36', substr((string) $revision->products->last()->start_time, 0, 5));
     }
 
     public function test_stock_allocation_does_not_double_count_shared_wip_code(): void
@@ -1061,6 +1144,8 @@ class SchJoinWipScheduleTest extends TestCase
         $header = app(SchProdScheduleService::class)->create($this->scheduleData(), null);
         $header->load(['items' => fn ($query) => $query->with('joinWip')->orderBy('no_urut')]);
         $qrPath = ScheduleQrCode::filePath((string) $header->prod_id);
+        $joinWipCode = ScheduleCode::toJoinWip((string) $header->prod_id);
+        $joinWipQrPath = ScheduleQrCode::filePath($joinWipCode);
 
         try {
             $productionDrawings = (new SchProdExport(collect([$header]), []))->drawings();
@@ -1075,6 +1160,14 @@ class SchJoinWipScheduleTest extends TestCase
             $this->assertSame('AA2', $productionDrawings[0]->getCoordinates());
             $this->assertCount(1, $joinWipDrawings);
             $this->assertSame('O3', $joinWipDrawings[0]->getCoordinates());
+            $this->assertSame($joinWipQrPath, $joinWipDrawings[0]->getPath());
+            $this->assertNotSame($qrPath, $joinWipQrPath);
+
+            $joinWipPage = app(SchJoinWipController::class)->index(Request::create('/sch-join-wip', 'GET'));
+            $this->assertArrayNotHasKey('qrCodes', $joinWipPage->getData());
+            $joinWipView = file_get_contents(resource_path('views/sch-join-wip/index.blade.php'));
+            $this->assertNotFalse($joinWipView);
+            $this->assertStringContainsString('ScheduleCode::toJoinWip($header->prod_id)', $joinWipView);
 
             $productionPdf = app(SchProdController::class)->exportSchedulePdf(
                 (string) $header->prod_id,
@@ -1087,9 +1180,15 @@ class SchJoinWipScheduleTest extends TestCase
 
             $this->assertStringStartsWith('%PDF-', $productionPdf->getContent());
             $this->assertStringStartsWith('%PDF-', $joinWipPdf->getContent());
+            $joinWipPdfView = file_get_contents(resource_path('views/pdf/reports/sch-join-wip.blade.php'));
+            $this->assertNotFalse($joinWipPdfView);
+            $this->assertStringContainsString('$qrCodes[$singleHeader->prod_id]', $joinWipPdfView);
         } finally {
             if (file_exists($qrPath)) {
                 unlink($qrPath);
+            }
+            if (file_exists($joinWipQrPath)) {
+                unlink($joinWipQrPath);
             }
         }
     }

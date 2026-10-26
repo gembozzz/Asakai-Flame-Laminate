@@ -109,7 +109,7 @@ class SchJoinWipSyncService
             return true;
         }
 
-        foreach (['join_wip_activities', 'join_wip_scans', 'join_fabric_activities', 'join_fabric_scans'] as $table) {
+        foreach (['join_wip_entries', 'join_wip_activities', 'join_wip_scans', 'join_fabric_activities', 'join_fabric_scans'] as $table) {
             if (! Schema::hasTable($table)) {
                 continue;
             }

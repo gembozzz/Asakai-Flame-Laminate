@@ -235,7 +235,7 @@ class ItemMasterFormTest extends TestCase
             'scrim_width',
             'Id Settings',
             'Qty/Roll (mtr)',
-            'Speed',
+            'Speed (m/menit)',
         ], (new ItemMasterTemplateExport)->array()[0]);
 
         $itemMasterView = file_get_contents(resource_path('views/item-master/item-master.blade.php'));
@@ -255,12 +255,12 @@ class ItemMasterFormTest extends TestCase
         rename($newPath, $newPath .= '.csv');
 
         try {
-            file_put_contents($oldPath, "id_barang,customer,foam_code,scrim_width\n123461,Old Customer,FOAM-OLD,1500\n");
+            file_put_contents($oldPath, "id_barang,customer,foam_code,scrim_width,Speed\n123461,Old Customer,FOAM-OLD,1500,35\n");
             Excel::import(new ItemMasterImport, $oldPath);
 
             file_put_contents(
                 $newPath,
-                "id_barang,customer,fabric_code,foam_code,foam_alt,foam_width,scrim_code,scrim_width,Id Settings,Qty/Roll (mtr),Speed\n"
+                "id_barang,customer,fabric_code,foam_code,foam_alt,foam_width,scrim_code,scrim_width,Id Settings,Qty/Roll (mtr),Speed (m/menit)\n"
                 ."123462,New Customer,FABRIC-CODE-NEW,FOAM-A,FOAM-B,1450.5,SCRIM-A,1500,184,30.25,35.5\n",
             );
             Excel::import(new ItemMasterImport, $newPath);

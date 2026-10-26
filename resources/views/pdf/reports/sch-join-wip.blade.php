@@ -15,7 +15,7 @@ $singleHeader = $scheduleHeaders->count() === 1 ? $scheduleHeaders->first() : nu
     '.$singleHeader->shift }}
     · Revisi {{ $singleHeader->revisi }}</strong>
 <br>
-<img class="report-header-qr" src="{{ $qrCodes[$singleHeader->prod_id] }}" alt="QR {{ $singleHeader->prod_id }}">
+<img class="report-header-qr" src="{{ $qrCodes[$singleHeader->prod_id] }}" alt="QR {{ \App\Support\ScheduleCode::toJoinWip($singleHeader->prod_id) }}">
 @endif
 @endsection
 
@@ -58,7 +58,7 @@ $singleHeader = $scheduleHeaders->count() === 1 ? $scheduleHeaders->first() : nu
                     {{ str_starts_with(strtolower((string) $shift), 'shift ') ? $shift : 'Shift '.$shift }}
                     @if ($header) · Revisi {{ $header->revisi }}@endif</strong>
                 @if ($prodId && isset($qrCodes[$prodId]))
-                <img src="{{ $qrCodes[$prodId] }}" alt="QR {{ $prodId }}"
+                <img src="{{ $qrCodes[$prodId] }}" alt="QR {{ \App\Support\ScheduleCode::toJoinWip($prodId) }}"
                     style="width: 45px; height: 45px; vertical-align: middle;">
                 @endif
             </td>

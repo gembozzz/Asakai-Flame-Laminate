@@ -426,7 +426,7 @@
                                 <div>
                                     <label for="edit-item-master-speed"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                                        Speed
+                                        Speed (m/menit)
                                     </label>
                                     <input id="edit-item-master-speed" name="speed" type="number"
                                         min="0.01" step="any" x-model="speed" autocomplete="off"

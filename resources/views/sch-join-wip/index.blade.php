@@ -49,6 +49,11 @@
                     \Illuminate\Support\Carbon::parse($date)->translatedFormat('l, d F Y') }}</h3>
                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $dateHeaders->sum(fn ($header) =>
                     $header->items->count()) }} baris Join WIP</p>
+                @foreach ($dateHeaders as $header)
+                <div class="mt-2 inline-flex items-center gap-2 pr-3">
+                    <span class="text-xs text-gray-500 dark:text-gray-400">{{ $header->shift }} · Revisi {{ $header->revisi }} · {{ \App\Support\ScheduleCode::toJoinWip($header->prod_id) }}</span>
+                </div>
+                @endforeach
             </div>
             @can('sch-join-wip.export')
             <div class="flex flex-wrap items-center gap-2">

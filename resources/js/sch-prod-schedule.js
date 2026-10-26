@@ -34,82 +34,123 @@ export function calculateSchProdSchedule(items, configuration) {
         });
     };
 
+    const emptyResult = (timeStatus) => ({
+        start_time: null,
+        finish_time: null,
+        time_status: timeStatus,
+        process_minutes: null,
+        preparation_minutes: 0,
+        duration_minutes: null,
+        segments: [],
+    });
+
+    const safeCeil = (value) => Math.ceil(Math.max(1, value - 1e-9));
     const products = items.map((item) => {
-        if (blockedStatus) {
-            return { start_time: null, finish_time: null, time_status: blockedStatus, segments: [] };
-        }
-        const roll = Number(item.roll);
+        if (blockedStatus) return emptyResult(blockedStatus);
+
+        const meter = Number(item.meter);
         const speed = Number(item.speed);
-        if (!Number.isFinite(roll) || roll < 1 || !Number.isFinite(speed) || speed <= 0) {
+        if (item.meter === '' || !Number.isFinite(meter) || meter <= 0 || !Number.isFinite(speed) || speed <= 0) {
             blockedStatus = 'blocked';
-            return { start_time: null, finish_time: null, time_status: 'incomplete', segments: [] };
+            return emptyResult('incomplete');
         }
 
         skipPauseAtCursor();
         if (cursor >= overtimeEnd) {
             blockedStatus = 'needs_reschedule';
             overtime = true;
-            return { start_time: null, finish_time: null, time_status: blockedStatus, segments: [] };
+            return emptyResult(blockedStatus);
         }
 
-        const duration = Math.ceil((roll / speed) * 60);
+        const processDuration = safeCeil(meter / speed);
+        const preparationDuration = Number.isFinite(Number(item.preparation_menit))
+            ? Math.max(0, Math.trunc(Number(item.preparation_menit)))
+            : 0;
+        const duration = processDuration + preparationDuration;
         let remaining = duration;
         const rawSegments = [];
-        while (remaining > 0 && cursor < overtimeEnd) {
-            skipPauseAtCursor();
-            if (cursor >= overtimeEnd) break;
-            const nextPause = pauses.find((pause) => pause.startMinute > cursor);
-            const limit = Math.min(nextPause?.startMinute ?? overtimeEnd, overtimeEnd);
-            const worked = Math.min(remaining, limit - cursor);
-            if (worked <= 0) break;
-            rawSegments.push({ startMinute: cursor, finishMinute: cursor + worked, duration: worked });
-            cursor += worked;
-            remaining -= worked;
-        }
 
-        const rollTotal = roll;
-        const meterTotal = Number.isFinite(Number(item.meter)) && item.meter !== '' ? Number(item.meter) : null;
-        const quantity = Number(item.qty_roll) > 0 ? Number(item.qty_roll) : null;
-        let remainingRoll = rollTotal;
-        let remainingMeter = meterTotal;
-        const segments = [];
-        rawSegments.forEach((segment, index) => {
-            const last = index === rawSegments.length - 1;
-            let segmentRoll = last
-                ? remainingRoll
-                : Math.min(remainingRoll, Math.floor((segment.duration / duration) * rollTotal + 0.5));
-            if (!last && quantity !== null && remainingMeter !== null) {
-                segmentRoll = Math.min(segmentRoll, Math.floor(Math.max(remainingMeter, 0) / quantity));
+        [
+            ['preparation', preparationDuration],
+            ['process', processDuration],
+        ].forEach(([segmentType, phaseDuration]) => {
+            let phaseRemaining = phaseDuration;
+            while (phaseRemaining > 0 && cursor < overtimeEnd) {
+                skipPauseAtCursor();
+                if (cursor >= overtimeEnd) break;
+                const nextPause = pauses.find((pause) => pause.startMinute > cursor);
+                const limit = Math.min(nextPause?.startMinute ?? overtimeEnd, overtimeEnd);
+                const worked = Math.min(phaseRemaining, limit - cursor);
+                if (worked <= 0) break;
+                const previousSegment = rawSegments.at(-1);
+                if (previousSegment?.finishMinute === cursor) {
+                    previousSegment.finishMinute += worked;
+                    previousSegment.duration += worked;
+                    if (segmentType === 'process') previousSegment.process_minutes += worked;
+                } else {
+                    rawSegments.push({
+                        startMinute: cursor,
+                        finishMinute: cursor + worked,
+                        duration: worked,
+                        process_minutes: segmentType === 'process' ? worked : 0,
+                    });
+                }
+                cursor += worked;
+                phaseRemaining -= worked;
+                remaining -= worked;
             }
-            let meter = last
-                ? remainingMeter
-                : (quantity !== null && meterTotal !== null
-                    ? Math.round((segmentRoll * quantity + Number.EPSILON) * 100) / 100
-                    : (meterTotal === null ? null : Math.round(((segment.duration / duration) * meterTotal + Number.EPSILON) * 100) / 100));
-            if (meter !== null) remainingMeter = Math.round((remainingMeter - meter + Number.EPSILON) * 100) / 100;
-            remainingRoll -= segmentRoll;
-            if ((meter ?? 0) <= 0 && segmentRoll <= 0) return;
-            segments.push({
-                seq: segments.length + 1,
-                start_time: formatTime(segment.startMinute),
-                finish_time: formatTime(segment.finishMinute),
-                meter,
-                roll: segmentRoll,
-            });
         });
 
-        if (segments.length) {
-            const lastIndex = segments.length - 1;
-            segments[lastIndex].meter = meterTotal === null
+        const rollTotal = item.roll !== null
+            && item.roll !== undefined
+            && item.roll !== ''
+            && Number.isFinite(Number(item.roll))
+            ? Number(item.roll)
+            : null;
+        const meterTotal = meter;
+        let remainingRoll = rollTotal;
+        let remainingMeter = meterTotal;
+        const processSegmentCount = rawSegments.filter((segment) => segment.process_minutes > 0).length;
+        let processSegmentIndex = 0;
+        const segments = rawSegments.map((segment, index) => {
+            const hasProcess = segment.process_minutes > 0;
+            if (hasProcess) processSegmentIndex += 1;
+            const lastProcessSegment = hasProcess && processSegmentIndex === processSegmentCount;
+            const roll = rollTotal === null
                 ? null
-                : Math.round((meterTotal - segments.slice(0, lastIndex).reduce((sum, segment) => sum + Number(segment.meter || 0), 0) + Number.EPSILON) * 100) / 100;
-            segments[lastIndex].roll = rollTotal - segments.slice(0, lastIndex).reduce((sum, segment) => sum + segment.roll, 0);
-        }
+                : (!hasProcess
+                    ? 0
+                    : (lastProcessSegment
+                        ? remainingRoll
+                        : Math.min(remainingRoll, Math.floor((segment.process_minutes / processDuration) * rollTotal + 0.5))));
+            const segmentMeter = !hasProcess
+                ? 0
+                : (lastProcessSegment
+                    ? remainingMeter
+                    : Math.min(
+                        Math.max(remainingMeter, 0),
+                        Math.round(((segment.process_minutes / processDuration) * meterTotal + Number.EPSILON) * 100) / 100,
+                    ));
+            remainingMeter = Math.round((remainingMeter - segmentMeter + Number.EPSILON) * 100) / 100;
+            if (roll !== null) remainingRoll -= roll;
+
+            return {
+                seq: index + 1,
+                segment_type: 'process',
+                start_time: formatTime(segment.startMinute),
+                finish_time: formatTime(segment.finishMinute),
+                meter: segmentMeter,
+                roll,
+            };
+        });
 
         return {
             start_time: rawSegments.length ? formatTime(rawSegments[0].startMinute) : null,
             finish_time: remaining > 0 || !rawSegments.length ? null : formatTime(rawSegments.at(-1).finishMinute),
             time_status: remaining > 0 ? 'needs_reschedule' : 'scheduled',
+            process_minutes: processDuration,
+            preparation_minutes: preparationDuration,
+            duration_minutes: duration,
             segments,
         };
     });

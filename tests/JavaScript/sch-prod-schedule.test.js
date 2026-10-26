@@ -27,7 +27,7 @@ test('form preview shows only pauses reached by calculated production time', () 
     );
 
     const scheduleAtTen = calculateSchProdSchedule([
-        { roll: 150, speed: 60, meter: 150, qty_roll: 1 },
+        { roll: 150, speed: 1, meter: 150, qty_roll: 1 },
     ], configuration);
     assert.deepEqual(
         getVisibleSchProdPauses(scheduleAtTen, configuration).map(({ label }) => label),
@@ -43,7 +43,7 @@ test('form preview shows only pauses reached by calculated production time', () 
     );
 
     const schedulePastBreak = calculateSchProdSchedule([
-        { roll: 180, speed: 60, meter: 180, qty_roll: 1 },
+        { roll: 180, speed: 1, meter: 180, qty_roll: 1 },
     ], configuration);
     assert.deepEqual(
         getVisibleSchProdPauses(schedulePastBreak, configuration).map(({ label }) => label),
@@ -59,40 +59,111 @@ test('split product preview preserves totals across one and multiple pause block
         "echo json_encode(require 'config/sch_prod.php');",
     ], { encoding: 'utf8' }));
     const crossingBreak = calculateSchProdSchedule([
-        { roll: 188, speed: 60, meter: 1200, qty_roll: 1200 / 188 },
-    ], configuration).products[0];
+        { roll: 85, speed: 1, meter: 85, qty_roll: 1 },
+        { roll: 188, speed: 1200 / 103, meter: 1200, qty_roll: 1200 / 188 },
+    ], configuration).products[1];
 
     assert.equal(crossingBreak.segments.length, 2);
     assert.deepEqual(
         crossingBreak.segments.map(({ start_time, finish_time }) => [start_time, finish_time]),
-        [['07:30', '10:00'], ['10:25', '11:03']],
+        [['08:55', '10:00'], ['10:25', '11:03']],
     );
     assert.equal(crossingBreak.segments.reduce((sum, segment) => sum + segment.roll, 0), 188);
     assert.ok(Math.abs(crossingBreak.segments.reduce((sum, segment) => sum + segment.meter, 0) - 1200) < 0.001);
 
     const crossingTwoPauseBlocks = calculateSchProdSchedule([
-        { roll: 300, speed: 60, meter: 300, qty_roll: 1 },
+        { roll: 300, speed: 1, meter: 300, qty_roll: 1 },
     ], configuration).products[0];
     assert.equal(crossingTwoPauseBlocks.segments.length, 3);
     assert.equal(crossingTwoPauseBlocks.segments.reduce((sum, segment) => sum + segment.roll, 0), 300);
     assert.equal(crossingTwoPauseBlocks.segments.reduce((sum, segment) => sum + segment.meter, 0), 300);
 
     const noPause = calculateSchProdSchedule([
-        { roll: 30, speed: 60, meter: 30, qty_roll: 1 },
+        { roll: 30, speed: 1, meter: 30, qty_roll: 1 },
     ], configuration).products[0];
     assert.equal(noPause.segments.length, 1);
 
-    const rounded = calculateSchProdSchedule([
-        { roll: 7, speed: 7 / 3, meter: 70, qty_roll: 10 },
-    ], configuration).products[0];
-    assert.deepEqual(rounded.segments.map(({ roll, meter }) => [roll, meter]), [[6, 60], [1, 10]]);
+    const roundedSchedule = calculateSchProdSchedule([
+        { roll: 85, speed: 1, meter: 85, qty_roll: 1 },
+        { roll: 7, speed: 0.875, meter: 70, qty_roll: 10 },
+    ], configuration);
+    const rounded = roundedSchedule.products[1];
+    assert.deepEqual(rounded.segments.map(({ roll, meter }) => [roll, meter]), [[6, 56.88], [1, 13.12]]);
     assert.ok(rounded.segments.every((segment) => segment.roll > 0 && segment.meter > 0));
 
     const quantityBasedAllocation = calculateSchProdSchedule([
-        { roll: 20, speed: 20 * 60 / 167, meter: 780, qty_roll: 39 },
+        { roll: 20, speed: 780 / 167, meter: 780, qty_roll: 39 },
     ], configuration).products[0];
     assert.deepEqual(
         quantityBasedAllocation.segments.map(({ roll, meter }) => [roll, meter]),
-        [[18, 702], [2, 78]],
+        [[18, 700.6], [2, 79.4]],
     );
+});
+
+test('preparation and processing share one product segment when no pause splits them', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    const [product] = calculateSchProdSchedule([
+        { roll: 20, speed: 35, meter: 500, preparation_menit: 12 },
+    ], configuration).products;
+
+    assert.equal(product.process_minutes, 15);
+    assert.equal(product.preparation_minutes, 12);
+    assert.equal(product.duration_minutes, 27);
+    assert.equal(product.finish_time, '07:57');
+    assert.deepEqual(
+        product.segments.map(({ segment_type, start_time, finish_time, meter, roll }) => [
+            segment_type, start_time, finish_time, meter, roll,
+        ]),
+        [['process', '07:30', '07:57', 500, 20]],
+    );
+
+    const emptyPreparation = calculateSchProdSchedule([
+        { roll: 20, speed: 35, meter: 500, preparation_menit: '' },
+    ], configuration).products[0];
+    assert.equal(emptyPreparation.preparation_minutes, 0);
+    assert.equal(emptyPreparation.duration_minutes, 15);
+});
+
+test('preparation crossing a configured pause splits only at the pause', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    const [product] = calculateSchProdSchedule([
+        { roll: 30, speed: 1, meter: 30, preparation_menit: 180 },
+    ], configuration).products;
+
+    assert.deepEqual(
+        product.segments.map(({ segment_type, start_time, finish_time, meter, roll }) => [
+            segment_type, start_time, finish_time, meter, roll,
+        ]),
+        [
+            ['process', '07:30', '10:00', 0, 0],
+            ['process', '10:25', '11:25', 30, 30],
+        ],
+    );
+    assert.equal(product.segments.reduce((sum, segment) => sum + segment.meter, 0), 30);
+    assert.equal(product.segments.reduce((sum, segment) => sum + segment.roll, 0), 30);
+});
+
+test('safe ceiling handles exact division and incomplete meter or speed blocks later products', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    const exact = calculateSchProdSchedule([
+        { roll: 20, speed: 35, meter: 700 },
+    ], configuration).products[0];
+    assert.equal(exact.process_minutes, 20);
+    assert.equal(exact.finish_time, '07:50');
+
+    const incomplete = calculateSchProdSchedule([
+        { roll: 20, speed: 35, meter: '' },
+        { roll: 1, speed: 1, meter: 1 },
+    ], configuration).products;
+    assert.equal(incomplete[0].time_status, 'incomplete');
+    assert.equal(incomplete[1].time_status, 'blocked');
 });

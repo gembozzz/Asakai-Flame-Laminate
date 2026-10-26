@@ -18,13 +18,6 @@
 </div>
 
 <div class="space-y-5">
-    @if (session('success'))
-    <div class="rounded-lg border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-400"
-        role="status">
-        {{ session('success') }}
-    </div>
-    @endif
-
     <section class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] sm:p-6">
         <x-date-filter :action="route('sch-wip.index', request()->only('contains_trial', 'show_archived'))" />
     </section>
@@ -408,20 +401,29 @@
 @endsection
 
 @section('script')
-@if (session()->has('stockWarning'))
 <script>
-    document.addEventListener('DOMContentLoaded', () => {
-        const warning = @json(session('stockWarning'));
+    document.addEventListener('DOMContentLoaded', async () => {
+        const error = @json(session('error'));
+        const stockWarning = @json(session('stockWarning'));
+
+        if (error) {
+            await window.Swal.fire({
+                icon: 'error',
+                title: 'Gagal',
+                text: error,
+                confirmButtonText: 'Mengerti',
+            });
+        }
+
+        if (!stockWarning) return;
         const list = document.createElement('ul');
         list.className = 'mt-3 space-y-1 text-left';
-
-        warning.items.forEach((item) => {
+        stockWarning.items.forEach((item) => {
             const entry = document.createElement('li');
             entry.textContent = `${item.foam_code} (${item.wip_code || 'WIP'}) — ${item.label}`;
             list.appendChild(entry);
         });
-
-        window.Swal.fire({
+        await window.Swal.fire({
             icon: 'warning',
             title: 'Jadwal tersimpan, stok foam kurang',
             html: list,
@@ -429,5 +431,4 @@
         });
     });
 </script>
-@endif
 @endsection

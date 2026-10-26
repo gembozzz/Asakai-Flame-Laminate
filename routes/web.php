@@ -9,6 +9,7 @@ use App\Http\Controllers\FoamReceivingController;
 use App\Http\Controllers\FabricReceivingController;
 use App\Http\Controllers\InternalRejectController;
 use App\Http\Controllers\JoinFoamController;
+use App\Http\Controllers\JoinWipController;
 use App\Http\Controllers\ItemMasterController;
 use App\Http\Controllers\OutflowDefectController;
 use App\Http\Controllers\PPEController;
@@ -323,6 +324,20 @@ Route::middleware('auth')->group(function () {
     });
     // join-wip
     Route::get('/join-wip', [SchWipController::class, 'index'])->middleware('permission:join-wip.view')->name('join-wip');
+    Route::get('/production/join-wip', [JoinWipController::class, 'index'])->middleware('permission:join-wip.view')->name('join-wip.index');
+    Route::post('/production/join-wip/schedule', [JoinWipController::class, 'schedule'])->middleware('permission:join-wip.view')->name('join-wip.schedule');
+    Route::get('/production/join-wip/rolls/{schJoinWip}', [JoinWipController::class, 'rolls'])
+        ->middleware('permission:join-wip.entry')->whereNumber('schJoinWip')->name('join-wip.rolls');
+    Route::post('/production/join-wip/entries', [JoinWipController::class, 'storeEntry'])
+        ->middleware('permission:join-wip.entry')->name('join-wip.entry.store');
+    Route::get('/production/join-wip/rows/{schJoinWip}/history', [JoinWipController::class, 'history'])
+        ->middleware('permission:join-wip.view')->whereNumber('schJoinWip')->name('join-wip.history');
+    Route::post('/production/join-wip/entries/{entry}/defects', [JoinWipController::class, 'storeDefects'])
+        ->middleware('permission:join-wip.defect')->whereNumber('entry')->name('join-wip.defect.store');
+    Route::put('/production/join-wip/entries/{entry}/defects', [JoinWipController::class, 'updateDefects'])
+        ->middleware('permission:join-wip.defect')->whereNumber('entry')->name('join-wip.defect.update');
+    Route::delete('/production/join-wip/entries/{entry}', [JoinWipController::class, 'destroyEntry'])
+        ->middleware('permission:join-wip.delete')->whereNumber('entry')->name('join-wip.entry.destroy');
     // join-fabric
     Route::get('/join-fabric', [SchWipController::class, 'index'])->middleware('permission:join-fabric.view')->name('join-fabric');
     // maketory

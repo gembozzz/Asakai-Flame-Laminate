@@ -40,16 +40,6 @@
         @method('PUT')
         @endif
         <div class="space-y-5 p-5 sm:p-6">
-            @if ($errors->any())
-            <div class="rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400"
-                role="alert">
-                <p class="font-medium">Periksa kembali data Schedule WIP.</p>
-                @foreach ($errors->all() as $message)
-                <p class="mt-1">{{ $message }}</p>
-                @endforeach
-            </div>
-            @endif
-
             <section
                 class="rounded-xl border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-900/40">
                 <h3 class="mb-4 text-sm font-semibold text-gray-800 dark:text-white/90">Informasi schedule</h3>
@@ -749,10 +739,19 @@
 @endsection
 
 @section('script')
-@if (session()->has('stockWarning'))
 <script>
-    document.addEventListener('DOMContentLoaded', () => {
+    document.addEventListener('DOMContentLoaded', async () => {
+        const errors = @json($errors->all());
         const warning = @json(session('stockWarning'));
+        if (errors.length) {
+            await window.Swal.fire({
+                icon: 'error',
+                title: 'Periksa kembali data Schedule WIP',
+                text: errors.join('\n'),
+                confirmButtonText: 'Mengerti',
+            });
+        }
+        if (!warning) return;
         const list = document.createElement('ul');
         list.className = 'mt-3 space-y-1 text-left';
 
@@ -762,7 +761,7 @@
             list.appendChild(entry);
         });
 
-        window.Swal.fire({
+        await window.Swal.fire({
             icon: 'warning',
             title: 'Jadwal tersimpan, stok foam kurang',
             html: list,
@@ -770,5 +769,4 @@
         });
     });
 </script>
-@endif
 @endsection

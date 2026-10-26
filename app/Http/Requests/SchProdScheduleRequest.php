@@ -70,6 +70,7 @@ class SchProdScheduleRequest extends FormRequest
             'items.*.scrim_code' => ['nullable', 'string', 'max:255'],
             'items.*.qty_roll' => ['nullable', 'numeric', 'min:0'],
             'items.*.speed' => ['nullable', 'numeric', 'min:0'],
+            'items.*.preparation_menit' => ['nullable', 'integer', 'min:0', 'max:1440'],
             'items.*.meter' => ['nullable', 'numeric', 'min:0'],
             'items.*.roll' => ['nullable', 'integer', 'min:0'],
             'items.*.remark' => ['nullable', 'string', 'max:5000'],

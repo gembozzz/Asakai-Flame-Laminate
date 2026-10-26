@@ -35,16 +35,6 @@
         @method('PUT')
         @endif
         <div class="space-y-5 p-5 sm:p-6">
-            @if ($errors->any())
-            <div class="rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400"
-                role="alert">
-                <p class="font-medium">Periksa kembali data Schedule Produksi.</p>
-                @foreach ($errors->all() as $message)
-                <p class="mt-1">{{ $message }}</p>
-                @endforeach
-            </div>
-            @endif
-
             <section
                 class="rounded-xl border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-900/40">
                 <h3 class="mb-4 text-sm font-semibold text-gray-800 dark:text-white/90">Informasi schedule</h3>
@@ -96,7 +86,7 @@
             </section>
 
             <div class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
-                <table class="w-full min-w-[2600px] text-left">
+                <table class="w-full min-w-[2900px] text-left">
                     <thead class="bg-gray-50 dark:bg-gray-800/50">
                         <tr class="border-b border-gray-100 dark:border-gray-800">
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Start</th>
@@ -120,6 +110,9 @@
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Speed</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Meter</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Roll</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Preparation</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Proses</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Durasi</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Remark</th>
                             <th
                                 class="sticky right-0 bg-gray-50 px-3 py-3 text-xs font-medium text-gray-500 dark:bg-gray-800/50">
@@ -131,6 +124,8 @@
                 </table>
             </div>
             <p id="item-master-error" class="hidden text-sm text-error-500" role="alert"></p>
+            <p class="text-xs text-gray-500 dark:text-gray-400">Durasi = ceil(Meter ÷ Speed (m/menit)) + Preparation
+                (menit).</p>
             <p id="sch-prod-time-warning"
                 class="hidden rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-400"
                 role="status"></p>
@@ -163,6 +158,8 @@
         <td class="px-2 py-2 align-top">
             <input data-field="start_time" type="time" readonly
                 class="h-9 w-20 rounded border border-gray-300 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
+            <span data-segment-note
+                class="hidden whitespace-nowrap text-[10px] text-indigo-600 dark:text-indigo-400"></span>
             <p data-error-for="start_time" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
@@ -296,6 +293,19 @@
             <p data-error-for="roll" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
+            <input data-field="preparation_menit" type="number" min="0" step="1" value="0"
+                class="h-9 w-16 rounded border border-gray-300 bg-transparent px-2 text-xs dark:border-gray-700 dark:text-white/90">
+            <p data-error-for="preparation_menit" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
+        </td>
+        <td class="px-2 py-2 align-top">
+            <input data-field="process_minutes" type="number" readonly
+                class="h-9 w-16 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
+        </td>
+        <td class="px-2 py-2 align-top">
+            <input data-field="duration_minutes" type="number" readonly
+                class="h-9 w-16 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
+        </td>
+        <td class="px-2 py-2 align-top">
             <input data-field="remark" maxlength="5000"
                 class="h-9 w-32 rounded border border-gray-300 bg-transparent px-2 text-xs dark:border-gray-700 dark:text-white/90">
             <p data-error-for="remark" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
@@ -307,7 +317,7 @@
                 <input data-total-field="meter" type="hidden">
                 <input data-total-field="roll" type="hidden">
                 <input data-total-field="product_group" type="hidden">
-            <button type="button"
+                <button type="button"
                     class="remove-sch-prod-row bg-error-500 shadow-theme-xs hover:bg-error-600 inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-white transition">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path
@@ -377,10 +387,10 @@
         row.querySelector('[data-locked-badge]').classList.toggle('hidden', !item.wip_locked);
         row.querySelectorAll('[data-field]').forEach((input) => {
             const field = input.dataset.field;
-            if (field !== 'meter' && field !== 'roll') {
+            if (!['meter', 'roll', 'process_minutes', 'duration_minutes'].includes(field)) {
                 input.name = `items[${index}][${field}]`;
             }
-            input.value = item[field] ?? '';
+            input.value = item[field] ?? (field === 'preparation_menit' ? 0 : '');
             const fieldError = row.querySelector(`[data-error-for="${field}"]`);
             const messages = validationErrors[`items.${errorIndex}.${field}`] ?? [];
             if (fieldError && messages.length) {
@@ -464,6 +474,57 @@
         recalculateSchedule();
     }
 
+    function configureSegmentRow(parentRow, segment, row, note) {
+        if (!row) {
+            row = parentRow.cloneNode(true);
+            row.classList.remove('sch-prod-row');
+            row.classList.add('sch-prod-continuation-row', 'bg-gray-50/70', 'dark:bg-gray-900/40');
+        }
+
+        row.querySelectorAll('[data-field]').forEach((input) => {
+            const field = input.dataset.field;
+            const parentInput = parentRow.querySelector(`[data-field="${field}"]`);
+            input.value = field === 'start_time'
+                ? segment.start_time
+                : field === 'finish_time'
+                    ? segment.finish_time
+                    : field === 'meter'
+                        ? segment.meter ?? ''
+                        : field === 'roll'
+                            ? segment.roll ?? ''
+                            : ['preparation_menit', 'process_minutes', 'duration_minutes'].includes(field)
+                                ? ''
+                                : parentInput?.value ?? '';
+            input.removeAttribute('name');
+            input.removeAttribute('placeholder');
+            input.readOnly = true;
+            input.disabled = true;
+            input.tabIndex = -1;
+            input.classList.remove('bg-transparent', 'border-gray-300', 'dark:text-white/90');
+            input.classList.add('bg-gray-50', 'border-gray-200', 'dark:bg-gray-800', 'dark:border-gray-700', 'dark:text-white/90');
+            if (parentInput && ['start_time', 'finish_time', 'meter', 'roll'].includes(field)) {
+                input.title = parentInput.title;
+            }
+        });
+        row.querySelectorAll('input:not([data-field])').forEach((input) => {
+            input.removeAttribute('name');
+            input.disabled = true;
+            input.tabIndex = -1;
+        });
+        const noteElement = row.querySelector('[data-segment-note]');
+        noteElement.textContent = note;
+        noteElement.classList.toggle('hidden', !note);
+        row.querySelectorAll('[data-error-for], [data-time-status], [data-locked-badge], .btn-item-master-picker, .remove-sch-prod-row').forEach((element) => {
+            element.classList.add('hidden');
+            element.setAttribute('tabindex', '-1');
+            if (element instanceof HTMLButtonElement) {
+                element.disabled = true;
+            }
+        });
+
+        return row;
+    }
+
     function recalculateSchedule() {
         const productRows = [...rows.querySelectorAll('.sch-prod-row')];
         const focusedElement = rows.contains(document.activeElement) ? document.activeElement : null;
@@ -473,6 +534,7 @@
             speed: row.querySelector('[data-field="speed"]').value,
             meter: row.dataset.totalMeter,
             qty_roll: row.querySelector('[data-field="qty_roll"]').value,
+            preparation_menit: row.querySelector('[data-field="preparation_menit"]').value,
         }));
         const schedule = window.calculateSchProdSchedule(items, scheduleConfiguration);
         const resultsByRow = new Map(activeRows.map((row, index) => [row, schedule.products[index]]));
@@ -485,14 +547,17 @@
             const finishInput = row.querySelector('[data-field="finish_time"]');
             const status = row.querySelector('[data-time-status]');
             const segments = result?.segments ?? [];
-            startInput.value = segments[0]?.start_time || result?.start_time || '';
-            finishInput.value = segments[0]?.finish_time || result?.finish_time || '';
+            const firstSegment = segments[0];
+            startInput.value = result?.start_time || '';
+            finishInput.value = result?.finish_time || '';
             const totalMeter = Number(row.dataset.totalMeter);
             const totalRoll = Number(row.dataset.totalRoll);
             const meterInput = row.querySelector('[data-field="meter"]');
             const rollInput = row.querySelector('[data-field="roll"]');
-            meterInput.value = segments.length ? segments[0].meter ?? '' : row.dataset.totalMeter;
-            rollInput.value = segments.length ? segments[0].roll ?? '' : row.dataset.totalRoll;
+            meterInput.value = firstSegment ? firstSegment.meter ?? '' : row.dataset.totalMeter;
+            rollInput.value = firstSegment ? firstSegment.roll ?? '' : row.dataset.totalRoll;
+            row.querySelector('[data-field="process_minutes"]').value = result?.process_minutes ?? '';
+            row.querySelector('[data-field="duration_minutes"]').value = result?.duration_minutes ?? '';
             const totalLabel = segments.length > 1
                 ? `Total produk: ${totalMeter.toLocaleString('id-ID', { maximumFractionDigits: 2 })} m / ${totalRoll.toLocaleString('id-ID')} roll`
                 : '';
@@ -509,46 +574,13 @@
 
             const continuationRows = row._schProdContinuationRows ?? [];
             segments.slice(1).forEach((segment, segmentIndex) => {
-                let continuationRow = continuationRows[segmentIndex];
-                if (!continuationRow) {
-                    continuationRow = row.cloneNode(true);
-                    continuationRow.classList.remove('sch-prod-row');
-                    continuationRow.classList.add('sch-prod-continuation-row', 'bg-gray-50/70', 'dark:bg-gray-900/40');
-                    continuationRows[segmentIndex] = continuationRow;
-                }
-                continuationRow.querySelectorAll('[data-field]').forEach((input) => {
-                    const parentInput = row.querySelector(`[data-field="${input.dataset.field}"]`);
-                    const field = input.dataset.field;
-                    input.value = field === 'start_time'
-                        ? segment.start_time
-                        : field === 'finish_time'
-                            ? segment.finish_time
-                            : field === 'meter'
-                                ? segment.meter ?? ''
-                                : field === 'roll'
-                                    ? segment.roll ?? ''
-                                    : parentInput?.value ?? '';
-                    input.removeAttribute('name');
-                    input.removeAttribute('placeholder');
-                    input.readOnly = true;
-                    input.disabled = true;
-                    input.tabIndex = -1;
-                    input.classList.remove('bg-transparent', 'border-gray-300', 'dark:text-white/90');
-                    input.classList.add('bg-gray-50', 'border-gray-200', 'dark:bg-gray-800', 'dark:border-gray-700', 'dark:text-white/90');
-                });
-                continuationRow.querySelectorAll('input:not([data-field])').forEach((input) => {
-                    input.removeAttribute('name');
-                    input.disabled = true;
-                    input.tabIndex = -1;
-                });
-                continuationRow.querySelectorAll('[data-error-for], [data-time-status], [data-locked-badge], .btn-item-master-picker, .remove-sch-prod-row').forEach((element) => {
-                    element.classList.add('hidden');
-                    element.setAttribute('tabindex', '-1');
-                    if (element instanceof HTMLButtonElement) {
-                        element.disabled = true;
-                    }
-                });
-                events.push({ start: segment.start_time, node: continuationRow });
+                continuationRows[segmentIndex] = configureSegmentRow(
+                    row,
+                    segment,
+                    continuationRows[segmentIndex],
+                    '',
+                );
+                events.push({ start: segment.start_time, node: continuationRows[segmentIndex] });
             });
             const continuationCount = Math.max(segments.length - 1, 0);
             continuationRows.slice(continuationCount).forEach((continuationRow) => continuationRow.remove());
@@ -706,6 +738,8 @@
             loadItem(event.target.closest('.sch-prod-row'));
         } else if (event.target.matches('[data-field="meter"], [data-field="roll"]')) {
             commitTotalInput(event.target);
+        } else if (event.target.matches('[data-field="preparation_menit"]')) {
+            recalculateSchedule();
         }
     });
     rows.addEventListener('input', (event) => {
@@ -721,12 +755,40 @@
             commitTotalInput(activeInput);
         }
     });
-    rows.addEventListener('click', (event) => {
+    rows.addEventListener('click', async (event) => {
         const button = event.target.closest('.remove-sch-prod-row');
         if (button && !button.disabled) {
             const card = button.closest('.sch-prod-row');
             const hasValues = [...card.querySelectorAll('[data-field]')].some((input) => input.value.trim() !== '');
-            if (hasValues && !window.confirm('Hapus baris schedule yang sudah terisi?')) return;
+            if (hasValues) {
+                if (!window.Swal?.fire) {
+                    console.error('SweetAlert2 tidak tersedia untuk konfirmasi hapus baris schedule.');
+                    return;
+                }
+                button.disabled = true;
+                try {
+                    const result = await window.Swal.fire({
+                        icon: 'warning',
+                        title: 'Hapus baris schedule?',
+                        text: 'Baris schedule ini sudah terisi. Data pada baris akan dihapus.',
+                        showCancelButton: true,
+                        confirmButtonText: 'Ya, hapus baris',
+                        cancelButtonText: 'Batal',
+                        confirmButtonColor: '#d92d20',
+                        cancelButtonColor: '#667085',
+                        reverseButtons: true,
+                        focusCancel: true,
+                        width: 'min(28rem, calc(100vw - 2rem))',
+                        customClass: { popup: 'delete-confirm-popup' },
+                    });
+                    if (!result.isConfirmed) return;
+                } catch (error) {
+                    console.error('Gagal menampilkan konfirmasi hapus baris schedule.', error);
+                    return;
+                } finally {
+                    button.disabled = false;
+                }
+            }
             card.remove();
             recalculateSchedule();
         }
@@ -742,4 +804,20 @@
     recalculateSchedule();
 });
 </script>
+@endsection
+
+@section('script')
+@if ($errors->any())
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const messages = @json($errors->all());
+        window.Swal.fire({
+            icon: 'error',
+            title: 'Periksa kembali data Schedule Produksi',
+            text: messages.join('\n'),
+            confirmButtonText: 'Mengerti',
+        });
+    });
+</script>
+@endif
 @endsection

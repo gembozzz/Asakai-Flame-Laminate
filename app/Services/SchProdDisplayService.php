@@ -52,12 +52,12 @@ class SchProdDisplayService
             }
 
             $segments = $item->segments->isNotEmpty()
-                ? $item->segments->map(fn ($segment): array => [
+                ? $this->mergeContiguousSegments($item->segments->map(fn ($segment): array => [
                     'start_time' => substr((string) $segment->start_time, 0, 5),
                     'finish_time' => substr((string) $segment->finish_time, 0, 5),
                     'meter' => $segment->meter,
                     'roll' => $segment->roll,
-                ])->all()
+                ])->all())
                 : $this->splitLegacyProduct($item, $pauseKeys, $events);
 
             foreach ($segments as $index => $segment) {
@@ -208,6 +208,29 @@ class SchProdDisplayService
         }
 
         return $segments;
+    }
+
+    private function mergeContiguousSegments(array $segments): array
+    {
+        $merged = [];
+        foreach ($segments as $segment) {
+            $previousIndex = array_key_last($merged);
+            if ($previousIndex !== null && $merged[$previousIndex]['finish_time'] === $segment['start_time']) {
+                $merged[$previousIndex]['finish_time'] = $segment['finish_time'];
+                $merged[$previousIndex]['meter'] = is_numeric($merged[$previousIndex]['meter']) && is_numeric($segment['meter'])
+                    ? round((float) $merged[$previousIndex]['meter'] + (float) $segment['meter'], 2)
+                    : null;
+                $merged[$previousIndex]['roll'] = is_numeric($merged[$previousIndex]['roll']) && is_numeric($segment['roll'])
+                    ? (int) $merged[$previousIndex]['roll'] + (int) $segment['roll']
+                    : null;
+
+                continue;
+            }
+
+            $merged[] = $segment;
+        }
+
+        return $merged;
     }
 
     private function pauseRow(array $pause): SchProd

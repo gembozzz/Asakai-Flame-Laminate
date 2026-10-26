@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Support\ScheduleQrCode;
+use App\Support\ScheduleCode;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromView;
@@ -37,9 +38,10 @@ class SchJoinWipExport implements FromView, ShouldAutoSize, WithDrawings
                 $prodId = $shiftRows->first()?->productionRow?->header?->prod_id;
                 if ($prodId) {
                     $drawing = new Drawing;
-                    $drawing->setName('QR '.$prodId);
-                    $drawing->setDescription('QR code '.$prodId);
-                    $drawing->setPath(ScheduleQrCode::filePath((string) $prodId));
+                    $joinWipCode = ScheduleCode::toJoinWip((string) $prodId);
+                    $drawing->setName('QR '.$joinWipCode);
+                    $drawing->setDescription('QR code '.$joinWipCode);
+                    $drawing->setPath(ScheduleQrCode::filePath($joinWipCode));
                     $drawing->setHeight(60);
                     $drawing->setCoordinates('O'.$row);
                     $drawings[] = $drawing;

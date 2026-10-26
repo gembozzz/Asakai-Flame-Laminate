@@ -47,7 +47,7 @@ class ItemMasterSheetImport implements SkipsEmptyRows, ToCollection, WithHeading
                     'scrim_width' => $this->clean($row['scrim_width'] ?? null),
                     'id_setting' => $this->clean($row['id_settings'] ?? $row['id_setting'] ?? null),
                     'qty_roll' => $this->clean($row['qtyroll_mtr'] ?? $row['qty_roll_mtr'] ?? $row['qty_roll'] ?? null),
-                    'speed' => $this->clean($row['speed'] ?? null),
+                    'speed' => $this->clean($row['speed_mmenit'] ?? $row['speed'] ?? null),
                 ],
             );
 
@@ -81,6 +81,7 @@ class ItemMasterSheetImport implements SkipsEmptyRows, ToCollection, WithHeading
             'qty_roll_mtr' => ['nullable', 'numeric', 'gt:0'],
             'qty_roll' => ['nullable', 'numeric', 'gt:0'],
             'speed' => ['nullable', 'numeric', 'gt:0'],
+            'speed_mmenit' => ['nullable', 'numeric', 'gt:0'],
         ];
     }
 

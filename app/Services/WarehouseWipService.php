@@ -7,6 +7,7 @@ use App\Models\SchWip;
 use App\Models\WarehouseWip;
 use App\Models\WarehouseWipMovement;
 use App\Models\WarehouseWipSource;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,137 @@ use UnexpectedValueException;
 
 class WarehouseWipService
 {
+    /**
+     * @return array{movements: Collection<int, WarehouseWipMovement>, shortage: float}
+     */
+    public function consumeFifo(
+        string $wipCode,
+        float $quantity,
+        Model $reference,
+        int $userId,
+        ?int $onlyWipId = null,
+        ?string $note = null,
+    ): array {
+        return DB::transaction(function () use ($wipCode, $quantity, $reference, $userId, $onlyWipId, $note): array {
+            $requested = $this->validatedUsageQuantity($quantity);
+            $rolls = WarehouseWip::query()
+                ->whereRaw('UPPER(TRIM(wip_code)) = ?', [mb_strtoupper(trim($wipCode))])
+                ->where('status', WarehouseWip::STATUS_IN_STOCK)
+                ->where('qty_remaining', '>', 0)
+                ->when($onlyWipId !== null, fn ($query) => $query->whereKey($onlyWipId))
+                ->orderBy('produced_at')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            if ($onlyWipId !== null && $rolls->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'warehouse_wip_id' => 'Roll yang dipilih bukan stok aktif untuk WIP Code ini.',
+                ]);
+            }
+
+            $available = round((float) $rolls->sum('qty_remaining'), 2);
+            if ($onlyWipId !== null && $available < $requested) {
+                throw ValidationException::withMessages([
+                    'warehouse_wip_id' => 'Sisa roll WIP yang dipilih tidak mencukupi pemakaian.',
+                ]);
+            }
+
+            $remaining = $requested;
+            $movements = collect();
+
+            foreach ($rolls as $roll) {
+                if ($remaining <= 0) {
+                    break;
+                }
+
+                $before = (float) $roll->qty_remaining;
+                $consumed = min($before, $remaining);
+                $after = round($before - $consumed, 2);
+                $roll->setRemainingQuantity($after);
+                $roll->save();
+
+                $movement = WarehouseWipMovement::query()->create([
+                    'warehouse_wip_id' => $roll->getKey(),
+                    'type' => WarehouseWipMovement::TYPE_OUT,
+                    'qty' => $consumed,
+                    'qty_before' => $before,
+                    'qty_after' => $after,
+                    'reference_type' => $reference->getMorphClass(),
+                    'reference_id' => $reference->getKey(),
+                    'note' => $note,
+                    'user_id' => $userId,
+                    'created_at' => now(),
+                ]);
+                $movement->setRelation('warehouseWip', $roll);
+                $movements->push($movement);
+                $remaining = round($remaining - $consumed, 2);
+            }
+
+            return [
+                'movements' => $movements,
+                'shortage' => max($remaining, 0),
+            ];
+        }, attempts: 3);
+    }
+
+    public function reverseByReference(Model $reference, int $userId): Collection
+    {
+        return DB::transaction(function () use ($reference, $userId): Collection {
+            $movements = WarehouseWipMovement::query()
+                ->where('type', WarehouseWipMovement::TYPE_OUT)
+                ->where('reference_type', $reference->getMorphClass())
+                ->where('reference_id', $reference->getKey())
+                ->whereNotExists(function ($query): void {
+                    $query->selectRaw('1')
+                        ->from('warehouse_wip_movements as reversals')
+                        ->whereColumn('reversals.reverses_movement_id', 'warehouse_wip_movements.id')
+                        ->where('reversals.type', WarehouseWipMovement::TYPE_REVERSE);
+                })
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            $reversals = collect();
+            foreach ($movements as $movement) {
+                $roll = WarehouseWip::query()->lockForUpdate()->findOrFail($movement->warehouse_wip_id);
+                $before = (float) $roll->qty_remaining;
+                $after = round($before + (float) $movement->qty, 2);
+
+                if ($after > (float) $roll->qty) {
+                    throw ValidationException::withMessages([
+                        'entry' => 'Stok WIP tidak dapat dikembalikan karena melebihi qty awal roll.',
+                    ]);
+                }
+
+                $roll->setRemainingQuantity($after);
+                $roll->save();
+
+                $reversals->push(WarehouseWipMovement::query()->create([
+                    'warehouse_wip_id' => $roll->getKey(),
+                    'type' => WarehouseWipMovement::TYPE_REVERSE,
+                    'qty' => $movement->qty,
+                    'qty_before' => $before,
+                    'qty_after' => $after,
+                    'reference_type' => $movement->reference_type,
+                    'reference_id' => $movement->reference_id,
+                    'reverses_movement_id' => $movement->getKey(),
+                    'note' => 'Pembatalan pemakaian WIP.',
+                    'user_id' => $userId,
+                    'created_at' => now(),
+                ]));
+            }
+
+            return $reversals;
+        }, attempts: 3);
+    }
+
+    public function labelRoll(WarehouseWip $roll): string
+    {
+        return $roll->lot_production.' · Roll '.$roll->roll_no.' · sisa '
+            .rtrim(rtrim(number_format((float) $roll->qty_remaining, 2, '.', ''), '0'), '.').' m';
+    }
+
     /**
      * @return array{rolls: EloquentCollection<int, WarehouseWip>, pending_scans: int}
      */
@@ -302,5 +434,23 @@ class WarehouseWipService
         }
 
         return $value;
+    }
+
+    private function validatedUsageQuantity(float $quantity): float
+    {
+        if (! is_finite($quantity) || $quantity <= 0) {
+            throw ValidationException::withMessages([
+                'actual_meter' => 'Actual pemakaian harus lebih besar dari 0 m.',
+            ]);
+        }
+
+        $rounded = round($quantity, 2);
+        if (abs($quantity - $rounded) > 0.000001) {
+            throw ValidationException::withMessages([
+                'actual_meter' => 'Meter aktual maksimal 2 angka desimal.',
+            ]);
+        }
+
+        return $rounded;
     }
 }
