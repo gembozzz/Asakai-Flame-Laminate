@@ -36,8 +36,8 @@
             <td>{{ $row->wip_ft }}</td>
             <td>{{ $row->roll }}</td>
             <td>{{ $row->meter }}</td>
-            <td>{{ (float) $row->meter > 0 && (float) $row->actual_meter >= (float) $row->meter ? 'Selesai' : ((float) $row->actual_meter > 0 ? $row->actual_meter.' m' : 'Belum jalan') }}</td>
-            <td>{{ $stockIndicators[$row->id]['status'] ?? 'Belum ada stok' }}</td>
+            <td>{{ $row->actualMeterDisplay() }}</td>
+            <td>{{ $stockIndicators[$row->id]['available_display'] ?? '0 roll / 0 m' }}</td>
         </tr>
         @endforeach
         @endforeach

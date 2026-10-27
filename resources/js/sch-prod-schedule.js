@@ -33,6 +33,22 @@ export function calculateSchProdSchedule(items, configuration) {
             }
         });
     };
+    const skipShortIntervalBeforePause = (nextPause) => {
+        if (!nextPause) return false;
+        const minutesUntilPause = nextPause.startMinute - cursor;
+        if (minutesUntilPause < 1 || minutesUntilPause > 3) return false;
+
+        pauseRows.push({
+            start_time: nextPause.start,
+            finish_time: nextPause.end,
+            label: nextPause.label,
+            class: nextPause.class,
+        });
+        cursor = nextPause.endMinute;
+        skipPauseAtCursor();
+
+        return true;
+    };
 
     const emptyResult = (timeStatus) => ({
         start_time: null,
@@ -48,7 +64,7 @@ export function calculateSchProdSchedule(items, configuration) {
     const products = items.map((item) => {
         if (blockedStatus) return emptyResult(blockedStatus);
 
-        const meter = Number(item.meter);
+        const meter = Math.round(Number(item.meter));
         const speed = Number(item.speed);
         if (item.meter === '' || !Number.isFinite(meter) || meter <= 0 || !Number.isFinite(speed) || speed <= 0) {
             blockedStatus = 'blocked';
@@ -66,40 +82,61 @@ export function calculateSchProdSchedule(items, configuration) {
         const preparationDuration = Number.isFinite(Number(item.preparation_menit))
             ? Math.max(0, Math.trunc(Number(item.preparation_menit)))
             : 0;
-        const duration = processDuration + preparationDuration;
-        let remaining = duration;
+        const preparationPlan = Array.isArray(item.preparation_segments)
+            ? item.preparation_segments.map((minutes) => Math.max(0, Math.trunc(Number(minutes) || 0)))
+            : [preparationDuration];
+        const totalPreparation = preparationPlan.reduce((total, minutes) => total + minutes, 0);
+        const duration = processDuration + totalPreparation;
+        let preparationRemaining = totalPreparation;
+        let processRemaining = processDuration;
+        let remaining = preparationRemaining + processRemaining;
         const rawSegments = [];
+        let windowIndex = 0;
+        let carriedPreparation = 0;
 
-        [
-            ['preparation', preparationDuration],
-            ['process', processDuration],
-        ].forEach(([segmentType, phaseDuration]) => {
-            let phaseRemaining = phaseDuration;
-            while (phaseRemaining > 0 && cursor < overtimeEnd) {
-                skipPauseAtCursor();
-                if (cursor >= overtimeEnd) break;
-                const nextPause = pauses.find((pause) => pause.startMinute > cursor);
-                const limit = Math.min(nextPause?.startMinute ?? overtimeEnd, overtimeEnd);
-                const worked = Math.min(phaseRemaining, limit - cursor);
-                if (worked <= 0) break;
-                const previousSegment = rawSegments.at(-1);
-                if (previousSegment?.finishMinute === cursor) {
-                    previousSegment.finishMinute += worked;
-                    previousSegment.duration += worked;
-                    if (segmentType === 'process') previousSegment.process_minutes += worked;
-                } else {
-                    rawSegments.push({
-                        startMinute: cursor,
-                        finishMinute: cursor + worked,
-                        duration: worked,
-                        process_minutes: segmentType === 'process' ? worked : 0,
-                    });
-                }
-                cursor += worked;
-                phaseRemaining -= worked;
-                remaining -= worked;
+        while ((preparationRemaining > 0 || processRemaining > 0) && cursor < overtimeEnd) {
+            const beforePause = cursor;
+            skipPauseAtCursor();
+            if (cursor > beforePause) windowIndex += 1;
+            if (cursor >= overtimeEnd) break;
+
+            const nextPause = pauses.find((pause) => pause.startMinute > cursor);
+            const plannedPreparation = preparationPlan[windowIndex] ?? 0;
+            preparationPlan[windowIndex] = 0;
+            if (skipShortIntervalBeforePause(nextPause)) {
+                carriedPreparation += plannedPreparation;
+                windowIndex += 1;
+                continue;
             }
-        });
+
+            const limit = Math.min(nextPause?.startMinute ?? overtimeEnd, overtimeEnd);
+            const available = limit - cursor;
+            const preparationToSchedule = carriedPreparation + plannedPreparation;
+            const workedPreparation = Math.min(preparationToSchedule, available);
+            carriedPreparation = preparationToSchedule - workedPreparation;
+            const workedProcess = Math.min(processRemaining, available - workedPreparation);
+            const worked = workedPreparation + workedProcess;
+
+            if (worked === 0) {
+                if (nextPause) {
+                    cursor = nextPause.startMinute;
+                    continue;
+                }
+                break;
+            }
+
+            rawSegments.push({
+                startMinute: cursor,
+                finishMinute: cursor + worked,
+                duration: worked,
+                preparation_minutes: workedPreparation,
+                process_minutes: workedProcess,
+            });
+            cursor += worked;
+            preparationRemaining -= workedPreparation;
+            processRemaining -= workedProcess;
+            remaining = preparationRemaining + processRemaining;
+        }
 
         const rollTotal = item.roll !== null
             && item.roll !== undefined
@@ -129,9 +166,9 @@ export function calculateSchProdSchedule(items, configuration) {
                     ? remainingMeter
                     : Math.min(
                         Math.max(remainingMeter, 0),
-                        Math.round(((segment.process_minutes / processDuration) * meterTotal + Number.EPSILON) * 100) / 100,
+                        Math.round((segment.process_minutes / processDuration) * meterTotal),
                     ));
-            remainingMeter = Math.round((remainingMeter - segmentMeter + Number.EPSILON) * 100) / 100;
+            remainingMeter -= segmentMeter;
             if (roll !== null) remainingRoll -= roll;
 
             return {
@@ -141,6 +178,9 @@ export function calculateSchProdSchedule(items, configuration) {
                 finish_time: formatTime(segment.finishMinute),
                 meter: segmentMeter,
                 roll,
+                preparation_minutes: segment.preparation_minutes,
+                process_minutes: segment.process_minutes,
+                duration_minutes: segment.duration,
             };
         });
 
@@ -149,7 +189,7 @@ export function calculateSchProdSchedule(items, configuration) {
             finish_time: remaining > 0 || !rawSegments.length ? null : formatTime(rawSegments.at(-1).finishMinute),
             time_status: remaining > 0 ? 'needs_reschedule' : 'scheduled',
             process_minutes: processDuration,
-            preparation_minutes: preparationDuration,
+            preparation_minutes: totalPreparation,
             duration_minutes: duration,
             segments,
         };

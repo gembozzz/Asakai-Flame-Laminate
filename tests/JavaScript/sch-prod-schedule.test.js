@@ -88,7 +88,7 @@ test('split product preview preserves totals across one and multiple pause block
         { roll: 7, speed: 0.875, meter: 70, qty_roll: 10 },
     ], configuration);
     const rounded = roundedSchedule.products[1];
-    assert.deepEqual(rounded.segments.map(({ roll, meter }) => [roll, meter]), [[6, 56.88], [1, 13.12]]);
+    assert.deepEqual(rounded.segments.map(({ roll, meter }) => [roll, meter]), [[6, 57], [1, 13]]);
     assert.ok(rounded.segments.every((segment) => segment.roll > 0 && segment.meter > 0));
 
     const quantityBasedAllocation = calculateSchProdSchedule([
@@ -96,8 +96,35 @@ test('split product preview preserves totals across one and multiple pause block
     ], configuration).products[0];
     assert.deepEqual(
         quantityBasedAllocation.segments.map(({ roll, meter }) => [roll, meter]),
-        [[18, 700.6], [2, 79.4]],
+        [[18, 701], [2, 79]],
     );
+});
+
+test('schedule rounds away one-to-three minute work gaps before a pause', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+
+    [1, 2, 3].forEach((minutesBeforePause) => {
+        const schedule = calculateSchProdSchedule([
+            { roll: 150 - minutesBeforePause, speed: 1, meter: 150 - minutesBeforePause, qty_roll: 1 },
+            { roll: 1, speed: 1, meter: 1, qty_roll: 1 },
+        ], configuration);
+
+        assert.equal(schedule.products[1].start_time, '10:25');
+        assert.deepEqual(
+            schedule.products[1].segments.map(({ start_time, finish_time }) => [start_time, finish_time]),
+            [['10:25', '10:26']],
+        );
+    });
+
+    const fourMinutesBeforePause = calculateSchProdSchedule([
+        { roll: 146, speed: 1, meter: 146, qty_roll: 1 },
+        { roll: 1, speed: 1, meter: 1, qty_roll: 1 },
+    ], configuration);
+    assert.equal(fourMinutesBeforePause.products[1].start_time, '09:56');
+    assert.equal(fourMinutesBeforePause.products[1].finish_time, '09:57');
 });
 
 test('preparation and processing share one product segment when no pause splits them', () => {
@@ -125,6 +152,44 @@ test('preparation and processing share one product segment when no pause splits 
     ], configuration).products[0];
     assert.equal(emptyPreparation.preparation_minutes, 0);
     assert.equal(emptyPreparation.duration_minutes, 15);
+});
+
+test('schedule rounds fractional meter values to whole meters', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    const schedule = calculateSchProdSchedule([
+        { roll: 1, speed: 1, meter: 70.4, qty_roll: 1 },
+        { roll: 1, speed: 1, meter: 70.5, qty_roll: 1 },
+    ], configuration);
+
+    assert.equal(schedule.products[0].segments[0].meter, 70);
+    assert.equal(schedule.products[1].segments[0].meter, 71);
+    assert.ok(schedule.products.every((product) => Number.isInteger(product.segments[0].meter)));
+});
+
+test('preparation entered on a continuation is scheduled and reported on that segment', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    const schedule = calculateSchProdSchedule([
+        { roll: 85, speed: 1, meter: 85, qty_roll: 1, preparation_segments: [0] },
+        { roll: 10, speed: 10, meter: 100, qty_roll: 10, preparation_menit: 5, preparation_segments: [0, 5] },
+    ], configuration);
+    const product = schedule.products[1];
+
+    assert.deepEqual(
+        product.segments.map(({ start_time, finish_time, preparation_minutes, process_minutes, duration_minutes }) => [
+            start_time, finish_time, preparation_minutes, process_minutes, duration_minutes,
+        ]),
+        [
+            ['08:55', '09:05', 0, 10, 10],
+            ['10:25', '10:30', 5, 0, 5],
+        ],
+    );
+    assert.equal(product.duration_minutes, 15);
 });
 
 test('preparation crossing a configured pause splits only at the pause', () => {

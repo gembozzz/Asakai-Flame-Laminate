@@ -4,11 +4,14 @@ namespace App\Services;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class SchJoinWipStockAvailabilityService
 {
     public function calculate(Collection $rows): array
     {
+        $this->refreshActualsFromHistory($rows);
+
         $codes = $rows->pluck('wip_code')
             ->map(fn ($code): string => mb_strtoupper(trim((string) $code)))
             ->filter()
@@ -63,6 +66,7 @@ class SchJoinWipStockAvailabilityService
 
             $indicators[$row->id] = [
                 'available_meter' => $available,
+                'available_display' => $rolls.' roll / '.$this->format($available).' m',
                 'remaining_need' => $remainingNeed,
                 'previous_need' => $previous,
                 'available_for_row' => $availableForRow,
@@ -82,6 +86,50 @@ class SchJoinWipStockAvailabilityService
         }
 
         return $indicators;
+    }
+
+    private function refreshActualsFromHistory(Collection $rows): void
+    {
+        if (! Schema::hasTable('join_wip_entries') || ! Schema::hasColumn('join_wip_entries', 'product_uid')) {
+            return;
+        }
+
+        $uids = $rows->flatMap(fn ($row): array => data_get($row, 'presentation_product_uids')
+                ?? (data_get($row, 'product_uid') ? [data_get($row, 'product_uid')] : []))
+            ->filter()
+            ->unique()
+            ->values();
+        if ($uids->isEmpty()) {
+            return;
+        }
+
+        $actuals = DB::table('join_wip_entries')
+            ->whereIn('product_uid', $uids)
+            ->select('product_uid')
+            ->selectRaw('COUNT(*) as entry_count')
+            ->selectRaw('SUM(CASE WHEN canceled_at IS NULL THEN actual_meter ELSE 0 END) as actual_meter')
+            ->groupBy('product_uid')
+            ->get()
+            ->keyBy('product_uid');
+
+        foreach ($rows as $row) {
+            $sourceUids = data_get($row, 'presentation_product_uids')
+                ?? (data_get($row, 'product_uid') ? [data_get($row, 'product_uid')] : []);
+            if ($sourceUids === []) {
+                continue;
+            }
+
+            $matchingEntries = collect($sourceUids)->map(fn ($uid) => $actuals->get($uid))->filter();
+            if ($matchingEntries->isEmpty()) {
+                continue;
+            }
+            $actual = (float) $matchingEntries->sum('actual_meter');
+            if (method_exists($row, 'setAttribute')) {
+                $row->setAttribute('actual_meter', round($actual, 2));
+            } else {
+                $row->actual_meter = round($actual, 2);
+            }
+        }
     }
 
     private function format(float $value): string

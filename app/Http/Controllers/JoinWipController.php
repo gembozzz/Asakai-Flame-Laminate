@@ -11,6 +11,7 @@ use App\Models\WarehouseWip;
 use App\Models\WarehouseWipMovement;
 use App\Services\SchJoinWipPresentationService;
 use App\Services\SchJoinWipStockAvailabilityService;
+use App\Services\SchProdHistoryService;
 use App\Services\WarehouseWipService;
 use App\Support\ScheduleCode;
 use Illuminate\Database\Eloquent\Builder;
@@ -97,6 +98,10 @@ class JoinWipController extends Controller
             }
             $entry = JoinWipEntry::query()->create([
                 'sch_join_wip_id' => $scheduleRow->id,
+                'product_uid' => $scheduleRow->product_uid,
+                'product_snapshot' => $scheduleRow->productionRow
+                    ? app(SchProdHistoryService::class)->snapshot($scheduleRow->productionRow)
+                    : [],
                 'wip_code' => trim((string) $scheduleRow->wip_code),
                 'actual_meter' => $validated['actual_meter'],
                 'good_meter' => $validated['actual_meter'],
@@ -149,9 +154,11 @@ class JoinWipController extends Controller
     public function history(SchJoinWip $schJoinWip): JsonResponse
     {
         $this->assertCurrentScheduleRow($schJoinWip);
-        $rowIds = $this->sameWipScheduleRows($schJoinWip)->pluck('id');
-        $entries = JoinWipEntry::query()
-            ->whereIn('sch_join_wip_id', $rowIds)
+        $schJoinWip->loadMissing('productionRow');
+        $entryQuery = JoinWipEntry::query();
+        $entries = ($schJoinWip->product_uid
+            ? $entryQuery->where('product_uid', $schJoinWip->product_uid)
+            : $entryQuery->whereIn('sch_join_wip_id', collect([$schJoinWip->id])))
             ->with([
                 'creator:id,name',
                 'canceledBy:id,name',
@@ -176,6 +183,12 @@ class JoinWipController extends Controller
                     'id' => $entry->id,
                     'number' => $index + 1,
                     'created_at' => $entry->created_at?->format('d/m/Y H:i'),
+                    'product_snapshot' => [
+                        'id_barang' => $entry->product_snapshot['id_barang'] ?? null,
+                        'wip_code' => $entry->product_snapshot['wip_code'] ?? $entry->wip_code,
+                        'fabric_code' => $entry->product_snapshot['fabric_code'] ?? null,
+                        'foam_code' => $entry->product_snapshot['foam_code'] ?? null,
+                    ],
                     'actual_meter' => (float) $entry->actual_meter,
                     'defect_meter' => (float) ($entry->defects_sum_meter ?? 0),
                     'good_meter' => (float) $entry->good_meter,
@@ -321,17 +334,27 @@ class JoinWipController extends Controller
             ->orderBy('no_urut')
             ->get();
         $rows = app(SchJoinWipPresentationService::class)->aggregate($sourceRows);
-        $stock = app(SchJoinWipStockAvailabilityService::class)->calculate($rows);
-        $entries = JoinWipEntry::query()
-            ->whereIn('sch_join_wip_id', $sourceRows->pluck('id'))
+        $productUids = $sourceRows->pluck('product_uid')->filter()->unique()->values();
+        $entriesQuery = JoinWipEntry::query();
+        $entries = ($productUids->isNotEmpty()
+            ? $entriesQuery->whereIn('product_uid', $productUids)
+            : $entriesQuery->whereIn('sch_join_wip_id', $sourceRows->pluck('id')))
             ->whereNull('canceled_at')
             ->withSum('defects', 'meter')
             ->get()
-            ->groupBy('sch_join_wip_id');
+            ->groupBy('product_uid');
+
+        $rows->each(function (SchJoinWip $row) use ($entries): void {
+            $uids = $row->getAttribute('presentation_product_uids') ?? [];
+            $actual = collect($uids)->flatMap(fn ($uid) => $entries->get($uid, collect()))->sum('actual_meter');
+            $row->setAttribute('actual_meter', round((float) $actual, 2));
+        });
+        $stock = app(SchJoinWipStockAvailabilityService::class)->calculate($rows);
 
         $items = $rows->values()->map(function (SchJoinWip $row) use ($stock, $entries): array {
             $sourceIds = $row->getAttribute('presentation_source_ids') ?? [$row->id];
-            $relatedEntries = collect($sourceIds)->flatMap(fn ($id) => $entries->get($id, collect()));
+            $sourceUids = $row->getAttribute('presentation_product_uids') ?? [];
+            $relatedEntries = collect($sourceUids)->flatMap(fn ($uid) => $entries->get($uid, collect()));
             $actual = round((float) $relatedEntries->sum('actual_meter'), 2);
             $defect = round((float) $relatedEntries->sum(fn (JoinWipEntry $entry) => $entry->defects_sum_meter ?? 0), 2);
             $row->setAttribute('actual_meter', $actual);
@@ -353,7 +376,7 @@ class JoinWipController extends Controller
                 'actual_meter' => $actual,
                 'defect_meter' => $defect,
                 'good_meter' => round($actual - $defect, 2),
-                'status' => $row->scheduleStatus(),
+                'status' => $row->actualMeterDisplay(),
                 'stock' => $stock[$row->id] ?? null,
                 'source_count' => (int) $row->getAttribute('presentation_source_count'),
                 'source_details' => $row->getAttribute('presentation_source_details'),
@@ -425,23 +448,15 @@ class JoinWipController extends Controller
         return $row;
     }
 
-    private function sameWipScheduleRows(SchJoinWip $row)
-    {
-        $row->loadMissing('productionRow.header');
-        $prodId = $row->productionRow?->header?->prod_id;
-
-        return SchJoinWip::query()
-            ->whereHas('productionRow', fn (Builder $query) => $query->where('schprod_id', $prodId))
-            ->whereRaw('LOWER(TRIM(wip_code)) = ?', [mb_strtolower(trim((string) $row->wip_code))])
-            ->get();
-    }
-
     private function refreshScheduleActual(SchJoinWip $row): void
     {
-        $actual = JoinWipEntry::query()
+        $query = JoinWipEntry::query()
             ->where('sch_join_wip_id', $row->id)
             ->whereNull('canceled_at')
             ->sum('actual_meter');
+        $actual = $row->product_uid
+            ? JoinWipEntry::query()->where('product_uid', $row->product_uid)->whereNull('canceled_at')->sum('actual_meter')
+            : $query;
         $row->forceFill(['actual_meter' => round((float) $actual, 2), 'actual_roll' => 0])->save();
     }
 

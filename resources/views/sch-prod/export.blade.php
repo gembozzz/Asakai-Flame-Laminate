@@ -56,7 +56,7 @@
             <td>{{ $isBreak ? '' : $item->scrim_code }}</td>
             <td>{{ $isBreak ? '' : $item->qty_roll }}</td>
             <td>{{ $isBreak ? '' : $item->speed }}</td>
-            <td>{{ $isBreak ? '' : $item->meter }}</td>
+            <td>{{ $isBreak ? '' : number_format((float) $item->meter, 0, ',', '.') }}</td>
             <td>{{ $isBreak ? '' : $item->roll }}</td>
             <td>{{ $isBreak ? '' : $item->actual_meter }}</td>
             <td>{{ $isBreak ? '' : $item->actual_roll }}</td>

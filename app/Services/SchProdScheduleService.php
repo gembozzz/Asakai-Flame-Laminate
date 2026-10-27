@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\SchProd;
 use App\Models\SchProdHeader;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -11,10 +12,43 @@ use Illuminate\Validation\ValidationException;
 
 class SchProdScheduleService
 {
+    private readonly SchProdHistoryService $historyService;
+
+    private const SNAPSHOT_FIELDS = [
+        'id_barang',
+        'no_setting',
+        'customer',
+        'model',
+        'fabric_code',
+        'fabric',
+        'color',
+        'ft',
+        'foam',
+        'size_foam',
+        'tricot',
+        'wip_code',
+        'foam_code',
+        'foam_alt',
+        'scrim_code',
+        'qty_roll',
+        'speed',
+    ];
+
+    private const AUDIT_FIELDS = [
+        ...self::SNAPSHOT_FIELDS,
+        'preparation_menit',
+        'meter',
+        'roll',
+        'remark',
+    ];
+
     public function __construct(
         private readonly SchJoinWipSyncService $joinWipSync,
         private readonly SchProdTimeCalculator $timeCalculator,
-    ) {}
+        ?SchProdHistoryService $historyService = null,
+    ) {
+        $this->historyService = $historyService ?? new SchProdHistoryService;
+    }
 
     public function create(array $validated, ?int $userId): SchProdHeader
     {
@@ -29,24 +63,48 @@ class SchProdScheduleService
                 ->lockForUpdate()
                 ->where('prod_id', $source->prod_id)
                 ->firstOrFail();
-            $this->assertActivityLocks($lockedSource, $validated['items']);
+            $sourceProducts = $lockedSource->products
+                ->groupBy(fn (SchProd $product): string => (string) ($product->product_uid ?: 'row-'.$product->getKey()))
+                ->map(function (Collection $rows): SchProd {
+                    $product = clone $rows->first();
+                    $product->setAttribute('meter', $rows->sum('meter'));
+                    $product->setAttribute('roll', $rows->sum('roll'));
 
-            return $this->saveRevision($validated, $userId);
+                    return $product;
+                });
+            $this->assertRevisionChangesAllowed($sourceProducts, $validated['items']);
+
+            return $this->saveRevision($validated, $userId, $sourceProducts);
         });
     }
 
     public function deleteRow(SchProd $row): void
     {
         DB::transaction(function () use ($row): void {
+            SchProdHeader::query()
+                ->where('prod_id', $row->schprod_id)
+                ->lockForUpdate()
+                ->firstOrFail();
             $locked = SchProd::query()->lockForUpdate()->findOrFail($row->id);
             if ($locked->row_type === 'break') {
                 throw ValidationException::withMessages([
                     'items' => 'Baris jeda dibuat otomatis dan tidak dapat dihapus satu per satu.',
                 ]);
             }
-            $this->joinWipSync->deleteForProductionRow($locked);
-            $this->deleteSegmentsForProductionRow($locked);
-            $locked->delete();
+            $this->assertProductHasNoHistory($locked);
+            $productRowsQuery = SchProd::query()
+                ->where('schprod_id', $locked->schprod_id);
+            if ($locked->product_uid) {
+                $productRowsQuery->where('product_uid', $locked->product_uid);
+            } else {
+                $productRowsQuery->whereKey($locked->getKey());
+            }
+            $productRows = $productRowsQuery->lockForUpdate()->get();
+            foreach ($productRows as $productRow) {
+                $this->joinWipSync->deleteForProductionRow($productRow);
+                $this->deleteSegmentsForProductionRow($productRow);
+                $productRow->delete();
+            }
         });
     }
 
@@ -59,8 +117,12 @@ class SchProdScheduleService
                 ->firstOrFail();
             $rows = SchProd::query()
                 ->where('schprod_id', $header->prod_id)
+                ->orderBy('no_urut')
+                ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
+
+            $this->assertScheduleHasNoHistory($rows->where('row_type', 'product'));
 
             foreach ($rows as $row) {
                 $this->joinWipSync->deleteForProductionRow($row);
@@ -83,7 +145,7 @@ class SchProdScheduleService
             ->delete();
     }
 
-    private function saveRevision(array $validated, ?int $userId): SchProdHeader
+    private function saveRevision(array $validated, ?int $userId, ?Collection $sourceProducts = null): SchProdHeader
     {
         $date = $validated['schedule_date'];
         $shift = trim($validated['shift']);
@@ -104,14 +166,30 @@ class SchProdScheduleService
             'created_by' => $userId,
         ]);
 
-        $items = array_map(function (array $item): array {
+        $items = array_map(function (array $item) use ($sourceProducts): array {
             $item['meter'] = $item['total_meter'] ?? $item['meter'] ?? null;
+            $item['meter'] = is_numeric($item['meter']) ? (int) round((float) $item['meter']) : null;
             $item['roll'] = $item['total_roll'] ?? $item['roll'] ?? null;
             $item['roll'] = $this->plannedRoll($item);
             $item['preparation_menit'] = is_numeric($item['preparation_menit'] ?? null)
                 ? max(0, (int) $item['preparation_menit'])
                 : 0;
-            unset($item['total_meter'], $item['total_roll'], $item['product_group'], $item['segments']);
+            $item['preparation_segments'] = array_values(array_map(
+                static fn ($minutes): int => max(0, (int) $minutes),
+                $item['preparation_segments'] ?? [$item['preparation_menit']],
+            ));
+            $item['preparation_menit'] = array_sum($item['preparation_segments']);
+            $uid = $item['product_uid'] ?? null;
+            $item['product_uid'] = $sourceProducts && $uid && $sourceProducts->has($uid)
+                ? $uid
+                : (string) Str::uuid();
+            unset(
+                $item['total_meter'],
+                $item['total_roll'],
+                $item['product_group'],
+                $item['segments'],
+                $item['confirm_history_change'],
+            );
 
             return $item;
         }, array_values($validated['items']));
@@ -122,6 +200,7 @@ class SchProdScheduleService
             $row = $header->items()->create([
                 'no_urut' => $index + 1,
                 'row_type' => 'product',
+                'product_uid' => $item['product_uid'],
                 'break_label' => null,
                 'start_time' => $time['start_time'],
                 'finish_time' => $time['finish_time'],
@@ -152,6 +231,10 @@ class SchProdScheduleService
 
             $row->segments()->createMany($time['segments']);
             $this->joinWipSync->sync($row);
+            $source = $sourceProducts?->get($item['product_uid']);
+            if ($source && $this->historyService->summary($source)['has_history']) {
+                $this->recordProductChanges($source, $item, $prodId, $userId);
+            }
         }
 
         foreach ($schedule['pauses'] as $pause) {
@@ -170,32 +253,126 @@ class SchProdScheduleService
         return $header;
     }
 
-    private function assertActivityLocks(SchProdHeader $source, array $items): void
+    private function assertRevisionChangesAllowed(Collection $sourceProducts, array $items): void
     {
-        $joinWipsBySequence = $source->products->keyBy('no_urut');
-        foreach (array_values($items) as $index => $item) {
-            $existing = $joinWipsBySequence->get($index + 1);
-            $joinWip = $existing?->joinWip;
-            if (! $joinWip || ! $this->joinWipSync->hasActivity($joinWip)) {
-                continue;
-            }
+        $submittedUids = collect($items)
+            ->pluck('product_uid')
+            ->filter()
+            ->flip();
 
-            $submittedWipCode = trim((string) ($item['wip_code'] ?? ''));
-            $this->joinWipSync->assertRevisionUnchanged($joinWip, $submittedWipCode);
-        }
-
-        foreach ($source->products as $existing) {
-            if (! $existing->joinWip || ! $this->joinWipSync->hasActivity($existing->joinWip)) {
-                continue;
-            }
-
-            if (! array_key_exists($existing->no_urut - 1, array_values($items))) {
+        foreach ($sourceProducts as $uid => $source) {
+            $history = $this->historyService->summary($source);
+            if ($history['has_history'] && ! $submittedUids->has((string) $uid)) {
                 throw ValidationException::withMessages([
-                    'items' => 'Schedule Join WIP yang sudah memiliki aktivitas tidak dapat dihapus.',
+                    'items' => "Item ID {$source->id_barang} sudah punya riwayat: tidak dapat dihapus.",
                 ]);
             }
         }
 
+        foreach (array_values($items) as $index => $item) {
+            $uid = $item['product_uid'] ?? null;
+            if (! $uid) {
+                continue;
+            }
+
+            $source = $sourceProducts->get($uid);
+            if (! $source) {
+                throw ValidationException::withMessages([
+                    "items.$index.product_uid" => 'Identitas produk revisi tidak valid.',
+                ]);
+            }
+
+            $history = $this->historyService->summary($source);
+            if (! $history['has_history']) {
+                continue;
+            }
+
+            $roll = $this->plannedRoll($item);
+            if ($roll === null || $roll < $history['used_roll']) {
+                throw ValidationException::withMessages([
+                    "items.$index.total_roll" => "Roll tidak boleh di bawah {$history['used_roll']} yang sudah di-scan.",
+                ]);
+            }
+
+            $snapshotChanged = collect(self::SNAPSHOT_FIELDS)->contains(
+                fn (string $field): bool => $this->normalized($source->{$field}) !== $this->normalized($item[$field] ?? null),
+            );
+            if ($snapshotChanged && ! filter_var($item['confirm_history_change'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                throw ValidationException::withMessages([
+                    "items.$index.confirm_history_change" => 'Perubahan ID barang atau detail snapshot memerlukan konfirmasi.',
+                ]);
+            }
+        }
+    }
+
+    private function assertProductHasNoHistory(SchProd $product): void
+    {
+        if ($this->historyService->summary($product)['has_history']) {
+            throw ValidationException::withMessages([
+                'items' => "Item ID {$product->id_barang} sudah punya riwayat: tidak dapat dihapus.",
+            ]);
+        }
+    }
+
+    private function assertScheduleHasNoHistory(Collection $products): void
+    {
+        $uniqueProducts = $products
+            ->groupBy(fn (SchProd $product): string => (string) ($product->product_uid ?: 'row-'.$product->getKey()))
+            ->map(fn (Collection $rows): SchProd => $rows->first());
+        $lockedProducts = $uniqueProducts
+            ->filter(fn (SchProd $product): bool => $this->historyService->summary($product)['has_history'])
+            ->values();
+
+        if ($lockedProducts->isEmpty()) {
+            return;
+        }
+
+        $examples = $lockedProducts->take(3)->map(fn (SchProd $product): string => (string) $product->id_barang)->implode(', ');
+        throw ValidationException::withMessages([
+            'items' => "Schedule tidak dapat dihapus: {$lockedProducts->count()} item memiliki riwayat (contoh ID: {$examples}).",
+        ]);
+    }
+
+    private function recordProductChanges(SchProd $source, array $item, string $prodId, ?int $userId): void
+    {
+        if (! Schema::hasTable('sch_prod_product_audits')) {
+            return;
+        }
+
+        $oldValues = [];
+        $newValues = [];
+        foreach (self::AUDIT_FIELDS as $field) {
+            $oldValue = $source->{$field};
+            $newValue = $item[$field] ?? null;
+            if ($this->normalized($oldValue) === $this->normalized($newValue)) {
+                continue;
+            }
+            $oldValues[$field] = $oldValue;
+            $newValues[$field] = $newValue;
+        }
+
+        if ($oldValues === []) {
+            return;
+        }
+
+        DB::table('sch_prod_product_audits')->insert([
+            'product_uid' => $source->product_uid,
+            'prod_id' => $prodId,
+            'user_id' => $userId,
+            'old_values' => json_encode($oldValues, JSON_THROW_ON_ERROR),
+            'new_values' => json_encode($newValues, JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    private function normalized(mixed $value): string
+    {
+        if (is_numeric($value)) {
+            return (string) (float) $value;
+        }
+
+        return trim((string) $value);
     }
 
     private function plannedRoll(array $item): ?int

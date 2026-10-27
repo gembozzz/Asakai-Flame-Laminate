@@ -78,8 +78,8 @@ $singleHeader = $scheduleHeaders->count() === 1 ? $scheduleHeaders->first() : nu
             <td>{{ $row->wip_ft }}</td>
             <td>{{ $row->roll }}</td>
             <td>{{ $row->meter }}</td>
-            <td>{{ $row->scheduleStatus() }}</td>
-            <td>{{ $stockIndicators[$row->id]['status'] ?? 'Belum ada stok' }}</td>
+            <td>{{ $row->actualMeterDisplay() }}</td>
+            <td>{{ $stockIndicators[$row->id]['available_display'] ?? '0 roll / 0 m' }}</td>
         </tr>
         @endforeach
         @endforeach

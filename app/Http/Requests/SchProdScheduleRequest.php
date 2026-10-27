@@ -21,10 +21,25 @@ class SchProdScheduleRequest extends FormRequest
             }
 
             if (array_key_exists('total_meter', $item)) {
-                $items[$index]['meter'] = $item['total_meter'];
+                $items[$index]['total_meter'] = is_numeric($item['total_meter'])
+                    ? (string) (int) round((float) $item['total_meter'])
+                    : $item['total_meter'];
+                $items[$index]['meter'] = $items[$index]['total_meter'];
+            } elseif (array_key_exists('meter', $item) && is_numeric($item['meter'])) {
+                $items[$index]['meter'] = (string) (int) round((float) $item['meter']);
             }
             if (array_key_exists('total_roll', $item)) {
                 $items[$index]['roll'] = $item['total_roll'];
+            }
+            if (is_array($item['preparation_segments'] ?? null)) {
+                $items[$index]['preparation_segments'] = array_values(array_map(
+                    static fn ($minutes) => $minutes === '' ? 0 : $minutes,
+                    $item['preparation_segments'],
+                ));
+                $items[$index]['preparation_menit'] = array_sum(array_map(
+                    static fn ($minutes): int => is_numeric($minutes) ? max(0, (int) $minutes) : 0,
+                    $items[$index]['preparation_segments'],
+                ));
             }
             if (is_string($item['fabric_code'] ?? null)) {
                 $fabricCode = trim($item['fabric_code']);
@@ -48,6 +63,8 @@ class SchProdScheduleRequest extends FormRequest
             'items' => ['required', 'array', 'min:1'],
             'items.*' => ['required', 'array'],
             'items.*.product_group' => ['nullable', 'string', 'max:64', 'distinct'],
+            'items.*.product_uid' => ['nullable', 'uuid', 'distinct'],
+            'items.*.confirm_history_change' => ['nullable', 'boolean'],
             'items.*.segments' => ['prohibited'],
             'items.*.total_meter' => ['nullable', 'numeric', 'min:0'],
             'items.*.total_roll' => ['nullable', 'integer', 'min:0'],
@@ -71,6 +88,8 @@ class SchProdScheduleRequest extends FormRequest
             'items.*.qty_roll' => ['nullable', 'numeric', 'min:0'],
             'items.*.speed' => ['nullable', 'numeric', 'min:0'],
             'items.*.preparation_menit' => ['nullable', 'integer', 'min:0', 'max:1440'],
+            'items.*.preparation_segments' => ['nullable', 'array', 'max:50'],
+            'items.*.preparation_segments.*' => ['required', 'integer', 'min:0', 'max:1440'],
             'items.*.meter' => ['nullable', 'numeric', 'min:0'],
             'items.*.roll' => ['nullable', 'integer', 'min:0'],
             'items.*.remark' => ['nullable', 'string', 'max:5000'],

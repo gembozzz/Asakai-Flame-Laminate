@@ -10,6 +10,7 @@ use App\Http\Controllers\FabricReceivingController;
 use App\Http\Controllers\InternalRejectController;
 use App\Http\Controllers\JoinFoamController;
 use App\Http\Controllers\JoinWipController;
+use App\Http\Controllers\JoinFabricController;
 use App\Http\Controllers\ItemMasterController;
 use App\Http\Controllers\OutflowDefectController;
 use App\Http\Controllers\PPEController;
@@ -338,8 +339,17 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:join-wip.defect')->whereNumber('entry')->name('join-wip.defect.update');
     Route::delete('/production/join-wip/entries/{entry}', [JoinWipController::class, 'destroyEntry'])
         ->middleware('permission:join-wip.delete')->whereNumber('entry')->name('join-wip.entry.destroy');
+    Route::prefix('production/join-fabric')->name('join-fabric.')->group(function (): void {
+        Route::get('/', [JoinFabricController::class, 'index'])->middleware('permission:join-fabric.view')->name('index');
+        Route::post('/resolve', [JoinFabricController::class, 'resolve'])->middleware('permission:join-fabric.view')->name('resolve');
+        Route::post('/scan', [JoinFabricController::class, 'scan'])->middleware('permission:join-fabric.scan')->name('scan');
+        Route::delete('/scan/{scan}', [JoinFabricController::class, 'destroy'])
+            ->middleware('permission:join-fabric.scan-delete')->whereNumber('scan')->name('scans.destroy');
+    });
     // join-fabric
-    Route::get('/join-fabric', [SchWipController::class, 'index'])->middleware('permission:join-fabric.view')->name('join-fabric');
+    Route::redirect('/join-fabric', '/production/join-fabric')
+        ->middleware('permission:join-fabric.view')
+        ->name('join-fabric');
     // maketory
     Route::get('/maketory', [SchWipController::class, 'index'])->middleware('permission:maketory.view')->name('maketory');
 

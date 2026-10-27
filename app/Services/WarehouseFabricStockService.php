@@ -11,6 +11,97 @@ use Illuminate\Validation\ValidationException;
 
 class WarehouseFabricStockService
 {
+    public function findMatchingRoll(string $fabricCode, string $color, string $lot, float $qty): ?WarehouseFabric
+    {
+        $requested = $this->validatedQuantity($qty);
+        $candidateRolls = WarehouseFabric::query()
+            ->whereRaw('UPPER(TRIM(fabric_code)) = ?', [mb_strtoupper(trim($fabricCode))])
+            ->whereRaw('UPPER(TRIM(color)) = ?', [mb_strtoupper(trim($color))])
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (WarehouseFabric $roll): bool => $this->normalizeLot((string) $roll->lot_production) === $this->normalizeLot($lot))
+            ->modelKeys();
+
+        if ($candidateRolls === []) {
+            return null;
+        }
+
+        $matchingRolls = WarehouseFabric::query()
+            ->whereIn('id', $candidateRolls)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->filter(fn (WarehouseFabric $roll): bool => $this->normalizeLot((string) $roll->lot_production) === $this->normalizeLot($lot))
+            ->values();
+
+        if ($matchingRolls->isEmpty()) {
+            return null;
+        }
+
+        $availableRolls = $matchingRolls
+            ->filter(fn (WarehouseFabric $roll): bool => (
+                $roll->status === WarehouseFabric::STATUS_IN_STOCK
+                && (float) $roll->qty_remaining >= $requested
+            ))
+            ->values();
+
+        if ($availableRolls->count() > 1) {
+            throw ValidationException::withMessages([
+                'barcode' => "Terdapat lebih dari satu roll Warehouse Fabric yang cocok untuk lot {$lot}. Periksa data penerimaan.",
+            ]);
+        }
+
+        if ($availableRolls->isEmpty() && $matchingRolls->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'barcode' => "Qty {$requested} m melebihi sisa stok roll lot {$lot}.",
+            ]);
+        }
+
+        return $availableRolls->first();
+    }
+
+    public function consumeFromRoll(
+        WarehouseFabric $roll,
+        float $qty,
+        Model $reference,
+        int $userId,
+    ): WarehouseFabricMovement {
+        return DB::transaction(function () use ($roll, $qty, $reference, $userId): WarehouseFabricMovement {
+            $requested = $this->validatedQuantity($qty);
+            $lockedRoll = WarehouseFabric::query()->lockForUpdate()->findOrFail($roll->getKey());
+
+            if (
+                $lockedRoll->status !== WarehouseFabric::STATUS_IN_STOCK
+                || (float) $lockedRoll->qty_remaining < $requested
+            ) {
+                throw ValidationException::withMessages([
+                    'barcode' => "Qty {$requested} m melebihi sisa stok roll lot {$lockedRoll->lot_production}.",
+                ]);
+            }
+
+            $before = (float) $lockedRoll->qty_remaining;
+            $after = round($before - $requested, 2);
+            $lockedRoll->setRemainingQuantity($after);
+            $lockedRoll->save();
+
+            $movement = WarehouseFabricMovement::query()->create([
+                'warehouse_fabric_id' => $lockedRoll->getKey(),
+                'type' => WarehouseFabricMovement::TYPE_OUT,
+                'qty' => $requested,
+                'qty_before' => $before,
+                'qty_after' => $after,
+                'reference_type' => $reference->getMorphClass(),
+                'reference_id' => $reference->getKey(),
+                'note' => 'Pemakaian fabric pada Join Fabric.',
+                'user_id' => $userId,
+                'created_at' => now(),
+            ]);
+            $movement->setRelation('warehouseFabric', $lockedRoll);
+
+            return $movement;
+        }, attempts: 3);
+    }
+
     public function recordInbound(WarehouseFabric $roll, ?int $userId): WarehouseFabricMovement
     {
         return DB::transaction(function () use ($roll, $userId): WarehouseFabricMovement {
@@ -165,5 +256,10 @@ class WarehouseFabricStockService
         }
 
         return $rounded;
+    }
+
+    private function normalizeLot(string $lot): string
+    {
+        return preg_replace('/\s+/u', '', mb_strtoupper(trim($lot))) ?? '';
     }
 }

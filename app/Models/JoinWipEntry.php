@@ -10,6 +10,8 @@ class JoinWipEntry extends Model
 {
     protected $fillable = [
         'sch_join_wip_id',
+        'product_uid',
+        'product_snapshot',
         'wip_code',
         'actual_meter',
         'good_meter',
@@ -28,6 +30,7 @@ class JoinWipEntry extends Model
             'actual_meter' => 'decimal:2',
             'good_meter' => 'decimal:2',
             'stock_shortage' => 'decimal:2',
+            'product_snapshot' => 'array',
             'defects_updated_at' => 'datetime',
             'canceled_at' => 'datetime',
         ];

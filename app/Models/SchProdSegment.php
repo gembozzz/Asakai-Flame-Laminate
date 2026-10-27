@@ -15,6 +15,9 @@ class SchProdSegment extends Model
         'finish_time',
         'meter',
         'roll',
+        'preparation_minutes',
+        'process_minutes',
+        'duration_minutes',
     ];
 
     protected function casts(): array
@@ -23,6 +26,9 @@ class SchProdSegment extends Model
             'seq' => 'integer',
             'meter' => 'decimal:2',
             'roll' => 'integer',
+            'preparation_minutes' => 'integer',
+            'process_minutes' => 'integer',
+            'duration_minutes' => 'integer',
         ];
     }
 

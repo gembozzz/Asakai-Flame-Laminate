@@ -179,6 +179,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const isFullscreen = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
         const chartValueFontSize = () => isFullscreen() ? '18px' : '12px';
         const chartAxisFontSize = () => isFullscreen() ? '14px' : '10px';
+        const dateDayLabel = value => String(value).match(/^\s*(\d{1,2})\b/)?.[1] ?? value;
         const isTwoDayRange = name => {
             const fields = filterForm.elements;
             const start = Date.parse(fields[name + '_start'].value + 'T00:00:00Z');
@@ -208,6 +209,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     ? (isFullscreen() ? '20px' : '12px')
                     : chartAxisFontSize(),
             },
+            ...(chartEl.closest('.slide')?.dataset.title === 'Ringkasan'
+                ? { formatter: dateDayLabel, hideOverlappingLabels: true }
+                : {}),
         });
         const isSingleDayRange = name => {
             const fields = filterForm.elements;
@@ -688,7 +692,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const productionChartData = {
             achievement: { schedule: 0, actual: 0, balance: 0 },
             today: { items: [] },
-            monthly: { labels: [], schedule: [], actual: [], achievement: [] },
+            monthly: dashboardConfig.productionMonthlyInitial || {
+                labels: [],
+                schedule: [],
+                actual: [],
+                achievement: [],
+            },
         };
         const productionChartText = value => fmtNum(Number(value) || 0) + ' m';
         const productionCharts = {
@@ -855,7 +864,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const productionMonthlySub = document.querySelector('[data-production-monthly-sub]');
         const productionRangeInput = document.querySelector('[data-production-range]');
         const productionMonthFormatter = new Intl.DateTimeFormat('id-ID', {
-            weekday: 'long',
             day: 'numeric',
             month: 'long',
             year: 'numeric',
@@ -891,12 +899,14 @@ document.addEventListener('DOMContentLoaded', () => {
         let productionTodayPayloadKey;
         let productionDowntimePayloadKey;
         let productionDowntimeHasLoaded = false;
+        let productionMonthlyInitialStale = false;
         let productionDefaultDate = today;
         let productionMonthlyController;
         let productionAchievementController;
         let productionTodayController;
         let productionDowntimeController;
         let productionDowntimeScrollTimer;
+        const productionPrefetches = new Map();
 
         const jakartaToday = () => {
             const parts = new Intl.DateTimeFormat('en-CA', {
@@ -1054,6 +1064,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const fetchProductionJson = async (url, params = {}, signal) => {
             const requestUrl = new URL(url, window.location.origin);
             Object.entries(params).forEach(([key, value]) => requestUrl.searchParams.set(key, value));
+            const requestKey = requestUrl.href;
+            const prefetchedRequest = productionPrefetches.get(requestKey);
+            if (prefetchedRequest) {
+                productionPrefetches.delete(requestKey);
+                return prefetchedRequest;
+            }
             const response = await fetch(requestUrl, {
                 headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                 signal,
@@ -1062,6 +1078,36 @@ document.addEventListener('DOMContentLoaded', () => {
                 throw new Error(`Permintaan data production gagal: ${response.status}`);
             }
             return response.json();
+        };
+
+        const prefetchProductionData = () => {
+            const requests = [
+                [dashboardConfig.productionAchievementUrl, productionAchievementSelectedDate
+                    ? { tanggal: productionAchievementSelectedDate }
+                    : {}],
+                [dashboardConfig.productionTodayUrl, productionTodaySelectedDate
+                    ? { tanggal: productionTodaySelectedDate }
+                    : {}],
+                [dashboardConfig.productionDowntimeUrl, productionDowntimeSelectedDate
+                    ? { tanggal: productionDowntimeSelectedDate }
+                    : {}],
+            ];
+
+            requests.forEach(([url, params]) => {
+                const requestUrl = new URL(url, window.location.origin);
+                Object.entries(params).forEach(([key, value]) => requestUrl.searchParams.set(key, value));
+                const requestKey = requestUrl.href;
+                if (productionPrefetches.has(requestKey)) return;
+
+                const request = fetchProductionJson(url, params);
+                productionPrefetches.set(requestKey, request);
+                request.catch(error => {
+                    if (productionPrefetches.get(requestKey) === request) {
+                        productionPrefetches.delete(requestKey);
+                    }
+                    console.error('Gagal memuat awal data production', error);
+                });
+            });
         };
 
         const updateProductionKpis = totals => {
@@ -1168,13 +1214,7 @@ document.addEventListener('DOMContentLoaded', () => {
             productionTodayPayloadKey = payloadKey;
         };
 
-        const loadProductionMonthly = async (start, end, signal) => {
-            const data = await fetchProductionJson(
-                dashboardConfig.productionMonthlyUrl,
-                { start, end },
-                signal,
-            );
-            if (signal?.aborted || activeSlide !== productionSlideIndex) return;
+        const applyProductionMonthlyData = (data, start, end) => {
             if (!Array.isArray(data.labels) || !Array.isArray(data.schedule) ||
                 !Array.isArray(data.actual) || !Array.isArray(data.achievement) ||
                 data.labels.length !== data.schedule.length ||
@@ -1196,7 +1236,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? productionMonthLabelFormatter.format(startDate)
                 : productionDateRangeFormatter.format(startDate) + ' - ' + productionDateRangeFormatter.format(endDate);
             updateProductionKpis(data.totals);
-            if (hasData) productionCharts.monthly.render();
+            return hasData;
+        };
+
+        const loadProductionMonthly = async (start, end, signal) => {
+            const data = await fetchProductionJson(
+                dashboardConfig.productionMonthlyUrl,
+                { start, end },
+                signal,
+            );
+            if (signal?.aborted || activeSlide !== productionSlideIndex) return;
+            if (applyProductionMonthlyData(data, start, end)) productionCharts.monthly.render();
+            if (dashboardConfig.productionMonthlyInitial?.start === start &&
+                dashboardConfig.productionMonthlyInitial?.end === end) {
+                productionMonthlyInitialStale = false;
+            }
         };
 
         const showProductionLoadError = (selector, message) => {
@@ -1248,6 +1302,18 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         };
 
+        const refreshProductionMonthly = (start, end) => {
+            if (activeSlide !== productionSlideIndex) return;
+            productionMonthlyController?.abort();
+            productionMonthlyController = new AbortController();
+            loadProductionMonthly(start, end, productionMonthlyController.signal).catch(error => {
+                if (error.name !== 'AbortError') {
+                    console.error('Gagal memuat monthly production', error);
+                    productionMonthlySub.textContent = 'Gagal memuat data monthly production.';
+                }
+            });
+        };
+
         const activateProduction = () => {
             const currentDate = jakartaToday();
             if (currentDate !== productionDefaultDate) {
@@ -1267,16 +1333,17 @@ document.addEventListener('DOMContentLoaded', () => {
             if (productionRangePicker) {
                 productionRangePicker.setDate([monthStart, monthEnd], false);
             }
-            loadProductionMonthly(
-                flatpickr.formatDate(monthStart, 'Y-m-d'),
-                flatpickr.formatDate(monthEnd, 'Y-m-d'),
-                productionMonthlyController.signal,
-            ).catch(error => {
-                if (error.name !== 'AbortError') {
-                    console.error('Gagal memuat monthly production', error);
-                    productionMonthlySub.textContent = 'Gagal memuat data monthly production.';
+            const start = flatpickr.formatDate(monthStart, 'Y-m-d');
+            const end = flatpickr.formatDate(monthEnd, 'Y-m-d');
+            const initialData = dashboardConfig.productionMonthlyInitial;
+            if (initialData?.start === start && initialData?.end === end &&
+                !productionMonthlyInitialStale) {
+                if (applyProductionMonthlyData(initialData, start, end)) {
+                    productionCharts.monthly.render();
                 }
-            });
+            } else {
+                refreshProductionMonthly(start, end);
+            }
         };
 
         const deactivateProduction = () => {
@@ -1361,18 +1428,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 productionMonth = toMonthKey(dates[0]);
                 productionRange = [new Date(dates[0]), new Date(dates[1])];
                 if (activeSlide === productionSlideIndex) {
-                    productionMonthlyController?.abort();
-                    productionMonthlyController = new AbortController();
-                    loadProductionMonthly(
+                    refreshProductionMonthly(
                         flatpickr.formatDate(dates[0], 'Y-m-d'),
                         flatpickr.formatDate(dates[1], 'Y-m-d'),
-                        productionMonthlyController.signal,
-                    ).catch(error => {
-                        if (error.name !== 'AbortError') {
-                            console.error('Gagal memuat monthly production', error);
-                            productionMonthlySub.textContent = 'Gagal memuat data monthly production.';
-                        }
-                    });
+                    );
                 }
             },
         });
@@ -1461,12 +1520,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     labels: {
                         ...axisLabel(),
                         hideOverlappingLabels: true,
-                        ...(compactLabels ? {
-                            formatter: value => {
-                                const index = chartData.labels.indexOf(value);
-                                return chartData.labels.length > 14 && index >= 0 && index % 2 ? '' : value;
-                            },
-                        } : {}),
+                        formatter: value => {
+                            const index = chartData.labels.indexOf(value);
+                            if (compactLabels && chartData.labels.length > 14 && index >= 0 && index % 2) {
+                                return '';
+                            }
+
+                            return dateDayLabel(value);
+                        },
                     },
                 },
                 yaxis: {
@@ -2861,6 +2922,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const refreshPart = name => {
             const f = filterForm.elements;
             if (name === 'prod') {
+                productionMonthlyInitialStale = true;
                 if (activeSlide === productionSlideIndex) {
                     staleProductionParts.delete('production');
                     refreshProductionAchievement(productionAchievementSelectedDate);
@@ -2868,6 +2930,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         productionTodaySelectedDate === jakartaToday()) {
                         refreshProductionToday({ realtime: true });
                     }
+                    const [monthStart, monthEnd] = productionRange || productionMonthBounds(productionMonth);
+                    refreshProductionMonthly(
+                        flatpickr.formatDate(monthStart, 'Y-m-d'),
+                        flatpickr.formatDate(monthEnd, 'Y-m-d'),
+                    );
                 } else {
                     staleProductionParts.add('production');
                 }
@@ -2991,6 +3058,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 staleProductionParts.delete('production');
                 staleProductionParts.delete('downtime');
                 activateProduction();
+            } else if (cur === productionSlideIndex - 1) {
+                prefetchProductionData();
             } else if (
                 slides[cur].dataset.title === 'Ringkasan' &&
                 staleProductionParts.has('summary')
@@ -3105,7 +3174,10 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         if (window.Echo) {
-            window.Echo.private('dashboard').listen('.dashboard.updated', e => queueRefresh(e.chart));
+            window.Echo.private('dashboard').listen('.dashboard.updated', e => {
+                if (e.chart === 'prod' || e.chart === 'downtime') productionPrefetches.clear();
+                queueRefresh(e.chart);
+            });
 
             let wasConnected = false;
             window.Echo.connector.pusher.connection.bind('state_change', ({ current }) => {

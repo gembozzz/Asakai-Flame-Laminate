@@ -83,6 +83,10 @@ class RolePermissionSeeder extends Seeder
             'join-foam.scan-delete',
             'join-foam.trial-input',
 
+            'join-fabric.view',
+            'join-fabric.scan',
+            'join-fabric.scan-delete',
+
             'foam-receiving.view',
             'foam-receiving.scan',
             'foam-receiving.delete',
@@ -199,6 +203,9 @@ class RolePermissionSeeder extends Seeder
             'join-foam.view',
             'join-foam.scan',
             'join-foam.scan-delete',
+            'join-fabric.view',
+            'join-fabric.scan',
+            'join-fabric.scan-delete',
             'foam-receiving.view',
             'foam-receiving.scan',
             'foam-receiving.delete',
@@ -223,6 +230,8 @@ class RolePermissionSeeder extends Seeder
             'downtime.create',
             'join-foam.view',
             'join-foam.scan',
+            'join-fabric.view',
+            'join-fabric.scan',
             'foam-receiving.view',
             'foam-receiving.scan',
         ]);

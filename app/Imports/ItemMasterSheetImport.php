@@ -69,12 +69,12 @@ class ItemMasterSheetImport implements SkipsEmptyRows, ToCollection, WithHeading
             'scrim_width' => ['nullable', 'numeric', 'min:0'],
             'id_settings' => ['nullable', function ($attribute, $value, $fail): void {
                 if (strlen((string) $value) > 255) {
-                    $fail('The id settings field must not be greater than 255 characters.');
+                    $fail('ID setting maksimal 255 karakter.');
                 }
             }],
             'id_setting' => ['nullable', function ($attribute, $value, $fail): void {
                 if (strlen((string) $value) > 255) {
-                    $fail('The id setting field must not be greater than 255 characters.');
+                    $fail('ID setting maksimal 255 karakter.');
                 }
             }],
             'qtyroll_mtr' => ['nullable', 'numeric', 'gt:0'],
@@ -89,7 +89,8 @@ class ItemMasterSheetImport implements SkipsEmptyRows, ToCollection, WithHeading
     {
         return [
             'id_barang.required' => 'Kolom ID Barang wajib diisi.',
-            'customer.required' => 'Kolom customer wajib diisi.',
+            'customer.required' => 'Kolom pelanggan wajib diisi.',
+            'foam_alt.different' => 'Foam alternatif tidak boleh sama dengan kode foam.',
         ];
     }
 

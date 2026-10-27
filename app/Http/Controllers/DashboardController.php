@@ -96,6 +96,7 @@ class DashboardController extends Controller
             ->get();
 
         return [
+            'dates' => $rows->map(fn($row) => (string) $row->k)->values()->all(),
             'labels'   => $rows->map(fn($row) => $range['keys'][$row->k] ?? $row->k)->values()->all(),
             'schedule' => $rows->map(fn($row) => (int) $row->target)->values()->all(),
             'achievementSchedule' => (int) $rows->sum('achievement_target'),
@@ -258,6 +259,43 @@ class DashboardController extends Controller
         $moralityR = $this->range($request, 'morality', $hasCustomRange('morality'));
 
         $prod = $this->prodData($prodR);
+        $today = Carbon::today('Asia/Jakarta');
+        $monthStart = $today->copy()->startOfMonth()->toDateString();
+        $monthEnd = $today->copy()->endOfMonth()->toDateString();
+        $productionMonthlyInitial = null;
+        if (! $prodR['perMonth'] && $prodR['between'] === [$monthStart, $monthEnd]) {
+            $scheduleTotal = (float) $prod['achievementSchedule'];
+            $actualTotal = (float) array_sum($prod['actual']);
+            $productionMonthlyInitial = [
+                'start' => $monthStart,
+                'end' => $monthEnd,
+                'labels' => $prod['dates'],
+                'schedule' => $prod['schedule'],
+                'actual' => $prod['actual'],
+                'balance' => array_map(
+                    fn (int $actual, int $schedule): int => $actual - $schedule,
+                    $prod['actual'],
+                    $prod['schedule'],
+                ),
+                'achievement' => array_map(
+                    fn (string $date, int $actual, int $schedule): float =>
+                        $date !== $today->toDateString() && $schedule > 0
+                            ? ($actual / $schedule) * 100
+                            : 0,
+                    $prod['dates'],
+                    $prod['actual'],
+                    $prod['schedule'],
+                ),
+                'totals' => [
+                    'schedule' => $scheduleTotal,
+                    'actual' => $actualTotal,
+                    'balance' => $actualTotal - $scheduleTotal,
+                    'achievement' => $scheduleTotal > 0
+                        ? ($actualTotal / $scheduleTotal) * 100
+                        : 0,
+                ],
+            ];
+        }
         $flow = $this->flowData($flowR);
         $quality = $this->flowData($qualityR);
         $acc  = $this->accData($accR);
@@ -269,7 +307,7 @@ class DashboardController extends Controller
         $moralityAbsent = $this->absentData($moralityR);
         $moralityAbsLabel = $this->rangeLabel($moralityR);
 
-        return view('dashboard.dashboard', compact('absR', 'absLabel', 'moralityR', 'moralityAbsLabel', 'moralityAbsent', 'prodR', 'flowR', 'qualityR', 'accR', 'accSummaryR', 'prod', 'flow', 'quality', 'acc', 'accSummary', 'absent'));
+        return view('dashboard.dashboard', compact('absR', 'absLabel', 'moralityR', 'moralityAbsLabel', 'moralityAbsent', 'prodR', 'flowR', 'qualityR', 'accR', 'accSummaryR', 'prod', 'productionMonthlyInitial', 'flow', 'quality', 'acc', 'accSummary', 'absent'));
     }
 
     /**

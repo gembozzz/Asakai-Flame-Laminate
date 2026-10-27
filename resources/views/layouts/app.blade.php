@@ -738,15 +738,19 @@
                                             </a>
                                         </li>
                                         @endcan
+                                        @can('join-fabric.view')
                                         <li>
-                                            <a href="#" class="menu-item group">
+                                            <a href="{{ route('join-fabric.index') }}"
+                                                class="menu-item group {{ request()->routeIs('join-fabric.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Join Fabric
                                             </a>
                                         </li>
+                                        @endcan
                                         <li>
                                             <a href="#" class="menu-item group">
                                                 Maketory
                                             </a>
+                                        </li>
                                     </ul>
                                 </div>
                                 <!-- Dropdown Menu End -->

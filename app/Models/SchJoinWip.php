@@ -10,6 +10,7 @@ class SchJoinWip extends Model
 {
     protected $fillable = [
         'sch_prod_id',
+        'product_uid',
         'tanggal',
         'no_urut',
         'wip_code',
@@ -75,18 +76,10 @@ class SchJoinWip extends Model
         return true;
     }
 
-    public function scheduleStatus(): string
+    public function actualMeterDisplay(): string
     {
-        $meter = (float) $this->meter;
         $actual = (float) $this->actual_meter;
 
-        if ($meter > 0 && $actual >= $meter) {
-            return 'Selesai';
-        }
-        if ($actual > 0) {
-            return rtrim(rtrim(number_format($actual, 2, '.', ''), '0'), '.').' m';
-        }
-
-        return 'Belum jalan';
+        return rtrim(rtrim(number_format($actual, 2, '.', ''), '0'), '.').' m';
     }
 }

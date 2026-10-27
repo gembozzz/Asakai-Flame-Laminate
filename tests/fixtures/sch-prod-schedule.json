@@ -29,7 +29,10 @@
                         "start_time": "07:30",
                         "finish_time": "08:55",
                         "meter": 85,
-                        "roll": 85
+                        "roll": 85,
+                        "preparation_minutes": 0,
+                        "process_minutes": 85,
+                        "duration_minutes": 85
                     }
                 ]
             },
@@ -46,16 +49,22 @@
                         "segment_type": "process",
                         "start_time": "08:55",
                         "finish_time": "10:00",
-                        "meter": 1462.5,
-                        "roll": 27
+                        "meter": 1463,
+                        "roll": 27,
+                        "preparation_minutes": 0,
+                        "process_minutes": 65,
+                        "duration_minutes": 65
                     },
                     {
                         "seq": 2,
                         "segment_type": "process",
                         "start_time": "10:25",
                         "finish_time": "10:40",
-                        "meter": 337.5,
-                        "roll": 6
+                        "meter": 337,
+                        "roll": 6,
+                        "preparation_minutes": 0,
+                        "process_minutes": 15,
+                        "duration_minutes": 15
                     }
                 ]
             }

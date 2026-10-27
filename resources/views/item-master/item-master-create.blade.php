@@ -46,13 +46,23 @@
     openCreateItemMaster() {
         this.resetForm();
         this.showCreateItemMaster = true;
+    },
+
+    scrollToFirstError() {
+        this.$nextTick(() => {
+            const error = this.$el.querySelector('form p.text-error-500');
+            const field = error?.parentElement;
+            field?.scrollIntoView({ block: 'center' });
+            field?.querySelector('input')?.focus({ preventScroll: true });
+        });
     }
-}" x-on:open-create-item-master.window="openCreateItemMaster()"
+}" x-init="if (showCreateItemMaster) scrollToFirstError()"
+    x-on:open-create-item-master.window="openCreateItemMaster()"
     x-on:keydown.escape.window="showCreateItemMaster = false">
 
     <template x-teleport="body">
         <div x-show="showCreateItemMaster" x-transition.opacity
-            class="fixed inset-0 z-[99999] flex items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6"
+            class="fixed inset-0 z-[99999] flex items-start justify-center overflow-y-auto bg-gray-900/50 p-2 sm:p-4"
             style="display: none; z-index: 999999;" role="dialog" aria-modal="true"
             aria-labelledby="create-item-master-title">
 
@@ -64,8 +74,7 @@
                 x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100"
                 x-transition:leave="ease-in duration-150" x-transition:leave-start="opacity-100 scale-100"
                 x-transition:leave-end="opacity-0 scale-95" @click.outside="showCreateItemMaster = false"
-                class="relative flex max-h-[calc(100dvh-8rem)] w-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900"
-                style="max-width: 48rem;">
+                class="relative my-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-6xl shrink-0 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
 
                 {{-- ===================================================== --}}
                 {{-- HEADER --}}
@@ -102,16 +111,13 @@
                 {{-- FORM --}}
                 {{-- ===================================================== --}}
 
-                <form method="POST" action="{{ route('item-master.store') }}" class="min-h-0 flex-1 overflow-y-auto">
+                <form method="POST" action="{{ route('item-master.store') }}"
+                    class="item-master-form flex min-h-0 flex-1 flex-col overflow-hidden [&_label]:truncate [&_label]:whitespace-nowrap">
 
                     @csrf
 
-                    <div class="px-5 py-5 sm:px-6 sm:py-6">
-                        <div class="grid grid-cols-1 items-start gap-5 sm:grid-cols-2">
-
-                            {{-- KOLOM KIRI --}}
-                            <div class="flex flex-col gap-5">
-
+                    <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6 sm:py-6">
+                        <div class="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
                                 {{-- ID BARANG --}}
                                 <div>
                                     <label for="create-item-master-id-barang"
@@ -226,10 +232,24 @@
                                     @enderror
                                 </div>
 
-                            </div>
+                                {{-- FT --}}
+                                <div>
+                                    <label for="create-item-master-ft"
+                                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                        FT
+                                        <span class="text-error-500">*</span>
+                                    </label>
 
-                            {{-- KOLOM KANAN --}}
-                            <div class="flex flex-col gap-5">
+                                    <input id="create-item-master-ft" name="ft" type="text" x-model="ft"
+                                        autocomplete="off" placeholder="Masukkan FT"
+                                        class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
+
+                                    @error('ft')
+                                    <p class="mt-1.5 text-xs text-error-500">
+                                        {{ $message }}
+                                    </p>
+                                    @enderror
+                                </div>
 
                                 {{-- FOAM --}}
                                 <div>
@@ -244,25 +264,6 @@
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
 
                                     @error('foam')
-                                    <p class="mt-1.5 text-xs text-error-500">
-                                        {{ $message }}
-                                    </p>
-                                    @enderror
-                                </div>
-
-                                {{-- FT --}}
-                                <div>
-                                    <label for="create-item-master-ft"
-                                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                                        FT
-                                        <span class="text-error-500">*</span>
-                                    </label>
-
-                                    <input id="create-item-master-ft" name="ft" type="text" x-model="ft"
-                                        autocomplete="off" placeholder="Masukkan FT"
-                                        class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
-
-                                    @error('ft')
                                     <p class="mt-1.5 text-xs text-error-500">
                                         {{ $message }}
                                     </p>
@@ -429,20 +430,12 @@
                                     @error('speed')
                                     <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
                                     @enderror
-                                </div>
-
                             </div>
 
                         </div>
                     </div>
 
-                    {{-- ===================================================== --}}
-                    {{-- FOOTER --}}
-                    {{-- ===================================================== --}}
-
-                    <div
-                        class="sticky bottom-0 flex shrink-0 items-center justify-end gap-3 border-t border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900 sm:px-6">
-
+                    <div class="flex shrink-0 items-center justify-end gap-3 border-t border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900 sm:px-6">
                         <button type="button" @click="showCreateItemMaster = false"
                             class="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">
                             Batal

@@ -20,6 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
@@ -172,6 +173,7 @@ class JoinWipWorkflowTest extends TestCase
 
     public function test_defects_replace_per_entry_enforce_limits_and_calculate_good_meter(): void
     {
+        config(['warehouse.join_wip_require_stock' => false]);
         $row = $this->createScheduleRows(1)[0];
         $response = $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
             'sch_join_wip_id' => $row->id,
@@ -311,6 +313,7 @@ class JoinWipWorkflowTest extends TestCase
         Schema::create('sch_prods', function (Blueprint $table): void {
             $table->id();
             $table->string('schprod_id');
+            $table->uuid('product_uid')->nullable()->index();
             $table->unsignedInteger('no_urut')->nullable();
             $table->string('id_barang')->nullable();
             $table->string('wip_code')->nullable();
@@ -319,6 +322,7 @@ class JoinWipWorkflowTest extends TestCase
         Schema::create('sch_join_wips', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('sch_prod_id')->unique();
+            $table->uuid('product_uid')->nullable()->index();
             $table->date('tanggal');
             $table->unsignedInteger('no_urut');
             $table->string('wip_code');
@@ -383,6 +387,8 @@ class JoinWipWorkflowTest extends TestCase
         Schema::create('join_wip_entries', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('sch_join_wip_id');
+            $table->uuid('product_uid')->nullable()->index();
+            $table->json('product_snapshot')->nullable();
             $table->string('wip_code');
             $table->decimal('actual_meter', 10, 2);
             $table->decimal('good_meter', 10, 2);
@@ -450,12 +456,14 @@ class JoinWipWorkflowTest extends TestCase
         for ($index = 0; $index < $count; $index++) {
             $production = SchProd::query()->create([
                 'schprod_id' => 'prod-261025-shift-1-bd0f53-r3',
+                'product_uid' => (string) Str::uuid(),
                 'no_urut' => $index + 1,
                 'id_barang' => 'AAB'.($index + 10),
                 'wip_code' => 'LWE14',
             ]);
             $rows[] = SchJoinWip::query()->create([
                 'sch_prod_id' => $production->id,
+                'product_uid' => $production->product_uid,
                 'tanggal' => '2026-10-25',
                 'no_urut' => $index + 1,
                 'wip_code' => 'LWE14',
@@ -497,6 +505,9 @@ class JoinWipWorkflowTest extends TestCase
         $aggregate->setAttribute('meter', array_sum(array_map(fn (SchJoinWip $row): float => (float) $row->meter, $freshRows)));
         $aggregate->setAttribute('actual_meter', array_sum(array_map(fn (SchJoinWip $row): float => (float) $row->actual_meter, $freshRows)));
         $aggregate->setAttribute('presentation_source_count', count($rows));
+        $aggregate->setAttribute('presentation_product_uids', array_values(array_filter(
+            array_map(fn (SchJoinWip $row): ?string => $row->product_uid, $freshRows),
+        )));
 
         return $aggregate;
     }

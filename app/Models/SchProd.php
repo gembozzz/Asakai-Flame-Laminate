@@ -10,6 +10,7 @@ class SchProd extends Model
 {
     protected $fillable = [
         'schprod_id',
+        'product_uid',
         'no_urut',
         'row_type',
         'break_label',
@@ -38,6 +39,8 @@ class SchProd extends Model
         'roll',
         'actual_meter',
         'actual_roll',
+        'fabric_actual_roll',
+        'fabric_actual_meter',
         'remark',
         'created_by',
     ];
@@ -53,6 +56,8 @@ class SchProd extends Model
             'roll' => 'integer',
             'actual_meter' => 'float',
             'actual_roll' => 'integer',
+            'fabric_actual_roll' => 'integer',
+            'fabric_actual_meter' => 'float',
         ];
     }
 
@@ -64,6 +69,11 @@ class SchProd extends Model
     public function joinWip(): \Illuminate\Database\Eloquent\Relations\HasOne
     {
         return $this->hasOne(SchJoinWip::class, 'sch_prod_id');
+    }
+
+    public function joinFabricScans(): HasMany
+    {
+        return $this->hasMany(JoinFabricScan::class, 'sch_prod_id');
     }
 
     public function segments(): HasMany

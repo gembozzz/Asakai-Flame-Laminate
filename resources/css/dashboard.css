@@ -3235,3 +3235,140 @@ html.fs-mode .dashboard-main-content .quality-calendar-legend {
         flex-basis: 0.55rem;
     }
 }
+
+/* Dashboard typography: improve readability consistently across all slides. */
+.deck-nav .nav-btn,
+.deck-tab {
+    font-size: 0.95rem;
+}
+
+.slide-heading h2 {
+    font-size: 1.65rem;
+    line-height: 1.2;
+}
+
+.slide-heading p {
+    font-size: 0.875rem;
+}
+
+.slide .dash-title,
+.slide .production-chart-heading .dash-title {
+    font-size: 1.1rem;
+    line-height: 1.35;
+}
+
+.slide .dash-sub {
+    font-size: 0.85rem;
+}
+
+.slide .kpi-label {
+    font-size: 0.9rem;
+}
+
+.slide .kpi-num {
+    font-size: clamp(1.7rem, 3.7vh, 2.7rem);
+}
+
+.slide .kpi-sub {
+    font-size: 0.82rem;
+}
+
+.slide .range-box .range-input,
+.slide .range-box .range-input:focus,
+.slide .range-box .range-input:focus-visible {
+    font-size: 0.85rem;
+}
+
+.slide .production-date-picker {
+    height: 1.65rem;
+    gap: 0.25rem;
+    padding: 0 0.35rem;
+}
+
+.slide .production-date-picker svg {
+    width: 0.75rem;
+    height: 0.75rem;
+}
+
+.slide .production-date-picker .range-input,
+.slide .production-date-picker .range-input:focus,
+.slide .production-date-picker .range-input:focus-visible {
+    width: 5.2rem;
+    font-size: 0.68rem;
+}
+
+.slide .production-month-controls > button {
+    width: 1.65rem;
+    height: 1.65rem;
+    font-size: 1rem;
+}
+
+.slide .production-month-controls .range-box {
+    height: 1.65rem;
+    gap: 0.3rem;
+    padding: 0 0.4rem;
+}
+
+.slide .production-month-controls .range-box svg {
+    width: 0.8rem;
+    height: 0.8rem;
+}
+
+.slide .production-month-controls .range-box .range-input,
+.slide .production-month-controls .range-box .range-input:focus,
+.slide .production-month-controls .range-box .range-input:focus-visible {
+    width: 9rem;
+    font-size: 0.68rem;
+}
+
+.slide .seg button,
+.slide .flow-legend {
+    font-size: 0.85rem;
+}
+
+.slide .abs-table {
+    font-size: 0.9rem;
+}
+
+.slide .abs-table th {
+    font-size: 0.82rem;
+}
+
+.slide .morality-item-heading {
+    font-size: clamp(1.05rem, 1.2vw, 1.25rem);
+}
+
+.slide .morality-item-meta {
+    font-size: clamp(0.98rem, 1vw, 1.08rem);
+}
+
+.slide .quality-calendar-weekdays {
+    font-size: 0.75rem;
+}
+
+.slide .quality-calendar-day {
+    font-size: 0.8rem;
+}
+
+.slide .quality-calendar-status,
+.slide .quality-calendar-legend {
+    font-size: 0.72rem;
+}
+
+.slide .production-chart-heading .production-today-summary {
+    font-size: 0.72rem;
+    line-height: 1.25;
+}
+
+.slide .production-downtime-item-content {
+    font-size: 0.85rem;
+}
+
+.slide .production-downtime-item-heading strong {
+    font-size: 0.9rem;
+}
+
+.slide .production-downtime-factor,
+.slide .production-downtime-factor-badge {
+    font-size: 0.8rem;
+}

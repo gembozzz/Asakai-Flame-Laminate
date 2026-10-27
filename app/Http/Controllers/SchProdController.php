@@ -11,6 +11,7 @@ use App\Models\SchProdHeader;
 use App\Services\SchJoinWipStockAvailabilityService;
 use App\Services\SchJoinWipSyncService;
 use App\Services\SchProdDisplayService;
+use App\Services\SchProdHistoryService;
 use App\Services\SchProdScheduleService;
 use App\Support\PdfReport;
 use App\Support\ScheduleQrCode;
@@ -71,14 +72,25 @@ class SchProdController extends Controller
         return redirect()->route('sch-prod')->with('success', 'Schedule produksi '.$header->prod_id.' berhasil dibuat.');
     }
 
-    public function edit(Request $request, SchJoinWipSyncService $joinWipSync)
+    public function edit(
+        Request $request,
+        SchJoinWipSyncService $joinWipSync,
+        SchProdHistoryService $historyService,
+    )
     {
         $row = SchProd::query()->with([
             'header.products' => fn ($query) => $query->with(['joinWip', 'segments'])->orderBy('no_urut'),
         ])
             ->findOrFail($request->route('schProd'));
         $header = $row->header;
-        $initialItems = $header->products->map(fn (SchProd $item): array => [
+        $sourceProducts = $header->products
+            ->groupBy(fn (SchProd $item): string => (string) ($item->product_uid ?: 'row-'.$item->getKey()));
+        $initialItems = $sourceProducts->map(function ($rows) use ($joinWipSync, $historyService): array {
+            /** @var SchProd $item */
+            $item = $rows->first();
+            $history = $historyService->summary($item);
+
+            return [
             'id_barang' => $item->id_barang,
             'start_time' => $item->start_time ? substr((string) $item->start_time, 0, 5) : '',
             'finish_time' => $item->finish_time ? substr((string) $item->finish_time, 0, 5) : '',
@@ -98,19 +110,51 @@ class SchProdController extends Controller
             'scrim_code' => $item->scrim_code,
             'qty_roll' => $item->qty_roll,
             'speed' => $item->speed,
-            'preparation_menit' => $item->preparation_menit ?? 0,
-            'meter' => $item->segments->isNotEmpty() ? $item->segments->sum('meter') : $item->meter,
-            'roll' => $item->segments->isNotEmpty() ? $item->segments->sum('roll') : $item->roll,
-            'total_meter' => $item->segments->isNotEmpty() ? $item->segments->sum('meter') : $item->meter,
-            'total_roll' => $item->segments->isNotEmpty() ? $item->segments->sum('roll') : $item->roll,
+            'preparation_menit' => $rows->sum('preparation_menit'),
+            'preparation_segments' => $rows
+                ->flatMap(fn (SchProd $product): \Illuminate\Support\Collection => $product->segments)
+                ->sortBy('seq')
+                ->map(fn ($segment): int => (int) $segment->preparation_minutes)
+                ->values()
+                ->all(),
+            'meter' => $rows->sum('meter'),
+            'roll' => $rows->sum('roll'),
+            'total_meter' => $rows->sum('meter'),
+            'total_roll' => $rows->sum('roll'),
             'product_group' => (string) $item->getKey(),
+            'product_uid' => $item->product_uid,
             'remark' => $item->remark,
+            'has_history' => $history['has_history'],
+            'history_count' => $history['history_count'],
+            'used_meter' => $history['used_meter'],
+            'used_roll' => $history['used_roll'],
+            'history_original_snapshot' => $historyService->snapshot($item),
             'wip_locked' => $item->joinWip ? $joinWipSync->hasActivity($item->joinWip) : false,
-        ])->all();
+        ];
+        })->map(function (array $item): array {
+            if (array_sum($item['preparation_segments']) === 0 && $item['preparation_menit'] > 0) {
+                $item['preparation_segments'] = [$item['preparation_menit']];
+            }
+
+            return $item;
+        })->all();
         $previousInput = old('items');
         if (is_array($previousInput)) {
             foreach ($previousInput as $index => $values) {
-                $previousInput[$index]['wip_locked'] = $initialItems[$index]['wip_locked'] ?? false;
+                $source = $sourceProducts->get((string) ($values['product_uid'] ?? ''))?->first();
+                if ($source) {
+                    $history = $historyService->summary($source);
+                    $previousInput[$index]['has_history'] = $history['has_history'];
+                    $previousInput[$index]['history_count'] = $history['history_count'];
+                    $previousInput[$index]['used_meter'] = $history['used_meter'];
+                    $previousInput[$index]['used_roll'] = $history['used_roll'];
+                    $previousInput[$index]['history_original_snapshot'] = $historyService->snapshot($source);
+                } else {
+                    $previousInput[$index]['has_history'] = false;
+                    $previousInput[$index]['history_count'] = 0;
+                    $previousInput[$index]['used_meter'] = 0;
+                    $previousInput[$index]['used_roll'] = 0;
+                }
             }
             $initialItems = array_values($previousInput);
         }

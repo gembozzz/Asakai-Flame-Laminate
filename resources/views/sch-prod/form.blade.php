@@ -89,6 +89,7 @@
                 <table class="w-full min-w-[2900px] text-left">
                     <thead class="bg-gray-50 dark:bg-gray-800/50">
                         <tr class="border-b border-gray-100 dark:border-gray-800">
+                            <th class="px-3 py-3 text-center text-xs font-medium text-gray-500">Urut</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Start</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Finish</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">No. ID</th>
@@ -156,6 +157,24 @@
 <template id="sch-prod-table-row-template">
     <tr class="sch-prod-row">
         <td class="px-2 py-2 align-top">
+            <div class="flex flex-col items-center gap-1">
+                <button type="button"
+                    class="move-sch-prod-item-up inline-flex h-8 w-8 items-center justify-center rounded border border-gray-300 text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                    aria-label="Pindahkan item ke atas" title="Pindahkan item ke atas">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="m6 14 6-6 6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                </button>
+                <button type="button"
+                    class="move-sch-prod-item-down inline-flex h-8 w-8 items-center justify-center rounded border border-gray-300 text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                    aria-label="Pindahkan item ke bawah" title="Pindahkan item ke bawah">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="m6 10 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                </button>
+            </div>
+        </td>
+        <td class="px-2 py-2 align-top">
             <input data-field="start_time" type="time" readonly
                 class="h-9 w-20 rounded border border-gray-300 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
             <span data-segment-note
@@ -170,7 +189,7 @@
         </td>
         <td class="px-2 py-2 align-top">
             <div class="flex items-center gap-1">
-                <input data-field="id_barang" type="text" readonly required
+                <input data-field="id_barang" type="text" required
                     class="h-9 w-16 rounded border border-gray-300 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                     placeholder="Pilih ID">
                 <button type="button"
@@ -185,112 +204,110 @@
             <p data-error-for="id_barang" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="no_setting" type="text" readonly
+            <input data-field="no_setting" type="text"
                 class="h-9 w-12 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Sett">
             <p data-error-for="no_setting" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="customer" readonly
+            <input data-field="customer"
                 class="h-9 w-40 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Customer">
             <p data-error-for="customer" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="model" readonly
+            <input data-field="model"
                 class="h-9 w-28 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Model">
             <p data-error-for="model" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="fabric_code" maxlength="255" readonly
+            <input data-field="fabric_code" maxlength="255"
                 class="h-9 w-28 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Fabric Code">
             <p data-error-for="fabric_code" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="fabric" readonly
+            <input data-field="fabric"
                 class="h-9 w-32 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Fabric">
             <p data-error-for="fabric" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="color" readonly
+            <input data-field="color"
                 class="h-9 w-28 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Color">
             <p data-error-for="color" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="ft" readonly
+            <input data-field="ft"
                 class="h-9 w-8 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="FT">
             <p data-error-for="ft" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="foam" readonly
+            <input data-field="foam"
                 class="h-9 w-20 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Foam">
             <p data-error-for="foam" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="size_foam" readonly
+            <input data-field="size_foam"
                 class="h-9 w-12 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Size">
             <p data-error-for="size_foam" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="tricot" readonly
+            <input data-field="tricot"
                 class="h-9 w-16 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Tricot">
             <p data-error-for="tricot" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="wip_code" maxlength="255" readonly
+            <input data-field="wip_code" maxlength="255"
                 class="h-9 w-16 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="WIP Code">
             <p data-error-for="wip_code" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="foam_code" readonly
+            <input data-field="foam_code"
                 class="h-9 w-32 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Foam Code">
             <p data-error-for="foam_code" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="foam_alt" readonly
+            <input data-field="foam_alt"
                 class="h-9 w-28 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Foam Alt">
             <p data-error-for="foam_alt" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="scrim_code" readonly
+            <input data-field="scrim_code"
                 class="h-9 w-20 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Scrim Code">
             <p data-error-for="scrim_code" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="qty_roll" type="text" min="0" step="0.01" readonly
+            <input data-field="qty_roll" type="text" min="0" step="0.01"
                 class="h-9 w-12 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Qty">
             <p data-error-for="qty_roll" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="speed" type="text" min="0" step="0.01" readonly
+            <input data-field="speed" type="text" min="0" step="0.01"
                 class="h-9 w-12 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Spd">
             <p data-error-for="speed" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="meter" type="number" min="0" step="0.01"
+            <input data-field="meter" type="number" min="0" step="1"
                 class="h-9 w-16 rounded border border-gray-300 bg-transparent px-2 text-xs dark:border-gray-700 dark:text-white/90"
                 placeholder="Meter">
-            <p data-error-for="meter" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
             <input data-field="roll" type="number" min="0" step="1"
                 class="h-9 w-16 rounded border border-gray-300 bg-transparent px-2 text-xs dark:border-gray-700 dark:text-white/90"
                 placeholder="R">
-            <p data-error-for="roll" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
             <input data-field="preparation_menit" type="number" min="0" step="1" value="0"
@@ -312,13 +329,14 @@
         </td>
         <td class="sticky right-0 bg-white px-2 py-2 dark:bg-gray-900">
             <div class="flex min-w-20 flex-col items-center gap-2">
-                <span data-locked-badge
-                    class="hidden rounded-full bg-warning-50 px-2 py-1 text-xs font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">Terkunci</span>
                 <input data-total-field="meter" type="hidden">
                 <input data-total-field="roll" type="hidden">
+                <input data-total-field="preparation" type="hidden">
                 <input data-total-field="product_group" type="hidden">
+                <input data-total-field="product_uid" type="hidden">
+                <input data-total-field="confirm_history_change" type="hidden" value="0">
                 <button type="button"
-                    class="remove-sch-prod-row bg-error-500 shadow-theme-xs hover:bg-error-600 inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-white transition">
+                    class="remove-sch-prod-row bg-error-500 shadow-theme-xs hover:bg-error-600 inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-40">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path
                             d="M14.7223 12.7585C14.7426 12.3448 14.4237 11.9929 14.01 11.9726C13.5963 11.9522 13.2444 12.2711 13.2241 12.6848L12.9999 17.2415C12.9796 17.6552 13.2985 18.0071 13.7122 18.0274C14.1259 18.0478 14.4778 17.7289 14.4981 17.3152L14.7223 12.7585Z"
@@ -364,7 +382,7 @@
     const rows = document.getElementById('sch-prod-rows');
     const template = document.getElementById('sch-prod-table-row-template');
     const itemMasterUrl = @json(route('sch-prod.item-master', ['idBarang' => '__ID__']));
-    const initialItems = @json($isRevision ? $initialItems : old('items', $initialItems));
+    const initialItems = @json(old('items', $initialItems));
     const initialItemErrorIndexes = @json(array_keys(old('items', $initialItems)));
     const validationErrors = @json($errors->getMessages());
     const error = document.getElementById('item-master-error');
@@ -375,52 +393,112 @@
     const summaryFinish = document.getElementById('sch-prod-summary-finish');
     const summaryOvertime = document.getElementById('sch-prod-summary-overtime');
     const scheduleConfiguration = @json($scheduleConfiguration);
-    const lockedFields = ['id_barang', 'no_setting', 'customer', 'model', 'fabric_code', 'fabric', 'color', 'ft', 'foam', 'size_foam', 'tricot', 'wip_code', 'foam_code', 'foam_alt', 'scrim_code', 'qty_roll', 'speed'];
+    const snapshotFields = ['id_barang', 'no_setting', 'customer', 'model', 'fabric_code', 'fabric', 'color', 'ft', 'foam', 'size_foam', 'tricot', 'wip_code', 'foam_code', 'foam_alt', 'scrim_code', 'qty_roll', 'speed'];
     let nextIndex = 0;
+
+    function snapshotFrom(item) {
+        return Object.fromEntries(snapshotFields.map((field) => [field, item[field] ?? '']));
+    }
+
+    function snapshotsDiffer(left, right) {
+        return snapshotFields.some((field) => String(left[field] ?? '') !== String(right[field] ?? ''));
+    }
+
+    async function confirmHistoricalChange(row) {
+        if (!window.Swal?.fire) {
+            console.error('SweetAlert2 tidak tersedia untuk konfirmasi perubahan item ber-riwayat.');
+            return false;
+        }
+
+        const historyCount = Number(row.dataset.historyCount || 0);
+        const result = await window.Swal.fire({
+            icon: 'warning',
+            title: 'Ubah detail item ber-riwayat?',
+            text: `Item ini sudah punya ${historyCount} scan. Scan lama tetap tercatat dengan data sebelumnya dan stok yang sudah terpotong tidak berubah. Lanjutkan?`,
+            showCancelButton: true,
+            confirmButtonText: 'Ya, lanjutkan',
+            cancelButtonText: 'Batal',
+            reverseButtons: true,
+            focusCancel: true,
+        });
+
+        return result.isConfirmed;
+    }
+
+    function setCurrentSnapshot(row, snapshot) {
+        row.dataset.currentSnapshot = JSON.stringify(snapshot);
+        snapshotFields.forEach((field) => {
+            const input = row.querySelector(`[data-field="${field}"]`);
+            if (input) input.value = snapshot[field] ?? '';
+        });
+    }
 
     function addRow(item = {}, errorIndex = nextIndex) {
         const row = template.content.firstElementChild.cloneNode(true);
         const index = nextIndex++;
-        row.dataset.totalMeter = item.total_meter ?? item.meter ?? '';
+        const preparationSegments = item.preparation_segments?.length
+            ? item.preparation_segments.map((minutes) => Math.max(0, Math.trunc(Number(minutes) || 0)))
+            : [Math.max(0, Math.trunc(Number(item.preparation_menit) || 0))];
+        row._schProdInitialPreparationSegments = preparationSegments;
+        const initialMeter = item.total_meter ?? item.meter ?? '';
+        row.dataset.totalMeter = initialMeter === '' ? '' : String(Math.round(Number(initialMeter)));
         row.dataset.totalRoll = item.total_roll ?? item.roll ?? '';
         row.dataset.productGroup = item.product_group ?? `product-${index}`;
-        row.querySelector('[data-locked-badge]').classList.toggle('hidden', !item.wip_locked);
+        row.dataset.hasHistory = item.has_history ? 'true' : 'false';
+        row.dataset.historyCount = String(item.history_count ?? 0);
         row.querySelectorAll('[data-field]').forEach((input) => {
             const field = input.dataset.field;
-            if (!['meter', 'roll', 'process_minutes', 'duration_minutes'].includes(field)) {
+            if (!['meter', 'roll', 'preparation_menit', 'process_minutes', 'duration_minutes'].includes(field)) {
                 input.name = `items[${index}][${field}]`;
             }
-            input.value = item[field] ?? (field === 'preparation_menit' ? 0 : '');
+            input.value = field === 'meter' && row.dataset.totalMeter !== ''
+                ? row.dataset.totalMeter
+                : field === 'preparation_menit'
+                    ? preparationSegments[0] ?? 0
+                    : item[field] ?? '';
             const fieldError = row.querySelector(`[data-error-for="${field}"]`);
-            const messages = validationErrors[`items.${errorIndex}.${field}`] ?? [];
+            const validationField = field === 'meter' ? 'total_meter' : field === 'roll' ? 'total_roll' : field;
+            const messages = validationErrors[`items.${errorIndex}.${validationField}`] ?? [];
             if (fieldError && messages.length) {
                 fieldError.textContent = messages[0];
                 fieldError.classList.remove('hidden');
                 input.setAttribute('aria-invalid', 'true');
             }
-            if (item.wip_locked && lockedFields.includes(field)) {
-                input.disabled = true;
-                input.title = 'Tidak dapat diubah karena Schedule Join WIP sudah memiliki aktivitas.';
-                const hidden = document.createElement('input');
-                hidden.type = 'hidden';
-                hidden.name = input.name;
-                hidden.value = input.value;
-                input.closest('td').appendChild(hidden);
-            }
         });
+        const usedRoll = Number(item.used_roll) || 0;
+        const meterInput = row.querySelector('[data-field="meter"]');
+        const rollInput = row.querySelector('[data-field="roll"]');
+        rollInput.min = String(usedRoll);
+        row.dataset.usedRoll = String(usedRoll);
         row.querySelector('[data-total-field="meter"]').name = `items[${index}][total_meter]`;
         row.querySelector('[data-total-field="meter"]').value = row.dataset.totalMeter;
         row.querySelector('[data-total-field="roll"]').name = `items[${index}][total_roll]`;
         row.querySelector('[data-total-field="roll"]').value = row.dataset.totalRoll;
+        const preparationTotalInput = row.querySelector('[data-total-field="preparation"]');
+        preparationTotalInput.name = `items[${index}][preparation_menit]`;
+        preparationTotalInput.value = preparationSegments.reduce((sum, minutes) => sum + minutes, 0);
+        row.querySelector('[data-field="preparation_menit"]').name = `items[${index}][preparation_segments][0]`;
         row.querySelector('[data-total-field="product_group"]').name = `items[${index}][product_group]`;
         row.querySelector('[data-total-field="product_group"]').value = row.dataset.productGroup;
-        const pickerButton = row.querySelector('.btn-item-master-picker');
-        if (item.wip_locked) {
-            pickerButton.disabled = true;
-            pickerButton.title = 'No. ID tidak dapat diubah karena Schedule Join WIP sudah memiliki aktivitas.';
-            pickerButton.classList.add('cursor-not-allowed', 'opacity-50');
-        }
+        row.querySelector('[data-total-field="product_uid"]').name = `items[${index}][product_uid]`;
+        row.querySelector('[data-total-field="product_uid"]').value = item.product_uid ?? '';
+        const confirmInput = row.querySelector('[data-total-field="confirm_history_change"]');
+        confirmInput.name = `items[${index}][confirm_history_change]`;
+        confirmInput.value = item.confirm_history_change ? '1' : '0';
+        const originalSnapshot = item.history_original_snapshot ?? snapshotFrom(item);
+        const currentSnapshot = snapshotFrom(item);
+        row.dataset.originalSnapshot = JSON.stringify(originalSnapshot);
+        row.dataset.currentSnapshot = JSON.stringify(currentSnapshot);
         rows.appendChild(row);
+        if (item.has_history && !item.confirm_history_change && snapshotsDiffer(originalSnapshot, currentSnapshot)) {
+            window.setTimeout(async () => {
+                if (await confirmHistoricalChange(row)) {
+                    confirmInput.value = '1';
+                } else {
+                    setCurrentSnapshot(row, originalSnapshot);
+                }
+            }, 0);
+        }
         updateRowActions();
         return row;
     }
@@ -428,15 +506,33 @@
     function updateRowActions() {
         const cards = [...rows.querySelectorAll('.sch-prod-row')];
         cards.forEach((row, index) => {
-            row.querySelector('.remove-sch-prod-row').disabled = cards.length <= 1;
+            const removeButton = row.querySelector('.remove-sch-prod-row');
+            removeButton.disabled = cards.length <= 1 || row.dataset.hasHistory === 'true';
+            removeButton.title = row.dataset.hasHistory === 'true'
+                ? 'Item sudah punya riwayat, tidak dapat dihapus'
+                : '';
+            row.querySelector('.move-sch-prod-item-up').disabled = index === 0;
+            row.querySelector('.move-sch-prod-item-down').disabled = index === cards.length - 1;
         });
     }
 
     function setProductTotals(row, meter, roll) {
-        row.dataset.totalMeter = meter === null || meter === '' ? '' : String(meter);
+        row.dataset.totalMeter = meter === null || meter === '' ? '' : String(Math.round(Number(meter)));
         row.dataset.totalRoll = roll === null || roll === '' ? '' : String(roll);
         row.querySelector('[data-total-field="meter"]').value = row.dataset.totalMeter;
         row.querySelector('[data-total-field="roll"]').value = row.dataset.totalRoll;
+        validateHistoryRollMinimum(row);
+    }
+
+    function validateHistoryRollMinimum(row) {
+        const minimum = Number(row.dataset.usedRoll) || 0;
+        const value = Number(row.dataset.totalRoll) || 0;
+        const input = row.querySelector('[data-field="roll"]');
+        const invalid = row.dataset.hasHistory === 'true' && value < minimum;
+        input.setCustomValidity(invalid
+            ? `Roll tidak boleh di bawah ${minimum.toLocaleString('id-ID')} yang sudah di-scan.`
+            : '');
+        input.toggleAttribute('aria-invalid', invalid);
     }
 
     function recalculateRoll(row) {
@@ -461,13 +557,13 @@
         const currentMeter = Number(row.dataset.totalMeter);
         const currentRoll = Number(row.dataset.totalRoll);
         if (field === 'meter') {
-            const meter = input.value === '' ? '' : Number(input.value);
+            const meter = input.value === '' ? '' : Math.round(Number(input.value));
             const roll = meter !== '' && quantity > 0 ? Math.ceil(meter / quantity) : currentRoll;
             setProductTotals(row, meter, Number.isFinite(roll) ? roll : '');
         } else {
             const roll = input.value === '' ? '' : Math.trunc(Number(input.value));
             const meter = roll !== '' && quantity > 0
-                ? Math.round((roll * quantity + Number.EPSILON) * 100) / 100
+                ? Math.round(roll * quantity)
                 : currentMeter;
             setProductTotals(row, Number.isFinite(meter) ? meter : '', roll);
         }
@@ -479,8 +575,10 @@
             row = parentRow.cloneNode(true);
             row.classList.remove('sch-prod-row');
             row.classList.add('sch-prod-continuation-row', 'bg-gray-50/70', 'dark:bg-gray-900/40');
+            row.dataset.segmentInitialized = 'false';
         }
 
+        const segmentInitialized = row.dataset.segmentInitialized === 'true';
         row.querySelectorAll('[data-field]').forEach((input) => {
             const field = input.dataset.field;
             const parentInput = parentRow.querySelector(`[data-field="${field}"]`);
@@ -492,20 +590,35 @@
                         ? segment.meter ?? ''
                         : field === 'roll'
                             ? segment.roll ?? ''
-                            : ['preparation_menit', 'process_minutes', 'duration_minutes'].includes(field)
-                                ? ''
-                                : parentInput?.value ?? '';
+                                : field === 'preparation_menit'
+                                    ? segmentInitialized
+                                        ? input.value
+                                        : segment.preparation_minutes ?? 0
+                                    : field === 'process_minutes'
+                                        ? segment.process_minutes ?? 0
+                                        : field === 'duration_minutes'
+                                            ? segment.duration_minutes ?? 0
+                                    : parentInput?.value ?? '';
             input.removeAttribute('name');
             input.removeAttribute('placeholder');
-            input.readOnly = true;
-            input.disabled = true;
-            input.tabIndex = -1;
-            input.classList.remove('bg-transparent', 'border-gray-300', 'dark:text-white/90');
-            input.classList.add('bg-gray-50', 'border-gray-200', 'dark:bg-gray-800', 'dark:border-gray-700', 'dark:text-white/90');
+            if (field === 'preparation_menit') {
+                input.readOnly = false;
+                input.disabled = false;
+                input.tabIndex = 0;
+                input.classList.remove('bg-gray-50', 'border-gray-200', 'dark:bg-gray-800', 'dark:border-gray-700');
+                input.classList.add('bg-transparent', 'border-gray-300');
+            } else {
+                input.readOnly = true;
+                input.disabled = true;
+                input.tabIndex = -1;
+                input.classList.remove('bg-transparent', 'border-gray-300', 'dark:text-white/90');
+                input.classList.add('bg-gray-50', 'border-gray-200', 'dark:bg-gray-800', 'dark:border-gray-700', 'dark:text-white/90');
+            }
             if (parentInput && ['start_time', 'finish_time', 'meter', 'roll'].includes(field)) {
                 input.title = parentInput.title;
             }
         });
+        row.dataset.segmentInitialized = 'true';
         row.querySelectorAll('input:not([data-field])').forEach((input) => {
             input.removeAttribute('name');
             input.disabled = true;
@@ -514,13 +627,16 @@
         const noteElement = row.querySelector('[data-segment-note]');
         noteElement.textContent = note;
         noteElement.classList.toggle('hidden', !note);
-        row.querySelectorAll('[data-error-for], [data-time-status], [data-locked-badge], .btn-item-master-picker, .remove-sch-prod-row').forEach((element) => {
+        row.querySelectorAll('[data-error-for], [data-time-status], .btn-item-master-picker, .remove-sch-prod-row, .move-sch-prod-item-up, .move-sch-prod-item-down').forEach((element) => {
             element.classList.add('hidden');
             element.setAttribute('tabindex', '-1');
             if (element instanceof HTMLButtonElement) {
                 element.disabled = true;
             }
         });
+        row.querySelector('[data-field="preparation_menit"]').name = parentRow
+            .querySelector('[data-field="preparation_menit"]').name
+            .replace(/\[\d+\]$/, `[${segment.seq - 1}]`);
 
         return row;
     }
@@ -529,13 +645,26 @@
         const productRows = [...rows.querySelectorAll('.sch-prod-row')];
         const focusedElement = rows.contains(document.activeElement) ? document.activeElement : null;
         const activeRows = productRows.filter((row) => row.querySelector('[data-field="id_barang"]').value.trim() !== '');
-        const items = activeRows.map((row) => ({
-            roll: row.dataset.totalRoll,
-            speed: row.querySelector('[data-field="speed"]').value,
-            meter: row.dataset.totalMeter,
-            qty_roll: row.querySelector('[data-field="qty_roll"]').value,
-            preparation_menit: row.querySelector('[data-field="preparation_menit"]').value,
-        }));
+        const items = activeRows.map((row) => {
+            const continuationRows = row._schProdContinuationRows ?? [];
+            const preparationSegments = [row, ...continuationRows].map((segmentRow) => (
+                Math.max(0, Math.trunc(Number(segmentRow.querySelector('[data-field="preparation_menit"]').value) || 0))
+            ));
+            if (continuationRows.length === 0 && row._schProdInitialPreparationSegments?.length > 1) {
+                preparationSegments.splice(0, preparationSegments.length, ...row._schProdInitialPreparationSegments);
+            }
+            const preparationTotal = preparationSegments.reduce((sum, minutes) => sum + minutes, 0);
+            row.querySelector('[data-total-field="preparation"]').value = preparationTotal;
+
+            return {
+                roll: row.dataset.totalRoll,
+                speed: row.querySelector('[data-field="speed"]').value,
+                meter: row.dataset.totalMeter,
+                qty_roll: row.querySelector('[data-field="qty_roll"]').value,
+                preparation_menit: preparationTotal,
+                preparation_segments: preparationSegments,
+            };
+        });
         const schedule = window.calculateSchProdSchedule(items, scheduleConfiguration);
         const resultsByRow = new Map(activeRows.map((row, index) => [row, schedule.products[index]]));
         const events = [];
@@ -549,17 +678,26 @@
             const segments = result?.segments ?? [];
             const firstSegment = segments[0];
             startInput.value = result?.start_time || '';
-            finishInput.value = result?.finish_time || '';
+            finishInput.value = firstSegment?.finish_time || result?.finish_time || '';
             const totalMeter = Number(row.dataset.totalMeter);
             const totalRoll = Number(row.dataset.totalRoll);
             const meterInput = row.querySelector('[data-field="meter"]');
             const rollInput = row.querySelector('[data-field="roll"]');
+            if (segments.length > 1) {
+                meterInput.removeAttribute('min');
+                rollInput.removeAttribute('min');
+            } else {
+                meterInput.min = '0';
+                rollInput.min = row.dataset.usedRoll;
+            }
             meterInput.value = firstSegment ? firstSegment.meter ?? '' : row.dataset.totalMeter;
             rollInput.value = firstSegment ? firstSegment.roll ?? '' : row.dataset.totalRoll;
-            row.querySelector('[data-field="process_minutes"]').value = result?.process_minutes ?? '';
-            row.querySelector('[data-field="duration_minutes"]').value = result?.duration_minutes ?? '';
+            row.querySelector('[data-field="preparation_menit"]').value = firstSegment?.preparation_minutes ?? 0;
+            validateHistoryRollMinimum(row);
+            row.querySelector('[data-field="process_minutes"]').value = firstSegment?.process_minutes ?? 0;
+            row.querySelector('[data-field="duration_minutes"]').value = firstSegment?.duration_minutes ?? 0;
             const totalLabel = segments.length > 1
-                ? `Total produk: ${totalMeter.toLocaleString('id-ID', { maximumFractionDigits: 2 })} m / ${totalRoll.toLocaleString('id-ID')} roll`
+                ? `Total produk: ${totalMeter.toLocaleString('id-ID', { maximumFractionDigits: 0 })} m / ${totalRoll.toLocaleString('id-ID')} roll`
                 : '';
             meterInput.title = totalLabel;
             rollInput.title = totalLabel;
@@ -580,11 +718,13 @@
                     continuationRows[segmentIndex],
                     '',
                 );
+                continuationRows[segmentIndex].querySelector('[data-field="preparation_menit"]').value = segment.preparation_minutes ?? 0;
                 events.push({ start: segment.start_time, node: continuationRows[segmentIndex] });
             });
             const continuationCount = Math.max(segments.length - 1, 0);
             continuationRows.slice(continuationCount).forEach((continuationRow) => continuationRow.remove());
             row._schProdContinuationRows = continuationRows.slice(0, continuationCount);
+            row._schProdInitialPreparationSegments = null;
         });
 
         window.getVisibleSchProdPauses(schedule, scheduleConfiguration).forEach((pause) => {
@@ -610,7 +750,7 @@
                 input.classList.remove('bg-transparent', 'border-gray-300', 'dark:text-white/90');
                 input.classList.add('bg-gray-50', 'border-gray-200', 'dark:bg-gray-800', 'dark:border-gray-700', 'dark:text-white/90');
             });
-            pauseRow.querySelectorAll('[data-error-for], [data-time-status], [data-locked-badge], .btn-item-master-picker, .remove-sch-prod-row').forEach((element) => {
+            pauseRow.querySelectorAll('[data-error-for], [data-time-status], .btn-item-master-picker, .remove-sch-prod-row, .move-sch-prod-item-up, .move-sch-prod-item-down').forEach((element) => {
                 element.classList.add('hidden');
                 element.setAttribute('tabindex', '-1');
                 if (element instanceof HTMLButtonElement) {
@@ -648,7 +788,7 @@
         timeWarning.classList.toggle('hidden', warnings.length === 0);
         const totalMeter = activeRows.reduce((total, row) => total + (Number(row.dataset.totalMeter) || 0), 0);
         const totalRoll = activeRows.reduce((total, row) => total + (Number(row.dataset.totalRoll) || 0), 0);
-        summaryMeter.textContent = `${totalMeter.toLocaleString('id-ID', { maximumFractionDigits: 2 })} m`;
+        summaryMeter.textContent = `${totalMeter.toLocaleString('id-ID', { maximumFractionDigits: 0 })} m`;
         summaryRoll.textContent = `${totalRoll.toLocaleString('id-ID')} roll`;
         summaryFinish.textContent = schedule.finish_time || '—';
         summaryOvertime.textContent = schedule.overtime ? 'Perlu penjadwalan ulang' : 'Tidak';
@@ -658,6 +798,10 @@
     async function loadItem(row) {
         const id = row.querySelector('[data-field="id_barang"]').value.trim();
         if (!id) return;
+        const previousSnapshot = JSON.parse(row.dataset.currentSnapshot || '{}');
+        if (row.dataset.hasHistory === 'true' && id !== String(previousSnapshot.id_barang ?? '')) {
+            row.querySelector('[data-field="id_barang"]').value = previousSnapshot.id_barang ?? '';
+        }
         const lookupVersion = Number(row.dataset.lookupVersion || 0) + 1;
         row.dataset.lookupVersion = String(lookupVersion);
         error.classList.add('hidden');
@@ -669,17 +813,27 @@
             if (!response.ok) throw new Error('Item Master gagal dimuat.');
             const item = await response.json();
             if (Number(row.dataset.lookupVersion) !== lookupVersion) return;
-            row.querySelectorAll('[data-field]').forEach((input) => {
-                if (!input.disabled && input.dataset.field !== 'id_barang' && input.dataset.field !== 'meter' && input.dataset.field !== 'roll' && item[input.dataset.field] !== undefined) {
-                    input.value = item[input.dataset.field] ?? '';
+            const nextSnapshot = snapshotFrom({ ...previousSnapshot, ...item, id_barang: id });
+            const confirmInput = row.querySelector('[data-total-field="confirm_history_change"]');
+            if (row.dataset.hasHistory === 'true'
+                && snapshotsDiffer(previousSnapshot, nextSnapshot)
+                && confirmInput.value !== '1') {
+                if (!await confirmHistoricalChange(row)) {
+                    setCurrentSnapshot(row, previousSnapshot);
+                    return;
                 }
-            });
+                confirmInput.value = '1';
+            }
+            setCurrentSnapshot(row, nextSnapshot);
             recalculateRoll(row);
             recalculateSchedule();
         } catch (exception) {
             if (Number(row.dataset.lookupVersion) !== lookupVersion) return;
             error.textContent = exception.message || 'Item Master gagal dimuat.';
             error.classList.remove('hidden');
+            if (row.dataset.hasHistory === 'true') {
+                setCurrentSnapshot(row, JSON.parse(row.dataset.currentSnapshot || '{}'));
+            }
         }
     }
 
@@ -740,6 +894,32 @@
             commitTotalInput(event.target);
         } else if (event.target.matches('[data-field="preparation_menit"]')) {
             recalculateSchedule();
+        } else if (snapshotFields.includes(event.target.dataset.field)) {
+            const input = event.target;
+            const row = input.closest('.sch-prod-row');
+            const currentSnapshot = JSON.parse(row.dataset.currentSnapshot || '{}');
+            const nextSnapshot = { ...currentSnapshot, [input.dataset.field]: input.value };
+            const confirmInput = row.querySelector('[data-total-field="confirm_history_change"]');
+            if (row.dataset.hasHistory === 'true'
+                && snapshotsDiffer(currentSnapshot, nextSnapshot)
+                && confirmInput.value !== '1') {
+                const proposedValue = input.value;
+                input.value = currentSnapshot[input.dataset.field] ?? '';
+                confirmHistoricalChange(row).then((confirmed) => {
+                    if (!confirmed) {
+                        return;
+                    }
+                    confirmInput.value = '1';
+                    row.dataset.currentSnapshot = JSON.stringify(nextSnapshot);
+                    input.value = proposedValue;
+                    recalculateRoll(row);
+                    recalculateSchedule();
+                });
+                return;
+            }
+            row.dataset.currentSnapshot = JSON.stringify(nextSnapshot);
+            recalculateRoll(row);
+            recalculateSchedule();
         }
     });
     rows.addEventListener('input', (event) => {
@@ -756,6 +936,22 @@
         }
     });
     rows.addEventListener('click', async (event) => {
+        const moveButton = event.target.closest('.move-sch-prod-item-up, .move-sch-prod-item-down');
+        if (moveButton && !moveButton.disabled) {
+            const card = moveButton.closest('.sch-prod-row');
+            const sibling = moveButton.classList.contains('move-sch-prod-item-up')
+                ? card.previousElementSibling
+                : card.nextElementSibling;
+            if (sibling?.classList.contains('sch-prod-row')) {
+                if (moveButton.classList.contains('move-sch-prod-item-up')) {
+                    rows.insertBefore(card, sibling);
+                } else {
+                    rows.insertBefore(sibling, card);
+                }
+                recalculateSchedule();
+            }
+            return;
+        }
         const button = event.target.closest('.remove-sch-prod-row');
         if (button && !button.disabled) {
             const card = button.closest('.sch-prod-row');

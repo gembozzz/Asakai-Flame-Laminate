@@ -44,19 +44,19 @@
 
     <div class="grid gap-3 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-4 sm:px-6">
         <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
-            <p class="text-xs text-gray-500 dark:text-gray-400">Target meter</p>
+            <p class="text-xs text-gray-500 dark:text-gray-400">Schedule Produksi</p>
             <p id="join-wip-summary-target" class="mt-1 text-lg font-semibold text-gray-800 dark:text-white/90">0 m</p>
         </div>
         <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
-            <p class="text-xs text-gray-500 dark:text-gray-400">Actual pemakaian</p>
+            <p class="text-xs text-gray-500 dark:text-gray-400">Pemakaian Aktual WIP</p>
             <p id="join-wip-summary-actual" class="mt-1 text-lg font-semibold text-gray-800 dark:text-white/90">0 m</p>
         </div>
         <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
-            <p class="text-xs text-gray-500 dark:text-gray-400">Total defect</p>
+            <p class="text-xs text-gray-500 dark:text-gray-400">Total NG</p>
             <p id="join-wip-summary-defect" class="mt-1 text-lg font-semibold text-gray-800 dark:text-white/90">0 m</p>
         </div>
         <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
-            <p class="text-xs text-gray-500 dark:text-gray-400">Hasil bagus</p>
+            <p class="text-xs text-gray-500 dark:text-gray-400">Hasil OK</p>
             <p id="join-wip-summary-good" class="mt-1 text-lg font-semibold text-gray-800 dark:text-white/90">0 m</p>
         </div>
     </div>
@@ -90,13 +90,12 @@
                         </th>
                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">FT</th>
                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Roll</th>
-                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Target
-                            Meter</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Schedule
+                        </th>
                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Actual</th>
-                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Defect</th>
-                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Bagus</th>
-                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Status /
-                            Aktual</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">NG</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">OK</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Status</th>
                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Stok WIP
                         </th>
                         <th
@@ -216,7 +215,7 @@
     class="join-wip-detail-modal fixed inset-0 z-[999999] hidden items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6"
     role="dialog" aria-modal="true" aria-labelledby="join-wip-history-title">
     <div
-        class="relative my-auto flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
+        class="relative my-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
         <header
             class="flex shrink-0 items-start justify-between gap-4 border-b border-gray-200 px-5 py-4 dark:border-gray-800 sm:px-6">
             <div>
@@ -228,7 +227,7 @@
                 class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-white"
                 aria-label="Tutup">✕</button>
         </header>
-        <div id="join-wip-history-content" class="min-h-0 flex-1 overflow-auto p-5 sm:p-6"></div>
+        <div id="join-wip-history-content" class="min-h-0 flex-1 overflow-auto p-3 sm:p-5"></div>
     </div>
 </div>
 

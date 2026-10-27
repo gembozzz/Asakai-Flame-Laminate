@@ -738,7 +738,7 @@
         <button type="button" class="nav-btn" id="deckPrev" aria-label="Slide sebelumnya">&#8249;</button>
         <div class="deck-tabs">
             <button type="button" class="deck-tab on" data-go="0"><span class="tab-fill"></span><span
-                    class="tab-text">Ringkasan</span></button>
+                    class="tab-text">Summary</span></button>
             <button type="button" class="deck-tab" data-go="1"><span class="tab-fill"></span><span
                     class="tab-text">Safety</span></button>
             <button type="button" class="deck-tab" data-go="2"><span class="tab-fill"></span><span
@@ -808,6 +808,7 @@ $dashboardConfig = [
 'quality' => $quality,
 'acc' => $acc,
 'accSummary' => $accSummary,
+'productionMonthlyInitial' => $productionMonthlyInitial,
 'today' => now('Asia/Jakarta')->toDateString(),
 'absentInit' => [
 'rows' => $absent->values(),

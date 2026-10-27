@@ -6,7 +6,7 @@ class SchProdTimeCalculator
 {
     /**
      * @param array<int, array{roll?: int|null, speed: int|float|string|null, meter?: int|float|string|null, preparation_menit?: int|string|null}> $items
-     * @return array{products: array<int, array{start_time: string|null, finish_time: string|null, time_status: string, process_minutes: int|null, preparation_minutes: int, duration_minutes: int|null, segments: array<int, array{seq: int, segment_type: string, start_time: string, finish_time: string, meter: float|null, roll: int|null}>}>, pauses: array<int, array{start_time: string, finish_time: string, label: string, class: string}>, finish_time: string|null, overtime: bool}
+     * @return array{products: array<int, array{start_time: string|null, finish_time: string|null, time_status: string, process_minutes: int|null, preparation_minutes: int, duration_minutes: int|null, segments: array<int, array{seq: int, segment_type: string, start_time: string, finish_time: string, meter: float|null, roll: int|null, preparation_minutes: int, process_minutes: int, duration_minutes: int}>}>, pauses: array<int, array{start_time: string, finish_time: string, label: string, class: string}>, finish_time: string|null, overtime: bool}
      */
     public function calculate(array $items): array
     {
@@ -51,55 +51,79 @@ class SchProdTimeCalculator
                 continue;
             }
 
-            $processDuration = $this->safeCeil((float) $meter / (float) $speed);
+            $meter = (int) round((float) $meter);
+            $processDuration = $this->safeCeil($meter / (float) $speed);
             $preparationDuration = is_numeric($item['preparation_menit'] ?? null)
                 ? max(0, (int) $item['preparation_menit'])
                 : 0;
-            $duration = $processDuration + $preparationDuration;
-            $remaining = $duration;
+            $preparationPlan = array_values(array_map(
+                static fn ($minutes): int => max(0, (int) $minutes),
+                $item['preparation_segments'] ?? [$preparationDuration],
+            ));
+            $totalPreparation = array_sum($preparationPlan);
+            $preparationRemaining = $totalPreparation;
+            $processRemaining = $processDuration;
+            $remaining = $preparationRemaining + $processRemaining;
             $rawSegments = [];
+            $windowIndex = 0;
+            $carriedPreparation = 0;
 
-            foreach ([
-                'preparation' => $preparationDuration,
-                'process' => $processDuration,
-            ] as $segmentType => $phaseDuration) {
-                $phaseRemaining = $phaseDuration;
-                while ($phaseRemaining > 0 && $cursor < $overtimeEnd) {
-                    $this->skipPauseAtCursor($cursor, $configuredPauses, $pauses);
-                    if ($cursor >= $overtimeEnd) {
-                        break;
-                    }
-
-                    $nextPause = $configuredPauses->first(
-                        fn (array $pause): bool => $pause['start_minute'] > $cursor,
-                    );
-                    $limit = min($nextPause['start_minute'] ?? $overtimeEnd, $overtimeEnd);
-                    $worked = min($phaseRemaining, $limit - $cursor);
-                    if ($worked <= 0) {
-                        break;
-                    }
-
-                    $lastSegmentIndex = array_key_last($rawSegments);
-                    if ($lastSegmentIndex !== null && $rawSegments[$lastSegmentIndex]['finish_minute'] === $cursor) {
-                        $rawSegments[$lastSegmentIndex]['finish_minute'] += $worked;
-                        $rawSegments[$lastSegmentIndex]['duration'] += $worked;
-                        if ($segmentType === 'process') {
-                            $rawSegments[$lastSegmentIndex]['process_minutes'] += $worked;
-                        }
-                    } else {
-                        $rawSegments[] = [
-                            'start_minute' => $cursor,
-                            'finish_minute' => $cursor + $worked,
-                            'duration' => $worked,
-                            'process_minutes' => $segmentType === 'process' ? $worked : 0,
-                        ];
-                    }
-                    $cursor += $worked;
-                    $phaseRemaining -= $worked;
-                    $remaining -= $worked;
+            while (($preparationRemaining > 0 || $processRemaining > 0) && $cursor < $overtimeEnd) {
+                $beforePause = $cursor;
+                $this->skipPauseAtCursor($cursor, $configuredPauses, $pauses);
+                if ($cursor > $beforePause) {
+                    $windowIndex++;
                 }
+                if ($cursor >= $overtimeEnd) {
+                    break;
+                }
+
+                $nextPause = $configuredPauses->first(
+                    fn (array $pause): bool => $pause['start_minute'] > $cursor,
+                );
+                $plannedPreparation = $preparationPlan[$windowIndex] ?? 0;
+                $preparationPlan[$windowIndex] = 0;
+                if ($nextPause !== null && $nextPause['start_minute'] - $cursor >= 1
+                    && $nextPause['start_minute'] - $cursor <= 3) {
+                    $pauses[] = $this->pauseResult($nextPause);
+                    $carriedPreparation += $plannedPreparation;
+                    $cursor = $nextPause['end_minute'];
+                    $beforePause = $cursor;
+                    $this->skipPauseAtCursor($cursor, $configuredPauses, $pauses);
+                    $windowIndex++;
+                    continue;
+                }
+
+                $limit = min($nextPause['start_minute'] ?? $overtimeEnd, $overtimeEnd);
+                $available = $limit - $cursor;
+                $preparationToSchedule = $carriedPreparation + $plannedPreparation;
+                $workedPreparation = min($preparationToSchedule, $available);
+                $carriedPreparation = $preparationToSchedule - $workedPreparation;
+                $workedProcess = min($processRemaining, $available - $workedPreparation);
+                $worked = $workedPreparation + $workedProcess;
+
+                if ($worked === 0) {
+                    if ($nextPause !== null) {
+                        $cursor = $nextPause['start_minute'];
+                        continue;
+                    }
+                    break;
+                }
+
+                $rawSegments[] = [
+                    'start_minute' => $cursor,
+                    'finish_minute' => $cursor + $worked,
+                    'duration' => $worked,
+                    'preparation_minutes' => $workedPreparation,
+                    'process_minutes' => $workedProcess,
+                ];
+                $cursor += $worked;
+                $preparationRemaining -= $workedPreparation;
+                $processRemaining -= $workedProcess;
+                $remaining = $preparationRemaining + $processRemaining;
             }
 
+            $duration = $processDuration + $totalPreparation;
             $segments = $this->allocateSegments($rawSegments, $processDuration, $item);
             if ($remaining > 0) {
                 $blockedStatus = 'needs_reschedule';
@@ -113,7 +137,7 @@ class SchProdTimeCalculator
                     : $this->formatTime($rawSegments[array_key_last($rawSegments)]['finish_minute']),
                 'time_status' => $remaining > 0 ? 'needs_reschedule' : 'scheduled',
                 'process_minutes' => $processDuration,
-                'preparation_minutes' => $preparationDuration,
+                'preparation_minutes' => $totalPreparation,
                 'duration_minutes' => $duration,
                 'segments' => $segments,
             ];
@@ -140,7 +164,7 @@ class SchProdTimeCalculator
         }
 
         $rollTotal = is_numeric($item['roll'] ?? null) ? (int) $item['roll'] : null;
-        $meterTotal = is_numeric($item['meter'] ?? null) ? (float) $item['meter'] : null;
+        $meterTotal = is_numeric($item['meter'] ?? null) ? (int) round((float) $item['meter']) : null;
         $remainingRoll = $rollTotal;
         $remainingMeter = $meterTotal;
         $segments = [];
@@ -169,10 +193,10 @@ class SchProdTimeCalculator
                         ? $remainingMeter
                         : min(
                             max($remainingMeter, 0),
-                            round(($segment['process_minutes'] / $totalProcessDuration) * $meterTotal, 2),
+                            (int) round(($segment['process_minutes'] / $totalProcessDuration) * $meterTotal),
                         )));
             if ($meter !== null) {
-                $remainingMeter = round($remainingMeter - $meter, 2);
+                $remainingMeter -= $meter;
             }
             if ($roll !== null) {
                 $remainingRoll -= $roll;
@@ -184,6 +208,9 @@ class SchProdTimeCalculator
                 'finish_time' => $this->formatTime($segment['finish_minute']),
                 'meter' => $meter,
                 'roll' => $roll,
+                'preparation_minutes' => $segment['preparation_minutes'],
+                'process_minutes' => $segment['process_minutes'],
+                'duration_minutes' => $segment['duration'],
             ];
         }
 

@@ -57,7 +57,7 @@
                     d F Y') }} · {{ $header->shift }}</h3>
                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $header->prod_id }} · Revisi {{
                     $header->revisi }} · {{ $header->products->count() }} produk · Total {{
-                    number_format((float) $header->displayRows->where('row_type', 'product')->sum('meter'), 2, ',', '.') }} m · {{
+                    number_format((float) $header->displayRows->where('row_type', 'product')->sum('meter'), 0, ',', '.') }} m · {{
                     (int) $header->displayRows->where('row_type', 'product')->sum('roll') }} roll</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -99,7 +99,7 @@
                 @can('sch-prod.delete')
                 <form method="POST" action="{{ route('sch-prod.schedule.destroy', $header->prod_id) }}"
                     data-confirm-title="Hapus seluruh schedule?"
-                    data-confirm-text="Schedule {{ $header->prod_id }} akan dihapus. Baris yang sudah memiliki aktivitas Join WIP tidak dapat dihapus."
+                    data-confirm-text="Schedule {{ $header->prod_id }} akan dihapus. Batalkan aktivitas Join WIP dan scan Join Fabric terlebih dahulu."
                     data-confirm-button-text="Ya, hapus schedule">
                     @csrf
                     @method('DELETE')
@@ -234,7 +234,7 @@
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
                                                 $item->tricot }}</td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
-                                                $item->meter }}</td>
+                                                number_format((float) $item->meter, 0, ',', '.') }}</td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
                                                 $item->roll }}</td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{

@@ -205,7 +205,8 @@ class SchJoinWipController extends Controller
             'roll' => $row->roll,
             'meter' => $row->meter,
             'actual_meter' => $row->actual_meter,
-            'status' => $row->scheduleStatus(),
+            'status' => $row->actualMeterDisplay(),
+            'actual_roll' => $row->actual_roll,
             'stock' => $stockIndicators[$row->id] ?? null,
             'production_url' => route('sch-prod.edit', $row->sch_prod_id),
         ];

@@ -22,6 +22,7 @@ export default defineConfig({
                 'resources/js/warehouse-wip.js',
                 'resources/js/warehouse-wip-summary.js',
                 'resources/js/join-wip.js',
+                'resources/js/join-fabric.js',
             ],
             refresh: true,
         }),

@@ -6,6 +6,8 @@ use App\Models\SchProd;
 use App\Models\SchProdHeader;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 
 class SchProdDisplayService
 {
@@ -20,6 +22,8 @@ class SchProdDisplayService
     {
         $events = [];
         $pauseKeys = [];
+        $fabricActuals = $this->fabricActuals($items);
+        $displayedProductUids = [];
 
         foreach (config('sch_prod.pauses', []) as $pause) {
             if (! ($pause['always'] ?? false)) {
@@ -51,6 +55,23 @@ class SchProdDisplayService
                 continue;
             }
 
+            $uid = (string) ($item->product_uid ?? '');
+            $hasUidActuals = $uid !== '' && $fabricActuals?->has($uid);
+            $isRepeatedUid = $uid !== '' && isset($displayedProductUids[$uid]);
+            if ($uid !== '') {
+                $displayedProductUids[$uid] = true;
+            }
+            $actualMeter = $hasUidActuals
+                ? (float) ($fabricActuals->get($uid)['actual_meter'] ?? 0)
+                : $item->fabric_actual_meter;
+            $actualRoll = $hasUidActuals
+                ? (int) ($fabricActuals->get($uid)['actual_roll'] ?? 0)
+                : $item->fabric_actual_roll;
+            if ($isRepeatedUid) {
+                $actualMeter = null;
+                $actualRoll = null;
+            }
+
             $segments = $item->segments->isNotEmpty()
                 ? $this->mergeContiguousSegments($item->segments->map(fn ($segment): array => [
                     'start_time' => substr((string) $segment->start_time, 0, 5),
@@ -66,10 +87,14 @@ class SchProdDisplayService
                 $row->setAttribute('finish_time', $segment['finish_time']);
                 $row->setAttribute('meter', $segment['meter']);
                 $row->setAttribute('roll', $segment['roll']);
+                $row->setAttribute('actual_meter', $actualMeter);
+                $row->setAttribute('actual_roll', $actualRoll);
                 $row->setAttribute('display_continuation', $index > 0);
                 if ($index > 0) {
                     $row->setAttribute('actual_meter', null);
                     $row->setAttribute('actual_roll', null);
+                    $row->setAttribute('fabric_actual_roll', null);
+                    $row->setAttribute('fabric_actual_meter', null);
                     $row->setRelation('joinWip', null);
                 }
                 $events[] = [
@@ -81,7 +106,8 @@ class SchProdDisplayService
 
             if ($segments === []) {
                 $row = clone $item;
-                $row->setAttribute('actual_meter', $item->actual_meter);
+                $row->setAttribute('actual_meter', $actualMeter);
+                $row->setAttribute('actual_roll', $actualRoll);
                 $events[] = ['minute' => PHP_INT_MAX, 'priority' => 1, 'row' => $row];
             }
         }
@@ -94,6 +120,31 @@ class SchProdDisplayService
 
                 return $event['row'];
             });
+    }
+
+    private function fabricActuals(EloquentCollection $items): ?Collection
+    {
+        if (! Schema::hasTable('join_fabric_scans') || ! Schema::hasColumn('join_fabric_scans', 'product_uid')) {
+            return null;
+        }
+
+        $uids = $items->pluck('product_uid')->filter()->unique()->values();
+        if ($uids->isEmpty()) {
+            return collect();
+        }
+
+        return DB::table('join_fabric_scans')
+            ->whereIn('product_uid', $uids)
+            ->select('product_uid')
+            ->selectRaw('SUM(CASE WHEN canceled_at IS NULL THEN 1 ELSE 0 END) as actual_roll')
+            ->selectRaw('COALESCE(SUM(CASE WHEN canceled_at IS NULL THEN qty_fabric ELSE 0 END), 0) as actual_meter')
+            ->groupBy('product_uid')
+            ->get()
+            ->keyBy('product_uid')
+            ->map(fn (object $row): array => [
+                'actual_roll' => (int) $row->actual_roll,
+                'actual_meter' => (float) $row->actual_meter,
+            ]);
     }
 
     private function splitLegacyProduct(SchProd $item, array &$pauseKeys, array &$events): array

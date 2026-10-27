@@ -103,6 +103,10 @@ class SchJoinWipPresentationService
         $combined->setAttribute('finish_time', $this->maxTime($rows->pluck('finish_time')));
         $combined->setAttribute('presentation_source_count', $rows->count());
         $combined->setAttribute('presentation_source_ids', $rows->pluck('id')->all());
+        $combined->setAttribute(
+            'presentation_product_uids',
+            $rows->pluck('product_uid')->filter()->unique()->values()->all(),
+        );
         $combined->setAttribute('presentation_source_details', $rows->map(
             fn (SchJoinWip $row): array => [
                 'id_barang' => $row->productionRow?->id_barang,

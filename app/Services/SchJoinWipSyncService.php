@@ -49,13 +49,13 @@ class SchJoinWipSyncService
         if (! $joinWip) {
             SchJoinWip::query()->create([
                 'sch_prod_id' => $productionRow->id,
+                'product_uid' => $productionRow->product_uid,
                 ...$attributes,
             ]);
 
             return 'created';
         }
 
-        $this->assertSpecificationsMayChange($joinWip, $attributes);
         $joinWip->fill($attributes);
         if (! $joinWip->isDirty()) {
             return 'skipped';
@@ -76,12 +76,6 @@ class SchJoinWipSyncService
         $joinWip = SchJoinWip::query()->where('sch_prod_id', $productionRow->id)->first();
         if (! $joinWip) {
             return 'created';
-        }
-
-        try {
-            $this->assertSpecificationsMayChange($joinWip, $this->desiredAttributes($productionRow, $wipCode));
-        } catch (ValidationException) {
-            return 'skipped';
         }
 
         $joinWip->fill($this->desiredAttributes($productionRow, $wipCode));
@@ -109,6 +103,15 @@ class SchJoinWipSyncService
             return true;
         }
 
+        if ($joinWip->product_uid) {
+            foreach (['join_wip_entries', 'join_wip_activities', 'join_wip_scans', 'join_fabric_activities', 'join_fabric_scans'] as $table) {
+                if (Schema::hasTable($table) && Schema::hasColumn($table, 'product_uid')
+                    && DB::table($table)->where('product_uid', $joinWip->product_uid)->exists()) {
+                    return true;
+                }
+            }
+        }
+
         foreach (['join_wip_entries', 'join_wip_activities', 'join_wip_scans', 'join_fabric_activities', 'join_fabric_scans'] as $table) {
             if (! Schema::hasTable($table)) {
                 continue;
@@ -123,22 +126,6 @@ class SchJoinWipSyncService
         }
 
         return false;
-    }
-
-    public function assertRevisionUnchanged(SchJoinWip $joinWip, string $wipCode): void
-    {
-        if (! $this->hasActivity($joinWip)) {
-            return;
-        }
-
-        $attributes = ['wip_code' => trim($wipCode), ...$this->specificationFor(trim($wipCode))];
-        foreach (['wip_code', ...self::SPECIFICATION_FIELDS] as $field) {
-            if ($this->normalized($joinWip->{$field}) !== $this->normalized($attributes[$field] ?? null)) {
-                throw ValidationException::withMessages([
-                    'items' => 'WIP Code dan spesifikasi tidak dapat diubah karena Schedule Join WIP sudah memiliki aktivitas.',
-                ]);
-            }
-        }
     }
 
     private function specificationFor(string $wipCode): array
@@ -195,6 +182,7 @@ class SchJoinWipSyncService
     private function desiredAttributes(SchProd $productionRow, string $wipCode): array
     {
         return [
+            'product_uid' => $productionRow->product_uid,
             'tanggal' => $productionRow->header->schedule_date->toDateString(),
             'no_urut' => $productionRow->no_urut,
             'wip_code' => $wipCode,
@@ -209,21 +197,6 @@ class SchJoinWipSyncService
         ];
     }
 
-    private function assertSpecificationsMayChange(SchJoinWip $joinWip, array $attributes): void
-    {
-        if (! $this->hasActivity($joinWip)) {
-            return;
-        }
-
-        foreach (['wip_code', ...self::SPECIFICATION_FIELDS] as $field) {
-            if ($this->normalized($joinWip->{$field}) !== $this->normalized($attributes[$field] ?? null)) {
-                throw ValidationException::withMessages([
-                    'items' => 'WIP Code dan spesifikasi tidak dapat diubah karena Schedule Join WIP sudah memiliki aktivitas.',
-                ]);
-            }
-        }
-    }
-
     private function assertNoActivity(SchJoinWip $joinWip): void
     {
         if ($this->hasActivity($joinWip)) {
@@ -233,8 +206,4 @@ class SchJoinWipSyncService
         }
     }
 
-    private function normalized(mixed $value): string
-    {
-        return mb_strtolower(trim((string) $value));
-    }
 }

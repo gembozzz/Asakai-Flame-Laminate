@@ -74,6 +74,7 @@ class SchJoinWipScheduleTest extends TestCase
         Schema::create('sch_prods', function (Blueprint $table): void {
             $table->id();
             $table->string('schprod_id');
+            $table->uuid('product_uid')->nullable()->index();
             $table->unsignedInteger('no_urut')->nullable();
             $table->string('row_type', 16)->default('product');
             $table->string('break_label', 32)->nullable();
@@ -102,6 +103,8 @@ class SchJoinWipScheduleTest extends TestCase
             $table->unsignedInteger('roll')->nullable();
             $table->double('actual_meter')->default(0);
             $table->unsignedInteger('actual_roll')->default(0);
+            $table->unsignedInteger('fabric_actual_roll')->default(0);
+            $table->double('fabric_actual_meter')->default(0);
             $table->text('remark')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
             $table->timestamps();
@@ -118,13 +121,30 @@ class SchJoinWipScheduleTest extends TestCase
             $table->time('finish_time');
             $table->decimal('meter', 10, 2)->nullable();
             $table->unsignedInteger('roll')->nullable();
+            $table->unsignedSmallInteger('preparation_minutes')->default(0);
+            $table->unsignedSmallInteger('process_minutes')->default(0);
+            $table->unsignedSmallInteger('duration_minutes')->default(0);
             $table->timestamps();
             $table->unique(['sch_prod_id', 'seq']);
+        });
+
+        Schema::create('join_fabric_scans', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('sch_prod_id');
+            $table->uuid('product_uid')->nullable()->index();
+            $table->json('product_snapshot')->nullable();
+            $table->string('id_barang')->nullable();
+            $table->decimal('qty_fabric', 10, 2);
+            $table->unsignedSmallInteger('slot_no')->nullable();
+            $table->timestamp('scanned_at')->nullable();
+            $table->timestamp('canceled_at')->nullable();
+            $table->timestamps();
         });
 
         Schema::create('sch_join_wips', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('sch_prod_id')->unique();
+            $table->uuid('product_uid')->nullable()->index();
             $table->date('tanggal');
             $table->unsignedInteger('no_urut');
             $table->string('wip_code');
@@ -146,6 +166,29 @@ class SchJoinWipScheduleTest extends TestCase
             $table->string('shift')->nullable();
             $table->text('keterangan')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('join_wip_entries', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('sch_join_wip_id');
+            $table->uuid('product_uid')->nullable()->index();
+            $table->json('product_snapshot')->nullable();
+            $table->string('wip_code');
+            $table->decimal('actual_meter', 10, 2);
+            $table->decimal('good_meter', 10, 2);
+            $table->decimal('stock_shortage', 10, 2)->default(0);
+            $table->timestamp('canceled_at')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('sch_prod_product_audits', function (Blueprint $table): void {
+            $table->id();
+            $table->uuid('product_uid')->index();
+            $table->string('prod_id');
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->json('old_values');
+            $table->json('new_values');
             $table->timestamps();
         });
 
@@ -182,7 +225,10 @@ class SchJoinWipScheduleTest extends TestCase
     protected function tearDown(): void
     {
         Schema::dropIfExists('warehouse_wips');
+        Schema::dropIfExists('sch_prod_product_audits');
+        Schema::dropIfExists('join_wip_entries');
         Schema::dropIfExists('sch_prod_segments');
+        Schema::dropIfExists('join_fabric_scans');
         Schema::dropIfExists('sch_wips');
         Schema::dropIfExists('sch_wip_headers');
         Schema::dropIfExists('sch_join_wips');
@@ -213,7 +259,8 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertSame('WIP-001', $joinWip->wip_code);
         $this->assertSame('1450', $joinWip->width);
         $this->assertSame('3.2', $joinWip->thickness);
-        $this->assertEqualsWithDelta(123.5, $joinWip->meter, 0.000001);
+        $this->assertEqualsWithDelta(124, $joinWip->meter, 0.000001);
+        $this->assertSame(124, (int) $production->meter);
         $this->assertSame(2, $joinWip->roll);
     }
 
@@ -384,7 +431,188 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertEqualsWithDelta(180.0, SchJoinWip::query()->orderByDesc('id')->firstOrFail()->meter, 0.000001);
     }
 
-    public function test_join_wip_activity_blocks_changing_wip_spec_and_deleting_production_row(): void
+    public function test_revision_keeps_fabric_actuals_visible_on_latest_production_schedule(): void
+    {
+        $this->createItemMaster();
+        $service = app(SchProdScheduleService::class);
+        $first = $service->create($this->scheduleData(), null);
+        $product = $first->products->firstOrFail();
+        DB::table('join_fabric_scans')->insert([
+            'sch_prod_id' => $product->id,
+            'product_uid' => $product->product_uid,
+            'product_snapshot' => json_encode(['id_barang' => '101', 'fabric_code' => 'FABRIC-CODE-1']),
+            'id_barang' => '101',
+            'qty_fabric' => 28,
+            'slot_no' => 1,
+            'scanned_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $revisionData = $this->scheduleData(meter: 150);
+        $revisionData['items'][0]['product_uid'] = $product->product_uid;
+        $revision = $service->revise($first, $revisionData, null);
+        $revision->load(['items.segments']);
+
+        $displayRow = app(SchProdDisplayService::class)
+            ->prepare(collect([$revision]))
+            ->first()
+            ->displayRows
+            ->firstWhere('row_type', 'product');
+
+        $this->assertSame($product->product_uid, $revision->products->firstOrFail()->product_uid);
+        $this->assertEqualsWithDelta(28.0, (float) $displayRow->actual_meter, 0.001);
+        $this->assertSame(1, (int) $displayRow->actual_roll);
+    }
+
+    public function test_join_wip_entry_history_and_actual_progress_follow_product_uid_after_revision(): void
+    {
+        $this->createItemMaster();
+        $service = app(SchProdScheduleService::class);
+        $first = $service->create($this->scheduleData(), null);
+        $product = $first->products->firstOrFail();
+        $joinWip = SchJoinWip::query()->where('sch_prod_id', $product->id)->firstOrFail();
+        DB::table('join_wip_entries')->insert([
+            'sch_join_wip_id' => $joinWip->id,
+            'product_uid' => $product->product_uid,
+            'product_snapshot' => json_encode([
+                'id_barang' => '101',
+                'wip_code' => 'WIP-001',
+                'foam_code' => 'ABC12314503.2',
+            ]),
+            'wip_code' => 'WIP-001',
+            'actual_meter' => 28,
+            'good_meter' => 28,
+            'stock_shortage' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $revisionData = $this->scheduleData(meter: 150);
+        $revisionData['items'][0]['product_uid'] = $product->product_uid;
+        $revision = $service->revise($first, $revisionData, null);
+        $currentWips = SchJoinWip::query()
+            ->with('productionRow.header')
+            ->whereHas('productionRow', fn ($query) => $query->where('schprod_id', $revision->prod_id))
+            ->get();
+        $presented = app(SchJoinWipPresentationService::class)->aggregate($currentWips);
+        app(SchJoinWipStockAvailabilityService::class)->calculate($presented);
+
+        $this->assertSame($product->product_uid, $revision->products->firstOrFail()->product_uid);
+        $this->assertSame($product->product_uid, $currentWips->firstOrFail()->product_uid);
+        $this->assertEqualsWithDelta(28.0, (float) $presented->firstOrFail()->actual_meter, 0.001);
+        $this->assertSame(1, app(\App\Services\SchProdHistoryService::class)->summary($product)['history_count']);
+    }
+
+    public function test_schedule_meter_is_independent_of_join_wip_actual_while_roll_respects_scans(): void
+    {
+        $this->createItemMaster();
+        $service = app(SchProdScheduleService::class);
+        $header = $service->create($this->scheduleData(), null);
+        $product = $header->products->firstOrFail();
+        SchJoinWip::query()->where('sch_prod_id', $product->id)->update([
+            'actual_meter' => 20,
+            'actual_roll' => 2,
+        ]);
+        $revisionData = $this->scheduleData(meter: 19);
+        $revisionData['items'][0]['product_uid'] = $product->product_uid;
+        $revisionData['items'][0]['roll'] = 2;
+        $revisionData['items'][0]['total_roll'] = 2;
+
+        $revision = $service->revise($header, $revisionData, null);
+        $revisedProduct = $revision->products->firstOrFail();
+        $this->assertSame(19.0, (float) $revisedProduct->meter);
+        $this->assertSame(20.0, (float) $product->fresh()->joinWip->actual_meter);
+
+        $revisionData = $this->scheduleData(meter: 19);
+        $revisionData['items'][0]['product_uid'] = $product->product_uid;
+        $revisionData['items'][0]['roll'] = 1;
+        $revisionData['items'][0]['total_roll'] = 1;
+        try {
+            $service->revise($revision, $revisionData, null);
+            $this->fail('A historical product must not be revised below its recorded roll count.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('items.0.total_roll', $exception->errors());
+        }
+
+        $revisionData['items'][0]['roll'] = 2;
+        $revisionData['items'][0]['total_roll'] = 2;
+        $revision = $service->revise($revision, $revisionData, null);
+
+        $this->assertSame($product->product_uid, $revision->products->firstOrFail()->product_uid);
+        $this->assertSame(2, $revision->products->firstOrFail()->roll);
+    }
+
+    public function test_revision_can_reorder_historical_items_and_edit_items_without_history(): void
+    {
+        $this->createItemMaster();
+        $data = $this->scheduleData();
+        $data['items'][] = [
+            'id_barang' => 102,
+            'wip_code' => 'WIP-002',
+            'meter' => 100,
+            'qty_roll' => 100,
+            'speed' => 35,
+        ];
+        $data['items'][] = [
+            'id_barang' => 103,
+            'wip_code' => 'WIP-003',
+            'meter' => 90,
+            'qty_roll' => 90,
+            'speed' => 35,
+        ];
+        $service = app(SchProdScheduleService::class);
+        $header = $service->create($data, null);
+        $sourceProducts = $header->products->keyBy('id_barang');
+        $historical = $sourceProducts->get('101');
+        SchJoinWip::query()->where('sch_prod_id', $historical->id)->update([
+            'actual_meter' => 20,
+            'actual_roll' => 1,
+        ]);
+
+        $revisionData = [
+            'schedule_date' => $header->schedule_date->toDateString(),
+            'shift' => $header->shift,
+            'items' => [
+                [
+                    'id_barang' => '102',
+                    'product_uid' => $sourceProducts->get('102')->product_uid,
+                    'wip_code' => 'WIP-UPDATED',
+                    'meter' => 125,
+                    'roll' => 2,
+                    'qty_roll' => 100,
+                    'speed' => 35,
+                ],
+                [
+                    'id_barang' => '101',
+                    'product_uid' => $historical->product_uid,
+                    'wip_code' => 'WIP-001',
+                    'meter' => 150,
+                    'roll' => 2,
+                    'qty_roll' => 100,
+                    'speed' => 35,
+                    'remark' => 'Updated without losing history',
+                ],
+                [
+                    'id_barang' => '104',
+                    'wip_code' => 'WIP-004',
+                    'meter' => 80,
+                    'roll' => 1,
+                    'qty_roll' => 80,
+                    'speed' => 35,
+                ],
+            ],
+        ];
+        $revision = $service->revise($header, $revisionData, null);
+        $revisedProducts = $revision->products;
+
+        $this->assertSame(['102', '101', '104'], $revisedProducts->pluck('id_barang')->all());
+        $this->assertSame($historical->product_uid, $revisedProducts[1]->product_uid);
+        $this->assertSame(125.0, (float) $revisedProducts[0]->meter);
+        $this->assertSame('WIP-UPDATED', $revisedProducts[0]->wip_code);
+        $this->assertSame('Updated without losing history', $revisedProducts[1]->remark);
+        $this->assertSame(0, SchProd::query()->where('schprod_id', $revision->prod_id)->where('id_barang', '103')->count());
+    }
+
+    public function test_join_wip_activity_allows_confirmed_spec_changes_but_blocks_item_deletion(): void
     {
         $this->createItemMaster();
         $service = app(SchProdScheduleService::class);
@@ -393,35 +621,49 @@ class SchJoinWipScheduleTest extends TestCase
         SchJoinWip::query()->where('sch_prod_id', $row->id)->update(['actual_meter' => 10]);
 
         $changed = $this->scheduleData();
+        $changed['items'][0]['product_uid'] = $row->product_uid;
+        $changed['items'][0]['id_barang'] = '102';
         $changed['items'][0]['wip_code'] = 'WIP-CHANGED';
         try {
             $service->revise($header, $changed, null);
-            $this->fail('A schedule with Join WIP activity must not change its WIP specification.');
+            $this->fail('A schedule with Join WIP activity must require confirmation before changing its WIP specification.');
         } catch (ValidationException $exception) {
-            $this->assertArrayHasKey('items', $exception->errors());
+            $this->assertArrayHasKey('items.0.confirm_history_change', $exception->errors());
         }
 
+        $changed['items'][0]['confirm_history_change'] = true;
+        $revision = $service->revise($header, $changed, null);
+        $this->assertSame($row->product_uid, $revision->products->firstOrFail()->product_uid);
+        $this->assertSame('102', $revision->products->firstOrFail()->id_barang);
+        $this->assertDatabaseHas('sch_prod_product_audits', [
+            'product_uid' => $row->product_uid,
+            'prod_id' => $revision->prod_id,
+        ]);
+
         try {
-            $service->deleteRow($row);
+            $service->deleteRow($revision->products->firstOrFail());
             $this->fail('A production row with Join WIP activity must not be deleted.');
         } catch (ValidationException $exception) {
-            $this->assertStringContainsString('Hapus aktivitas Join WIP', $exception->errors()['items'][0]);
+            $this->assertStringContainsString('Item ID 102 sudah punya riwayat', $exception->errors()['items'][0]);
         }
     }
 
-    public function test_join_wip_activity_blocks_specification_changes(): void
+    public function test_join_wip_activity_rejects_snapshot_changes_without_confirmation(): void
     {
         $this->createItemMaster();
         $service = app(SchProdScheduleService::class);
         $header = $service->create($this->scheduleData(), null);
         SchJoinWip::query()->firstOrFail()->update(['actual_meter' => 1]);
         ItemMaster::query()->where('id_barang', 101)->update(['foam_code' => 'ABC12316004.0']);
+        $changed = $this->scheduleData();
+        $changed['items'][0]['product_uid'] = SchProd::query()->firstOrFail()->product_uid;
+        $changed['items'][0]['foam_code'] = 'ABC12316004.0';
 
         try {
-            $service->revise($header, $this->scheduleData(), null);
-            $this->fail('A WIP specification with activity must not be changed.');
+            $service->revise($header, $changed, null);
+            $this->fail('A WIP specification with activity must require confirmation before it is changed.');
         } catch (ValidationException $exception) {
-            $this->assertArrayHasKey('items', $exception->errors());
+            $this->assertArrayHasKey('items.0.confirm_history_change', $exception->errors());
         }
     }
 
@@ -499,6 +741,35 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertSame(20, $displayRows->sum('roll'));
     }
 
+    public function test_preparation_on_a_continuation_is_stored_and_included_in_duration(): void
+    {
+        $this->createItemMaster();
+        $data = $this->scheduleData(meter: 85);
+        $data['items'][0]['qty_roll'] = 1;
+        $data['items'][0]['speed'] = 1;
+        $data['items'][0]['preparation_menit'] = 0;
+        $data['items'][1] = [
+            'id_barang' => 101,
+            'meter' => 100,
+            'qty_roll' => 10,
+            'speed' => 10,
+            'roll' => 10,
+            'preparation_menit' => 5,
+            'preparation_segments' => [0, 5],
+        ];
+
+        $header = app(SchProdScheduleService::class)->create($data, null);
+        $item = $header->products()->orderBy('no_urut')->get()[1];
+        $segments = $item->segments;
+
+        $this->assertSame('08:55', substr((string) $item->start_time, 0, 5));
+        $this->assertSame('10:30', substr((string) $item->finish_time, 0, 5));
+        $this->assertSame(5, $item->preparation_menit);
+        $this->assertSame([0, 5], $segments->pluck('preparation_minutes')->all());
+        $this->assertSame([10, 0], $segments->pluck('process_minutes')->all());
+        $this->assertSame([10, 5], $segments->pluck('duration_minutes')->all());
+    }
+
     public function test_schedule_times_flag_rows_that_do_not_fit_before_overtime_end(): void
     {
         $this->createItemMaster();
@@ -520,6 +791,37 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertSame('needs_reschedule', $items[0]->time_status);
         $this->assertNull($items[1]->start_time);
         $this->assertSame('needs_reschedule', $items[1]->time_status);
+    }
+
+    public function test_schedule_display_uses_fabric_actuals_in_existing_actual_columns(): void
+    {
+        $this->createItemMaster();
+        $header = app(SchProdScheduleService::class)->create($this->scheduleData(), null);
+        $product = $header->products()->firstOrFail();
+        $product->forceFill([
+            'actual_meter' => 0,
+            'actual_roll' => 0,
+            'fabric_actual_meter' => 55.5,
+            'fabric_actual_roll' => 1,
+        ])->save();
+        $header->unsetRelation('items')->load(['items.joinWip', 'items.segments']);
+
+        $displayRow = app(SchProdDisplayService::class)
+            ->prepare(collect([$header]))
+            ->first()
+            ->displayRows
+            ->firstWhere('id', $product->id);
+
+        $this->assertSame(55.5, (float) $displayRow->actual_meter);
+        $this->assertSame(1, (int) $displayRow->actual_roll);
+        $this->assertSame(0.0, (float) $product->fresh()->actual_meter);
+        $this->assertSame(0, (int) $product->fresh()->actual_roll);
+
+        $productionTemplate = file_get_contents(resource_path('views/sch-prod/index.blade.php'));
+        $this->assertNotFalse($productionTemplate);
+        $this->assertStringNotContainsString('>Aktual Kain</th>', $productionTemplate);
+        $this->assertStringContainsString('>Act Mtr</th>', $productionTemplate);
+        $this->assertStringContainsString('>Act R</th>', $productionTemplate);
     }
 
     public function test_break_split_segments_keep_parent_totals_and_do_not_duplicate_schedule_totals(): void
@@ -616,15 +918,17 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertStringContainsString('data-field="preparation_menit"', $form);
         $this->assertStringContainsString('data-field="process_minutes"', $form);
         $this->assertStringContainsString('data-field="duration_minutes"', $form);
-        $this->assertStringContainsString('ceil(Meter ÷ Speed (m/menit)) + Preparation (menit)', $form);
+        $this->assertStringContainsString('Durasi = ceil(Meter ÷ Speed (m/menit)) + Preparation', $form);
         $this->assertStringNotContainsString('Persiapan ·', $form);
         $this->assertStringNotContainsString('_schProdPreparationRows', $form);
         $this->assertStringContainsString('continuationRows.slice(continuationCount).forEach', $form);
         $this->assertStringContainsString('activeRows.reduce', $form);
-        $this->assertStringContainsString('row.dataset.totalMeter = item.total_meter ?? item.meter', $form);
+        $this->assertStringContainsString('const initialMeter = item.total_meter ?? item.meter', $form);
         $this->assertStringContainsString('items[${index}][total_meter]', $form);
         $this->assertStringContainsString('items[${index}][product_group]', $form);
         $this->assertStringContainsString('function commitTotalInput(input)', $form);
+        $this->assertStringContainsString('data-field="meter" type="number" min="0" step="1"', $form);
+        $this->assertStringContainsString('finishInput.value = firstSegment?.finish_time || result?.finish_time ||', $form);
         $this->assertStringContainsString("addEventListener('change'", $form);
         $this->assertStringContainsString("activeInput.dataset.pendingTotal === 'true'", $form);
         $breakLabelPosition = strpos($scheduleList, '<td class="px-3 py-1 text-xs font-medium {{ $pauseClass }}">{{ $item->break_label }}</td>');
@@ -683,7 +987,7 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertSame(12, $prepared['preparation_minutes']);
         $this->assertSame(27, $prepared['duration_minutes']);
         $this->assertSame([
-            ['process', '07:30', '07:57', 500.0, 20],
+            ['process', '07:30', '07:57', 500, 20],
         ], array_map(
             fn (array $segment): array => [
                 $segment['segment_type'],
@@ -700,7 +1004,7 @@ class SchJoinWipScheduleTest extends TestCase
         ])['products'][0];
         $this->assertSame([
             ['process', '07:30', '10:00', 0, 0],
-            ['process', '10:25', '11:25', 30.0, 30],
+            ['process', '10:25', '11:25', 30, 30],
         ], array_map(
             fn (array $segment): array => [
                 $segment['segment_type'],
@@ -752,6 +1056,26 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertSame('10:25', $short['products'][1]['start_time']);
         $this->assertCount(1, $short['products'][0]['segments']);
 
+        foreach ([1, 2, 3] as $minutesBeforePause) {
+            $roundedShortGap = $calculator->calculate([
+                ['roll' => 150 - $minutesBeforePause, 'speed' => 1, 'meter' => 150 - $minutesBeforePause, 'qty_roll' => 1],
+                ['roll' => 1, 'speed' => 1, 'meter' => 1, 'qty_roll' => 1],
+            ]);
+            $this->assertSame('10:25', $roundedShortGap['products'][1]['start_time']);
+            $this->assertSame('10:26', $roundedShortGap['products'][1]['finish_time']);
+            $this->assertSame([['10:25', '10:26']], array_map(
+                fn (array $segment): array => [$segment['start_time'], $segment['finish_time']],
+                $roundedShortGap['products'][1]['segments'],
+            ));
+        }
+
+        $fourMinutesBeforePause = $calculator->calculate([
+            ['roll' => 146, 'speed' => 1, 'meter' => 146, 'qty_roll' => 1],
+            ['roll' => 1, 'speed' => 1, 'meter' => 1, 'qty_roll' => 1],
+        ]);
+        $this->assertSame('09:56', $fourMinutesBeforePause['products'][1]['start_time']);
+        $this->assertSame('09:57', $fourMinutesBeforePause['products'][1]['finish_time']);
+
         $noPause = $calculator->calculate([
             ['roll' => 30, 'speed' => 1, 'meter' => 30, 'qty_roll' => 1],
         ]);
@@ -777,7 +1101,7 @@ class SchJoinWipScheduleTest extends TestCase
         $quantityAllocation = $calculator->calculate([
             ['roll' => 20, 'speed' => 780 / 167, 'meter' => 780, 'qty_roll' => 39],
         ])['products'][0]['segments'];
-        $this->assertSame([[18, 700.6], [2, 79.4]], array_map(
+        $this->assertSame(        [[18, 701], [2, 79]], array_map(
             fn (array $segment): array => [$segment['roll'], $segment['meter']],
             $quantityAllocation,
         ));
@@ -897,10 +1221,13 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertSame(1, $rows->first()->no_urut);
         $this->assertSame('08:00', $rows->first()->start_time);
         $this->assertSame('10:30', $rows->first()->finish_time);
-        $this->assertSame('500 m', $rows->first()->scheduleStatus());
+        $this->assertSame('500 m', $rows->first()->actualMeterDisplay());
         $availability = app(SchJoinWipStockAvailabilityService::class)->calculate($rows);
         $this->assertEqualsWithDelta(780.0, $availability[$rows->first()->id]['remaining_need'], 0.000001);
         $this->assertSame('Cukup', $availability[$rows->first()->id]['status']);
+        $this->assertSame('1 roll / 800 m', $availability[$rows->first()->id]['available_display']);
+        $rows->first()->setAttribute('meter', 400);
+        $this->assertSame('500 m', $rows->first()->actualMeterDisplay());
 
         $index = app(SchJoinWipController::class)->index(Request::create('/sch-join-wip', 'GET'));
         $displayRows = $index->getData()['headers']->first()->items;
@@ -1107,7 +1434,8 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertNotFalse($formFabricCodeColumn);
         $this->assertNotFalse($formFabricColumn);
         $this->assertLessThan($formFabricColumn, $formFabricCodeColumn);
-        $this->assertStringContainsString('data-field="fabric_code" maxlength="255" readonly', $productionForm);
+        $this->assertStringContainsString('data-field="fabric_code" maxlength="255"', $productionForm);
+        $this->assertStringNotContainsString('data-field="fabric_code" maxlength="255" readonly', $productionForm);
         $this->assertStringNotContainsString('data-fabric-code-toggle', $productionForm);
         $this->assertSame('sch-join-wip.index', $joinWipView->getName());
         $this->assertSame('WIP-001', $joinWipView->getData()['headers']->first()->items->first()->wip_code);
@@ -1136,6 +1464,13 @@ class SchJoinWipScheduleTest extends TestCase
 
         $this->assertSame('sch-prod.edit', $matchedRoute->getName());
         $this->assertSame('1', $matchedRoute->parameter('schProd'));
+    }
+
+    public function test_schedule_form_prefers_validation_input_for_revisions(): void
+    {
+        $form = file_get_contents(resource_path('views/sch-prod/form.blade.php'));
+
+        $this->assertStringContainsString("const initialItems = @json(old('items', \$initialItems));", $form);
     }
 
     public function test_production_and_join_wip_prints_include_schedule_qr_codes(): void
@@ -1243,7 +1578,7 @@ class SchJoinWipScheduleTest extends TestCase
             app(SchProdScheduleService::class)->deleteSchedule($header->prod_id);
             $this->fail('A schedule with Join WIP activity must not be deleted.');
         } catch (ValidationException $exception) {
-            $this->assertStringContainsString('Hapus aktivitas Join WIP', $exception->errors()['items'][0]);
+            $this->assertStringContainsString('1 item memiliki riwayat', $exception->errors()['items'][0]);
         }
 
         $this->assertSame(1, DB::table('sch_prod_headers')->count());

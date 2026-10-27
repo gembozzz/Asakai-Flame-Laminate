@@ -143,36 +143,14 @@
                         </td>
                         <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{ $joinWip->meter }}</td>
                         <td class="px-3 py-3 text-sm">
-                            @if ($joinWip->scheduleStatus() === 'Belum jalan')
-                            <span
-                                class="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300">Belum
-                                jalan</span>
-                            @elseif ($joinWip->scheduleStatus() === 'Selesai')
-                            <span
-                                class="rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-500/10 dark:text-success-400">Selesai</span>
-                            @else
-                            <span
-                                class="rounded-full bg-warning-50 px-2.5 py-1 text-xs font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">{{
-                                $joinWip->scheduleStatus() }}</span>
-                            @endif
+                            <span class="rounded-full px-2.5 py-1 text-xs font-medium {{ (float) $joinWip->actual_meter >= (float) $joinWip->meter && (float) $joinWip->meter > 0 ? 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400' : ((float) $joinWip->actual_meter > 0 ? 'bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400' : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300') }}">
+                                {{ $joinWip->actualMeterDisplay() }}
+                            </span>
                         </td>
                         <td class="px-3 py-3 text-sm" title="{{ $stockIndicators[$joinWip->id]['tooltip'] ?? '' }}">
-                            @if (($stockIndicators[$joinWip->id]['state'] ?? '') === 'empty')
-                            <span
-                                class="rounded-full bg-gray-100 px-2.5 py-1 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-300">WIP
-                                belum diisi</span>
-                            @elseif (($stockIndicators[$joinWip->id]['state'] ?? '') === 'complete')
-                            <span class="text-gray-500">-</span>
-                            @elseif (in_array($stockIndicators[$joinWip->id]['state'] ?? '', ['shortage', 'empty'],
-                            true))
-                            <span
-                                class="rounded-full bg-error-50 px-2.5 py-1 text-xs font-medium text-error-700 dark:bg-error-500/10 dark:text-error-400">{{
-                                $stockIndicators[$joinWip->id]['status'] ?? 'Belum ada stok' }}</span>
-                            @else
-                            <span
-                                class="rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-500/10 dark:text-success-400">{{
-                                $stockIndicators[$joinWip->id]['status'] ?? 'Cukup' }}</span>
-                            @endif
+                            <span class="rounded-full px-2.5 py-1 text-xs font-medium {{ ($stockIndicators[$joinWip->id]['state'] ?? '') === 'shortage' ? 'bg-error-50 text-error-700 dark:bg-error-500/10 dark:text-error-400' : 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400' }}">
+                                {{ $stockIndicators[$joinWip->id]['available_display'] ?? '0 roll / 0 m' }}
+                            </span>
                         </td>
                     </tr>
                     @endforeach
