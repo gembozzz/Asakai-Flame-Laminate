@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\InternalRejectController;
+use App\Exports\QualityInternalExport;
 use App\Models\User;
 use App\Services\ImageUploadService;
 use App\Services\InternalRejectColumnFilter;
@@ -15,6 +16,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use Carbon\CarbonImmutable;
 use Tests\TestCase;
 
 class InternalRejectThumbnailTest extends TestCase
@@ -222,6 +225,65 @@ class InternalRejectThumbnailTest extends TestCase
         $optionsRoute = app('router')->getRoutes()->getByName('internal-reject.filter-options');
         $this->assertNotNull($optionsRoute);
         $this->assertContains('permission:internal-reject.view', $optionsRoute->gatherMiddleware());
+    }
+
+    public function test_column_filters_combine_with_global_search_and_date_filter_and_export(): void
+    {
+        $this->createReject('2026-10-01', 'DEFECT-A');
+        $this->createReject('2026-10-02', 'DEFECT-B');
+        $this->createReject('2026-10-03', 'DEFECT-C');
+
+        $request = Request::create('/internal-reject/data', 'GET', [
+            'draw' => 1,
+            'start' => 0,
+            'length' => 10,
+            'search' => ['value' => 'DEFECT-C'],
+            'start_date' => '2026-10-02',
+            'end_date' => '2026-10-03',
+            'filters' => ['defect_type' => ['DEFECT-B', 'DEFECT-C']],
+        ]);
+        $request->setUserResolver(fn (): object => new class
+        {
+            public function can(string $permission): bool
+            {
+                return true;
+            }
+        });
+
+        $payload = app(InternalRejectController::class)
+            ->data($request, app(ImageUploadService::class), app(InternalRejectColumnFilter::class))
+            ->getData(true);
+
+        $this->assertSame(2, $payload['recordsTotal']);
+        $this->assertSame(1, $payload['recordsFiltered']);
+        $this->assertSame('DEFECT-C', html_entity_decode($payload['data'][0]['defect_type']));
+
+        $export = new QualityInternalExport(
+            '2026-10-02',
+            '2026-10-03',
+            'Tester',
+            CarbonImmutable::now('Asia/Jakarta'),
+            true,
+            ['defect_type' => ['DEFECT-B', 'DEFECT-C']],
+            'DEFECT-C',
+            app(InternalRejectColumnFilter::class),
+        );
+        $this->assertSame(['DEFECT-C'], $export->query()->pluck('defect_type')->all());
+    }
+
+    public function test_server_side_data_rejects_column_filters_outside_the_whitelist(): void
+    {
+        $request = Request::create('/internal-reject/data', 'GET', [
+            'filters' => ['unapproved_column' => ['value']],
+        ]);
+
+        $this->expectException(ValidationException::class);
+
+        app(InternalRejectController::class)->data(
+            $request,
+            app(ImageUploadService::class),
+            app(InternalRejectColumnFilter::class),
+        );
     }
 
     public function test_table_photo_falls_back_to_original_when_thumbnail_is_missing(): void

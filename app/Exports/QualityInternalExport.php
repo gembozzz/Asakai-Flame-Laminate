@@ -4,6 +4,7 @@ namespace App\Exports;
 
 use App\Exports\Concerns\ReportHeader;
 use App\Models\InternalReject;
+use App\Services\InternalRejectColumnFilter;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use InvalidArgumentException;
@@ -29,7 +30,10 @@ class QualityInternalExport extends DefaultValueBinder implements FromQuery, Sho
         private readonly string $end,
         string $printedBy,
         CarbonImmutable $printedAt,
-        bool $hasData
+        bool $hasData,
+        private readonly array $filters,
+        private readonly string $globalSearch,
+        private readonly InternalRejectColumnFilter $columnFilter,
     ) {
         $this->initializeReportHeader(
             'LAPORAN QUALITY INTERNAL',
@@ -43,7 +47,7 @@ class QualityInternalExport extends DefaultValueBinder implements FromQuery, Sho
 
     public function query(): Builder
     {
-        return InternalReject::query()
+        $query = InternalReject::query()
             ->select([
                 'id',
                 'id_barang',
@@ -60,6 +64,11 @@ class QualityInternalExport extends DefaultValueBinder implements FromQuery, Sho
             ->whereBetween('finding_date', [$this->start, $this->end])
             ->orderBy('finding_date')
             ->orderBy('id');
+
+        $this->columnFilter->applyGlobalSearch($query, $this->globalSearch);
+        $this->columnFilter->applyFilters($query, $this->filters);
+
+        return $query;
     }
 
     public function headings(): array
@@ -126,6 +135,10 @@ class QualityInternalExport extends DefaultValueBinder implements FromQuery, Sho
 
     protected function reportTotals(Worksheet $sheet, int $firstDataRow, int $lastDataRow): ?array
     {
+        $query = InternalReject::query()->whereBetween('finding_date', [$this->start, $this->end]);
+        $this->columnFilter->applyGlobalSearch($query, $this->globalSearch);
+        $this->columnFilter->applyFilters($query, $this->filters);
+
         return [
             'TOTAL',
             null,
@@ -135,9 +148,7 @@ class QualityInternalExport extends DefaultValueBinder implements FromQuery, Sho
             null,
             null,
             null,
-            (float) InternalReject::query()
-                ->whereBetween('finding_date', [$this->start, $this->end])
-                ->sum('defect_qty'),
+            (float) $query->sum('defect_qty'),
             null,
         ];
     }

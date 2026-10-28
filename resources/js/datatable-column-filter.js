@@ -4,6 +4,12 @@ const EMPTY_VALUE = '__empty__';
 const tableStates = new WeakMap();
 
 const escapeText = (value) => String(value ?? '');
+const textFromRenderedValue = (value) => {
+    const container = document.createElement('div');
+    container.innerHTML = String(value ?? '');
+
+    return normalizeText(container.textContent);
+};
 
 const makeButton = (text, className) => {
     const button = document.createElement('button');
@@ -31,6 +37,7 @@ const activeFilterCount = (state) => [...state.filters.values()]
 
 const updateResetAllButton = (state) => {
     state.resetAllButton.hidden = activeFilterCount(state) === 0;
+    state.chipsContainer.hidden = activeFilterCount(state) === 0;
 };
 
 const filterParams = (state, exceptColumn = null) => {
@@ -47,8 +54,41 @@ const filterParams = (state, exceptColumn = null) => {
 
 const normalizeText = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
 
+const normalizeFilterValue = (value) => {
+    const normalized = normalizeText(value).toLocaleLowerCase();
+    const compact = normalized.replace(/\s/g, '');
+    if (!/^[+-]?(?:\d[\d.,]*|[.,]\d+)$/.test(compact)) {
+        return normalized;
+    }
+
+    const lastComma = compact.lastIndexOf(',');
+    const lastPeriod = compact.lastIndexOf('.');
+    let numeric = compact;
+    if (lastComma >= 0 && lastPeriod >= 0) {
+        const decimalSeparator = lastComma > lastPeriod ? ',' : '.';
+        const groupingSeparator = decimalSeparator === ',' ? '.' : ',';
+        numeric = compact.split(groupingSeparator).join('');
+        numeric = numeric.replace(decimalSeparator, '.');
+    } else if (lastComma >= 0) {
+        numeric = /,\d{3}$/.test(compact)
+            ? compact.replaceAll(',', '')
+            : compact.replace(',', '.');
+    } else if (lastPeriod >= 0 && /\.\d{3}$/.test(compact)) {
+        numeric = compact.replaceAll('.', '');
+    }
+
+    const parsed = Number(numeric);
+    return Number.isFinite(parsed) ? String(parsed) : normalized;
+};
+
+const getClientCellValue = (state, rowIndex, columnIndex, type = 'filter') => (
+    state.dataTable.cell(rowIndex, columnIndex).render(type)
+);
+
 const matchesSelectedValues = (value, selectedValues) => selectedValues.some((selected) => (
-    selected === EMPTY_VALUE ? value === '' : value === selected
+    selected === EMPTY_VALUE
+        ? normalizeText(value) === ''
+        : normalizeFilterValue(value) === normalizeFilterValue(selected)
 ));
 
 const getClientOptions = (state, columnIndex, column) => {
@@ -58,49 +98,58 @@ const getClientOptions = (state, columnIndex, column) => {
         .toLocaleLowerCase()
         .split(/\s+/)
         .filter(Boolean);
-    const values = new Set();
-    const nodes = state.dataTable.rows().nodes().toArray();
+    const values = new Map();
+    const rowIndexes = state.dataTable.rows({ search: 'none' }).indexes().toArray();
 
-    nodes.forEach((row) => {
-        const rowValues = [...row.cells].map((cell) => normalizeText(cell.textContent));
+    rowIndexes.forEach((rowIndex) => {
         if (filterValues.some(([filterColumn, selected]) => {
             const header = state.headers.find((item) => item.column === filterColumn);
-            return !header || !matchesSelectedValues(rowValues[header.index] || '', selected);
+            return !header || !matchesSelectedValues(
+                textFromRenderedValue(getClientCellValue(state, rowIndex, header.index)),
+                selected,
+            );
         })) {
             return;
         }
 
-        const searchableValues = rowValues.filter((_, index) => {
-            const header = state.headers.find((item) => item.index === index);
-            return header && !header.excludeFromSearch;
-        }).join(' ').toLocaleLowerCase();
+        const searchableValues = state.searchColumns
+            .map(({ index }) => textFromRenderedValue(getClientCellValue(state, rowIndex, index)))
+            .join(' ')
+            .toLocaleLowerCase();
         if (!globalTerms.every((term) => searchableValues.includes(term))) {
             return;
         }
 
-        const value = rowValues[columnIndex] || '';
-        if (value.toLocaleLowerCase().includes(state.searchInput.value.trim().toLocaleLowerCase())) {
-            values.add(value === '' ? EMPTY_VALUE : value);
+        const header = state.headers.find((item) => item.column === column);
+        const rawValue = header
+            ? textFromRenderedValue(getClientCellValue(state, rowIndex, columnIndex))
+            : '';
+        const label = header
+            ? textFromRenderedValue(getClientCellValue(state, rowIndex, columnIndex, 'display'))
+            : '';
+        if (label.toLocaleLowerCase().includes(state.searchInput.value.trim().toLocaleLowerCase())) {
+            const value = normalizeText(rawValue) === '' ? EMPTY_VALUE : String(rawValue);
+            values.set(value === EMPTY_VALUE ? value : normalizeFilterValue(value), {
+                value,
+                label: value === EMPTY_VALUE ? '(Kosong)' : label,
+            });
         }
     });
 
-    const sortedValues = [...values];
+    const sortedValues = [...values.values()];
     sortedValues.sort((left, right) => {
-        if (left === EMPTY_VALUE) return -1;
-        if (right === EMPTY_VALUE) return 1;
-        const leftNumber = Number(left);
-        const rightNumber = Number(right);
-        if (left !== '' && right !== '' && Number.isFinite(leftNumber) && Number.isFinite(rightNumber)) {
+        if (left.value === EMPTY_VALUE) return -1;
+        if (right.value === EMPTY_VALUE) return 1;
+        const leftNumber = Number(normalizeFilterValue(left.value));
+        const rightNumber = Number(normalizeFilterValue(right.value));
+        if (Number.isFinite(leftNumber) && Number.isFinite(rightNumber)) {
             return leftNumber - rightNumber;
         }
-        return left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' });
+        return left.label.localeCompare(right.label, undefined, { numeric: true, sensitivity: 'base' });
     });
 
     return {
-        values: sortedValues.map((value) => ({
-            value,
-            label: value === EMPTY_VALUE ? '(Kosong)' : value,
-        })),
+        values: sortedValues,
         truncated: false,
     };
 };
@@ -343,27 +392,62 @@ const updateAllFilterButtons = (state) => {
         updateFilterButton(button, title, state.filters.get(column)?.length || 0);
     });
     updateResetAllButton(state);
+    const chips = [...state.filters.entries()]
+        .filter(([, values]) => values.length > 0)
+        .map(([column, values]) => {
+            const header = state.headers.find((item) => item.column === column);
+            if (!header) {
+                return null;
+            }
+
+            const chip = makeButton(`${header.title}: ${values.length} dipilih x`, 'datatable-filter-chip');
+            chip.title = values.map((value) => value === EMPTY_VALUE ? '(Kosong)' : value).join(', ');
+            chip.setAttribute('aria-label', `Hapus filter ${header.title}`);
+            chip.addEventListener('click', () => {
+                state.filters.delete(column);
+                updateAllFilterButtons(state);
+                reloadTable(state);
+            });
+
+            return chip;
+        })
+        .filter(Boolean);
+    state.chipsContainer.replaceChildren(...chips);
 };
 
-const clientFilterExpression = (values) => {
-    const patterns = values.map((value) => (
-        value === EMPTY_VALUE ? '^\\s*$' : `^${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
-    ));
-
-    return patterns.length ? `(?:${patterns.join('|')})` : '';
+const dispatchFilterState = (state) => {
+    document.dispatchEvent(new CustomEvent('datatable:column-filters-changed', {
+        detail: {
+            table: state.table,
+            filters: Object.fromEntries(state.filters),
+            globalSearch: state.dataTable.search(),
+        },
+    }));
 };
 
 const reloadTable = (state) => {
     if (state.serverSide) {
         state.dataTable.ajax.reload(null, true);
-        return;
+    } else {
+        state.headers.forEach((header) => {
+            const selectedValues = state.filters.get(header.column) || [];
+            const column = state.dataTable.column(header.index);
+            if (selectedValues.length === 0) {
+                column.search('');
+                return;
+            }
+
+            column.search((_searchData, _rowData, rowIndex, columnIndex) => (
+                matchesSelectedValues(
+                    textFromRenderedValue(getClientCellValue(state, rowIndex, columnIndex)),
+                    selectedValues,
+                )
+            ));
+        });
+        state.dataTable.page(0).draw();
     }
 
-    state.headers.forEach(({ column, index }) => {
-        const values = state.filters.get(column) || [];
-        state.dataTable.column(index).search(clientFilterExpression(values), true, false);
-    });
-    state.dataTable.draw();
+    dispatchFilterState(state);
 };
 
 const attachFilterUi = (table, dataTable) => {
@@ -373,9 +457,16 @@ const attachFilterUi = (table, dataTable) => {
     }
 
     state.dataTable = dataTable;
+    if (!state.searchListenerAttached) {
+        dataTable.on('search', () => dispatchFilterState(state));
+        state.searchListenerAttached = true;
+    }
     if (!state.resetAllButton) {
         state.resetAllButton = makeButton('Reset semua filter', 'datatable-filter-reset-all');
         state.resetAllButton.hidden = true;
+        state.chipsContainer = document.createElement('div');
+        state.chipsContainer.className = 'datatable-filter-chips';
+        state.chipsContainer.hidden = true;
         state.resetAllButton.addEventListener('click', () => {
             state.filters.clear();
             updateAllFilterButtons(state);
@@ -388,15 +479,25 @@ const attachFilterUi = (table, dataTable) => {
     if (controls && !state.resetAllButton.isConnected) {
         const search = controls.querySelector('.dt-search');
         controls.insertBefore(state.resetAllButton, search || null);
+        controls.insertBefore(state.chipsContainer, search || null);
     }
 
     state.headers = [];
+    state.searchColumns = Array.from(table.tHead?.rows[0]?.cells || [])
+        .map((header, index) => ({
+            index,
+            title: header.querySelector('p')?.textContent.trim() || '',
+        }))
+        .filter(({ title }) => !/^(no\.?|action|aksi)$/i.test(title));
     const scrollHeaders = container.querySelectorAll('.dt-scroll-head thead th[data-filterable]');
     const headers = scrollHeaders.length > 0
         ? scrollHeaders
         : container.querySelectorAll('thead th[data-filterable]');
     headers.forEach((header) => {
-        const index = Number(header.dataset.dtColumn ?? Array.from(header.parentElement?.children || []).indexOf(header));
+        const headerIndex = Number(
+            header.dataset.dtColumn ?? Array.from(header.parentElement?.children || []).indexOf(header),
+        );
+        const index = dataTable.column(headerIndex).index();
         const column = header.dataset.datatableColumn || String(index);
         const title = columnTitle(header);
         const headerControls = header.querySelector('.dt-column-header');
@@ -434,7 +535,6 @@ const attachFilterUi = (table, dataTable) => {
             title,
             button,
             index,
-            excludeFromSearch: /^(no\.?|action|aksi)$/.test(label),
         });
     });
     updateAllFilterButtons(state);
@@ -467,6 +567,7 @@ export const configureColumnFilters = (table, options) => {
     }
 
     const state = {
+        table,
         filters: new Map(),
         headers: [],
         optionsUrl: table.dataset.datatableFilterOptions,
@@ -479,6 +580,9 @@ export const configureColumnFilters = (table, options) => {
         visibleOptions: [],
         searchController: null,
         searchTimer: null,
+        searchListenerAttached: false,
+        searchColumns: [],
+        chipsContainer: null,
     };
     tableStates.set(table, state);
     if (state.serverSide) {

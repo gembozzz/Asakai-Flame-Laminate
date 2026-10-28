@@ -12,6 +12,7 @@ use App\Models\Downtime;
 use App\Models\InternalReject;
 use App\Models\OutflowDefect;
 use App\Models\ProdAchiev;
+use App\Services\InternalRejectColumnFilter;
 use App\Support\PdfReport;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -20,14 +21,25 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class ReportExportController extends Controller
 {
-    public function qualityInternal(Request $request)
+    public function qualityInternal(Request $request, InternalRejectColumnFilter $columnFilter)
     {
         [$start, $end] = $this->validatedPeriod($request);
-        $hasData = InternalReject::query()
-            ->whereBetween('finding_date', [$start, $end])
-            ->exists();
+        [$filters, $globalSearch] = $this->validatedQualityInternalFilters($request, $columnFilter);
+        $query = InternalReject::query()->whereBetween('finding_date', [$start, $end]);
+        $columnFilter->applyGlobalSearch($query, $globalSearch);
+        $columnFilter->applyFilters($query, $filters);
+        $hasData = $query->exists();
 
-        $export = new QualityInternalExport($start, $end, $request->user()->name, $this->printedAt(), $hasData);
+        $export = new QualityInternalExport(
+            $start,
+            $end,
+            $request->user()->name,
+            $this->printedAt(),
+            $hasData,
+            $filters,
+            $globalSearch,
+            $columnFilter,
+        );
 
         if ($request->boolean('preview')) {
             return response()->json($export->preview());
@@ -36,10 +48,27 @@ class ReportExportController extends Controller
         return Excel::download($export, "quality-internal_{$start}_{$end}.xlsx");
     }
 
-    public function qualityInternalPdf(Request $request, PdfReport $pdf)
+    public function qualityInternalPdf(
+        Request $request,
+        PdfReport $pdf,
+        InternalRejectColumnFilter $columnFilter,
+    )
     {
         [$start, $end] = $this->validatedPeriod($request);
-        $export = new QualityInternalExport($start, $end, $request->user()->name, $this->printedAt(), true);
+        [$filters, $globalSearch] = $this->validatedQualityInternalFilters($request, $columnFilter);
+        $query = InternalReject::query()->whereBetween('finding_date', [$start, $end]);
+        $columnFilter->applyGlobalSearch($query, $globalSearch);
+        $columnFilter->applyFilters($query, $filters);
+        $export = new QualityInternalExport(
+            $start,
+            $end,
+            $request->user()->name,
+            $this->printedAt(),
+            $query->exists(),
+            $filters,
+            $globalSearch,
+            $columnFilter,
+        );
         $rows = $pdf->mappedRows($export->query(), function (InternalReject $reject) use ($export): array {
             $row = $export->map($reject);
             $row[1] = CarbonImmutable::parse($reject->finding_date, 'Asia/Jakarta')->format('d/m/Y');
@@ -242,6 +271,23 @@ class ReportExportController extends Controller
         }
 
         return [$validated['start'], $validated['end']];
+    }
+
+    private function validatedQualityInternalFilters(
+        Request $request,
+        InternalRejectColumnFilter $columnFilter,
+    ): array {
+        $request->validate([
+            'filters' => ['sometimes', 'array'],
+            'filters.*' => ['array', 'max:500'],
+            'filters.*.*' => ['string', 'max:255'],
+            'global_search' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        $filters = $request->input('filters', []);
+        $columnFilter->applyFilters(InternalReject::query(), $filters);
+
+        return [$filters, trim((string) $request->input('global_search', ''))];
     }
 
     private function printedAt(): CarbonImmutable

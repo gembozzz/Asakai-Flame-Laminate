@@ -70,8 +70,33 @@ const updateReportPdfLink = (link) => {
         url.searchParams.delete('start');
         url.searchParams.delete('end');
     }
+    const filterParams = new URLSearchParams(
+        link.closest('[data-report-export-controls]')?.dataset.columnFilterParams ?? '',
+    );
+    filterParams.forEach((value, key) => url.searchParams.append(key, value));
     link.href = url.toString();
 };
+
+document.addEventListener('datatable:column-filters-changed', (event) => {
+    const { table, filters, globalSearch } = event.detail;
+    const controlsSelector = table?.dataset.datatableExportControls;
+    if (!controlsSelector) {
+        return;
+    }
+
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([column, values]) => {
+        values.forEach((value) => params.append(`filters[${column}][]`, value));
+    });
+    if (globalSearch) {
+        params.set('global_search', globalSearch);
+    }
+
+    document.querySelectorAll(controlsSelector).forEach((controls) => {
+        controls.dataset.columnFilterParams = params.toString();
+    });
+    reportPdfLinks.forEach(updateReportPdfLink);
+});
 
 reportPdfLinks.forEach((link) => {
     updateReportPdfLink(link);
@@ -126,6 +151,10 @@ exportButtons.forEach((button) => {
 
         const url = button.dataset.exportUrl;
         const params = new URLSearchParams({ start, end });
+        const filterParams = new URLSearchParams(
+            button.closest('[data-report-export-controls]')?.dataset.columnFilterParams ?? '',
+        );
+        filterParams.forEach((value, key) => params.append(key, value));
         const labelElement = button.querySelector('[data-excel-export-label]');
         const label = labelElement?.textContent ?? 'Download Excel';
         button.disabled = true;

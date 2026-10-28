@@ -64,6 +64,7 @@
                     <table class="w-full whitespace-nowrap" style="min-width: 1400px;" data-datatable
                         data-datatable-filterable data-datatable-no-order
                         data-datatable-scroll
+                        data-datatable-export-controls="[data-report-export-controls]"
                         data-datatable-ajax="{{ route('internal-reject.data', request()->only(['start_date', 'end_date'])) }}"
                         data-datatable-filter-options="{{ route('internal-reject.filter-options', request()->only(['start_date', 'end_date'])) }}">
                         <thead>
