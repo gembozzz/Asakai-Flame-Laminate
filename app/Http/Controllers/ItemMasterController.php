@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\ItemMaster;
 use App\Exports\ItemMasterTemplateExport;
+use App\Http\Requests\ItemMasterFilterRequest;
 use Illuminate\Http\Request;
 use App\Imports\ItemMasterImport;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Validators\ValidationException as ExcelValidationException;
 use Yajra\DataTables\Facades\DataTables;
+use App\Services\ItemMasterColumnFilter;
 
 class ItemMasterController extends Controller
 {
@@ -21,7 +23,7 @@ class ItemMasterController extends Controller
         return view('item-master.item-master', ['itemMasters' => collect()]);
     }
 
-    public function data()
+    public function data(ItemMasterFilterRequest $request, ItemMasterColumnFilter $columnFilter)
     {
         $query = ItemMaster::query()
             ->select([
@@ -46,6 +48,8 @@ class ItemMasterController extends Controller
             ])
             ->latest();
 
+        $columnFilter->applyFilters($query, $request->validated('filters', []));
+
         return DataTables::eloquent($query)
             ->addIndexColumn()
             ->addColumn('action', fn(ItemMaster $itemMaster) => view(
@@ -54,6 +58,20 @@ class ItemMasterController extends Controller
             )->render())
             ->rawColumns(['action'])
             ->toJson();
+    }
+
+    public function filterOptions(ItemMasterFilterRequest $request, ItemMasterColumnFilter $columnFilter)
+    {
+        $validated = $request->validated();
+        $column = $validated['column'];
+        $query = ItemMaster::query();
+        $columnFilter->applyFilters($query, $validated['filters'] ?? [], $column);
+        $columnFilter->applyGlobalSearch($query, $validated['global_search'] ?? '');
+
+        return response()->json([
+            'column' => $column,
+            ...$columnFilter->options($query, $column, $validated['option_search'] ?? ''),
+        ]);
     }
 
     /**

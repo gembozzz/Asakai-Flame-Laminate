@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Controllers\InternalRejectController;
 use App\Models\User;
 use App\Services\ImageUploadService;
+use App\Services\InternalRejectColumnFilter;
 use Illuminate\Console\Command;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
@@ -157,7 +158,11 @@ class InternalRejectThumbnailTest extends TestCase
             }
         });
 
-        $response = app(InternalRejectController::class)->data($request, app(ImageUploadService::class));
+        $response = app(InternalRejectController::class)->data(
+            $request,
+            app(ImageUploadService::class),
+            app(InternalRejectColumnFilter::class),
+        );
         $payload = $response->getData(true);
 
         $this->assertSame(4, $payload['draw']);
@@ -172,6 +177,51 @@ class InternalRejectThumbnailTest extends TestCase
         $route = Route::getRoutes()->getByName('internal-reject.data');
         $this->assertNotNull($route);
         $this->assertContains('permission:internal-reject.view', $route->gatherMiddleware());
+    }
+
+    public function test_server_side_data_applies_column_filters_and_option_values_cascade(): void
+    {
+        $this->createReject('2026-10-01', 'DEFECT-A', null, 0);
+        $this->createReject('2026-10-02', 'DEFECT-B', 'reject.jpg');
+
+        $request = Request::create('/internal-reject/data', 'GET', [
+            'draw' => 1,
+            'start' => 0,
+            'length' => 10,
+            'filters' => ['defect_type' => ['DEFECT-B']],
+        ]);
+        $request->setUserResolver(fn (): object => new class
+        {
+            public function can(string $permission): bool
+            {
+                return true;
+            }
+        });
+
+        $payload = app(InternalRejectController::class)
+            ->data($request, app(ImageUploadService::class), app(InternalRejectColumnFilter::class))
+            ->getData(true);
+
+        $this->assertSame(2, $payload['recordsTotal']);
+        $this->assertSame(1, $payload['recordsFiltered']);
+        $this->assertSame('DEFECT-B', html_entity_decode($payload['data'][0]['defect_type']));
+
+        $filter = app(InternalRejectColumnFilter::class);
+        $query = \App\Models\InternalReject::query();
+        $filter->applyFilters($query, ['defect_type' => ['DEFECT-B']]);
+        $options = $filter->options($query, 'defect_type');
+        $this->assertSame(['DEFECT-B'], array_column($options['values'], 'value'));
+
+        $quantityOptions = $filter->options(\App\Models\InternalReject::query(), 'defect_qty');
+        $this->assertSame(['0', '1'], array_column($quantityOptions['values'], 'value'));
+        $this->assertNotContains(InternalRejectColumnFilter::EMPTY_VALUE, array_column($quantityOptions['values'], 'value'));
+
+        $photoOptions = $filter->options(\App\Models\InternalReject::query(), 'photos', 'tidak');
+        $this->assertSame([InternalRejectColumnFilter::NO_PHOTOS], array_column($photoOptions['values'], 'value'));
+
+        $optionsRoute = app('router')->getRoutes()->getByName('internal-reject.filter-options');
+        $this->assertNotNull($optionsRoute);
+        $this->assertContains('permission:internal-reject.view', $optionsRoute->gatherMiddleware());
     }
 
     public function test_table_photo_falls_back_to_original_when_thumbnail_is_missing(): void
@@ -198,7 +248,7 @@ class InternalRejectThumbnailTest extends TestCase
         });
 
         $payload = app(InternalRejectController::class)
-            ->data($request, app(ImageUploadService::class))
+            ->data($request, app(ImageUploadService::class), app(InternalRejectColumnFilter::class))
             ->getData(true);
         $photoHtml = $payload['data'][0]['photos'];
         $thumbnailUrl = asset('storage/' . app(ImageUploadService::class)->thumbnailPath($originalPath));
@@ -278,7 +328,12 @@ class InternalRejectThumbnailTest extends TestCase
         ];
     }
 
-    private function createReject(string $findingDate, string $defectType, ?string $photoPath = null): void
+    private function createReject(
+        string $findingDate,
+        string $defectType,
+        ?string $photoPath = null,
+        float $defectQty = 1,
+    ): void
     {
         $id = DB::table('internal_rejects')->insertGetId([
             'user_id' => $this->user->id,
@@ -287,7 +342,7 @@ class InternalRejectThumbnailTest extends TestCase
             'lot_production' => $findingDate,
             'finding_date' => $findingDate,
             'defect_type' => $defectType,
-            'defect_qty' => 1,
+            'defect_qty' => $defectQty,
             'defect_photo' => $photoPath,
             'created_at' => now(),
             'updated_at' => now(),

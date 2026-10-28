@@ -125,6 +125,7 @@ Route::middleware('auth')->group(function () {
     // Item Master
     Route::get('/item-master', [ItemMasterController::class, 'index'])->middleware('permission:item-master.view')->name('item-master');
     Route::get('/item-master/data', [ItemMasterController::class, 'data'])->middleware('permission:item-master.view')->name('item-master.data');
+    Route::get('/item-master/filter-options', [ItemMasterController::class, 'filterOptions'])->middleware('permission:item-master.view')->name('item-master.filter-options');
     Route::get('/item-master/template', [ItemMasterController::class, 'downloadTemplate'])->middleware('permission:item-master.create')->name('item-master.template');
     Route::get('/item-master/create', [ItemMasterController::class, 'create'])->middleware('permission:item-master.create')->name('item-master.create');
     Route::post('/item-master', [ItemMasterController::class, 'store'])->middleware('permission:item-master.create')->name('item-master.store');
@@ -182,6 +183,7 @@ Route::middleware('auth')->group(function () {
     // reject internal
     Route::get('/internal-reject', [InternalRejectController::class, 'index'])->middleware('permission:internal-reject.view')->name('internal-reject');
     Route::get('/internal-reject/data', [InternalRejectController::class, 'data'])->middleware('permission:internal-reject.view')->name('internal-reject.data');
+    Route::get('/internal-reject/filter-options', [InternalRejectController::class, 'filterOptions'])->middleware('permission:internal-reject.view')->name('internal-reject.filter-options');
     Route::get('/internal-reject/create', [InternalRejectController::class, 'create'])->middleware('permission:internal-reject.create')->name('internal-reject.create');
     Route::post('/internal-reject', [InternalRejectController::class, 'store'])->middleware('permission:internal-reject.create')->name('internal-reject.store');
     Route::get('/internal-reject/{internalReject}/edit', [InternalRejectController::class, 'edit'])->middleware('permission:internal-reject.edit')->name('internal-reject.edit');

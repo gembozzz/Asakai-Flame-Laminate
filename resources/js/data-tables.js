@@ -1,5 +1,6 @@
 import DataTable from 'datatables.net';
 import '../css/data-tables.css';
+import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
 
 window.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) {
@@ -47,6 +48,9 @@ const initializeDataTables = () => {
                 orderable: false,
                 searchable: false,
             }));
+        const disabledOrderingColumns = table.hasAttribute('data-datatable-no-order')
+            ? [{ targets: '_all', orderable: false }]
+            : [];
         const stickyRightColumns = headers
             .map((header, column) => ({ header, column }))
             .filter(({ header }) => header.classList.contains('sticky') && header.classList.contains('right-0'))
@@ -81,6 +85,7 @@ const initializeDataTables = () => {
             detail: { options: {} },
         });
         table.dispatchEvent(configEvent);
+        configureColumnFilters(table, configEvent.detail.options);
 
         const dataTable = new DataTable(table, {
             autoWidth: false,
@@ -102,7 +107,7 @@ const initializeDataTables = () => {
                 bottomStart: 'info',
                 bottomEnd: 'paging',
             },
-            columnDefs: [...nonInteractiveColumns, ...stickyLeftColumns, ...stickyRightColumns],
+            columnDefs: [...disabledOrderingColumns, ...nonInteractiveColumns, ...stickyLeftColumns, ...stickyRightColumns],
             language: {
                 emptyTable: 'Belum ada data untuk ditampilkan.',
                 info: 'Menampilkan _START_ sampai _END_ dari _TOTAL_ data',
@@ -118,7 +123,11 @@ const initializeDataTables = () => {
                     previous: 'Sebelumnya',
                 },
             },
+            initComplete() {
+                initializeColumnFilters(table, this.api());
+            },
             drawCallback() {
+                initializeColumnFilters(table, this.api());
                 if (numberColumn < 0) {
                     return;
                 }

@@ -1,5 +1,6 @@
 import DataTable from 'datatables.net';
 import '../css/data-tables.css';
+import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
 
 document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-scrim-summary-app');
@@ -26,6 +27,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let previousBodyOverflow = '';
     let detailDataTable = null;
 
+    configureColumnFilters(table, {});
     const dataTable = new DataTable(table, {
         data: [],
         columns: [
@@ -62,9 +64,16 @@ document.addEventListener('DOMContentLoaded', () => {
             zeroRecords: 'Data yang dicari tidak ditemukan.',
             paginate: { first: 'Pertama', last: 'Terakhir', next: 'Berikutnya', previous: 'Sebelumnya' },
         },
-        columnDefs: [{ targets: [0, 10], orderable: false, searchable: false }],
+        columnDefs: [
+            { targets: [0, 10], orderable: false, searchable: false },
+            { targets: '_all', orderable: false },
+        ],
+        initComplete() {
+            initializeColumnFilters(table, this.api());
+        },
         drawCallback() {
             const api = this.api();
+            initializeColumnFilters(table, api);
             const start = api.page.info().start;
             api.rows({ page: 'current' }).nodes().each((row, index) => {
                 row.cells[0].textContent = String(start + index + 1);

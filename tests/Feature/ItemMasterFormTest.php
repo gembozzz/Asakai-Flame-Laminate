@@ -6,9 +6,11 @@ use App\Http\Controllers\ItemMasterController;
 use App\Exports\ItemMasterTemplateExport;
 use App\Imports\ItemMasterImport;
 use App\Models\ItemMaster;
+use App\Services\ItemMasterColumnFilter;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -213,6 +215,58 @@ class ItemMasterFormTest extends TestCase
             'foam_code' => 'FOAM-A',
             'foam_alt' => 'FOAM-A',
         ]));
+    }
+
+    public function test_item_master_column_filters_combine_and_and_or_conditions(): void
+    {
+        ItemMaster::query()->create(['id_barang' => '200001', 'customer' => 'A', 'color' => 'Red']);
+        ItemMaster::query()->create(['id_barang' => '200002', 'customer' => 'A', 'color' => 'Blue']);
+        ItemMaster::query()->create(['id_barang' => '200003', 'customer' => 'B', 'color' => 'Red']);
+
+        $query = ItemMaster::query();
+        app(ItemMasterColumnFilter::class)->applyFilters($query, [
+            'customer' => ['A'],
+            'color' => ['Red', 'Blue'],
+        ]);
+
+        $this->assertSame(
+            ['200001', '200002'],
+            $query->orderBy('id_barang')->pluck('id_barang')->map(static fn ($id) => (string) $id)->all(),
+        );
+    }
+
+    public function test_item_master_filter_options_are_cascading_and_sort_numeric_values(): void
+    {
+        ItemMaster::query()->create(['id_barang' => '200011', 'customer' => 'A', 'color' => 'Red', 'scrim_width' => '100', 'foam_width' => 0]);
+        ItemMaster::query()->create(['id_barang' => '200012', 'customer' => 'A', 'color' => 'Blue', 'scrim_width' => '20', 'foam_width' => 1]);
+        ItemMaster::query()->create(['id_barang' => '200013', 'customer' => 'B', 'color' => 'Green', 'scrim_width' => '5']);
+        ItemMaster::query()->create(['id_barang' => '200014', 'customer' => 'A', 'color' => 'Black', 'scrim_width' => null]);
+
+        $filter = app(ItemMasterColumnFilter::class);
+        $query = ItemMaster::query();
+        $filter->applyFilters($query, ['customer' => ['A']]);
+        $colors = $filter->options($query, 'color');
+        $widths = $filter->options($query, 'scrim_width');
+        $foamWidths = $filter->options($query, 'foam_width');
+
+        $this->assertSame(['Black', 'Blue', 'Red'], array_column($colors['values'], 'label'));
+        $this->assertSame(
+            ['__empty__', '20', '100'],
+            array_column($widths['values'], 'value'),
+        );
+        $this->assertSame(
+            ['__empty__', '0', '1'],
+            array_column($foamWidths['values'], 'value'),
+        );
+    }
+
+    public function test_item_master_column_filter_rejects_columns_outside_the_whitelist(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        app(ItemMasterColumnFilter::class)->applyFilters(ItemMaster::query(), [
+            'unknown_column' => ['value'],
+        ]);
     }
 
     public function test_import_template_uses_the_required_column_order_and_headings(): void

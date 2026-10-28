@@ -60,7 +60,7 @@
             <div
                 class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
                 <div class="custom-scrollbar data-table-scroll-wrapper">
-                    <table class="w-full whitespace-nowrap" style="min-width: 1400px;" data-datatable
+                    <table class="w-full whitespace-nowrap" style="min-width: 1400px;" data-datatable data-datatable-filterable data-datatable-no-order
                         data-datatable-scroll>
                         <thead>
                             <tr class="border-b border-gray-100 dark:border-gray-800">
@@ -69,52 +69,52 @@
                                         No.
                                     </p>
                                 </th>
-                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Lot Produksi
                                     </p>
                                 </th>
-                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Tanggal Temuan
                                     </p>
                                 </th>
-                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Id Barang
                                     </p>
                                 </th>
-                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Customer
                                     </p>
                                 </th>
-                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Model
                                     </p>
                                 </th>
-                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Fabric
                                     </p>
                                 </th>
-                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Status
                                     </p>
                                 </th>
-                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Defect Type
                                     </p>
                                 </th>
-                                <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Defect Qty
                                     </p>
                                 </th>
-                                <th class="min-w-[15rem] px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-filterable class="min-w-[15rem] px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Foto
                                     </p>

@@ -52,33 +52,33 @@
                     class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
                     <div class="custom-scrollbar data-table-scroll-wrapper">
                         <table id="downtime-table" class="display w-full whitespace-nowrap" style="min-width: 1500px;"
-                            data-datatable data-datatable-scroll data-datatable-page-length="10">
+                            data-datatable data-datatable-filterable data-datatable-no-order data-datatable-scroll data-datatable-page-length="10">
                             <thead>
                                 <tr class="border-b border-gray-100 dark:border-gray-800">
-                                    <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                         <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Report No
                                         </p>
                                     </th>
-                                    <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                         <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Date</p>
                                     </th>
-                                    <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                         <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Machine
                                         </p>
                                     </th>
-                                    <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                         <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Faktor
                                             4M1E</p>
                                     </th>
-                                    <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                         <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Problem
                                         </p>
                                     </th>
-                                    <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                         <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Start -
                                             End</p>
                                     </th>
-                                    <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                         <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Duration
                                             (min)</p>
                                     </th>
@@ -86,10 +86,10 @@
                                         <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Loss (m)
                                         </p>
                                     </th> --}}
-                                    <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                         <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Status</p>
                                     </th>
-                                    <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                         <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Reporter
                                         </p>
                                     </th>

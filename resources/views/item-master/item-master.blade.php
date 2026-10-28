@@ -75,6 +75,8 @@
                 <div class="custom-scrollbar data-table-scroll-wrapper">
                     <table class="item-master-data-table w-full whitespace-nowrap" style="min-width: 2350px;"
                         data-datatable data-datatable-scroll data-datatable-ajax="{{ route('item-master.data') }}"
+                        data-datatable-filterable data-datatable-no-order
+                        data-datatable-filter-options="{{ route('item-master.filter-options') }}"
                         data-datatable-page-length="25">
                         <thead>
                             <tr class="border-b border-gray-100 dark:border-gray-800">
@@ -84,84 +86,84 @@
                                         No.
                                     </p>
                                 </th>
-                                <th data-datatable-column="id_barang"
+                                <th data-datatable-column="id_barang" data-filterable
                                     class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Id Barang
                                     </p>
                                 </th>
-                                <th data-datatable-column="customer" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="customer" data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Customer
                                     </p>
                                 </th>
-                                <th data-datatable-column="model" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="model" data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Model
                                     </p>
                                 </th>
-                                <th data-datatable-column="fabric_code"
+                                <th data-datatable-column="fabric_code" data-filterable
                                     class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Fabric Code
                                     </p>
                                 </th>
-                                <th data-datatable-column="fabric" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="fabric" data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Fabric
                                     </p>
                                 </th>
-                                <th data-datatable-column="color" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="color" data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Color
                                     </p>
                                 </th>
-                                <th data-datatable-column="foam" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="foam" data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Foam
                                     </p>
                                 </th>
-                                <th data-datatable-column="ft" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="ft" data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">FT</p>
                                 </th>
-                                <th data-datatable-column="backing" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="backing" data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Scrim</p>
                                 </th>
-                                <th data-datatable-column="wip_code" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="wip_code" data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">WIP Code</p>
                                 </th>
-                                <th data-datatable-column="foam_code"
+                                <th data-datatable-column="foam_code" data-filterable
                                     class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Foam Code
                                     </p>
                                 </th>
-                                <th data-datatable-column="foam_alt" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="foam_alt" data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Foam Alt</p>
                                 </th>
-                                <th data-datatable-column="foam_width"
+                                <th data-datatable-column="foam_width" data-filterable
                                     class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Foam Width</p>
                                 </th>
-                                <th data-datatable-column="scrim_code"
+                                <th data-datatable-column="scrim_code" data-filterable
                                     class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Scrim Code</p>
                                 </th>
-                                <th data-datatable-column="scrim_width"
+                                <th data-datatable-column="scrim_width" data-filterable
                                     class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Scrim Width
                                     </p>
                                 </th>
-                                <th data-datatable-column="id_setting"
+                                <th data-datatable-column="id_setting" data-filterable
                                     class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Id Settings
                                     </p>
                                 </th>
-                                <th data-datatable-column="qty_roll" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="qty_roll" data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty/Roll (mtr)
                                     </p>
                                 </th>
-                                <th data-datatable-column="speed" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="speed" data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Speed (m/menit)</p>
                                 </th>
                                 @canany(['item-master.edit', 'item-master.delete'])

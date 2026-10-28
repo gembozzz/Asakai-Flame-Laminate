@@ -62,51 +62,53 @@
                 class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
                 <div class="custom-scrollbar data-table-scroll-wrapper">
                     <table class="w-full whitespace-nowrap" style="min-width: 1400px;" data-datatable
+                        data-datatable-filterable data-datatable-no-order
                         data-datatable-scroll
-                        data-datatable-ajax="{{ route('internal-reject.data', request()->only(['start_date', 'end_date'])) }}">
+                        data-datatable-ajax="{{ route('internal-reject.data', request()->only(['start_date', 'end_date'])) }}"
+                        data-datatable-filter-options="{{ route('internal-reject.filter-options', request()->only(['start_date', 'end_date'])) }}">
                         <thead>
                             <tr class="border-b border-gray-100 dark:border-gray-800">
                                 <th data-datatable-column="number"
                                     class="sticky left-0 z-10 bg-white px-5 py-3 text-left dark:bg-gray-900 sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p>
                                 </th>
-                                <th data-datatable-column="lot_production"
+                                <th data-datatable-column="lot_production" data-filterable
                                     class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Lot Produksi
                                     </p>
                                 </th>
-                                <th data-datatable-column="finding_date"
+                                <th data-datatable-column="finding_date" data-filterable
                                     class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Tanggal Temuan
                                     </p>
                                 </th>
-                                <th data-datatable-column="employee" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="employee" data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Karyawan</p>
                                 </th>
-                                <th data-datatable-column="id_barang"
+                                <th data-datatable-column="id_barang" data-filterable
                                     class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Id Barang</p>
                                 </th>
-                                <th data-datatable-column="customer" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="customer" data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Customer</p>
                                 </th>
-                                <th data-datatable-column="model" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="model" data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Model</p>
                                 </th>
-                                <th data-datatable-column="fabric" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="fabric" data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Fabric</p>
                                 </th>
-                                <th data-datatable-column="defect_type"
+                                <th data-datatable-column="defect_type" data-filterable
                                     class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Defect Type
                                     </p>
                                 </th>
-                                <th data-datatable-column="defect_qty"
+                                <th data-datatable-column="defect_qty" data-filterable
                                     class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Defect Qty</p>
                                 </th>
-                                <th data-datatable-column="photos" class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="photos" data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Foto</p>
                                 </th>
 

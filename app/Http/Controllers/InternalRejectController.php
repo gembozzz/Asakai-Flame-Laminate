@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Employee;
 use App\Models\InternalReject;
 use App\Models\ItemMaster;
+use App\Http\Requests\InternalRejectFilterRequest;
 use App\Services\ImageUploadException;
 use App\Services\ImageUploadService;
+use App\Services\InternalRejectColumnFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -99,7 +101,11 @@ class InternalRejectController extends Controller
         ));
     }
 
-    public function data(Request $request, ImageUploadService $images): JsonResponse
+    public function data(
+        Request $request,
+        ImageUploadService $images,
+        InternalRejectColumnFilter $columnFilter,
+    ): JsonResponse
     {
         $request->validate([
             'draw' => ['nullable', 'integer', 'min:0'],
@@ -111,36 +117,17 @@ class InternalRejectController extends Controller
             'order.*.dir' => ['required_with:order', 'in:asc,desc'],
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            'filters' => ['sometimes', 'array'],
+            'filters.*' => ['array', 'max:500'],
+            'filters.*.*' => ['string', 'max:255'],
         ]);
-
-        $start = $request->input('start_date');
-        $end = $request->input('end_date');
-        $baseQuery = InternalReject::query()
-            ->when($start && $end, fn (Builder $query) => $query->whereDate('finding_date', '>=', $start)->whereDate('finding_date', '<=', $end))
-            ->when($start && ! $end, fn (Builder $query) => $query->whereDate('finding_date', $start))
-            ->when(! $start && $end, fn (Builder $query) => $query->whereDate('finding_date', $end));
+        $baseQuery = $this->dateFilteredQuery($request);
         $recordsTotal = (clone $baseQuery)->count('internal_rejects.id');
 
         $filteredQuery = clone $baseQuery;
         $search = trim((string) $request->input('search.value', ''));
-        if ($search !== '') {
-            $like = '%' . $search . '%';
-            $filteredQuery->where(function (Builder $query) use ($like): void {
-                $query
-                    ->where('internal_rejects.lot_production', 'like', $like)
-                    ->orWhere('internal_rejects.finding_date', 'like', $like)
-                    ->orWhere('internal_rejects.defect_type', 'like', $like)
-                    ->orWhereRaw('CAST(internal_rejects.defect_qty AS CHAR) LIKE ?', [$like])
-                    ->orWhereHas('employee', fn (Builder $employeeQuery) => $employeeQuery->where('employee_name', 'like', $like))
-                    ->orWhereHas('itemMaster', function (Builder $itemQuery) use ($like): void {
-                        $itemQuery
-                            ->where('id_barang', 'like', $like)
-                            ->orWhere('customer', 'like', $like)
-                            ->orWhere('model', 'like', $like)
-                            ->orWhere('fabric', 'like', $like);
-                    });
-            });
-        }
+        $columnFilter->applyGlobalSearch($filteredQuery, $search);
+        $columnFilter->applyFilters($filteredQuery, $request->input('filters', []));
         $recordsFiltered = (clone $filteredQuery)->count('internal_rejects.id');
 
         $sortableColumns = [
@@ -219,6 +206,33 @@ class InternalRejectController extends Controller
             'recordsFiltered' => $recordsFiltered,
             'data' => $rows,
         ]);
+    }
+
+    public function filterOptions(
+        InternalRejectFilterRequest $request,
+        InternalRejectColumnFilter $columnFilter,
+    ): JsonResponse {
+        $validated = $request->validated();
+        $column = $validated['column'];
+        $query = $this->dateFilteredQuery($request);
+        $columnFilter->applyFilters($query, $validated['filters'] ?? [], $column);
+        $columnFilter->applyGlobalSearch($query, $validated['global_search'] ?? '');
+
+        return response()->json([
+            'column' => $column,
+            ...$columnFilter->options($query, $column, $validated['option_search'] ?? ''),
+        ]);
+    }
+
+    private function dateFilteredQuery(Request $request): Builder
+    {
+        $start = $request->input('start_date');
+        $end = $request->input('end_date');
+
+        return InternalReject::query()
+            ->when($start && $end, fn (Builder $query) => $query->whereDate('finding_date', '>=', $start)->whereDate('finding_date', '<=', $end))
+            ->when($start && ! $end, fn (Builder $query) => $query->whereDate('finding_date', $start))
+            ->when(! $start && $end, fn (Builder $query) => $query->whereDate('finding_date', $end));
     }
 
     /**
