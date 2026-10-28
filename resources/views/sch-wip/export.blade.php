@@ -40,11 +40,11 @@
             <th>Roll Alt</th>
             <th>Roll Utama</th>
             <th>Meter</th>
-            <th>Aktual</th>
+            <th>Aktual (m)</th>
             <th>Keterangan</th>
             <th>Status</th>
-            <th>Stok</th>
-            <th>Stok Scrim</th>
+            <th>Stok Foam (m)</th>
+            <th>Stok Scrim (m)</th>
         </tr>
         @foreach ($header->items as $item)
         <tr>
@@ -66,11 +66,11 @@
             <td>{{ $item->roll_alt }}</td>
             <td>{{ max((int) $item->roll - (int) $item->roll_alt, 0) }}</td>
             <td>{{ $item->meter }}</td>
-            <td></td>
+            <td>{{ $item->actual_meter ?? 0 }}</td>
             <td>{{ $item->keterangan }}</td>
             <td>{{ $item->status }}</td>
-            <td>{{ $stockIndicators[$item->id]['label'] ?? '-' }}</td>
-            <td>{{ $stockIndicators[$item->id]['scrim_stock']['label'] ?? '-' }}</td>
+            <td>{{ $stockIndicators[$item->id]['balance'] ?? '-' }}</td>
+            <td>{{ $stockIndicators[$item->id]['scrim_stock']['balance'] ?? '-' }}</td>
         </tr>
         @endforeach
     </tbody>

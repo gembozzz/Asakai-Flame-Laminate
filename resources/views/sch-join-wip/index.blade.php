@@ -86,6 +86,7 @@
                 class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                 <div class="custom-scrollbar data-table-scroll-wrapper">
                     <table class="w-full whitespace-nowrap" style="min-width: 1300px;" data-datatable
+                        data-datatable-filterable
                         data-datatable-compact
                         data-datatable-wip-style
                         data-datatable-scroll>
@@ -93,19 +94,19 @@
                     <tr class="border-b border-gray-100 dark:border-gray-800">
                         <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                             No.</th>
-                        <th class="px-3 py-3 text-xs font-medium text-gray-500">WIP Code</th>
-                        <th class="px-3 py-3 text-xs font-medium text-gray-500">Foam Code</th>
-                        <th class="px-3 py-3 text-xs font-medium text-gray-500">Type Foam</th>
-                        <th class="px-3 py-3 text-xs font-medium text-gray-500">Width</th>
-                        <th class="px-3 py-3 text-xs font-medium text-gray-500">Thickness</th>
-                        <th class="px-3 py-3 text-xs font-medium text-gray-500">Scrim</th>
-                        <th class="px-3 py-3 text-xs font-medium text-gray-500">Scrim Code</th>
-                        <th class="px-3 py-3 text-xs font-medium text-gray-500">Scrim Width</th>
-                        <th class="px-3 py-3 text-xs font-medium text-gray-500">FT</th>
-                        <th class="px-3 py-3 text-xs font-medium text-gray-500">Roll</th>
-                        <th class="px-3 py-3 text-xs font-medium text-gray-500">Meter</th>
-                        <th class="px-3 py-3 text-xs font-medium text-gray-500">Status / Aktual</th>
-                        <th class="px-3 py-3 text-xs font-medium text-gray-500">Stok WIP</th>
+                        <th data-filterable class="px-3 py-3 text-xs font-medium text-gray-500">WIP Code</th>
+                        <th data-filterable class="px-3 py-3 text-xs font-medium text-gray-500">Foam Code</th>
+                        <th data-filterable class="px-3 py-3 text-xs font-medium text-gray-500">Type Foam</th>
+                        <th data-filterable class="px-3 py-3 text-xs font-medium text-gray-500">Width</th>
+                        <th data-filterable class="px-3 py-3 text-xs font-medium text-gray-500">Thickness</th>
+                        <th data-filterable class="px-3 py-3 text-xs font-medium text-gray-500">Scrim</th>
+                        <th data-filterable class="px-3 py-3 text-xs font-medium text-gray-500">Scrim Code</th>
+                        <th data-filterable class="px-3 py-3 text-xs font-medium text-gray-500">Scrim Width</th>
+                        <th data-filterable class="px-3 py-3 text-xs font-medium text-gray-500">FT</th>
+                        <th data-filterable class="px-3 py-3 text-xs font-medium text-gray-500">Roll</th>
+                        <th data-filterable class="px-3 py-3 text-xs font-medium text-gray-500">Meter</th>
+                        <th data-filterable class="px-3 py-3 text-xs font-medium text-gray-500">Status / Aktual</th>
+                        <th data-filterable class="px-3 py-3 text-xs font-medium text-gray-500">Stok WIP</th>
                     </tr>
                 </thead>
                 <tbody>

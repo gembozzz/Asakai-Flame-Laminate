@@ -188,13 +188,13 @@ document.addEventListener('DOMContentLoaded', () => {
         }).join('');
 
         return `<div class="warehouse-scrim-summary-detail-table-container rounded-xl border border-gray-200 dark:border-gray-800">
-            <table class="warehouse-scrim-summary-detail-data-table display w-full min-w-[1050px] text-left text-sm">
+            <table class="warehouse-scrim-summary-detail-data-table display w-full min-w-[1050px] text-left text-sm" data-datatable-filterable>
                 <thead class="bg-gray-50 dark:bg-gray-800/60"><tr class="border-b border-gray-200 dark:border-gray-700">
-                    <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Production</th>
-                    <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">No. Roll</th>
-                    <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Tersedia</th>
-                    <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Meter Tersedia</th>
-                    <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Tanggal Masuk</th>
+                    <th data-filterable class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Production</th>
+                    <th data-filterable class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">No. Roll</th>
+                    <th data-filterable class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Tersedia</th>
+                    <th data-filterable class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Meter Tersedia</th>
+                    <th data-filterable class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Tanggal Masuk</th>
                     <th class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Warehouse Scrim</th>
                 </tr></thead>
                 <tbody>${rows}</tbody>
@@ -206,6 +206,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const table = detailContent.querySelector('.warehouse-scrim-summary-detail-data-table');
         if (!table) return;
 
+        configureColumnFilters(table, {});
         detailDataTable = new DataTable(table, {
             autoWidth: false,
             order: [[0, 'asc']],
@@ -222,6 +223,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 search: 'Cari roll:',
                 zeroRecords: 'Roll yang dicari tidak ditemukan.',
                 paginate: { first: 'Pertama', last: 'Terakhir', next: 'Berikutnya', previous: 'Sebelumnya' },
+            },
+            initComplete() {
+                initializeColumnFilters(table, this.api());
+            },
+            drawCallback() {
+                initializeColumnFilters(table, this.api());
             },
         });
     }

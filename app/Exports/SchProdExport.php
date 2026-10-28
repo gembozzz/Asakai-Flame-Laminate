@@ -2,15 +2,18 @@
 
 namespace App\Exports;
 
+use App\Support\ScheduleNumberFormatter;
 use App\Support\ScheduleQrCode;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromView;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithDrawings;
+use Maatwebsite\Excel\Concerns\WithEvents;
+use Maatwebsite\Excel\Events\AfterSheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
 
-class SchProdExport implements FromView, ShouldAutoSize, WithDrawings
+class SchProdExport implements FromView, ShouldAutoSize, WithDrawings, WithEvents
 {
     public function __construct(
         private readonly Collection $headers,
@@ -45,5 +48,17 @@ class SchProdExport implements FromView, ShouldAutoSize, WithDrawings
         }
 
         return $drawings;
+    }
+
+    public function registerEvents(): array
+    {
+        return [
+            AfterSheet::class => function (AfterSheet $event): void {
+                $event->sheet->getDelegate()
+                    ->getStyle('N:N')
+                    ->getNumberFormat()
+                    ->setFormatCode(ScheduleNumberFormatter::excelFormatCode(signed: true));
+            },
+        ];
     }
 }

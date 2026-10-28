@@ -14,8 +14,8 @@
             <th>No</th><th>Tipe</th><th>WIP Code</th><th>Foam Code</th><th>Foam Alt</th><th>Type Foam</th>
             <th class="number">Qty Foam</th><th class="number">Qty Foam Alt</th><th class="number">Width</th><th class="number">Thickness</th>
             <th>Scrim</th><th class="number">Scrim Width</th><th>Scrim Code</th><th class="number">FT</th><th class="number">Roll</th><th class="number">Roll Alt</th><th class="number">Roll Utama</th>
-            <th class="number">Meter</th><th class="number">Aktual</th><th>Keterangan</th><th>Status</th><th>Stok</th>
-            <th>Stok Scrim</th>
+            <th class="number">Meter</th><th class="number">Aktual (m)</th><th>Keterangan</th><th>Status</th><th>Stok Foam (m)</th>
+            <th>Stok Scrim (m)</th>
         </tr>
     </thead>
     <tbody>
@@ -28,9 +28,9 @@
             <td class="number">{{ $item->scrim_width }}</td><td>{{ $item->scrim_code }}</td><td class="number">{{ $item->wip_ft }}</td>
             <td class="number">{{ $item->roll }}</td><td class="number">{{ $item->roll_alt }}</td>
             <td class="number">{{ max((int) $item->roll - (int) $item->roll_alt, 0) }}</td><td class="number">{{ $item->meter }}</td>
-            <td class="number"></td><td>{{ $item->keterangan }}</td><td>{{ $item->status }}</td>
-            <td>{{ $stockIndicators[$item->id]['label'] ?? '-' }}</td>
-            <td>{{ $stockIndicators[$item->id]['scrim_stock']['label'] ?? '-' }}</td>
+            <td class="number">{{ \App\Support\ScheduleNumberFormatter::format($item->actual_meter ?? 0) }}</td><td>{{ $item->keterangan }}</td><td>{{ $item->status }}</td>
+            <td class="number">{{ \App\Support\ScheduleNumberFormatter::format($stockIndicators[$item->id]['balance'] ?? null, true) }}</td>
+            <td class="number">{{ \App\Support\ScheduleNumberFormatter::format($stockIndicators[$item->id]['scrim_stock']['balance'] ?? null, true) }}</td>
         </tr>
         @empty
         <tr><td class="empty-state" colspan="23">Tidak ada data pada filter ini</td></tr>

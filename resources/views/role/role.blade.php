@@ -98,7 +98,7 @@
 
                 <div class="custom-scrollbar max-w-full overflow-x-auto">
 
-                    <table class="w-full min-w-[700px]" data-datatable>
+                    <table class="w-full min-w-[700px]" data-datatable data-datatable-filterable>
 
                         <thead>
                             <tr class="border-b border-gray-100 dark:border-gray-800">
@@ -109,19 +109,19 @@
                                     </p>
                                 </th>
 
-                                <th class="px-5 py-3 text-left sm:px-6">
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Role
                                     </p>
                                 </th>
 
-                                <th class="px-5 py-3 text-left sm:px-6">
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Permission
                                     </p>
                                 </th>
 
-                                <th class="px-5 py-3 text-left sm:px-6">
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Guard
                                     </p>

@@ -1,5 +1,6 @@
 import DataTable from 'datatables.net';
 import '../css/data-tables.css';
+import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
 
 const bootJoinWip = () => {
     const config = window.joinWipPageConfig;
@@ -211,6 +212,7 @@ const bootJoinWip = () => {
             return;
         }
 
+        configureColumnFilters(table, {});
         dataTable = new DataTable(table, {
             data: rows,
             columns: [
@@ -261,6 +263,12 @@ const bootJoinWip = () => {
                 search: 'Cari:',
                 zeroRecords: 'Data yang dicari tidak ditemukan.',
                 paginate: { first: 'Pertama', last: 'Terakhir', next: 'Berikutnya', previous: 'Sebelumnya' },
+            },
+            initComplete() {
+                initializeColumnFilters(table, this.api());
+            },
+            drawCallback() {
+                initializeColumnFilters(table, this.api());
             },
         });
     };

@@ -1,5 +1,6 @@
 import DataTable from 'datatables.net';
 import '../css/data-tables.css';
+import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
 
 document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('foam-receiving-app');
@@ -249,19 +250,19 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
             <div class="px-5 pb-5 sm:px-6 sm:pb-6">
                 <div class="custom-scrollbar data-table-scroll-wrapper overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
-                    <table id="foam-receiving-table-${key}" class="w-full whitespace-nowrap text-left" style="min-width: 1200px;">
+                    <table id="foam-receiving-table-${key}" class="w-full whitespace-nowrap text-left" style="min-width: 1200px;" data-datatable-filterable>
                         <thead>
                             <tr class="border-b border-gray-100 dark:border-gray-800">
                                 <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p></th>
-                                <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Foam Code</p></th>
-                                <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lot Looper</p></th>
-                                <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Type Foam</p></th>
-                                <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Roll</p></th>
-                                <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty Foam</p></th>
-                                <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Size Foam</p></th>
-                                <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming</p></th>
-                                <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Waktu Scan</p></th>
-                                <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Operator</p></th>
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Foam Code</p></th>
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lot Looper</p></th>
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Type Foam</p></th>
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Roll</p></th>
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty Foam</p></th>
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Size Foam</p></th>
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming</p></th>
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Waktu Scan</p></th>
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Operator</p></th>
                                 <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aksi</p></th>
                             </tr>
                         </thead>
@@ -274,6 +275,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const table = card.querySelector('table');
         table.classList.add('display');
         cardsContainer.appendChild(card);
+        configureColumnFilters(table, {});
         const dataTable = new DataTable(table, {
             data: group.items.map(renderRow),
             rowId: 'DT_RowId',
@@ -306,8 +308,12 @@ document.addEventListener('DOMContentLoaded', () => {
             columnDefs: [
                 { targets: [0, 10], orderable: false, searchable: false },
             ],
+            initComplete() {
+                initializeColumnFilters(table, this.api());
+            },
             drawCallback() {
                 const api = this.api();
+                initializeColumnFilters(table, api);
                 const start = api.page.info().start;
 
                 api.rows({ page: 'current' }).nodes().each((row, index) => {

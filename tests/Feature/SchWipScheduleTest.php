@@ -24,6 +24,15 @@ use Tests\TestCase;
 
 class SchWipScheduleTest extends TestCase
 {
+    public function test_schedule_number_formatter_handles_localized_signed_values_and_empty_values(): void
+    {
+        $this->assertSame('1.234,5', \App\Support\ScheduleNumberFormatter::format(1234.5));
+        $this->assertSame('+1.234,5', \App\Support\ScheduleNumberFormatter::format(1234.5, true));
+        $this->assertSame('-2,25', \App\Support\ScheduleNumberFormatter::format(-2.25, true));
+        $this->assertSame('0', \App\Support\ScheduleNumberFormatter::format(0, true));
+        $this->assertSame('-', \App\Support\ScheduleNumberFormatter::format(null));
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -487,13 +496,19 @@ class SchWipScheduleTest extends TestCase
         $this->assertSame(80.0, $indicators[$first->id]['scrim_stock']['total_available']);
         $this->assertSame(2, $indicators[$first->id]['scrim_stock']['roll_count']);
         $this->assertSame(50.0, $indicators[$first->id]['scrim_stock']['required']);
+        $this->assertSame(30.0, $indicators[$first->id]['scrim_stock']['balance']);
         $this->assertSame('Kurang 70 m', $indicators[$second->id]['scrim_stock']['label']);
         $this->assertSame(30.0, $indicators[$second->id]['scrim_stock']['available']);
+        $this->assertSame(-70.0, $indicators[$second->id]['scrim_stock']['balance']);
         $this->assertSame('Kurang 30 m', $indicators[$trial->id]['scrim_stock']['label']);
         $this->assertSame(30.0, $indicators[$trial->id]['scrim_stock']['required']);
+        $this->assertSame(-30.0, $indicators[$trial->id]['scrim_stock']['balance']);
         $this->assertSame('Belum ada stok', $indicators[$noStock->id]['scrim_stock']['label']);
+        $this->assertSame(-10.0, $indicators[$noStock->id]['scrim_stock']['balance']);
         $this->assertSame('Scrim belum diisi', $indicators[$missing->id]['scrim_stock']['label']);
+        $this->assertNull($indicators[$missing->id]['scrim_stock']['balance']);
         $this->assertSame('-', $indicators[$finished->id]['scrim_stock']['label']);
+        $this->assertNull($indicators[$finished->id]['scrim_stock']['balance']);
         $this->assertStringContainsString('Roll tersedia: 2 roll · 80 m', $indicators[$first->id]['scrim_stock']['title']);
         $this->assertStringContainsString('LOT-A · Roll A · sisa 27 m', $indicators[$first->id]['scrim_stock']['title']);
     }
@@ -1651,7 +1666,11 @@ class SchWipScheduleTest extends TestCase
             'actual' => 18,
             'keterangan' => 'Join kain',
         ]);
-        $exportItem->forceFill(['actual_roll' => 1, 'actual_roll_alt' => 1])->save();
+        $exportItem->forceFill([
+            'actual_meter' => 18,
+            'actual_roll' => 1,
+            'actual_roll_alt' => 1,
+        ])->save();
 
         $qrPath = storage_path('app/qr/'.$header->wip_id.'.png');
         $tempPath = tempnam(sys_get_temp_dir(), 'sch-wip-export-');
@@ -1679,20 +1698,21 @@ class SchWipScheduleTest extends TestCase
             $this->assertSame('Roll Alt', $sheet->getCell('P6')->getValue());
             $this->assertSame('Roll Utama', $sheet->getCell('Q6')->getValue());
             $this->assertSame('Status', $sheet->getCell('U6')->getValue());
-            $this->assertSame('Stok', $sheet->getCell('V6')->getValue());
-            $this->assertSame('Stok Scrim', $sheet->getCell('W6')->getValue());
+            $this->assertSame('Stok Foam (m)', $sheet->getCell('V6')->getValue());
+            $this->assertSame('Stok Scrim (m)', $sheet->getCell('W6')->getValue());
             $this->assertSame('REGULAR', $sheet->getCell('B7')->getValue());
             $this->assertSame('WIP-EXPORT', $sheet->getCell('C7')->getValue());
             $this->assertSame('FOAM-ALT', $sheet->getCell('E7')->getValue());
             $this->assertSame('120', (string) $sheet->getCell('H7')->getValue());
             $this->assertSame('Sedang jalan', $sheet->getCell('U7')->getValue());
-            $this->assertSame('Belum ada stok', $sheet->getCell('V7')->getValue());
-            $this->assertSame('Belum ada stok', $sheet->getCell('W7')->getValue());
+            $this->assertEquals(-240, $sheet->getCell('V7')->getValue());
+            $this->assertEquals(-2.5, $sheet->getCell('W7')->getValue());
             $this->assertSame(2, $sheet->getCell('O7')->getValue());
             $this->assertSame(1, $sheet->getCell('P7')->getValue());
             $this->assertSame(1, $sheet->getCell('Q7')->getValue());
             $this->assertSame(20.5, $sheet->getCell('R7')->getValue());
-            $this->assertNull($sheet->getCell('S7')->getValue());
+            $this->assertEquals(18, $sheet->getCell('S7')->getValue());
+            $this->assertSame('+#,##0.##;-#,##0.##;0', $sheet->getCell('V7')->getStyle()->getNumberFormat()->getFormatCode());
             $this->assertSame(PageSetup::ORIENTATION_LANDSCAPE, $sheet->getPageSetup()->getOrientation());
             $this->assertTrue(file_exists($qrPath));
             $this->assertSame('image/png', mime_content_type($qrPath));
@@ -1758,8 +1778,8 @@ class SchWipScheduleTest extends TestCase
         $this->assertSame([
             'No', 'Tipe', 'WIP Code', 'Foam Code', 'Foam Alt', 'Type Foam', 'Qty Foam',
             'Qty Foam Alt', 'Width', 'Thickness', 'Scrim', 'Scrim Width', 'Scrim Code', 'FT',
-            'Roll', 'Roll Alt', 'Roll Utama', 'Meter', 'Aktual', 'Keterangan', 'Status', 'Stok',
-            'Stok Scrim',
+            'Roll', 'Roll Alt', 'Roll Utama', 'Meter', 'Aktual (m)', 'Keterangan', 'Status',
+            'Stok Foam (m)', 'Stok Scrim (m)',
         ], $pdfHeaders);
 
         $response = $this->get(parse_url(route('sch-wip.pdf', $header), PHP_URL_PATH));

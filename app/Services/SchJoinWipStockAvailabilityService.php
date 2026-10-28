@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ScheduleNumberFormatter;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -70,6 +71,9 @@ class SchJoinWipStockAvailabilityService
                 'remaining_need' => $remainingNeed,
                 'previous_need' => $previous,
                 'available_for_row' => $availableForRow,
+                'balance' => $code === ''
+                    ? null
+                    : ScheduleNumberFormatter::balance($availableForRow, $remainingNeed),
                 'available_rolls' => $rolls,
                 'complete' => $complete,
                 'status' => $complete

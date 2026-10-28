@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\SchWip;
+use App\Support\ScheduleNumberFormatter;
 use Illuminate\Support\Facades\DB;
 
 class SchWipStockAvailabilityService
@@ -17,6 +18,7 @@ class SchWipStockAvailabilityService
      *         required: float,
      *         previous_demand: float,
      *         shortage: float,
+     *         balance: float|null,
      *         is_short: bool,
      *         foam_alt: string
      *     }>,
@@ -160,6 +162,7 @@ class SchWipStockAvailabilityService
                         .$meterFallbackNote,
                     'required' => $required,
                     'shortage' => $isShort ? $required : 0.0,
+                    'balance' => null,
                     'is_short' => $isShort,
                 ];
 
@@ -269,6 +272,7 @@ class SchWipStockAvailabilityService
                 'shortage' => $isShort
                     ? ($usesSplitQuota ? round($mainShortage + $altShortage, 3) : abs($difference))
                     : 0.0,
+                'balance' => ScheduleNumberFormatter::balance($available, $required),
                 'is_short' => $isShort,
                 'foam_alt' => $foamAlt,
             ];
@@ -407,6 +411,7 @@ class SchWipStockAvailabilityService
                 'title' => $title,
                 'available' => $available,
                 'required' => $required,
+                'balance' => ScheduleNumberFormatter::balance($available, $required),
                 'previous_demand' => $previousDemand,
                 'shortage' => $shortage,
                 'roll_count' => $rollCount,
@@ -440,6 +445,7 @@ class SchWipStockAvailabilityService
             'required' => 0.0,
             'previous_demand' => 0.0,
             'shortage' => 0.0,
+            'balance' => null,
             'roll_count' => 0,
             'total_available' => 0.0,
         ];
@@ -454,6 +460,7 @@ class SchWipStockAvailabilityService
      *     required: float,
      *     previous_demand: float,
      *     shortage: float,
+     *     balance: float|null,
      *     is_short: bool,
      *     foam_alt: string
      * }
@@ -468,6 +475,7 @@ class SchWipStockAvailabilityService
             'required' => 0.0,
             'previous_demand' => 0.0,
             'shortage' => 0.0,
+            'balance' => null,
             'is_short' => false,
             'foam_alt' => $foamAlt,
         ];

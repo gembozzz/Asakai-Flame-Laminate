@@ -448,10 +448,22 @@ class SchJoinWipScheduleTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        $joinWip = SchJoinWip::query()->where('sch_prod_id', $product->id)->firstOrFail();
+        DB::table('join_wip_entries')->insert([
+            'sch_join_wip_id' => $joinWip->id,
+            'product_uid' => $product->product_uid,
+            'product_snapshot' => json_encode(['id_barang' => '101', 'wip_code' => 'WIP-001']),
+            'wip_code' => 'WIP-001',
+            'actual_meter' => 160,
+            'good_meter' => 160,
+            'stock_shortage' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
         $revisionData = $this->scheduleData(meter: 150);
         $revisionData['items'][0]['product_uid'] = $product->product_uid;
         $revision = $service->revise($first, $revisionData, null);
-        $revision->load(['items.segments']);
+        $revision->load(['items' => fn ($query) => $query->with(['joinWip', 'segments'])]);
 
         $displayRow = app(SchProdDisplayService::class)
             ->prepare(collect([$revision]))
@@ -462,6 +474,56 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertSame($product->product_uid, $revision->products->firstOrFail()->product_uid);
         $this->assertEqualsWithDelta(28.0, (float) $displayRow->actual_meter, 0.001);
         $this->assertSame(1, (int) $displayRow->actual_roll);
+
+        DB::table('warehouse_wips')->insert([
+            'wip_code' => 'WIP-001',
+            'qty_remaining' => 200,
+            'status' => 'in_stock',
+        ]);
+        $stockRows = SchJoinWip::query()
+            ->whereHas('productionRow', fn ($query) => $query->where('schprod_id', $revision->prod_id))
+            ->get();
+        $stockIndicators = app(SchJoinWipStockAvailabilityService::class)->calculate($stockRows);
+        $stock = $stockIndicators[$displayRow->joinWip->id];
+
+        $this->assertSame(200.0, $stock['available_meter']);
+        $this->assertEqualsWithDelta(0.0, $stock['remaining_need'], 0.001);
+        $this->assertSame(200.0, $stock['balance']);
+
+        $productionView = app(SchProdController::class)->index(Request::create('/sch-prod', 'GET'));
+        $productionData = $productionView->getData();
+        $productionRow = $productionData['headers']->getCollection()
+            ->flatMap(fn ($header) => $header->displayRows)
+            ->firstWhere('row_type', 'product');
+        $this->assertSame(28.0, (float) $productionRow->actual_meter);
+        $this->assertSame(
+            200.0,
+            $productionData['stockIndicators'][$productionRow->joinWip->id]['balance'],
+        );
+        $this->assertStringContainsString("\$wipStockIndicator['balance']", file_get_contents(
+            resource_path('views/sch-prod/index.blade.php'),
+        ));
+
+        $excelHtml = view('sch-prod.export', [
+            'headers' => collect([$revision]),
+            'stockIndicators' => $stockIndicators,
+        ])->render();
+        $this->assertStringContainsString('<td>200</td>', $excelHtml);
+
+        $pdfHtml = view('pdf.reports.sch-prod', [
+            'headers' => collect([$revision]),
+            'items' => $revision->displayRows,
+            'qrCodes' => [$revision->prod_id => ScheduleQrCode::dataUri((string) $revision->prod_id)],
+            'stockIndicators' => $stockIndicators,
+            'filters' => [],
+            'summary' => [],
+            'title' => 'Schedule Produksi Test',
+            'period' => '22/10/2026',
+            'printedAt' => now(),
+            'printedBy' => 'Test',
+            'activeFilters' => [],
+        ])->render();
+        $this->assertStringContainsString('>+200<', $pdfHtml);
     }
 
     public function test_join_wip_entry_history_and_actual_progress_follow_product_uid_after_revision(): void
@@ -1146,9 +1208,14 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertSame('Cukup', $availability[1]['status']);
         $this->assertSame(60.0, $availability[3]['previous_need']);
         $this->assertSame('Kurang 10 m', $availability[3]['status']);
+        $this->assertSame(40.0, $availability[1]['balance']);
+        $this->assertSame(-10.0, $availability[3]['balance']);
         $this->assertSame('-', $availability[2]['status']);
+        $this->assertSame(40.0, $availability[2]['balance']);
+        $this->assertSame(0.0, $availability[2]['remaining_need']);
         $this->assertSame(1, $availability[1]['available_rolls']);
         $this->assertSame('Belum ada stok', $availability[4]['status']);
+        $this->assertSame(-20.0, $availability[4]['balance']);
     }
 
     public function test_join_wip_stock_allocation_orders_same_date_by_shift_before_sequence(): void
@@ -1424,7 +1491,7 @@ class SchJoinWipScheduleTest extends TestCase
         foreach (['Model', 'Foam Code', 'Foam Alt', 'Qty Roll', 'Speed'] as $hiddenColumn) {
             $this->assertNotContains($hiddenColumn, $productionColumns);
         }
-        foreach (['No.', 'Fabric Code', 'WIP Code', 'Stok WIP', 'Meter', 'Roll', 'Remark'] as $visibleColumn) {
+        foreach (['No.', 'Fabric Code', 'WIP Code', 'Stok WIP (m)', 'Meter', 'Roll', 'Remark'] as $visibleColumn) {
             $this->assertContains($visibleColumn, $productionColumns);
         }
         $productionForm = file_get_contents(resource_path('views/sch-prod/form.blade.php'));

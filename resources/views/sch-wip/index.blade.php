@@ -209,14 +209,13 @@
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Meter</p>
                                 </th>
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
-                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Status /
-                                        Aktual</p>
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aktual (m)</p>
                                 </th>
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
-                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Stok Foam</p>
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Stok Foam (m)</p>
                                 </th>
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
-                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Stok Scrim</p>
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Stok Scrim (m)</p>
                                 </th>
                             </tr>
                         </thead>
@@ -226,33 +225,15 @@
                                 @php
                                 $actualMeter = (float) ($item->actual_meter ?? 0);
                                 $targetMeter = (float) ($item->meter ?? 0);
-                                $actualMeterDisplay = rtrim(rtrim(number_format($actualMeter, 2, ',', '.'), '0'), ',');
+                                $actualMeterDisplay = \App\Support\ScheduleNumberFormatter::format($actualMeter);
                                 $targetMeterDisplay = rtrim(rtrim(number_format($targetMeter, 2, ',', '.'), '0'), ',');
-                                $hasActual = $item->isTrial()
-                                ? $actualMeter > 0
-                                : (int) ($item->actual_roll ?? 0) > 0;
-                                $targetReached = $item->isTrial()
-                                ? ($targetMeter > 0 && $actualMeter >= $targetMeter)
-                                : ((int) ($item->roll ?? 0) > 0 && (int) ($item->actual_roll ?? 0) >= (int)
-                                $item->roll);
-                                $statusTooltip = match ($item->status) {
-                                'Selesai' => 'Selesai',
-                                'Sedang jalan' => 'Berjalan',
-                                default => 'Belum mulai',
-                                };
-                                $actualRoll = (int) ($item->actual_roll ?? 0);
-                                $actualRollAlt = (int) ($item->actual_roll_alt ?? 0);
-                                $targetRoll = (int) ($item->roll ?? 0);
-                                $targetRollAlt = (int) ($item->roll_alt ?? 0);
-                                $statusTooltip .= ' · Utama '.max($actualRoll - $actualRollAlt, 0).'/'.max($targetRoll -
-                                $targetRollAlt, 0)
-                                .' roll, Alt '.$actualRollAlt.'/'.$targetRollAlt.' roll';
-                                $statusBadgeText = $hasActual ? $actualMeterDisplay.' m' : 'Belum jalan';
-                                $statusBadgeClass = ! $hasActual
-                                ? 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
-                                : ($targetReached
-                                ? 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400'
-                                : 'bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400');
+                                $hasFoamCode = trim((string) $item->foam_code) !== ''
+                                    || trim((string) $item->foam_alt) !== '';
+                                $foamBalance = $hasFoamCode
+                                    ? ($stockIndicators[$item->id]['balance'] ?? null)
+                                    : null;
+                                $scrimStock = $stockIndicators[$item->id]['scrim_stock'] ?? [];
+                                $scrimBalance = $scrimStock['balance'] ?? null;
                                 @endphp
                                 <td class="px-5 py-3 sm:px-6 rtl:text-right">
                                     <p class="text-theme-sm text-gray-500 dark:text-gray-400">{{ $loop->iteration }}</p>
@@ -325,62 +306,27 @@
                                     </p>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6" data-order="{{ $actualMeter }}"
-                                    data-search="{{ $statusTooltip }} {{ $statusBadgeText }}">
-                                    <span
-                                        title="{{ $statusTooltip }} · Aktual {{ $actualMeterDisplay }} dari target {{ $targetMeterDisplay }} m"
-                                        class="inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium {{ $statusBadgeClass }}">
-                                        {{ $statusBadgeText }}
+                                    data-search="{{ $actualMeterDisplay }}">
+                                    <span title="Aktual {{ $actualMeterDisplay }} dari target {{ $targetMeterDisplay }} m"
+                                    class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium {{ $actualMeter > 0 ? ($actualMeter >= $targetMeter && $targetMeter > 0 ? 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400' : 'bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400') : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' }}">
+                                        {{ $actualMeterDisplay }}
                                     </span>
                                 </td>
-                                <td class="px-5 py-3 sm:px-6">
-                                    @if (($stockIndicators[$item->id]['state'] ?? 'finished') === 'finished')
-                                    <span class="text-theme-sm text-gray-500 dark:text-gray-400">-</span>
-                                    @elseif (($stockIndicators[$item->id]['state'] ?? '') === 'sufficient')
-                                    <span title="{{ $stockIndicators[$item->id]['title'] }}"
-                                        class="inline-flex whitespace-nowrap rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-500/10 dark:text-success-400">
-                                        {{ $stockIndicators[$item->id]['label'] }}
-                                    </span>
-                                    @elseif (($stockIndicators[$item->id]['state'] ?? '') === 'sufficient_alt')
-                                    <span title="{{ $stockIndicators[$item->id]['title'] }}"
-                                        class="inline-flex whitespace-nowrap rounded-full bg-warning-50 px-2.5 py-1 text-xs font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">
-                                        {{ $stockIndicators[$item->id]['label'] }}
-                                    </span>
-                                    @elseif (($stockIndicators[$item->id]['state'] ?? '') === 'shortage')
-                                    <span title="{{ $stockIndicators[$item->id]['title'] }}"
-                                        class="inline-flex whitespace-nowrap rounded-full bg-error-50 px-2.5 py-1 text-xs font-medium text-error-700 dark:bg-error-500/10 dark:text-error-400">
-                                        {{ $stockIndicators[$item->id]['label'] }}
-                                    </span>
-                                    @elseif (($stockIndicators[$item->id]['state'] ?? '') === 'no_stock')
-                                    <span title="{{ $stockIndicators[$item->id]['title'] }}"
-                                        class="inline-flex whitespace-nowrap rounded-full bg-error-50 px-2.5 py-1 text-xs font-medium text-error-700 dark:bg-error-500/10 dark:text-error-400">
-                                        {{ $stockIndicators[$item->id]['label'] }}
-                                    </span>
-                                    @else
+                                <td class="px-5 py-3 sm:px-6"
+                                    data-order="{{ $foamBalance === null ? '' : $foamBalance }}"
+                                    data-search="{{ \App\Support\ScheduleNumberFormatter::format($foamBalance, true) }}">
                                     <span title="{{ $stockIndicators[$item->id]['title'] ?? '' }}"
-                                        class="inline-flex whitespace-nowrap rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">
-                                        {{ $stockIndicators[$item->id]['label'] ?? 'Roll belum diisi' }}
+                                        class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium {{ $foamBalance === null ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' : ($foamBalance < 0 ? 'bg-error-50 text-error-700 dark:bg-error-500/10 dark:text-error-400' : 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400') }}">
+                                        {{ \App\Support\ScheduleNumberFormatter::format($foamBalance, true) }}
                                     </span>
-                                    @endif
                                 </td>
-                                <td class="px-5 py-3 sm:px-6">
-                                    @php($scrimStock = $stockIndicators[$item->id]['scrim_stock'] ?? [])
-                                    @if (($scrimStock['state'] ?? '') === 'finished')
-                                    <span class="text-theme-sm text-gray-500 dark:text-gray-400">-</span>
-                                    @elseif (($scrimStock['state'] ?? '') === 'sufficient')
+                                <td class="px-5 py-3 sm:px-6"
+                                    data-order="{{ $scrimBalance === null ? '' : $scrimBalance }}"
+                                    data-search="{{ \App\Support\ScheduleNumberFormatter::format($scrimBalance, true) }}">
                                     <span title="{{ $scrimStock['title'] ?? '' }}"
-                                        class="inline-flex whitespace-nowrap rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-500/10 dark:text-success-400">{{
-                                        $scrimStock['label'] }}</span>
-                                    @elseif (in_array(($scrimStock['state'] ?? ''), ['shortage', 'no_stock'], true))
-                                    <span title="{{ $scrimStock['title'] ?? '' }}"
-                                        class="inline-flex whitespace-nowrap rounded-full bg-error-50 px-2.5 py-1 text-xs font-medium text-error-700 dark:bg-error-500/10 dark:text-error-400">{{
-                                        $scrimStock['label'] }}</span>
-                                    @elseif (($scrimStock['state'] ?? '') === 'missing')
-                                    <span
-                                        class="inline-flex whitespace-nowrap rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">{{
-                                        $scrimStock['label'] }}</span>
-                                    @else
-                                    <span class="text-theme-sm text-gray-500 dark:text-gray-400">-</span>
-                                    @endif
+                                        class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium {{ $scrimBalance === null ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' : ($scrimBalance < 0 ? 'bg-error-50 text-error-700 dark:bg-error-500/10 dark:text-error-400' : 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400') }}">
+                                        {{ \App\Support\ScheduleNumberFormatter::format($scrimBalance, true) }}
+                                    </span>
                                 </td>
                             </tr>
                             @endforeach

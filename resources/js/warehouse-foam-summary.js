@@ -251,15 +251,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }).join('');
 
         return `<div class="warehouse-foam-summary-detail-table-container rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/50">
-            <table class="warehouse-foam-summary-detail-data-table display w-full min-w-[900px] text-left text-sm">
+            <table class="warehouse-foam-summary-detail-data-table display w-full min-w-[900px] text-left text-sm" data-datatable-filterable>
                 <thead>
                     <tr class="border-b border-gray-200 dark:border-gray-700">
-                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming</th>
-                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll In Stock</th>
-                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Sisa</th>
-                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Qty In Stock</th>
-                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Issued</th>
-                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Masuk Terlama</th>
+                        <th data-filterable class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming</th>
+                        <th data-filterable class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll In Stock</th>
+                        <th data-filterable class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Sisa</th>
+                        <th data-filterable class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Qty In Stock</th>
+                        <th data-filterable class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Issued</th>
+                        <th data-filterable class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Masuk Terlama</th>
                         <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Warehouse Foam</th>
                     </tr>
                 </thead>
@@ -272,6 +272,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const table = detailModalContent.querySelector('.warehouse-foam-summary-detail-data-table');
         if (!table) return;
 
+        configureColumnFilters(table, {});
         detailDataTable = new DataTable(table, {
             autoWidth: false,
             order: [[0, 'asc']],
@@ -298,6 +299,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     next: 'Berikutnya',
                     previous: 'Sebelumnya',
                 },
+            },
+            initComplete() {
+                initializeColumnFilters(table, this.api());
+            },
+            drawCallback() {
+                initializeColumnFilters(table, this.api());
             },
         });
     }

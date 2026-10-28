@@ -27,6 +27,8 @@ $singleHeader = $headers->count() === 1 ? $headers->first() : null;
             <th>Color</th>
             <th>FT</th>
             <th>Foam</th>
+            <th>WIP Code</th>
+            <th class="number">Stok WIP (m)</th>
             <th>Size Foam</th>
             <th>Tricot</th>
             <th>Meter</th>
@@ -58,6 +60,8 @@ $singleHeader = $headers->count() === 1 ? $headers->first() : null;
             <td>{{ $isBreak ? '' : $item->color }}</td>
             <td>{{ $isBreak ? '' : $item->ft }}</td>
             <td>{{ $isBreak ? '' : $item->foam }}</td>
+            <td>{{ $isBreak ? '' : ($item->wip_code ?: '-') }}</td>
+            <td class="number">{{ $isBreak ? '' : \App\Support\ScheduleNumberFormatter::format($item->getAttribute('display_continuation') ? null : ($item->joinWip ? ($stockIndicators[$item->joinWip->id]['balance'] ?? null) : null), true) }}</td>
             <td>{{ $isBreak ? '' : $item->size_foam }}</td>
             <td>{{ $isBreak ? '' : $item->tricot }}</td>
             <td>{{ $isBreak ? '' : $item->meter }}</td>
@@ -69,7 +73,7 @@ $singleHeader = $headers->count() === 1 ? $headers->first() : null;
         @endforeach
         @empty
         <tr>
-            <td class="empty-state" colspan="18">Tidak ada data pada filter ini.</td>
+            <td class="empty-state" colspan="20">Tidak ada data pada filter ini.</td>
         </tr>
         @endforelse
     </tbody>

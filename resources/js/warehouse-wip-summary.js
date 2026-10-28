@@ -197,16 +197,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }).join('');
 
         return `<div class="warehouse-wip-summary-detail-table-container rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/50">
-            <table class="warehouse-wip-summary-detail-data-table display w-full min-w-[1100px] text-left text-sm">
+            <table class="warehouse-wip-summary-detail-data-table display w-full min-w-[1100px] text-left text-sm" data-datatable-filterable>
                 <thead>
                     <tr class="border-b border-gray-200 dark:border-gray-700">
-                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Production</th>
-                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Jumlah Roll</th>
-                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Tersedia</th>
-                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Meter Tersedia</th>
-                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Habis</th>
-                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Masuk Terlama</th>
-                        <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Masuk Terbaru</th>
+                        <th data-filterable class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Production</th>
+                        <th data-filterable class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Jumlah Roll</th>
+                        <th data-filterable class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Tersedia</th>
+                        <th data-filterable class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Meter Tersedia</th>
+                        <th data-filterable class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Habis</th>
+                        <th data-filterable class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Masuk Terlama</th>
+                        <th data-filterable class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Masuk Terbaru</th>
                         <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Warehouse WIP</th>
                     </tr>
                 </thead>
@@ -219,6 +219,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const detailTable = detailContent.querySelector('.warehouse-wip-summary-detail-data-table');
         if (!detailTable) return;
 
+        configureColumnFilters(detailTable, {});
         detailDataTable = new DataTable(detailTable, {
             autoWidth: false,
             order: [[0, 'asc']],
@@ -245,6 +246,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     next: 'Berikutnya',
                     previous: 'Sebelumnya',
                 },
+            },
+            initComplete() {
+                initializeColumnFilters(detailTable, this.api());
+            },
+            drawCallback() {
+                initializeColumnFilters(detailTable, this.api());
             },
         });
     }

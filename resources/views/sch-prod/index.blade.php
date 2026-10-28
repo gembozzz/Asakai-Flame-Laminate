@@ -142,7 +142,7 @@
                                 <th class="px-3 py-3 text-xs font-medium text-gray-500">FT</th>
                                 <th class="px-3 py-3 text-xs font-medium text-gray-500">Foam</th>
                                 <th class="px-3 py-3 text-xs font-medium text-gray-500">WIP Code</th>
-                                <th class="px-3 py-3 text-xs font-medium text-gray-500">Stok WIP</th>
+                                <th class="px-3 py-3 text-xs font-medium text-gray-500">Stok WIP (m)</th>
                                 <th class="px-3 py-3 text-xs font-medium text-gray-500">Size Foam</th>
                                 <th class="px-3 py-3 text-xs font-medium text-gray-500">Tricot</th>
                                 <th class="px-3 py-3 text-xs font-medium text-gray-500">Meter</th>
@@ -201,33 +201,34 @@
                                                     diisi</span>
                                                 @endif
                                             </td>
+                                            @php
+                                                $wipStockIndicator = $item->joinWip
+                                                    ? ($stockIndicators[$item->joinWip->id] ?? [])
+                                                    : [];
+                                                $wipStockBalance = $item->getAttribute('display_continuation')
+                                                    ? null
+                                                    : ($wipStockIndicator['balance'] ?? null);
+                                                $actualMeterValue = (float) ($item->actual_meter ?? 0);
+                                                $targetMeterValue = (float) ($item->meter ?? 0);
+                                                $actualRollValue = (int) ($item->actual_roll ?? 0);
+                                                $targetRollValue = (int) ($item->roll ?? 0);
+                                                $actualComplete = $targetMeterValue > 0
+                                                    && $actualMeterValue >= $targetMeterValue
+                                                    && ($targetRollValue <= 0 || $actualRollValue >= $targetRollValue);
+                                                $hasActual = $actualMeterValue > 0 || $actualRollValue > 0;
+                                                $actualBadgeClass = $actualComplete
+                                                    ? 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400'
+                                                    : ($hasActual
+                                                        ? 'bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400'
+                                                        : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300');
+                                            @endphp
                                             <td class="px-3 py-3 text-sm"
-                                                title="{{ $item->joinWip ? ($stockIndicators[$item->joinWip->id]['tooltip'] ?? '') : '' }}">
-                                                @if ($item->getAttribute('display_continuation'))
-                                                <span class="text-gray-500">-</span>
-                                                @elseif (! $item->wip_code)
-                                                <span
-                                                    class="rounded-full bg-gray-100 px-2.5 py-1 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-300">WIP
-                                                    belum diisi</span>
-                                                @elseif (($item->joinWip ?
-                                                ($stockIndicators[$item->joinWip->id]['state'] ?? '') : '') ===
-                                                'complete')
-                                                <span class="text-gray-500">-</span>
-                                                @elseif (in_array($item->joinWip ?
-                                                ($stockIndicators[$item->joinWip->id]['state'] ?? '') :
-                                                '', ['shortage', 'empty'], true))
-                                                <span
-                                                    class="rounded-full bg-error-50 px-2.5 py-1 text-xs font-medium text-error-700 dark:bg-error-500/10 dark:text-error-400">{{
-                                                    $item->joinWip ? ($stockIndicators[$item->joinWip->id]['status'] ??
-                                                    'Belum ada stok') :
-                                                    'Belum ada stok' }}</span>
-                                                @else
-                                                <span
-                                                    class="rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-500/10 dark:text-success-400">{{
-                                                    $item->joinWip ? ($stockIndicators[$item->joinWip->id]['status'] ??
-                                                    'Cukup') : 'Cukup'
-                                                    }}</span>
-                                                @endif
+                                                data-order="{{ $wipStockBalance === null ? '' : $wipStockBalance }}"
+                                                data-search="{{ \App\Support\ScheduleNumberFormatter::format($wipStockBalance, true) }}"
+                                                title="{{ $item->joinWip ? ($wipStockIndicator['tooltip'] ?? '') : '' }}">
+                                                <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium {{ $wipStockBalance === null ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' : ($wipStockBalance < 0 ? 'bg-error-50 text-error-700 dark:bg-error-500/10 dark:text-error-400' : 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400') }}">
+                                                    {{ \App\Support\ScheduleNumberFormatter::format($wipStockBalance, true) }}
+                                                </span>
                                             </td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
                                                 $item->size_foam }}</td>
@@ -237,10 +238,20 @@
                                                 number_format((float) $item->meter, 0, ',', '.') }}</td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
                                                 $item->roll }}</td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
-                                                $item->actual_meter }}</td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
-                                                $item->actual_roll }}</td>
+                                            <td class="px-3 py-3 text-sm">
+                                                @if ($item->actual_meter !== null)
+                                                <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium {{ $actualBadgeClass }}">
+                                                    {{ $item->actual_meter }}
+                                                </span>
+                                                @endif
+                                            </td>
+                                            <td class="px-3 py-3 text-sm">
+                                                @if ($item->actual_roll !== null)
+                                                <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium {{ $actualBadgeClass }}">
+                                                    {{ $item->actual_roll }}
+                                                </span>
+                                                @endif
+                                            </td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
                                                 $item->remark }}</td>
                                             @else
