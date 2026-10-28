@@ -469,18 +469,6 @@ class DashboardController extends Controller
                 ->max('prod_date');
 
             $usedDate = $achievementDate === null ? null : (string) $achievementDate;
-
-            if ($usedDate !== null && ! Downtime::query()->whereDate('tanggal', $usedDate)->exists()) {
-                $usedDate = null;
-                $isFallback = true;
-            }
-
-            if ($usedDate === null) {
-                $usedDate = Downtime::query()
-                    ->whereDate('tanggal', '<', $todayDate)
-                    ->max('tanggal');
-                $isFallback = true;
-            }
         }
 
         if ($usedDate === null) {

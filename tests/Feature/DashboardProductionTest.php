@@ -177,7 +177,7 @@ class DashboardProductionTest extends TestCase
         $this->assertNull($response['items'][1]['duration']);
     }
 
-    public function test_downtime_falls_back_to_latest_day_with_records(): void
+    public function test_downtime_keeps_the_achievement_date_when_no_downtime_was_reported_that_day(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-10-19 10:00:00', 'Asia/Jakarta'));
         $this->createProductionAchievement('2026-10-16', 100, 90, -10);
@@ -186,11 +186,11 @@ class DashboardProductionTest extends TestCase
 
         $response = app(DashboardController::class)->productionDowntime(Request::create('/dashboard/production/downtime'))->getData(true);
 
-        $this->assertSame('2026-10-15', $response['tanggal']);
-        $this->assertTrue($response['is_fallback']);
-        $this->assertSame(35, $response['total_duration_minutes']);
-        $this->assertSame(1, $response['incident_count']);
-        $this->assertSame(35, $response['factor_totals']['Material']);
+        $this->assertSame('2026-10-16', $response['tanggal']);
+        $this->assertFalse($response['is_fallback']);
+        $this->assertSame(0, $response['total_duration_minutes']);
+        $this->assertSame(0, $response['incident_count']);
+        $this->assertSame([], $response['items']);
     }
 
     public function test_downtime_date_filter_returns_selected_date_without_default_fallback(): void
