@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SchProd extends Model
 {
@@ -43,6 +44,10 @@ class SchProd extends Model
         'fabric_actual_meter',
         'remark',
         'created_by',
+        'is_urgent',
+        'urgent_note',
+        'urgent_created_by',
+        'urgent_created_at',
     ];
 
     protected function casts(): array
@@ -58,6 +63,8 @@ class SchProd extends Model
             'actual_roll' => 'integer',
             'fabric_actual_roll' => 'integer',
             'fabric_actual_meter' => 'float',
+            'is_urgent' => 'boolean',
+            'urgent_created_at' => 'datetime',
         ];
     }
 
@@ -76,9 +83,19 @@ class SchProd extends Model
         return $this->hasMany(JoinFabricScan::class, 'sch_prod_id');
     }
 
+    public function urgentCreator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'urgent_created_by');
+    }
+
     public function segments(): HasMany
     {
         return $this->hasMany(SchProdSegment::class, 'sch_prod_id')->orderBy('seq');
+    }
+
+    public function slices(): HasMany
+    {
+        return $this->hasMany(SchProdSlice::class, 'sch_prod_id')->orderBy('slice_order');
     }
 
     public function scopeProducts(Builder $query): Builder

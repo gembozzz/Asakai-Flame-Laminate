@@ -14,7 +14,9 @@ class JoinFabricScheduleScanRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'schedule_code' => ['required', 'string', 'max:255'],
+            'schedule_code' => ['required_without:schedule_date', 'nullable', 'string', 'max:255'],
+            'schedule_date' => ['required_without:schedule_code', 'nullable', 'date_format:Y-m-d'],
+            'shift' => ['required_with:schedule_date', 'nullable', 'string', 'max:50'],
         ];
     }
 
@@ -24,6 +26,9 @@ class JoinFabricScheduleScanRequest extends FormRequest
             'schedule_code.required' => 'QR Schedule Produksi wajib dipindai.',
             'schedule_code.string' => 'QR Schedule Produksi tidak valid.',
             'schedule_code.max' => 'QR Schedule Produksi terlalu panjang.',
+            'schedule_date.required_without' => 'Tanggal jadwal wajib dipilih.',
+            'schedule_date.date_format' => 'Tanggal jadwal tidak valid.',
+            'shift.required_with' => 'Shift jadwal wajib dipilih.',
         ];
     }
 }

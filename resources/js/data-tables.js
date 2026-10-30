@@ -136,6 +136,10 @@ const initializeDataTables = () => {
                 const start = api.page.info().start;
 
                 api.rows({ page: 'current' }).nodes().each((row, index) => {
+                    if (row.cells[numberColumn].querySelector('[data-row-key]')) {
+                        return;
+                    }
+
                     row.cells[numberColumn].textContent = String(start + index + 1);
                 });
             },

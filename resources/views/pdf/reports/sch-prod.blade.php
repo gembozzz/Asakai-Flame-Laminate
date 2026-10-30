@@ -49,10 +49,10 @@ $singleHeader = $headers->count() === 1 ? $headers->first() : null;
         @foreach ($header->displayRows as $item)
         @php($isBreak = $item->row_type === 'break')
         <tr>
-            <td>{{ $item->no_urut }}</td>
+            <td>{{ $item->getAttribute('display_no_urut') ?? $item->no_urut }}</td>
             <td>{{ substr((string) $item->start_time, 0, 5) }}</td>
             <td>{{ $isBreak ? substr((string) $item->finish_time, 0, 5) : ($item->time_status === 'needs_reschedule' ? 'Perlu penjadwalan ulang' : substr((string) $item->finish_time, 0, 5)) }}</td>
-            <td>{{ $isBreak ? '' : $item->id_barang }}</td>
+            <td>{{ $isBreak ? '' : $item->id_barang.($item->is_urgent ? ' [URGENT]' : '') }}</td>
             <td>{{ $isBreak ? '' : $item->no_setting }}</td>
             <td>{{ $isBreak ? '' : $item->customer }}</td>
             <td>{{ $isBreak ? '' : $item->fabric_code }}</td>

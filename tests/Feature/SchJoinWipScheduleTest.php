@@ -66,6 +66,8 @@ class SchJoinWipScheduleTest extends TestCase
             $table->date('schedule_date');
             $table->string('shift');
             $table->unsignedInteger('revisi')->default(0);
+            $table->unsignedInteger('schedule_version')->default(0);
+            $table->string('revision_reason', 1000)->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
             $table->timestamps();
             $table->unique(['schedule_date', 'shift', 'revisi']);
@@ -105,6 +107,10 @@ class SchJoinWipScheduleTest extends TestCase
             $table->unsignedInteger('actual_roll')->default(0);
             $table->unsignedInteger('fabric_actual_roll')->default(0);
             $table->double('fabric_actual_meter')->default(0);
+            $table->boolean('is_urgent')->default(false);
+            $table->text('urgent_note')->nullable();
+            $table->unsignedBigInteger('urgent_created_by')->nullable();
+            $table->timestamp('urgent_created_at')->nullable();
             $table->text('remark')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
             $table->timestamps();
@@ -115,6 +121,7 @@ class SchJoinWipScheduleTest extends TestCase
             $table->foreignId('sch_prod_id')
                 ->constrained('sch_prods')
                 ->restrictOnDelete();
+            $table->unsignedBigInteger('sch_prod_slice_id')->nullable();
             $table->unsignedInteger('seq');
             $table->string('segment_type', 16)->default('process');
             $table->time('start_time');
@@ -126,6 +133,42 @@ class SchJoinWipScheduleTest extends TestCase
             $table->unsignedSmallInteger('duration_minutes')->default(0);
             $table->timestamps();
             $table->unique(['sch_prod_id', 'seq']);
+        });
+
+        Schema::create('sch_prod_slices', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('sch_prod_header_id');
+            $table->unsignedBigInteger('sch_prod_id');
+            $table->uuid('product_uid')->nullable();
+            $table->unsignedInteger('slice_order');
+            $table->unsignedInteger('base_no_urut')->nullable();
+            $table->unsignedInteger('slot_start');
+            $table->unsignedInteger('slot_end');
+            $table->string('slice_type', 16)->default('regular');
+            $table->uuid('anchor_product_uid')->nullable();
+            $table->unsignedInteger('anchor_slot_no')->nullable();
+            $table->decimal('meter', 12, 2)->nullable();
+            $table->unsignedInteger('roll')->nullable();
+            $table->unsignedInteger('preparation_minutes')->default(0);
+            $table->time('start_time')->nullable();
+            $table->time('finish_time')->nullable();
+            $table->string('time_status', 32)->default('scheduled');
+            $table->unsignedBigInteger('created_by')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('join_fabric_urgent_logs', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('sch_prod_header_id');
+            $table->uuid('product_uid');
+            $table->string('event_type', 32);
+            $table->uuid('anchor_product_uid')->nullable();
+            $table->unsignedInteger('anchor_slot_no')->nullable();
+            $table->uuid('previous_anchor_product_uid')->nullable();
+            $table->unsignedInteger('previous_anchor_slot_no')->nullable();
+            $table->integer('roll_delta')->default(0);
+            $table->text('note')->nullable();
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->timestamps();
         });
 
         Schema::create('join_fabric_scans', function (Blueprint $table): void {
@@ -429,6 +472,29 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertSame(2, DB::table('sch_prod_headers')->count());
         $this->assertSame(2, SchJoinWip::query()->count());
         $this->assertEqualsWithDelta(180.0, SchJoinWip::query()->orderByDesc('id')->firstOrFail()->meter, 0.000001);
+    }
+
+    public function test_revision_rejects_a_stale_base_revision(): void
+    {
+        $this->createItemMaster();
+        $service = app(SchProdScheduleService::class);
+        $first = $service->create($this->scheduleData(), null);
+        $latest = $service->revise($first, $this->scheduleData(meter: 180), null);
+        $staleData = $this->scheduleData(meter: 200);
+        $staleData['base_revision'] = $first->revisi;
+
+        try {
+            $service->revise($first, $staleData, null);
+            $this->fail('A revision based on an outdated header must be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(
+                'Jadwal sudah direvisi oleh pengguna lain. Muat ulang untuk melihat perubahan.',
+                $exception->errors()['base_revision'][0],
+            );
+        }
+
+        $this->assertSame(1, SchProdHeader::query()->where('prod_id', $latest->prod_id)->count());
+        $this->assertSame(2, SchProdHeader::query()->count());
     }
 
     public function test_revision_keeps_fabric_actuals_visible_on_latest_production_schedule(): void

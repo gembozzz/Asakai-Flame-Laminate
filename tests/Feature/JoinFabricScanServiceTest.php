@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Http\Requests\JoinFabricScanRequest;
+use App\Models\ItemMaster;
 use App\Models\JoinFabricScan;
 use App\Models\SchProd;
 use App\Models\SchProdHeader;
@@ -11,12 +13,17 @@ use App\Models\WarehouseFabricMovement;
 use App\Services\JoinFabricScanService;
 use App\Services\JoinFabricScheduleResolver;
 use App\Services\JoinFabricSlotBuilder;
+use App\Services\JoinFabricUrgentScheduleService;
 use App\Services\SchJoinWipSyncService;
+use App\Services\SchProdDisplayService;
 use App\Services\SchProdScheduleService;
 use App\Services\SchProdTimeCalculator;
 use App\Services\WarehouseFabricStockService;
+use App\Support\JoinFabricConfirmationType;
+use App\Support\JoinFabricUrgentEvent;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -46,6 +53,8 @@ class JoinFabricScanServiceTest extends TestCase
             $table->date('schedule_date');
             $table->string('shift');
             $table->unsignedInteger('revisi')->default(0);
+            $table->unsignedInteger('schedule_version')->default(0);
+            $table->string('revision_reason', 1000)->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
             $table->timestamps();
         });
@@ -84,6 +93,10 @@ class JoinFabricScanServiceTest extends TestCase
             $table->unsignedBigInteger('created_by')->nullable();
             $table->unsignedInteger('fabric_actual_roll')->default(0);
             $table->decimal('fabric_actual_meter', 12, 2)->default(0);
+            $table->boolean('is_urgent')->default(false);
+            $table->text('urgent_note')->nullable();
+            $table->unsignedBigInteger('urgent_created_by')->nullable();
+            $table->timestamp('urgent_created_at')->nullable();
             $table->timestamps();
         });
 
@@ -91,6 +104,57 @@ class JoinFabricScanServiceTest extends TestCase
             $table->id();
             $table->unsignedBigInteger('sch_prod_id');
             $table->uuid('product_uid')->nullable()->index();
+            $table->timestamps();
+        });
+        Schema::create('sch_prod_slices', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('sch_prod_header_id');
+            $table->unsignedBigInteger('sch_prod_id');
+            $table->uuid('product_uid')->nullable();
+            $table->unsignedInteger('slice_order');
+            $table->unsignedInteger('base_no_urut')->nullable();
+            $table->unsignedInteger('slot_start');
+            $table->unsignedInteger('slot_end');
+            $table->string('slice_type', 16)->default('regular');
+            $table->uuid('anchor_product_uid')->nullable();
+            $table->unsignedInteger('anchor_slot_no')->nullable();
+            $table->decimal('meter', 12, 2)->nullable();
+            $table->unsignedInteger('roll')->nullable();
+            $table->unsignedInteger('preparation_minutes')->default(0);
+            $table->time('start_time')->nullable();
+            $table->time('finish_time')->nullable();
+            $table->string('time_status', 32)->default('scheduled');
+            $table->unsignedBigInteger('created_by')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('sch_prod_segments', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('sch_prod_id');
+            $table->unsignedBigInteger('sch_prod_slice_id')->nullable();
+            $table->unsignedInteger('seq');
+            $table->string('segment_type', 16)->default('process');
+            $table->time('start_time');
+            $table->time('finish_time');
+            $table->decimal('meter', 10, 2)->nullable();
+            $table->unsignedInteger('roll')->nullable();
+            $table->unsignedInteger('preparation_minutes')->default(0);
+            $table->unsignedInteger('process_minutes')->default(0);
+            $table->unsignedInteger('duration_minutes')->default(0);
+            $table->timestamps();
+            $table->unique(['sch_prod_id', 'seq']);
+        });
+        Schema::create('join_fabric_urgent_logs', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('sch_prod_header_id');
+            $table->uuid('product_uid');
+            $table->string('event_type', 32);
+            $table->uuid('anchor_product_uid')->nullable();
+            $table->unsignedInteger('anchor_slot_no')->nullable();
+            $table->uuid('previous_anchor_product_uid')->nullable();
+            $table->unsignedInteger('previous_anchor_slot_no')->nullable();
+            $table->integer('roll_delta')->default(0);
+            $table->text('note')->nullable();
+            $table->unsignedBigInteger('user_id')->nullable();
             $table->timestamps();
         });
 
@@ -128,7 +192,10 @@ class JoinFabricScanServiceTest extends TestCase
 
         Schema::create('join_fabric_scans', function (Blueprint $table): void {
             $table->id();
-            $table->unsignedBigInteger('sch_prod_id');
+            $table->unsignedBigInteger('sch_prod_id')->nullable();
+            $table->string('scan_type', 16)->default('regular');
+            $table->unsignedBigInteger('repair_of_scan_id')->nullable();
+            $table->unsignedBigInteger('repair_header_id')->nullable();
             $table->uuid('product_uid')->nullable()->index();
             $table->json('product_snapshot')->nullable();
             $table->unsignedSmallInteger('slot_no')->nullable();
@@ -147,6 +214,22 @@ class JoinFabricScanServiceTest extends TestCase
             $table->index('lot_fabric');
             $table->index('scanned_at');
         });
+        Schema::create('item_masters', function (Blueprint $table): void {
+            $table->string('id_barang')->primary();
+            $table->string('customer')->nullable();
+            $table->string('model')->nullable();
+            $table->string('fabric_code')->nullable();
+            $table->string('fabric')->nullable();
+            $table->string('color')->nullable();
+            $table->string('foam')->nullable();
+            $table->string('ft')->nullable();
+            $table->string('backing')->nullable();
+            $table->string('wip_code')->nullable();
+            $table->string('scrim_code')->nullable();
+            $table->double('qty_roll')->nullable();
+            $table->double('speed')->nullable();
+            $table->timestamps();
+        });
 
         $this->operator = User::query()->create([
             'name' => 'Fabric Operator',
@@ -155,9 +238,9 @@ class JoinFabricScanServiceTest extends TestCase
             'password' => 'password',
         ]);
         $this->scanService = new JoinFabricScanService(
-            new JoinFabricScheduleResolver(),
-            new JoinFabricSlotBuilder(),
-            new WarehouseFabricStockService(),
+            new JoinFabricScheduleResolver,
+            new JoinFabricSlotBuilder,
+            new WarehouseFabricStockService,
         );
     }
 
@@ -181,7 +264,7 @@ class JoinFabricScanServiceTest extends TestCase
             'warehouse_fabric_id' => $exactRoll->id,
             'type' => WarehouseFabricMovement::TYPE_OUT,
             'qty' => 35,
-            'reference_type' => (new JoinFabricScan())->getMorphClass(),
+            'reference_type' => (new JoinFabricScan)->getMorphClass(),
             'reference_id' => $scan->id,
         ]);
     }
@@ -199,7 +282,7 @@ class JoinFabricScanServiceTest extends TestCase
         $this->scanService->scan($header, 'AF-81|LOT-A|20', $this->operator->id);
         $this->assertValidationFailure(
             fn () => $this->scanService->scan($header, ' AF-81 | LOT-A | 20,00 ', $this->operator->id),
-            'sudah pernah discan',
+            'Hubungi supervisor',
         );
         $this->assertValidationFailure(
             fn () => $this->scanService->scan($header, 'AF-81|LOT-A|31', $this->operator->id),
@@ -209,6 +292,182 @@ class JoinFabricScanServiceTest extends TestCase
         $this->assertSame('30.00', $roll->fresh()->qty_remaining);
         $this->assertDatabaseCount('warehouse_fabric_movements', 1);
         $this->assertSame(1, JoinFabricScan::query()->whereNull('canceled_at')->count());
+    }
+
+    public function test_repair_scan_is_separate_from_slots_stock_and_actuals(): void
+    {
+        $header = $this->createSchedule();
+        $product = $this->createProduct($header, 'AF-81', 10);
+        $product->update([
+            'tricot' => 'HT-75',
+            'scrim_code' => 'TRI-20-020',
+        ]);
+        $roll = $this->createWarehouseRoll('LOT-A', 50, now());
+        $original = $this->scanService->scan($header, 'AF-81|LOT-A|20', $this->operator->id);
+        $source = JoinFabricScan::query()->findOrFail($original['item']['scan_id']);
+
+        $dialog = $this->scanService->scan(
+            $header,
+            'AF-81|LOT-A|20',
+            $this->operator->id,
+            canRepair: true,
+        );
+        $this->assertSame(JoinFabricConfirmationType::REPAIR, $dialog['confirmation_required']);
+        $this->assertSame($source->slot_no, $dialog['duplicate']['slot_no']);
+
+        $repairResult = $this->scanService->scan(
+            $header,
+            'AF-81|LOT-A|20',
+            $this->operator->id,
+            JoinFabricConfirmationType::REPAIR,
+            canRepair: true,
+        );
+        $repair = JoinFabricScan::query()->findOrFail($repairResult['item']['scan_id']);
+        $regularItems = collect($repairResult['items'])->where('scan_type', JoinFabricScan::TYPE_REGULAR);
+        $repairItems = collect($repairResult['items'])->where('scan_type', JoinFabricScan::TYPE_REPAIR)->values();
+        $sourceSlot = $regularItems->firstWhere('scan_id', $source->getKey());
+
+        $this->assertSame(JoinFabricScan::TYPE_REPAIR, $repair->scan_type);
+        $this->assertSame($source->id, $repair->repair_of_scan_id);
+        $this->assertNull($repair->sch_prod_id);
+        $this->assertNull($repair->slot_no);
+        $this->assertCount(10, $regularItems);
+        $this->assertCount(1, $repairItems);
+        $this->assertSame(1, $repairItems[0]['repair_no']);
+        $this->assertNull($repairItems[0]['slot_no']);
+        $this->assertSame('HT-75', $sourceSlot['scrim']);
+        $this->assertSame(
+            ['HT-75'],
+            $regularItems->pluck('scrim')->unique()->values()->all(),
+        );
+        $this->assertTrue($sourceSlot['has_repair']);
+        $this->assertFalse($regularItems->firstWhere('slot_no', 2)['has_repair']);
+        $this->assertSame(1, $product->fresh()->fabric_actual_roll);
+        $this->assertSame(20.0, $product->fresh()->fabric_actual_meter);
+        $this->assertSame('30.00', $roll->fresh()->qty_remaining);
+        $this->assertSame(1, $repairResult['summary']['actual_roll']);
+        $this->assertSame(1, $repairResult['summary']['repair_roll']);
+        $this->assertSame(1, WarehouseFabricMovement::query()->where('type', WarehouseFabricMovement::TYPE_OUT)->count());
+
+        $this->assertValidationFailure(
+            fn () => $this->scanService->cancel($source, $this->operator->id),
+            'scan repair aktif',
+        );
+        $cancelResult = $this->scanService->cancel($repair, $this->operator->id);
+        $this->assertNotNull($repair->fresh()->canceled_at);
+        $this->assertNotNull(JoinFabricScan::query()->findOrFail($repair->id)->canceled_at);
+        $this->assertSame(1, $product->fresh()->fabric_actual_roll);
+        $this->assertSame(0, $cancelResult['summary']['repair_roll']);
+    }
+
+    public function test_repeated_repair_barcode_can_be_recorded_against_the_same_source(): void
+    {
+        $header = $this->createSchedule();
+        $this->createProduct($header, 'AF-81', 1);
+        $this->createWarehouseRoll('LOT-A', 50, now());
+        $original = $this->scanService->scan($header, 'AF-81|LOT-A|20', $this->operator->id);
+
+        foreach (range(1, 2) as $index) {
+            $prompt = $this->scanService->scan(
+                $header,
+                'AF-81|LOT-A|20',
+                $this->operator->id,
+                canRepair: true,
+            );
+            $this->assertSame(JoinFabricConfirmationType::REPAIR, $prompt['confirmation_required']);
+            $repair = $this->scanService->scan(
+                $header,
+                'AF-81|LOT-A|20',
+                $this->operator->id,
+                JoinFabricConfirmationType::REPAIR,
+                canRepair: true,
+            );
+            $this->assertSame(1, $repair['summary']['actual_roll']);
+            $this->assertSame($index, $repair['summary']['repair_roll']);
+            $this->assertSame($original['item']['scan_id'], JoinFabricScan::query()->findOrFail($repair['item']['scan_id'])->repair_of_scan_id);
+        }
+
+        $this->assertSame(1, WarehouseFabricMovement::query()->where('type', WarehouseFabricMovement::TYPE_OUT)->count());
+    }
+
+    public function test_repair_from_another_schedule_stays_out_of_slots_and_regular_scan_uses_slot_one(): void
+    {
+        $sourceHeader = $this->createSchedule('prod-source');
+        $sourceHeader->update(['schedule_date' => '2026-10-26']);
+        $sourceProduct = $this->createProduct($sourceHeader, 'AF-81', 1);
+        $targetHeader = $this->createSchedule('prod-target');
+        $this->createProduct($targetHeader, 'AF-81', 10);
+        $this->createWarehouseRoll('LOT-A', 30, now());
+        $this->createWarehouseRoll('LOT-B', 30, now());
+        $this->scanService->scan($sourceHeader, 'AF-81|LOT-A|20', $this->operator->id);
+
+        $repairPrompt = $this->scanService->scan(
+            $targetHeader,
+            'AF-81|LOT-A|20',
+            $this->operator->id,
+            canRepair: true,
+        );
+        $repairResult = $this->scanService->scan(
+            $targetHeader,
+            'AF-81|LOT-A|20',
+            $this->operator->id,
+            JoinFabricConfirmationType::REPAIR,
+            canRepair: true,
+        );
+        $regularItems = collect($repairResult['items'])->where('scan_type', JoinFabricScan::TYPE_REGULAR);
+        $repairItems = collect($repairResult['items'])->where('scan_type', JoinFabricScan::TYPE_REPAIR)->values();
+
+        $this->assertSame(JoinFabricConfirmationType::REPAIR, $repairPrompt['confirmation_required']);
+        $this->assertSame($sourceProduct->product_uid, $repairItems[0]['product_uid']);
+        $this->assertCount(10, $regularItems);
+        $this->assertCount(1, $repairItems);
+        $this->assertSame(0, $repairResult['summary']['actual_roll']);
+        $this->assertSame(1, $repairResult['summary']['repair_roll']);
+        $this->assertSame(1, WarehouseFabricMovement::query()->where('type', WarehouseFabricMovement::TYPE_OUT)->count());
+        $this->assertSame(1, $repairResult['items'][10]['repair_no']);
+        $this->assertNull($repairResult['items'][10]['slot_no']);
+
+        $regularResult = $this->scanService->scan(
+            $targetHeader,
+            'AF-81|LOT-B|10',
+            $this->operator->id,
+        );
+
+        $this->assertSame(1, $regularResult['item']['slot_no']);
+        $this->assertSame(1, $regularResult['summary']['actual_roll']);
+        $this->assertSame(1, $regularResult['summary']['repair_roll']);
+        $this->assertSame(2, WarehouseFabricMovement::query()->where('type', WarehouseFabricMovement::TYPE_OUT)->count());
+    }
+
+    public function test_confirmed_new_roll_bypasses_duplicate_without_reusing_source_stock(): void
+    {
+        $header = $this->createSchedule();
+        $this->createProduct($header, 'AF-81', 2);
+        $sourceRoll = $this->createWarehouseRoll('LOT-A', 20, now()->subDay());
+        $original = $this->scanService->scan($header, 'AF-81|LOT-A|20', $this->operator->id);
+        $newRoll = $this->createWarehouseRoll('LOT-A', 20, now());
+
+        $prompt = $this->scanService->scan(
+            $header,
+            'AF-81|LOT-A|20',
+            $this->operator->id,
+            canRepair: true,
+        );
+        $this->assertTrue($prompt['allow_new_roll']);
+
+        $replacement = $this->scanService->scan(
+            $header,
+            'AF-81|LOT-A|20',
+            $this->operator->id,
+            JoinFabricConfirmationType::NEW_ROLL,
+            canRepair: true,
+        );
+
+        $this->assertNotSame($original['item']['scan_id'], $replacement['item']['scan_id']);
+        $this->assertSame($newRoll->id, $replacement['item']['warehouse_fabric_id']);
+        $this->assertSame('0.00', $newRoll->fresh()->qty_remaining);
+        $this->assertSame('0.00', $sourceRoll->fresh()->qty_remaining);
+        $this->assertSame(2, $replacement['summary']['actual_roll']);
     }
 
     public function test_scan_rejects_multiple_warehouse_rolls_that_can_supply_the_same_lot(): void
@@ -226,6 +485,317 @@ class JoinFabricScanServiceTest extends TestCase
         $this->assertDatabaseCount('join_fabric_scans', 0);
     }
 
+    public function test_urgent_insertion_uses_last_scanned_slot_and_preserves_regular_roll_numbers(): void
+    {
+        $header = $this->createSchedule();
+        $product = $this->createProduct($header, 'AF-81', 10);
+        $product->forceFill([
+            'meter' => 200,
+            'qty_roll' => 20,
+            'speed' => 60,
+        ])->save();
+        $urgentItem = $this->createUrgentItem('AF-82');
+
+        foreach (range(1, 7) as $slot) {
+            $lot = 'LOT-REG-'.$slot;
+            $this->createWarehouseRoll($lot, 50, now()->addSeconds($slot));
+            $this->scanService->scan($header, "AF-81|{$lot}|20", $this->operator->id);
+        }
+
+        $this->createWarehouseRoll('LOT-URGENT', 50, now()->addMinute());
+        $prompt = $this->scanService->scan(
+            $header,
+            'AF-82|LOT-URGENT|20',
+            $this->operator->id,
+            canUrgent: true,
+        );
+
+        $this->assertSame(JoinFabricConfirmationType::URGENT, $prompt['confirmation_required']);
+        $this->assertSame($product->product_uid, $prompt['urgent']['anchor_product_uid']);
+        $this->assertSame(7, $prompt['urgent']['anchor_slot_no']);
+        $this->assertSame(
+            'setelah No. 7',
+            collect($prompt['anchors'])->firstWhere('slot_no', 7)['label'],
+        );
+        $this->assertSame('AF-82', $prompt['item_master']['id_barang']);
+        $this->assertSame(20.0, $prompt['item_master']['qty_roll']);
+        $this->assertSame(60.0, $prompt['item_master']['speed']);
+        $this->assertSame($header->revisi, $prompt['schedule']['revisi']);
+        $this->assertSame(0, $prompt['schedule']['schedule_version']);
+        $this->assertSame(7, JoinFabricScan::query()->whereNull('canceled_at')->count());
+        $this->assertSame(7, WarehouseFabricMovement::query()->where('type', WarehouseFabricMovement::TYPE_OUT)->count());
+
+        $result = $this->scanService->scan(
+            $header,
+            'AF-82|LOT-URGENT|20',
+            $this->operator->id,
+            JoinFabricConfirmationType::URGENT,
+            canUrgent: true,
+            urgentParameters: [
+                'rolls' => 1,
+                'anchor_product_uid' => $product->product_uid,
+                'anchor_slot_no' => 7,
+                'preparation_menit' => 0,
+            ],
+            confirmationRevision: $prompt['schedule']['revisi'],
+            confirmationScheduleVersion: $prompt['schedule']['schedule_version'],
+        );
+
+        $latest = SchProdHeader::query()
+            ->where('schedule_date', $header->schedule_date)
+            ->where('shift', $header->shift)
+            ->orderByDesc('revisi')
+            ->firstOrFail();
+        $urgentProduct = $latest->products()->where('id_barang', $urgentItem->id_barang)->firstOrFail();
+        $viewModel = app(JoinFabricSlotBuilder::class)->build($latest);
+        $urgentSlot = collect($viewModel['items'])->firstWhere('product_uid', $urgentProduct->product_uid);
+        $displayRows = app(SchProdDisplayService::class)
+            ->prepare(collect([$latest->load('items.slices.segments')]))
+            ->first()
+            ->displayRows;
+        $displayUrgent = $displayRows->first(fn (SchProd $row): bool => (bool) $row->is_urgent);
+
+        $this->assertSame(1, $latest->revisi);
+        $this->assertSame(1, $result['item']['slot_no']);
+        $this->assertSame(JoinFabricScan::TYPE_REGULAR, $result['item']['scan_type']);
+        $this->assertSame(1, $urgentProduct->roll);
+        $this->assertSame(1, $urgentProduct->no_urut);
+        $this->assertSame(1, $product->fresh()->no_urut);
+        $this->assertSame('7a', $urgentSlot['urgent_label']);
+        $this->assertSame('7a', $displayUrgent->getAttribute('display_no_urut'));
+        $this->assertSame(
+            [7, '7a', 8],
+            collect($viewModel['items'])
+                ->slice(6, 3)
+                ->map(fn (array $item): int|string => $item['urgent_label'] ?? $item['no_urut'])
+                ->values()
+                ->all(),
+        );
+        $this->assertSame(
+            range(1, 10),
+            collect($viewModel['items'])
+                ->where('product_uid', $product->product_uid)
+                ->pluck('no_urut')
+                ->values()
+                ->all(),
+        );
+        $this->assertSame(8, WarehouseFabricMovement::query()->where('type', WarehouseFabricMovement::TYPE_OUT)->count());
+        $this->assertSame('30.00', WarehouseFabric::query()->where('lot_production', 'LOT-URGENT')->value('qty_remaining'));
+
+        $urgentUid = $urgentProduct->product_uid;
+        $positionService = app(JoinFabricUrgentScheduleService::class);
+        $movedHeader = $positionService->movePosition(
+            $latest,
+            $urgentUid,
+            $product->product_uid,
+            5,
+            $this->operator->id,
+            $latest->revisi,
+            $latest->schedule_version,
+        );
+        $this->assertSame(2, $movedHeader->revisi);
+        $this->assertSame(1, JoinFabricScan::query()->where('product_uid', $urgentUid)->whereNull('canceled_at')->count());
+        $this->assertSame(8, WarehouseFabricMovement::query()->where('type', WarehouseFabricMovement::TYPE_OUT)->count());
+
+        foreach (['LOT-URGENT-2', 'LOT-URGENT-3'] as $lot) {
+            $this->createWarehouseRoll($lot, 50, now()->addMinutes(2));
+            $scanResult = $this->scanService->scan(
+                $movedHeader,
+                "AF-82|{$lot}|20",
+                $this->operator->id,
+                canUrgent: true,
+            );
+            $this->assertSame(2, $scanResult['schedule']['revisi']);
+        }
+
+        $urgentLabels = collect(app(JoinFabricSlotBuilder::class)->build($movedHeader->fresh())['items'])
+            ->where('product_uid', $urgentUid)
+            ->pluck('urgent_label')
+            ->all();
+        $this->assertSame(['5a', '5b', '5c'], $urgentLabels);
+        $orderedItems = app(JoinFabricSlotBuilder::class)->build($movedHeader->fresh())['items'];
+        $this->assertSame(
+            [5, '5a', '5b', '5c', 6],
+            collect($orderedItems)
+                ->slice(4, 5)
+                ->map(fn (array $item): int|string => $item['urgent_label'] ?? $item['no_urut'])
+                ->values()
+                ->all(),
+        );
+        $movedDisplayRows = app(SchProdDisplayService::class)
+            ->prepare(collect([$movedHeader->fresh()->load('items.slices.segments')]))
+            ->first()
+            ->displayRows;
+        $this->assertSame(
+            ['5a', '5b', '5c'],
+            $movedDisplayRows
+                ->filter(fn (SchProd $row): bool => (bool) $row->is_urgent)
+                ->pluck('display_no_urut')
+                ->all(),
+        );
+        $this->assertSame(2, SchProdHeader::query()
+            ->where('schedule_date', $header->schedule_date)
+            ->where('shift', $header->shift)
+            ->max('revisi'));
+        $this->assertSame(10, WarehouseFabricMovement::query()->where('type', WarehouseFabricMovement::TYPE_OUT)->count());
+
+        $scheduleService = new SchProdScheduleService(
+            app(SchJoinWipSyncService::class),
+            app(SchProdTimeCalculator::class),
+        );
+        $this->assertValidationFailure(fn () => $scheduleService->revise($movedHeader->fresh(), [
+            'schedule_date' => $movedHeader->schedule_date->toDateString(),
+            'shift' => $movedHeader->shift,
+            'base_revision' => $movedHeader->revisi,
+            'base_schedule_version' => 0,
+            'items' => [],
+        ], $this->operator->id), 'Jadwal berubah saat form revisi dibuka');
+    }
+
+    public function test_canceling_urgent_scan_restores_stock_and_removes_product_from_latest_schedule(): void
+    {
+        $header = $this->createSchedule();
+        $regularProduct = $this->createProduct($header, 'AF-81', 10);
+        $urgentItem = $this->createUrgentItem('AF-82');
+        $this->createWarehouseRoll('LOT-URGENT-CANCEL', 50, now());
+
+        $prompt = $this->scanService->scan(
+            $header,
+            'AF-82|LOT-URGENT-CANCEL|20',
+            $this->operator->id,
+            canUrgent: true,
+        );
+        $scanResult = $this->scanService->scan(
+            $header,
+            'AF-82|LOT-URGENT-CANCEL|20',
+            $this->operator->id,
+            JoinFabricConfirmationType::URGENT,
+            canUrgent: true,
+            urgentParameters: [
+                'rolls' => 1,
+                'anchor_product_uid' => $regularProduct->product_uid,
+                'anchor_slot_no' => 0,
+                'preparation_menit' => 0,
+            ],
+            confirmationRevision: $prompt['schedule']['revisi'],
+            confirmationScheduleVersion: $prompt['schedule']['schedule_version'],
+        );
+        $urgentScan = JoinFabricScan::query()->findOrFail($scanResult['item']['scan_id']);
+        $this->assertSame('30.00', WarehouseFabric::query()
+            ->where('lot_production', 'LOT-URGENT-CANCEL')
+            ->value('qty_remaining'));
+
+        $cancelResult = $this->scanService->cancel($urgentScan, $this->operator->id);
+        $latest = SchProdHeader::query()
+            ->where('schedule_date', $header->schedule_date)
+            ->where('shift', $header->shift)
+            ->orderByDesc('revisi')
+            ->firstOrFail();
+        $this->assertNotNull($urgentScan->fresh()->canceled_at);
+        $this->assertSame('50.00', WarehouseFabric::query()
+            ->where('lot_production', 'LOT-URGENT-CANCEL')
+            ->value('qty_remaining'));
+        $this->assertSame(2, $latest->revisi);
+        $this->assertFalse($latest->products()->where('product_uid', $urgentScan->product_uid)->exists());
+        $this->assertTrue($latest->products()->where('product_uid', $regularProduct->product_uid)->exists());
+        $this->assertFalse(collect($cancelResult['items'])->contains(
+            fn (array $item): bool => (bool) ($item['is_urgent'] ?? false),
+        ));
+        $this->assertSame(JoinFabricUrgentEvent::CANCELED, $latest->urgentLogs()->value('event_type'));
+        $this->assertSame(1, WarehouseFabricMovement::query()->where('type', WarehouseFabricMovement::TYPE_REVERSE)->count());
+    }
+
+    public function test_multi_roll_urgent_insertion_keeps_segment_sequences_unique_per_product(): void
+    {
+        $header = $this->createSchedule();
+        $anchor = $this->createProduct($header, 'AF-81', 10);
+        $anchor->forceFill([
+            'meter' => 200,
+            'qty_roll' => 20,
+            'speed' => 60,
+        ])->save();
+        $urgentItem = $this->createUrgentItem('AF-82');
+
+        $nextHeader = app(JoinFabricUrgentScheduleService::class)->insert(
+            $header,
+            $urgentItem,
+            [
+                'rolls' => 3,
+                'anchor_product_uid' => $anchor->product_uid,
+                'anchor_slot_no' => 5,
+                'preparation_menit' => 0,
+            ],
+            $this->operator->id,
+        );
+
+        $urgentProduct = $nextHeader->products()
+            ->where('is_urgent', true)
+            ->where('id_barang', $urgentItem->id_barang)
+            ->firstOrFail();
+        $segments = $urgentProduct->segments()->orderBy('seq')->get();
+
+        $this->assertSame(3, $urgentProduct->roll);
+        $this->assertCount(3, $urgentProduct->slices()->where('slice_type', 'urgent')->get());
+        $this->assertCount(3, $segments);
+        $this->assertSame([1, 2, 3], $segments->pluck('seq')->all());
+        $this->assertSame(3, $segments->pluck('sch_prod_slice_id')->unique()->count());
+    }
+
+    public function test_urgent_confirmation_is_not_offered_or_accepted_without_permission(): void
+    {
+        $header = $this->createSchedule();
+        $this->createUrgentItem('AF-82');
+        $this->createWarehouseRoll('LOT-URGENT', 50, now());
+
+        $this->assertValidationFailure(
+            fn () => $this->scanService->scan($header, 'AF-82|LOT-URGENT|20', $this->operator->id),
+            'Hubungi supervisor',
+        );
+        $prompt = $this->scanService->scan(
+            $header,
+            'AF-82|LOT-URGENT|20',
+            $this->operator->id,
+            canUrgent: true,
+        );
+        $this->assertSame(JoinFabricConfirmationType::URGENT, $prompt['confirmation_required']);
+        $this->assertValidationFailure(
+            fn () => $this->scanService->scan(
+                $header,
+                'AF-82|LOT-URGENT|20',
+                $this->operator->id,
+                JoinFabricConfirmationType::URGENT,
+                urgentParameters: [
+                    'rolls' => 1,
+                    'anchor_product_uid' => null,
+                    'anchor_slot_no' => 0,
+                ],
+                confirmationRevision: $prompt['schedule']['revisi'],
+                confirmationScheduleVersion: $prompt['schedule']['schedule_version'],
+            ),
+            'Hubungi supervisor',
+        );
+
+        $this->assertDatabaseCount('join_fabric_scans', 0);
+        $this->assertDatabaseCount('warehouse_fabric_movements', 0);
+        $this->assertSame(0, SchProdHeader::query()->max('revisi'));
+    }
+
+    public function test_urgent_roll_validation_rejects_values_below_one(): void
+    {
+        $validator = Validator::make([
+            'schedule_code' => 'prod-join-fabric-r0',
+            'barcode' => 'AF-82|LOT-URGENT|20',
+            'confirmation_type' => JoinFabricConfirmationType::URGENT,
+            'urgent' => [
+                'rolls' => 0,
+                'anchor_slot_no' => 0,
+            ],
+        ], (new JoinFabricScanRequest)->rules());
+
+        $this->assertTrue($validator->fails());
+        $this->assertArrayHasKey('urgent.rolls', $validator->errors()->toArray());
+    }
+
     public function test_slot_builder_creates_one_virtual_row_per_product_roll_and_ignores_break_rows(): void
     {
         $header = $this->createSchedule();
@@ -237,7 +807,7 @@ class JoinFabricScanServiceTest extends TestCase
             'roll' => 4,
         ]);
 
-        $viewModel = (new JoinFabricSlotBuilder())->build($header);
+        $viewModel = (new JoinFabricSlotBuilder)->build($header);
 
         $this->assertCount(8, $viewModel['items']);
         $this->assertSame(range(1, 8), array_column($viewModel['items'], 'slot_no'));
@@ -266,7 +836,7 @@ class JoinFabricScanServiceTest extends TestCase
         $this->assertSame($secondProduct->id, $second['item']['id']);
         $this->assertValidationFailure(
             fn () => $this->scanService->scan($header, 'UNKNOWN|LOT-A|1', $this->operator->id),
-            'tidak ditemukan pada jadwal',
+            'tidak ditemukan di Item Master',
         );
     }
 
@@ -318,14 +888,21 @@ class JoinFabricScanServiceTest extends TestCase
         $this->assertDatabaseCount('warehouse_fabric_movements', 0);
     }
 
-    public function test_old_schedule_revision_is_rejected(): void
+    public function test_old_schedule_qr_resolves_to_the_latest_revision(): void
     {
         $oldHeader = $this->createSchedule('prod-old', 0);
-        $this->createSchedule('prod-new', 1);
+        $latestHeader = $this->createSchedule('prod-new', 1);
 
-        $this->assertValidationFailure(
-            fn () => (new JoinFabricScheduleResolver())->resolve($oldHeader->prod_id),
-            'revisi yang lebih baru',
+        $this->assertSame(
+            $latestHeader->id,
+            (new JoinFabricScheduleResolver)->resolve($oldHeader->prod_id)->id,
+        );
+        $this->assertSame(
+            $latestHeader->id,
+            (new JoinFabricScheduleResolver)->resolveByIdentity(
+                $latestHeader->schedule_date->toDateString(),
+                $latestHeader->shift,
+            )->id,
         );
     }
 
@@ -436,12 +1013,38 @@ class JoinFabricScanServiceTest extends TestCase
         ]);
     }
 
+    private function createUrgentItem(string $itemId): ItemMaster
+    {
+        return ItemMaster::query()->create([
+            'id_barang' => $itemId,
+            'customer' => 'Urgent Customer',
+            'model' => 'Urgent Model',
+            'fabric_code' => 'FAB-01',
+            'fabric' => 'Fabric One',
+            'color' => 'NAVY',
+            'ft' => '1.3',
+            'foam' => 'ULQ-GR',
+            'backing' => 'HT-75',
+            'qty_roll' => 20,
+            'speed' => 60,
+        ]);
+    }
+
     private function createProduct(
         SchProdHeader $header,
         string $itemId,
         int $rolls,
         int $sequence = 1,
     ): SchProd {
+        ItemMaster::query()->firstOrCreate(['id_barang' => $itemId], [
+            'customer' => 'Customer',
+            'fabric_code' => 'FAB-01',
+            'fabric' => 'Fabric One',
+            'color' => 'NAVY',
+            'backing' => 'HT-75',
+            'qty_roll' => 20,
+        ]);
+
         return SchProd::query()->create([
             'schprod_id' => $header->prod_id,
             'product_uid' => (string) Str::uuid(),

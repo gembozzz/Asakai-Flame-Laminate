@@ -9,6 +9,7 @@ class SchProdSegment extends Model
 {
     protected $fillable = [
         'sch_prod_id',
+        'sch_prod_slice_id',
         'seq',
         'segment_type',
         'start_time',
@@ -35,5 +36,10 @@ class SchProdSegment extends Model
     public function productionRow(): BelongsTo
     {
         return $this->belongsTo(SchProd::class, 'sch_prod_id');
+    }
+
+    public function slice(): BelongsTo
+    {
+        return $this->belongsTo(SchProdSlice::class, 'sch_prod_slice_id');
     }
 }

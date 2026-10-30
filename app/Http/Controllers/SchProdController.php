@@ -12,10 +12,14 @@ use App\Services\SchJoinWipStockAvailabilityService;
 use App\Services\SchJoinWipSyncService;
 use App\Services\SchProdDisplayService;
 use App\Services\SchProdHistoryService;
+use App\Services\SchProdRevisionHistoryService;
 use App\Services\SchProdScheduleService;
+use App\Services\JoinFabricUrgentScheduleService;
 use App\Support\PdfReport;
 use App\Support\ScheduleQrCode;
+use App\Support\SchProdSliceType;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -30,7 +34,14 @@ class SchProdController extends Controller
         ]);
         $filters = $request->only(['start_date', 'end_date', 'search']);
         $headers = $this->latestHeadersQuery()
-            ->with(['items' => fn ($query) => $query->with(['joinWip', 'segments'])->orderBy('start_time')->orderBy('no_urut')])
+            ->with([
+                'creator',
+                'urgentLogs.user',
+                'items' => fn ($query) => $query
+                    ->with(['joinWip', 'segments', 'slices.segments', 'urgentCreator'])
+                    ->orderBy('start_time')
+                    ->orderBy('no_urut'),
+            ])
             ->when($filters['start_date'] ?? null, fn ($query, $date) => $query->whereDate('schedule_date', '>=', $date))
             ->when($filters['end_date'] ?? null, fn ($query, $date) => $query->whereDate('schedule_date', '<=', $date))
             ->when($filters['search'] ?? null, fn ($query, $search) => $query->where(function ($query) use ($search): void {
@@ -52,6 +63,11 @@ class SchProdController extends Controller
             ->get();
         $stockIndicators = app(SchJoinWipStockAvailabilityService::class)->calculate($stockRows);
         app(SchProdDisplayService::class)->prepare($headers->getCollection());
+        $revisionHistory = app(SchProdRevisionHistoryService::class);
+        $headers->getCollection()->each(fn (SchProdHeader $header) => $header->setAttribute(
+            'revision_history',
+            $revisionHistory->forHeader($header),
+        ));
 
         return view('sch-prod.index', compact('headers', 'filters', 'stockIndicators'));
     }
@@ -79,7 +95,7 @@ class SchProdController extends Controller
     )
     {
         $row = SchProd::query()->with([
-            'header.products' => fn ($query) => $query->with(['joinWip', 'segments'])->orderBy('no_urut'),
+            'header.products' => fn ($query) => $query->with(['joinWip', 'segments', 'slices'])->orderBy('no_urut'),
         ])
             ->findOrFail($request->route('schProd'));
         $header = $row->header;
@@ -89,6 +105,8 @@ class SchProdController extends Controller
             /** @var SchProd $item */
             $item = $rows->first();
             $history = $historyService->summary($item);
+            $urgentSlice = $rows->flatMap(fn (SchProd $product): \Illuminate\Support\Collection => $product->slices)
+                ->first(fn ($slice): bool => $slice->slice_type === SchProdSliceType::URGENT);
 
             return [
             'id_barang' => $item->id_barang,
@@ -124,6 +142,13 @@ class SchProdController extends Controller
             'product_group' => (string) $item->getKey(),
             'product_uid' => $item->product_uid,
             'remark' => $item->remark,
+            'base_no_urut' => $rows->flatMap(fn (SchProd $product): \Illuminate\Support\Collection => $product->slices)
+                ->first(fn ($slice): bool => $slice->slice_type === SchProdSliceType::REGULAR)
+                ?->base_no_urut ?? $item->no_urut,
+            'is_urgent' => (bool) $item->is_urgent,
+            'urgent_note' => $item->urgent_note,
+            'anchor_product_uid' => $urgentSlice?->anchor_product_uid,
+            'anchor_slot_no' => $urgentSlice?->anchor_slot_no,
             'has_history' => $history['has_history'],
             'history_count' => $history['history_count'],
             'used_meter' => $history['used_meter'],
@@ -168,10 +193,51 @@ class SchProdController extends Controller
         ]);
     }
 
-    public function update(SchProdScheduleRequest $request, SchProdScheduleService $service)
+    public function update(
+        SchProdScheduleRequest $request,
+        SchProdScheduleService $service,
+        JoinFabricUrgentScheduleService $urgentScheduleService,
+    )
     {
-        $row = SchProd::query()->with('header')->findOrFail($request->route('schProd'));
-        $header = $service->revise($row->header, $request->validated(), $request->user()?->id);
+        $row = SchProd::query()->with('header.products.slices')->findOrFail($request->route('schProd'));
+        $validated = $request->validated();
+        $urgentMetadata = $row->header->products
+            ->where('is_urgent', true)
+            ->mapWithKeys(function (SchProd $product): array {
+                $slice = $product->slices->first(fn ($candidate): bool => $candidate->slice_type === SchProdSliceType::URGENT);
+
+                return [$product->product_uid => [
+                    'urgent_note' => $product->urgent_note,
+                    'anchor_product_uid' => $slice?->anchor_product_uid,
+                    'anchor_slot_no' => $slice?->anchor_slot_no ?? 0,
+                ]];
+            });
+        foreach ($validated['items'] as &$item) {
+            $uid = $item['product_uid'] ?? null;
+            $existingUrgent = $uid ? $urgentMetadata->get($uid) : null;
+            $item['is_urgent'] = $existingUrgent !== null;
+            $item['urgent_note'] = $existingUrgent['urgent_note'] ?? null;
+            if ($existingUrgent !== null && ! $request->user()->can('join-fabric.urgent')) {
+                $item['anchor_product_uid'] = $existingUrgent['anchor_product_uid'];
+                $item['anchor_slot_no'] = $existingUrgent['anchor_slot_no'];
+            }
+        }
+        unset($item);
+        $header = DB::transaction(function () use ($row, $service, $urgentScheduleService, $request, $validated): SchProdHeader {
+            $revision = $service->revise(
+                $row->header,
+                $validated,
+                $request->user()?->id,
+                $request->user()->can('join-fabric.urgent'),
+            );
+            $urgentScheduleService->rebuildRevision(
+                $row->header,
+                $revision,
+                (int) $request->user()?->getKey(),
+            );
+
+            return $revision;
+        });
 
         return redirect()->route('sch-prod')->with('success', 'Revisi schedule '.$header->prod_id.' berhasil dibuat.');
     }
@@ -242,7 +308,7 @@ class SchProdController extends Controller
     {
         $headers = $this->filteredHeadersQuery($request)
             ->with(['items' => fn ($query) => $query
-                ->with(['joinWip', 'segments'])
+                ->with(['joinWip', 'segments', 'slices.segments'])
                 ->orderBy('start_time')
                 ->orderBy('no_urut')])
             ->get();
@@ -261,7 +327,7 @@ class SchProdController extends Controller
     public function exportSchedule(string $prodId)
     {
         $header = SchProdHeader::query()
-            ->with(['items' => fn ($query) => $query->with(['joinWip', 'segments'])->orderBy('start_time')->orderBy('no_urut')])
+            ->with(['items' => fn ($query) => $query->with(['joinWip', 'segments', 'slices.segments'])->orderBy('start_time')->orderBy('no_urut')])
             ->where('prod_id', $prodId)
             ->firstOrFail();
         app(SchProdDisplayService::class)->prepare(collect([$header]));
@@ -279,7 +345,7 @@ class SchProdController extends Controller
     {
         $headers = $this->filteredHeadersQuery($request)
             ->with(['items' => fn ($query) => $query
-                ->with(['joinWip', 'segments'])
+                ->with(['joinWip', 'segments', 'slices.segments'])
                 ->orderBy('start_time')
                 ->orderBy('no_urut')])
             ->orderBy('schedule_date')
@@ -311,7 +377,7 @@ class SchProdController extends Controller
     public function exportSchedulePdf(string $prodId, PdfReport $pdf)
     {
         $header = SchProdHeader::query()
-            ->with(['items' => fn ($query) => $query->with(['joinWip', 'segments'])->orderBy('start_time')->orderBy('no_urut')])
+            ->with(['items' => fn ($query) => $query->with(['joinWip', 'segments', 'slices.segments'])->orderBy('start_time')->orderBy('no_urut')])
             ->where('prod_id', $prodId)
             ->firstOrFail();
         app(SchProdDisplayService::class)->prepare(collect([$header]));

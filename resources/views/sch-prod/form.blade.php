@@ -33,6 +33,8 @@
         @csrf
         @if ($isRevision)
         @method('PUT')
+        <input type="hidden" name="base_revision" value="{{ old('base_revision', $header->revisi) }}">
+        <input type="hidden" name="base_schedule_version" value="{{ old('base_schedule_version', $header->schedule_version) }}">
         @endif
         <div class="space-y-5 p-5 sm:p-6">
             <section
@@ -76,6 +78,17 @@
                             class="flex h-11 items-center rounded-lg border border-gray-200 bg-gray-50 px-4 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
                             Dibuat otomatis saat disimpan
                         </div>
+                    </div>
+                    <div class="min-w-0 flex-1 basis-full">
+                        <label for="revision_reason"
+                            class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Alasan revisi</label>
+                        <input id="revision_reason" name="revision_reason" type="text" maxlength="1000"
+                            value="{{ old('revision_reason', $header->revision_reason ?? '') }}"
+                            placeholder="Jelaskan alasan perubahan schedule"
+                            class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none focus:border-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                        @error('revision_reason')
+                        <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                        @enderror
                     </div>
                     @endif
                     <button id="add-sch-prod-row" type="button"
@@ -334,7 +347,16 @@
                 <input data-total-field="preparation" type="hidden">
                 <input data-total-field="product_group" type="hidden">
                 <input data-total-field="product_uid" type="hidden">
+                <input data-total-field="is_urgent" type="hidden" value="0">
+                <input data-total-field="urgent_note" type="hidden">
+                <input data-total-field="anchor_product_uid" type="hidden">
+                <input data-total-field="anchor_slot_no" type="hidden" value="0">
                 <input data-total-field="confirm_history_change" type="hidden" value="0">
+                <label data-urgent-position-container class="hidden w-full text-left text-[10px] text-gray-500">
+                    Posisi urgent
+                    <select data-urgent-position
+                        class="mt-1 h-8 w-full rounded border border-gray-300 bg-white px-1 text-[10px] dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"></select>
+                </label>
                 <button type="button"
                     class="remove-sch-prod-row bg-error-500 shadow-theme-xs hover:bg-error-600 inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-40">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -393,6 +415,7 @@
     const summaryFinish = document.getElementById('sch-prod-summary-finish');
     const summaryOvertime = document.getElementById('sch-prod-summary-overtime');
     const scheduleConfiguration = @json($scheduleConfiguration);
+    const canManageUrgent = @json(auth()->user()->can('join-fabric.urgent'));
     const snapshotFields = ['id_barang', 'no_setting', 'customer', 'model', 'fabric_code', 'fabric', 'color', 'ft', 'foam', 'size_foam', 'tricot', 'wip_code', 'foam_code', 'foam_alt', 'scrim_code', 'qty_roll', 'speed'];
     let nextIndex = 0;
 
@@ -444,6 +467,8 @@
         row.dataset.totalMeter = initialMeter === '' ? '' : String(Math.round(Number(initialMeter)));
         row.dataset.totalRoll = item.total_roll ?? item.roll ?? '';
         row.dataset.productGroup = item.product_group ?? `product-${index}`;
+        row.dataset.isUrgent = item.is_urgent ? 'true' : 'false';
+        row.dataset.baseNoUrut = item.base_no_urut ?? '';
         row.dataset.hasHistory = item.has_history ? 'true' : 'false';
         row.dataset.historyCount = String(item.history_count ?? 0);
         row.querySelectorAll('[data-field]').forEach((input) => {
@@ -482,6 +507,15 @@
         row.querySelector('[data-total-field="product_group"]').value = row.dataset.productGroup;
         row.querySelector('[data-total-field="product_uid"]').name = `items[${index}][product_uid]`;
         row.querySelector('[data-total-field="product_uid"]').value = item.product_uid ?? '';
+        row.querySelector('[data-total-field="is_urgent"]').name = `items[${index}][is_urgent]`;
+        row.querySelector('[data-total-field="is_urgent"]').value = item.is_urgent ? '1' : '0';
+        row.querySelector('[data-total-field="urgent_note"]').name = `items[${index}][urgent_note]`;
+        row.querySelector('[data-total-field="urgent_note"]').value = item.urgent_note ?? '';
+        row.querySelector('[data-total-field="anchor_product_uid"]').name = `items[${index}][anchor_product_uid]`;
+        row.querySelector('[data-total-field="anchor_product_uid"]').value = item.anchor_product_uid ?? '';
+        row.querySelector('[data-total-field="anchor_slot_no"]').name = `items[${index}][anchor_slot_no]`;
+        row.querySelector('[data-total-field="anchor_slot_no"]').value = item.anchor_slot_no ?? 0;
+        row.querySelector('[data-urgent-position-container]').classList.toggle('hidden', !item.is_urgent || !canManageUrgent);
         const confirmInput = row.querySelector('[data-total-field="confirm_history_change"]');
         confirmInput.name = `items[${index}][confirm_history_change]`;
         confirmInput.value = item.confirm_history_change ? '1' : '0';
@@ -490,6 +524,7 @@
         row.dataset.originalSnapshot = JSON.stringify(originalSnapshot);
         row.dataset.currentSnapshot = JSON.stringify(currentSnapshot);
         rows.appendChild(row);
+        updateUrgentPositionOptions();
         if (item.has_history && !item.confirm_history_change && snapshotsDiffer(originalSnapshot, currentSnapshot)) {
             window.setTimeout(async () => {
                 if (await confirmHistoricalChange(row)) {
@@ -502,6 +537,54 @@
         updateRowActions();
         return row;
     }
+
+    function updateUrgentPositionOptions() {
+        const regularRows = [...rows.querySelectorAll('.sch-prod-row')]
+            .filter((row) => row.dataset.isUrgent !== 'true');
+        const positions = [{ uid: '', slot: 0, label: '0 (di awal)' }];
+        let regularNumber = 0;
+        regularRows.forEach((row) => {
+            const productUid = row.querySelector('[data-total-field="product_uid"]').value;
+            const rollCount = Number(row.querySelector('[data-field="roll"]').value)
+                || Number(row.querySelector('[data-total-field="roll"]').value)
+                || 0;
+            for (let slot = 1; slot <= rollCount; slot += 1) {
+                if (productUid) {
+                    positions.push({
+                        uid: productUid,
+                        slot,
+                        label: `setelah No. ${regularNumber + slot}`,
+                    });
+                }
+            }
+            regularNumber += rollCount;
+        });
+
+        rows.querySelectorAll('.sch-prod-row[data-is-urgent="true"]').forEach((row) => {
+            const select = row.querySelector('[data-urgent-position]');
+            const anchorUidInput = row.querySelector('[data-total-field="anchor_product_uid"]');
+            const anchorSlotInput = row.querySelector('[data-total-field="anchor_slot_no"]');
+            const selectedValue = `${anchorUidInput.value}|${anchorSlotInput.value || 0}`;
+            select.innerHTML = positions.map((position) => {
+                const value = `${position.uid}|${position.slot}`;
+                return `<option value="${value}" ${value === selectedValue ? 'selected' : ''}>${position.label}</option>`;
+            }).join('');
+            if (![...select.options].some((option) => option.value === selectedValue)) {
+                select.value = '|0';
+                anchorUidInput.value = '';
+                anchorSlotInput.value = '0';
+            }
+        });
+    }
+
+    rows.addEventListener('change', (event) => {
+        const select = event.target.closest('[data-urgent-position]');
+        if (!select) return;
+        const row = select.closest('.sch-prod-row');
+        const [anchorUid, anchorSlot] = select.value.split('|');
+        row.querySelector('[data-total-field="anchor_product_uid"]').value = anchorUid;
+        row.querySelector('[data-total-field="anchor_slot_no"]').value = anchorSlot;
+    });
 
     function updateRowActions() {
         const cards = [...rows.querySelectorAll('.sch-prod-row')];
@@ -925,6 +1008,7 @@
     rows.addEventListener('input', (event) => {
         if (event.target.matches('[data-field="meter"], [data-field="roll"]')) {
             event.target.dataset.pendingTotal = 'true';
+            updateUrgentPositionOptions();
         }
     });
     document.getElementById('sch-prod-form').addEventListener('submit', () => {
@@ -948,6 +1032,7 @@
                 } else {
                     rows.insertBefore(sibling, card);
                 }
+                updateUrgentPositionOptions();
                 recalculateSchedule();
             }
             return;

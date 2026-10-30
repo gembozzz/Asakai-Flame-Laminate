@@ -118,7 +118,7 @@ class OutflowDefectController extends Controller
 
         return redirect()
             ->route('outflow-defect')
-            ->with('success', 'Outflow Defect berhasil dibuat.');
+            ->with('success', 'Problem External berhasil dibuat.');
     }
 
     /**
@@ -206,7 +206,7 @@ class OutflowDefectController extends Controller
 
         return redirect()
             ->route('outflow-defect')
-            ->with('success', 'Outflow Defect berhasil diperbarui.');
+            ->with('success', 'Problem External berhasil diperbarui.');
     }
 
     /**
@@ -222,6 +222,6 @@ class OutflowDefectController extends Controller
 
         return redirect()
             ->route('outflow-defect')
-            ->with('success', 'Outflow Defect berhasil dihapus.');
+            ->with('success', 'Problem External berhasil dihapus.');
     }
 }

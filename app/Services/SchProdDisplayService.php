@@ -4,10 +4,12 @@ namespace App\Services;
 
 use App\Models\SchProd;
 use App\Models\SchProdHeader;
+use App\Support\JoinFabricScanType;
+use App\Support\SchProdSliceType;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class SchProdDisplayService
 {
@@ -24,6 +26,7 @@ class SchProdDisplayService
         $pauseKeys = [];
         $fabricActuals = $this->fabricActuals($items);
         $displayedProductUids = [];
+        $urgentLabels = $this->urgentLabels($items);
 
         foreach (config('sch_prod.pauses', []) as $pause) {
             if (! ($pause['always'] ?? false)) {
@@ -52,6 +55,20 @@ class SchProdDisplayService
                     $pauseKeys[$key] = true;
                 }
 
+                continue;
+            }
+
+            $slices = $item->slices;
+            if ($slices->isNotEmpty()) {
+                $this->appendSliceEvents(
+                    $events,
+                    $item,
+                    $slices,
+                    $fabricActuals,
+                    $displayedProductUids,
+                    $urgentLabels,
+                    $pauseKeys,
+                );
                 continue;
             }
 
@@ -122,6 +139,131 @@ class SchProdDisplayService
             });
     }
 
+    /**
+     * @param array<int, array{minute: int, priority: int, row: SchProd}> $events
+     * @param Collection<int, array{base_no_urut: int|string|null, label: string}> $urgentLabels
+     */
+    private function appendSliceEvents(
+        array &$events,
+        SchProd $item,
+        Collection $slices,
+        ?Collection $fabricActuals,
+        array &$displayedProductUids,
+        Collection $urgentLabels,
+        array &$pauseKeys,
+    ): void {
+        $uid = (string) ($item->product_uid ?? '');
+        $actuals = $uid !== '' ? $fabricActuals?->get($uid) : null;
+        $actualMeter = $actuals['actual_meter'] ?? $item->fabric_actual_meter;
+        $actualRoll = $actuals['actual_roll'] ?? $item->fabric_actual_roll;
+        $actualShown = $uid === '' || ! isset($displayedProductUids[$uid]);
+        if ($uid !== '') {
+            $displayedProductUids[$uid] = true;
+        }
+
+        foreach ($slices as $sliceIndex => $slice) {
+            if ($slice->segments->isNotEmpty()) {
+                $segments = $this->mergeContiguousSegments($slice->segments->map(fn ($segment): array => [
+                    'start_time' => substr((string) $segment->start_time, 0, 5),
+                    'finish_time' => substr((string) $segment->finish_time, 0, 5),
+                    'meter' => $segment->meter,
+                    'roll' => $segment->roll,
+                ])->all());
+            } elseif (
+                $slice->slice_type === SchProdSliceType::REGULAR
+                && (int) $slice->slot_start === 1
+                && (int) $slice->slot_end >= max((int) $item->roll, 1)
+            ) {
+                $segments = $this->splitLegacyProduct($item, $pauseKeys, $events);
+            } else {
+                $segments = [[
+                    'start_time' => $slice->start_time ? substr((string) $slice->start_time, 0, 5) : null,
+                    'finish_time' => $slice->finish_time ? substr((string) $slice->finish_time, 0, 5) : null,
+                    'meter' => $slice->meter,
+                    'roll' => $slice->roll,
+                ]];
+            }
+
+            foreach ($segments as $segmentIndex => $segment) {
+                $row = clone $item;
+                $row->setAttribute('start_time', $segment['start_time']);
+                $row->setAttribute('finish_time', $segment['finish_time']);
+                $row->setAttribute('meter', $segment['meter']);
+                $row->setAttribute('roll', $segment['roll']);
+                $row->setAttribute('is_urgent', $slice->slice_type === SchProdSliceType::URGENT);
+                $row->setAttribute(
+                    'display_no_urut',
+                    $urgentLabels->get((int) $slice->getKey())['label'] ?? $slice->base_no_urut,
+                );
+                $isContinuation = ! $actualShown || $sliceIndex > 0 || $segmentIndex > 0;
+                $row->setAttribute('actual_meter', $isContinuation ? null : $actualMeter);
+                $row->setAttribute('actual_roll', $isContinuation ? null : $actualRoll);
+                $row->setAttribute('display_continuation', $isContinuation);
+                if ($isContinuation) {
+                    $row->setAttribute('fabric_actual_roll', null);
+                    $row->setAttribute('fabric_actual_meter', null);
+                    $row->setRelation('joinWip', null);
+                } else {
+                    $actualShown = false;
+                }
+
+                $events[] = [
+                    'minute' => $segment['start_time'] ? $this->minute($segment['start_time']) : PHP_INT_MAX,
+                    'priority' => 1,
+                    'row' => $row,
+                ];
+            }
+        }
+    }
+
+    /**
+     * @return Collection<int, array{base_no_urut: int|string|null, label: string}>
+     */
+    private function urgentLabels(EloquentCollection $items): Collection
+    {
+        $counters = [];
+        $labels = [];
+        $slices = $items->flatMap(fn (SchProd $item) => $item->slices)
+            ->sortBy('slice_order')
+            ->values();
+        $regularNumber = 0;
+
+        foreach ($slices as $slice) {
+            if ($slice->slice_type === SchProdSliceType::REGULAR) {
+                $startNumber = $regularNumber + 1;
+                $regularNumber += max((int) $slice->roll, 0);
+                $labels[$slice->getKey()] = [
+                    'base_no_urut' => $startNumber,
+                    'label' => (string) $startNumber,
+                ];
+
+                continue;
+            }
+
+            $key = (string) $slice->anchor_product_uid.':'.(int) $slice->anchor_slot_no;
+            $letterIndex = ($counters[$key] ?? 0) + 1;
+            $counters[$key] = $letterIndex;
+            $labels[$slice->getKey()] = [
+                'base_no_urut' => $regularNumber,
+                'label' => $regularNumber.$this->alphabeticSuffix($letterIndex),
+            ];
+        }
+
+        return collect($labels);
+    }
+
+    private function alphabeticSuffix(int $index): string
+    {
+        $suffix = '';
+        while ($index > 0) {
+            $index--;
+            $suffix = chr(97 + ($index % 26)).$suffix;
+            $index = intdiv($index, 26);
+        }
+
+        return $suffix;
+    }
+
     private function fabricActuals(EloquentCollection $items): ?Collection
     {
         if (! Schema::hasTable('join_fabric_scans') || ! Schema::hasColumn('join_fabric_scans', 'product_uid')) {
@@ -133,8 +275,13 @@ class SchProdDisplayService
             return collect();
         }
 
-        return DB::table('join_fabric_scans')
-            ->whereIn('product_uid', $uids)
+        $query = DB::table('join_fabric_scans')
+            ->whereIn('product_uid', $uids);
+        if (Schema::hasColumn('join_fabric_scans', 'scan_type')) {
+            $query->where('scan_type', JoinFabricScanType::REGULAR);
+        }
+
+        return $query
             ->select('product_uid')
             ->selectRaw('SUM(CASE WHEN canceled_at IS NULL THEN 1 ELSE 0 END) as actual_roll')
             ->selectRaw('COALESCE(SUM(CASE WHEN canceled_at IS NULL THEN qty_fabric ELSE 0 END), 0) as actual_meter')

@@ -47,7 +47,7 @@ class InternalRejectController extends Controller
             'wip_code',
         ]);
         $internalRejectLookups = [
-            'employees' => $employees->map(fn (Employee $employee): array => [
+            'employees' => $employees->map(fn(Employee $employee): array => [
                 'id' => $employee->id,
                 'nik' => $employee->nik,
                 'employee_name' => $employee->employee_name,
@@ -105,8 +105,7 @@ class InternalRejectController extends Controller
         Request $request,
         ImageUploadService $images,
         InternalRejectColumnFilter $columnFilter,
-    ): JsonResponse
-    {
+    ): JsonResponse {
         $request->validate([
             'draw' => ['nullable', 'integer', 'min:0'],
             'start' => ['nullable', 'integer', 'min:0'],
@@ -193,7 +192,7 @@ class InternalRejectController extends Controller
             ->offset($startRow)
             ->limit($length)
             ->get()
-            ->map(fn (InternalReject $reject): array => $this->mapDataTableRow(
+            ->map(fn(InternalReject $reject): array => $this->mapDataTableRow(
                 $reject,
                 $images,
                 $canEdit,
@@ -230,9 +229,9 @@ class InternalRejectController extends Controller
         $end = $request->input('end_date');
 
         return InternalReject::query()
-            ->when($start && $end, fn (Builder $query) => $query->whereDate('finding_date', '>=', $start)->whereDate('finding_date', '<=', $end))
-            ->when($start && ! $end, fn (Builder $query) => $query->whereDate('finding_date', $start))
-            ->when(! $start && $end, fn (Builder $query) => $query->whereDate('finding_date', $end));
+            ->when($start && $end, fn(Builder $query) => $query->whereDate('finding_date', '>=', $start)->whereDate('finding_date', '<=', $end))
+            ->when($start && ! $end, fn(Builder $query) => $query->whereDate('finding_date', $start))
+            ->when(! $start && $end, fn(Builder $query) => $query->whereDate('finding_date', $end));
     }
 
     /**
@@ -309,7 +308,7 @@ class InternalRejectController extends Controller
 
         return redirect()
             ->route('internal-reject')
-            ->with('success', 'Internal Reject berhasil ditambahkan.');
+            ->with('success', 'Problem Internal berhasil ditambahkan.');
     }
 
     /**
@@ -394,7 +393,7 @@ class InternalRejectController extends Controller
 
         return redirect()
             ->route('internal-reject')
-            ->with('success', 'Internal Reject berhasil diperbarui.');
+            ->with('success', 'Problem Internal berhasil diperbarui.');
     }
 
     /**
@@ -411,7 +410,7 @@ class InternalRejectController extends Controller
 
         return redirect()
             ->route('internal-reject')
-            ->with('success', 'Internal Reject berhasil dihapus.');
+            ->with('success', 'Problem Internal berhasil dihapus.');
     }
 
     private function storeInternalRejectPhotos(Request $request, ImageUploadService $images): array
@@ -453,13 +452,13 @@ class InternalRejectController extends Controller
         $employeeInitials = collect(preg_split('/\s+/', trim($employeeName)))
             ->filter()
             ->take(2)
-            ->map(fn (string $part): string => mb_strtoupper(mb_substr($part, 0, 1)))
+            ->map(fn(string $part): string => mb_strtoupper(mb_substr($part, 0, 1)))
             ->implode('') ?: '?';
 
         $photoRows = $reject->photos->isNotEmpty()
             ? $reject->photos
             : collect($reject->defect_photo ? [(object) ['path' => $reject->defect_photo, 'id' => null]] : []);
-        $photos = $photoRows->map(fn (object $photo): array => [
+        $photos = $photoRows->map(fn(object $photo): array => [
             'id' => $photo->id,
             'url' => asset('storage/' . $photo->path),
             'thumbnailUrl' => asset('storage/' . $images->thumbnailPath($photo->path)),
@@ -467,11 +466,11 @@ class InternalRejectController extends Controller
         $photoHtml = $photos->isEmpty()
             ? '<span class="text-theme-sm text-gray-500 dark:text-gray-400">Tidak ada foto</span>'
             : '<div class="flex items-center gap-1">'
-                . $photos->take(3)->map(fn (array $photo): string => $this->tablePhotoHtml($photo))->implode('')
-                . ($photos->count() > 3
-                    ? '<span class="text-xs text-gray-500">+' . ($photos->count() - 3) . '</span>'
-                    : '')
-                . '</div>';
+            . $photos->take(3)->map(fn(array $photo): string => $this->tablePhotoHtml($photo))->implode('')
+            . ($photos->count() > 3
+                ? '<span class="text-xs text-gray-500">+' . ($photos->count() - 3) . '</span>'
+                : '')
+            . '</div>';
 
         $actions = '';
         if ($canEdit) {

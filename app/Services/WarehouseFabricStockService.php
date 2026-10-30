@@ -11,12 +11,18 @@ use Illuminate\Validation\ValidationException;
 
 class WarehouseFabricStockService
 {
-    public function findMatchingRoll(string $fabricCode, string $color, string $lot, float $qty): ?WarehouseFabric
-    {
+    public function findMatchingRoll(
+        string $fabricCode,
+        string $color,
+        string $lot,
+        float $qty,
+        ?int $exceptRollId = null,
+    ): ?WarehouseFabric {
         $requested = $this->validatedQuantity($qty);
         $candidateRolls = WarehouseFabric::query()
             ->whereRaw('UPPER(TRIM(fabric_code)) = ?', [mb_strtoupper(trim($fabricCode))])
             ->whereRaw('UPPER(TRIM(color)) = ?', [mb_strtoupper(trim($color))])
+            ->when($exceptRollId, fn ($query) => $query->where('id', '!=', $exceptRollId))
             ->orderBy('id')
             ->get()
             ->filter(fn (WarehouseFabric $roll): bool => $this->normalizeLot((string) $roll->lot_production) === $this->normalizeLot($lot))
@@ -58,6 +64,27 @@ class WarehouseFabricStockService
         }
 
         return $availableRolls->first();
+    }
+
+    public function hasSingleAvailableMatchingRoll(
+        string $fabricCode,
+        string $color,
+        string $lot,
+        float $qty,
+        ?int $exceptRollId = null,
+    ): bool {
+        $requested = $this->validatedQuantity($qty);
+        $availableCount = WarehouseFabric::query()
+            ->whereRaw('UPPER(TRIM(fabric_code)) = ?', [mb_strtoupper(trim($fabricCode))])
+            ->whereRaw('UPPER(TRIM(color)) = ?', [mb_strtoupper(trim($color))])
+            ->where('status', WarehouseFabric::STATUS_IN_STOCK)
+            ->where('qty_remaining', '>=', $requested)
+            ->when($exceptRollId, fn ($query) => $query->where('id', '!=', $exceptRollId))
+            ->get()
+            ->filter(fn (WarehouseFabric $roll): bool => $this->normalizeLot((string) $roll->lot_production) === $this->normalizeLot($lot))
+            ->count();
+
+        return $availableCount === 1;
     }
 
     public function consumeFromRoll(

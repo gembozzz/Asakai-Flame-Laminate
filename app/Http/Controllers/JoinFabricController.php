@@ -8,6 +8,8 @@ use App\Models\JoinFabricScan;
 use App\Services\JoinFabricScanService;
 use App\Services\JoinFabricScheduleResolver;
 use App\Services\JoinFabricSlotBuilder;
+use App\Services\JoinFabricUrgentScheduleService;
+use App\Services\SchProdRevisionHistoryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -27,16 +29,27 @@ class JoinFabricController extends Controller
 
     public function resolve(JoinFabricScheduleScanRequest $request): JsonResponse
     {
-        $header = $this->scheduleResolver->resolve($request->validated('schedule_code'));
+        $validated = $request->validated();
+        $header = isset($validated['schedule_date'], $validated['shift'])
+            ? $this->scheduleResolver->resolveByIdentity($validated['schedule_date'], $validated['shift'])
+            : $this->scheduleResolver->resolve($validated['schedule_code']);
         $viewModel = $this->slotBuilder->build($header);
+        $requestedCode = trim((string) ($validated['schedule_code'] ?? ''));
+        $openedOlderRevision = $requestedCode !== ''
+            && mb_strtolower($requestedCode) !== mb_strtolower($header->prod_id);
 
         return response()->json([
-            'message' => 'Schedule Produksi berhasil ditemukan.',
+            'message' => $openedOlderRevision
+                ? 'QR jadwal lama dibuka ke revisi terbaru.'
+                : 'Schedule Produksi berhasil ditemukan.',
+            'opened_latest_revision' => $openedOlderRevision,
             'schedule' => [
                 'prod_id' => $header->prod_id,
                 'schedule_date' => $header->schedule_date->format('Y-m-d'),
                 'shift' => $header->shift,
                 'revisi' => $header->revisi,
+                'schedule_version' => $header->schedule_version,
+                ...$this->scheduleHistory($header),
             ],
             'items' => $viewModel['items'],
             'summary' => $viewModel['summary'],
@@ -51,6 +64,12 @@ class JoinFabricController extends Controller
             $header,
             $validated['barcode'],
             (int) $request->user()->getKey(),
+            $validated['confirmation_type'] ?? null,
+            $request->user()->can('join-fabric.repair'),
+            $request->user()->can('join-fabric.urgent'),
+            $validated['urgent'] ?? null,
+            $validated['confirmation_revision'] ?? null,
+            $validated['confirmation_schedule_version'] ?? null,
         );
 
         return response()->json($result);
@@ -61,5 +80,54 @@ class JoinFabricController extends Controller
         return response()->json(
             $this->scanService->cancel($scan, (int) $request->user()->getKey()),
         );
+    }
+
+    public function moveUrgentPosition(
+        Request $request,
+        string $productUid,
+        JoinFabricUrgentScheduleService $urgentScheduleService,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'schedule_code' => ['required', 'string', 'max:255'],
+            'anchor_product_uid' => ['nullable', 'uuid'],
+            'anchor_slot_no' => ['required', 'integer', 'min:0'],
+            'expected_revision' => ['required', 'integer', 'min:0'],
+            'expected_schedule_version' => ['required', 'integer', 'min:0'],
+        ]);
+        $header = $this->scheduleResolver->resolve($validated['schedule_code']);
+        $header = $urgentScheduleService->movePosition(
+            $header,
+            $productUid,
+            $validated['anchor_product_uid'] ?? null,
+            (int) $validated['anchor_slot_no'],
+            (int) $request->user()->getKey(),
+            (int) $validated['expected_revision'],
+            (int) $validated['expected_schedule_version'],
+        );
+        $viewModel = $this->slotBuilder->build($header);
+
+        return response()->json([
+            'message' => 'Posisi produk urgent berhasil diubah dan jadwal telah direvisi.',
+            'schedule' => [
+                'prod_id' => $header->prod_id,
+                'schedule_date' => $header->schedule_date->format('Y-m-d'),
+                'shift' => $header->shift,
+                'revisi' => $header->revisi,
+                'schedule_version' => $header->schedule_version,
+                ...$this->scheduleHistory($header),
+            ],
+            'items' => $viewModel['items'],
+            'summary' => $viewModel['summary'],
+        ]);
+    }
+
+    private function scheduleHistory(\App\Models\SchProdHeader $header): array
+    {
+        return [
+            'created_by' => $header->creator?->name,
+            'created_at' => $header->created_at?->format('d/m/Y H:i'),
+            'revision_reason' => $header->revision_reason,
+            'revision_history' => app(SchProdRevisionHistoryService::class)->forHeader($header),
+        ];
     }
 }

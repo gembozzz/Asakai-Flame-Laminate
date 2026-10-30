@@ -2,13 +2,22 @@
 
 namespace App\Models;
 
+use App\Support\JoinFabricScanType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class JoinFabricScan extends Model
 {
+    public const TYPE_REGULAR = JoinFabricScanType::REGULAR;
+
+    public const TYPE_REPAIR = JoinFabricScanType::REPAIR;
+
     protected $fillable = [
         'sch_prod_id',
+        'scan_type',
+        'repair_of_scan_id',
+        'repair_header_id',
         'product_uid',
         'product_snapshot',
         'slot_no',
@@ -54,5 +63,20 @@ class JoinFabricScan extends Model
     public function canceledBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'canceled_by');
+    }
+
+    public function repairSource(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'repair_of_scan_id');
+    }
+
+    public function repairs(): HasMany
+    {
+        return $this->hasMany(self::class, 'repair_of_scan_id');
+    }
+
+    public function repairHeader(): BelongsTo
+    {
+        return $this->belongsTo(SchProdHeader::class, 'repair_header_id');
     }
 }

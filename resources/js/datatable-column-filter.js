@@ -566,6 +566,10 @@ export const configureColumnFilters = (table, options) => {
         return;
     }
 
+    table.querySelectorAll('thead th').forEach((header) => {
+        header.dataset.dtOrder = 'disable';
+    });
+
     const state = {
         table,
         filters: new Map(),
@@ -585,6 +589,7 @@ export const configureColumnFilters = (table, options) => {
         chipsContainer: null,
     };
     tableStates.set(table, state);
+    options.ordering = false;
     if (state.serverSide) {
         options.ajax = {
             url: table.dataset.datatableAjax,

@@ -345,6 +345,10 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [JoinFabricController::class, 'index'])->middleware('permission:join-fabric.view')->name('index');
         Route::post('/resolve', [JoinFabricController::class, 'resolve'])->middleware('permission:join-fabric.view')->name('resolve');
         Route::post('/scan', [JoinFabricController::class, 'scan'])->middleware('permission:join-fabric.scan')->name('scan');
+        Route::post('/urgent/{productUid}/position', [JoinFabricController::class, 'moveUrgentPosition'])
+            ->middleware('permission:join-fabric.urgent')
+            ->whereUuid('productUid')
+            ->name('urgent.position');
         Route::delete('/scan/{scan}', [JoinFabricController::class, 'destroy'])
             ->middleware('permission:join-fabric.scan-delete')->whereNumber('scan')->name('scans.destroy');
     });

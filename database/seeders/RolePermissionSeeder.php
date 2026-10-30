@@ -86,6 +86,8 @@ class RolePermissionSeeder extends Seeder
             'join-fabric.view',
             'join-fabric.scan',
             'join-fabric.scan-delete',
+            'join-fabric.urgent',
+            'join-fabric.repair',
 
             'foam-receiving.view',
             'foam-receiving.scan',

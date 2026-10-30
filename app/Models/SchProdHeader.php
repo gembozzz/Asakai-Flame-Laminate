@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SchProdHeader extends Model
 {
@@ -12,6 +13,8 @@ class SchProdHeader extends Model
         'schedule_date',
         'shift',
         'revisi',
+        'schedule_version',
+        'revision_reason',
         'created_by',
     ];
 
@@ -20,6 +23,7 @@ class SchProdHeader extends Model
         return [
             'schedule_date' => 'date',
             'revisi' => 'integer',
+            'schedule_version' => 'integer',
         ];
     }
 
@@ -31,5 +35,20 @@ class SchProdHeader extends Model
     public function products(): HasMany
     {
         return $this->items()->products()->orderBy('no_urut');
+    }
+
+    public function slices(): HasMany
+    {
+        return $this->hasMany(SchProdSlice::class, 'sch_prod_header_id')->orderBy('slice_order');
+    }
+
+    public function urgentLogs(): HasMany
+    {
+        return $this->hasMany(JoinFabricUrgentLog::class, 'sch_prod_header_id')->latest();
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 }

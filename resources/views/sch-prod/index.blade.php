@@ -59,6 +59,14 @@
                     $header->revisi }} · {{ $header->products->count() }} produk · Total {{
                     number_format((float) $header->displayRows->where('row_type', 'product')->sum('meter'), 0, ',', '.') }} m · {{
                     (int) $header->displayRows->where('row_type', 'product')->sum('roll') }} roll</p>
+                @if (count($header->revision_history))
+                <button type="button"
+                    data-revision-history="{{ json_encode($header->revision_history, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
+                    data-revision-title="Riwayat revisi · {{ $header->schedule_date->translatedFormat('d F Y') }} · {{ $header->shift }}"
+                    class="mt-2 inline-flex items-center rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">
+                    Lihat riwayat
+                </button>
+                @endif
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 @can('sch-prod.view')
@@ -162,7 +170,7 @@
                                         $pauseClass = $item->break_label === 'JSU' ? 'text-brand-600 dark:text-brand-400' : 'text-warning-600 dark:text-warning-400';
                                         @endphp
                                                     <tr class="border-b border-gray-100 dark:border-gray-800">
-                                                        <td class="px-5 py-3 sm:px-6 rtl:text-right">{{ $item->no_urut }}</td>
+                                                        <td class="px-5 py-3 sm:px-6 rtl:text-right">{{ $item->getAttribute('display_no_urut') ?? $item->no_urut }}</td>
                                                         <td class="px-3 py-3 text-sm" data-order="{{ $startMinute ?? '' }}">
                                                 @if ($isBreak && $startTime && $finishTime)
                                                 <span class="whitespace-nowrap text-xs {{ $pauseClass }}">{{ $startTime }} – {{ $finishTime }}</span>
@@ -178,7 +186,12 @@
                                             </td>
                                             @if (! $isBreak)
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
-                                                $item->id_barang }}</td>
+                                                $item->id_barang }}
+                                                @if ($item->is_urgent)
+                                                <span title="Urgent oleh {{ $item->urgentCreator?->name ?? 'pengguna tidak diketahui' }} · {{ $item->urgent_created_at?->format('d/m/Y H:i') ?? 'waktu tidak diketahui' }}{{ $item->urgent_note ? ' · '.$item->urgent_note : '' }}"
+                                                    class="ml-1 rounded-full bg-error-50 px-2 py-0.5 text-[10px] font-semibold text-error-700 dark:bg-error-500/10 dark:text-error-300">URGENT</span>
+                                                @endif
+                                            </td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
                                                 $item->no_setting }}</td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{

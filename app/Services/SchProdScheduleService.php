@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\SchProd;
 use App\Models\SchProdHeader;
+use App\Models\SchProdSlice;
+use App\Support\SchProdSliceType;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -55,14 +57,49 @@ class SchProdScheduleService
         return DB::transaction(fn (): SchProdHeader => $this->saveRevision($validated, $userId));
     }
 
-    public function revise(SchProdHeader $source, array $validated, ?int $userId): SchProdHeader
-    {
-        return DB::transaction(function () use ($source, $validated, $userId): SchProdHeader {
+    public function revise(
+        SchProdHeader $source,
+        array $validated,
+        ?int $userId,
+        bool $allowUrgent = false,
+        bool $allowUrgentRemoval = false,
+    ): SchProdHeader {
+        return DB::transaction(function () use (
+            $source,
+            $validated,
+            $userId,
+            $allowUrgent,
+            $allowUrgentRemoval,
+        ): SchProdHeader {
             $lockedSource = SchProdHeader::query()
                 ->with(['products.joinWip'])
                 ->lockForUpdate()
                 ->where('prod_id', $source->prod_id)
                 ->firstOrFail();
+            $latestHeader = SchProdHeader::query()
+                ->whereDate('schedule_date', $lockedSource->schedule_date->toDateString())
+                ->where('shift', $lockedSource->shift)
+                ->orderByDesc('revisi')
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->firstOrFail();
+            $baseRevision = (int) ($validated['base_revision'] ?? $source->revisi);
+            if ($latestHeader->revisi !== $baseRevision) {
+                $revisedBy = $latestHeader->created_by
+                    ? DB::table('users')->where('id', $latestHeader->created_by)->value('name')
+                    : null;
+                $revisedBy = $revisedBy ?: 'pengguna lain';
+
+                throw ValidationException::withMessages([
+                    'base_revision' => "Jadwal sudah direvisi oleh {$revisedBy}. Muat ulang untuk melihat perubahan.",
+                ]);
+            }
+            $baseVersion = (int) ($validated['base_schedule_version'] ?? $latestHeader->schedule_version);
+            if ($latestHeader->schedule_version !== $baseVersion) {
+                throw ValidationException::withMessages([
+                    'base_schedule_version' => 'Jadwal berubah saat form revisi dibuka. Muat ulang untuk melihat perubahan.',
+                ]);
+            }
             $sourceProducts = $lockedSource->products
                 ->groupBy(fn (SchProd $product): string => (string) ($product->product_uid ?: 'row-'.$product->getKey()))
                 ->map(function (Collection $rows): SchProd {
@@ -72,9 +109,16 @@ class SchProdScheduleService
 
                     return $product;
                 });
-            $this->assertRevisionChangesAllowed($sourceProducts, $validated['items']);
+            $preserveRegularNumbers = $allowUrgent || $sourceProducts->contains(
+                fn (SchProd $product): bool => (bool) $product->is_urgent,
+            );
+            $this->assertRevisionChangesAllowed(
+                $sourceProducts,
+                $validated['items'],
+                $allowUrgentRemoval,
+            );
 
-            return $this->saveRevision($validated, $userId, $sourceProducts);
+            return $this->saveRevision($validated, $userId, $sourceProducts, $allowUrgent, $preserveRegularNumbers);
         });
     }
 
@@ -115,6 +159,15 @@ class SchProdScheduleService
                 ->where('prod_id', $prodId)
                 ->lockForUpdate()
                 ->firstOrFail();
+            if (
+                Schema::hasTable('join_fabric_scans')
+                && Schema::hasColumn('join_fabric_scans', 'repair_header_id')
+                && DB::table('join_fabric_scans')->where('repair_header_id', $header->getKey())->exists()
+            ) {
+                throw ValidationException::withMessages([
+                    'schedule' => 'Schedule memiliki riwayat scan repair dan tidak dapat dihapus.',
+                ]);
+            }
             $rows = SchProd::query()
                 ->where('schprod_id', $header->prod_id)
                 ->orderBy('no_urut')
@@ -136,17 +189,26 @@ class SchProdScheduleService
 
     private function deleteSegmentsForProductionRow(SchProd $row): void
     {
-        if (! Schema::hasTable('sch_prod_segments')) {
-            return;
+        if (Schema::hasTable('sch_prod_segments')) {
+            DB::table('sch_prod_segments')
+                ->where('sch_prod_id', $row->getKey())
+                ->delete();
         }
 
-        DB::table('sch_prod_segments')
-            ->where('sch_prod_id', $row->getKey())
-            ->delete();
+        if (Schema::hasTable('sch_prod_slices')) {
+            DB::table('sch_prod_slices')
+                ->where('sch_prod_id', $row->getKey())
+                ->delete();
+        }
     }
 
-    private function saveRevision(array $validated, ?int $userId, ?Collection $sourceProducts = null): SchProdHeader
-    {
+    private function saveRevision(
+        array $validated,
+        ?int $userId,
+        ?Collection $sourceProducts = null,
+        bool $allowUrgent = false,
+        bool $preserveRegularNumbers = false,
+    ): SchProdHeader {
         $date = $validated['schedule_date'];
         $shift = trim($validated['shift']);
         $latestHeaders = SchProdHeader::query()
@@ -163,10 +225,17 @@ class SchProdScheduleService
             'schedule_date' => $date,
             'shift' => $shift,
             'revisi' => $revision,
+            'schedule_version' => 0,
             'created_by' => $userId,
+            'revision_reason' => $validated['revision_reason'] ?? null,
         ]);
 
-        $items = array_map(function (array $item) use ($sourceProducts): array {
+        $items = array_map(function (array $item) use (
+            $sourceProducts,
+            $allowUrgent,
+            $preserveRegularNumbers,
+            $userId,
+        ): array {
             $item['meter'] = $item['total_meter'] ?? $item['meter'] ?? null;
             $item['meter'] = is_numeric($item['meter']) ? (int) round((float) $item['meter']) : null;
             $item['roll'] = $item['total_roll'] ?? $item['roll'] ?? null;
@@ -180,6 +249,20 @@ class SchProdScheduleService
             ));
             $item['preparation_menit'] = array_sum($item['preparation_segments']);
             $uid = $item['product_uid'] ?? null;
+            $source = $sourceProducts?->get($uid);
+            $isUrgent = $source !== null
+                ? (bool) $source->is_urgent
+                : ($allowUrgent && filter_var($item['is_urgent'] ?? false, FILTER_VALIDATE_BOOLEAN));
+            $item['is_urgent'] = $isUrgent;
+            $item['urgent_created_by'] = $isUrgent
+                ? ($source?->urgent_created_by ?? $userId)
+                : null;
+            $item['urgent_created_at'] = $isUrgent
+                ? ($source?->urgent_created_at ?? now())
+                : null;
+            if ($preserveRegularNumbers && $source !== null && ! $isUrgent) {
+                $item['no_urut'] = $source->no_urut;
+            }
             $item['product_uid'] = $sourceProducts && $uid && $sourceProducts->has($uid)
                 ? $uid
                 : (string) Str::uuid();
@@ -197,8 +280,11 @@ class SchProdScheduleService
 
         foreach ($items as $index => $item) {
             $time = $schedule['products'][$index];
+            $isUrgent = filter_var($item['is_urgent'] ?? false, FILTER_VALIDATE_BOOLEAN);
             $row = $header->items()->create([
-                'no_urut' => $index + 1,
+                'no_urut' => ($isUrgent || $preserveRegularNumbers)
+                    ? ($item['no_urut'] ?? $index + 1)
+                    : $index + 1,
                 'row_type' => 'product',
                 'product_uid' => $item['product_uid'],
                 'break_label' => null,
@@ -226,10 +312,38 @@ class SchProdScheduleService
                 'meter' => $item['meter'] ?? null,
                 'roll' => $item['roll'],
                 'remark' => $item['remark'] ?? null,
+                'is_urgent' => $isUrgent,
+                'urgent_note' => $isUrgent ? ($item['urgent_note'] ?? null) : null,
+                'urgent_created_by' => $item['urgent_created_by'],
+                'urgent_created_at' => $item['urgent_created_at'],
                 'created_by' => $userId,
             ]);
-
-            $row->segments()->createMany($time['segments']);
+            $slice = SchProdSlice::query()->create([
+                'sch_prod_header_id' => $header->getKey(),
+                'sch_prod_id' => $row->getKey(),
+                'product_uid' => $row->product_uid,
+                'slice_order' => $index + 1,
+                'base_no_urut' => $row->no_urut,
+                'slot_start' => 1,
+                'slot_end' => max((int) $row->roll, 1),
+                'slice_type' => $isUrgent ? SchProdSliceType::URGENT : SchProdSliceType::REGULAR,
+                'anchor_product_uid' => $item['anchor_product_uid'] ?? null,
+                'anchor_slot_no' => $item['anchor_slot_no'] ?? null,
+                'meter' => $row->meter,
+                'roll' => $row->roll,
+                'preparation_minutes' => $row->preparation_menit,
+                'start_time' => $time['start_time'],
+                'finish_time' => $time['finish_time'],
+                'time_status' => $time['time_status'],
+                'created_by' => $userId,
+            ]);
+            $row->segments()->createMany(array_map(
+                static fn (array $segment): array => [
+                    ...$segment,
+                    'sch_prod_slice_id' => $slice->getKey(),
+                ],
+                $time['segments'],
+            ));
             $this->joinWipSync->sync($row);
             $source = $sourceProducts?->get($item['product_uid']);
             if ($source && $this->historyService->summary($source)['has_history']) {
@@ -253,8 +367,11 @@ class SchProdScheduleService
         return $header;
     }
 
-    private function assertRevisionChangesAllowed(Collection $sourceProducts, array $items): void
-    {
+    private function assertRevisionChangesAllowed(
+        Collection $sourceProducts,
+        array $items,
+        bool $allowUrgentRemoval = false,
+    ): void {
         $submittedUids = collect($items)
             ->pluck('product_uid')
             ->filter()
@@ -263,6 +380,10 @@ class SchProdScheduleService
         foreach ($sourceProducts as $uid => $source) {
             $history = $this->historyService->summary($source);
             if ($history['has_history'] && ! $submittedUids->has((string) $uid)) {
+                if ($allowUrgentRemoval && (bool) $source->is_urgent) {
+                    continue;
+                }
+
                 throw ValidationException::withMessages([
                     'items' => "Item ID {$source->id_barang} sudah punya riwayat: tidak dapat dihapus.",
                 ]);

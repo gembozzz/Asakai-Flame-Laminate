@@ -20,15 +20,25 @@ class JoinFabricScheduleResolver
             ]);
         }
 
-        $latest = $this->latestFor($header);
+        return $this->latestFor($header);
+    }
 
-        if ($latest->isNot($header)) {
+    public function resolveByIdentity(string $scheduleDate, string $shift): SchProdHeader
+    {
+        $header = SchProdHeader::query()
+            ->whereDate('schedule_date', $scheduleDate)
+            ->whereRaw('LOWER(TRIM(shift)) = ?', [mb_strtolower(trim($shift))])
+            ->orderByDesc('revisi')
+            ->orderByDesc('id')
+            ->first();
+
+        if (! $header) {
             throw ValidationException::withMessages([
-                'schedule_code' => 'Ada revisi yang lebih baru, scan QR jadwal terbaru.',
+                'schedule_code' => 'Schedule Produksi untuk tanggal dan shift ini tidak ditemukan.',
             ]);
         }
 
-        return $header;
+        return $this->latestFor($header);
     }
 
     public function assertLatestForUpdate(SchProdHeader $header): SchProdHeader
