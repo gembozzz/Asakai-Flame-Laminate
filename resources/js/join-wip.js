@@ -35,6 +35,24 @@ const bootJoinWip = () => {
     let activeHistoryRow = null;
     let notificationAudioContext = null;
 
+    const prepareNotificationAudio = () => {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) {
+            return;
+        }
+
+        try {
+            notificationAudioContext ??= new AudioContextClass();
+            if (notificationAudioContext.state === 'suspended') {
+                notificationAudioContext.resume().catch((error) => {
+                    console.warn('Audio notifikasi Join WIP tidak dapat diaktifkan.', error);
+                });
+            }
+        } catch (error) {
+            notificationAudioContext = null;
+            console.warn('Audio notifikasi Join WIP tidak tersedia.', error);
+        }
+    };
     const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -57,12 +75,10 @@ const bootJoinWip = () => {
         window.setTimeout(() => scanInput.classList.remove('join-wip-scan-success', 'join-wip-scan-error'), 1500);
     };
     const playNotificationSound = (kind) => {
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContextClass) {
-            return;
-        }
+        prepareNotificationAudio();
+        if (!notificationAudioContext) return;
+
         try {
-            notificationAudioContext ??= new AudioContextClass();
             const play = () => {
                 if (notificationAudioContext.state !== 'running') {
                     return;
@@ -508,6 +524,7 @@ const bootJoinWip = () => {
 
     scanForm.addEventListener('submit', (event) => {
         event.preventDefault();
+        prepareNotificationAudio();
         loadSchedule(scanInput.value.trim());
     });
     document.getElementById('join-wip-change-schedule').addEventListener('click', () => {

@@ -222,7 +222,8 @@
             <div x-show="showUpdateInternalReject" x-transition:enter="ease-out duration-200"
                 x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100"
                 x-transition:leave="ease-in duration-150" x-transition:leave-start="opacity-100 scale-100"
-                x-transition:leave-end="opacity-0 scale-95" @click.outside="closeUpdateInternalReject()"
+                x-transition:leave-end="opacity-0 scale-95"
+                @click.outside="if (!$event.target.closest('.flatpickr-calendar')) closeUpdateInternalReject()"
                 class="relative flex max-h-[calc(100dvh-8rem)] w-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900"
                 style="max-width: 48rem;">
 

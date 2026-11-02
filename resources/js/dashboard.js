@@ -304,6 +304,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const groupedInteger = integer.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
             return fraction ? groupedInteger + ',' + fraction : groupedInteger;
         };
+        const fmtParetoQty = n => Number(n).toLocaleString('id-ID', {
+            maximumFractionDigits: 2,
+        });
 
         // Isi nilai akhir langsung; animasi hitung naik dimainkan saat slide dibuka
         const setKpi = (id, value, opts = {}) => {
@@ -1903,7 +1906,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             colors: [textColor()],
                         },
                         background: { enabled: false },
-                        formatter: (value, { seriesIndex }) => seriesIndex === 0 ? fmtQty(value) : '',
+                        formatter: (value, { seriesIndex }) => seriesIndex === 0 ? fmtParetoQty(value) : '',
                     },
                     grid: { ...base().grid, padding: { top: 24 } },
                     stroke: { width: [0, 3], curve: 'straight' },
@@ -1924,7 +1927,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             min: 0,
                             forceNiceScale: true,
                             title: { text: 'Qty', style: { color: textColor() } },
-                            labels: { ...axisLabel(), formatter: fmtQty },
+                            labels: { ...axisLabel(), formatter: fmtParetoQty },
                         },
                         {
                             min: 0,
@@ -1940,7 +1943,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         intersect: true,
                         custom: ({ dataPointIndex }) => {
                             const label = escapeTooltipText(data.labels[dataPointIndex]);
-                            const quantity = fmtQty(data.values[dataPointIndex]);
+                            const quantity = fmtParetoQty(data.values[dataPointIndex]);
                             const percentage = Number(data.cumulative[dataPointIndex]).toFixed(1);
 
                             return `<div class="quality-pareto-tooltip"><strong>${label}</strong><span>Qty: ${quantity}</span><span>Kumulatif: ${percentage}%</span></div>`;

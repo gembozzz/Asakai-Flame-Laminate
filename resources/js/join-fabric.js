@@ -13,6 +13,68 @@ const ACTION_COLUMN_INDEX = 12;
 const CONFIRMATION_REPAIR = 'repair';
 const CONFIRMATION_NEW_ROLL = 'new_roll';
 const CONFIRMATION_URGENT = 'urgent';
+let scanAudioContext = null;
+
+function prepareScanAudio() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) {
+        return;
+    }
+
+    try {
+        scanAudioContext ??= new AudioContextClass();
+        if (scanAudioContext.state === 'suspended') {
+            scanAudioContext.resume().catch((error) => {
+                console.warn('Audio scan Join Fabric tidak dapat diaktifkan.', error);
+            });
+        }
+    } catch (error) {
+        scanAudioContext = null;
+        console.warn('Audio scan Join Fabric tidak tersedia.', error);
+    }
+}
+
+function playNotificationSound(type) {
+    prepareScanAudio();
+    if (!scanAudioContext) {
+        return;
+    }
+
+    const play = () => {
+        if (scanAudioContext.state !== 'running') {
+            return;
+        }
+
+        const notes = type === 'success'
+            ? [{ frequency: 880, delay: 0 }, { frequency: 1175, delay: 0.14 }]
+            : [{ frequency: 220, delay: 0 }, { frequency: 165, delay: 0.18 }];
+        const start = scanAudioContext.currentTime;
+
+        notes.forEach(({ frequency, delay }) => {
+            const oscillator = scanAudioContext.createOscillator();
+            const gain = scanAudioContext.createGain();
+            const noteStart = start + delay;
+
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(frequency, noteStart);
+            gain.gain.setValueAtTime(0.0001, noteStart);
+            gain.gain.exponentialRampToValueAtTime(0.12, noteStart + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + 0.15);
+            oscillator.connect(gain);
+            gain.connect(scanAudioContext.destination);
+            oscillator.start(noteStart);
+            oscillator.stop(noteStart + 0.16);
+        });
+    };
+
+    if (scanAudioContext.state === 'running') {
+        play();
+    } else {
+        scanAudioContext.resume().then(play).catch((error) => {
+            console.warn('Audio notifikasi Join Fabric tidak dapat diputar.', error);
+        });
+    }
+}
 
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -57,7 +119,11 @@ async function requestJson(url, method, csrfToken, body = null) {
     return payload;
 }
 
-function showNotice(message, type = 'error') {
+function showNotice(message, type = 'error', playSound = false) {
+    if (playSound) {
+        playNotificationSound(type);
+    }
+
     if (!window.Swal?.fire) {
         console.error('SweetAlert2 tidak tersedia untuk notifikasi Join Fabric.', { message, type });
         return;
@@ -481,7 +547,7 @@ function initializeJoinFabric() {
         }
     };
 
-    const applyResult = (result, canceled = false) => {
+    const applyResult = (result, canceled = false, scanned = false) => {
         items = result.items;
         summary = result.summary;
         const previousRevision = schedule?.revisi;
@@ -513,6 +579,7 @@ function initializeJoinFabric() {
         showNotice(
             `${result.message}${revisionChanged ? ' Jadwal telah diperbarui ke revisi terbaru.' : ''}`,
             'success',
+            scanned,
         );
     };
 
@@ -564,7 +631,7 @@ function initializeJoinFabric() {
             const scheduleMessage = schedule.schedule_date !== today
                 ? `${result.message} Jadwal ini bukan untuk hari ini (${schedule.schedule_date}).`
                 : result.message;
-            showNotice(scheduleMessage, 'success');
+            showNotice(scheduleMessage, 'success', !restoring);
             if (items.length > 0) {
                 window.setTimeout(() => scanInput?.focus(), 50);
             }
@@ -575,7 +642,7 @@ function initializeJoinFabric() {
                 showNotice(`${error.message} Jadwal tersimpan telah dibersihkan.`, 'error');
                 return;
             }
-            showNotice(error.message, 'error');
+            showNotice(error.message, 'error', true);
             scheduleInput.select();
             scheduleInput.focus();
         } finally {
@@ -666,7 +733,7 @@ function initializeJoinFabric() {
                 openUrgentModal(result, barcode);
                 return;
             }
-            applyResult(result);
+            applyResult(result, false, true);
             if (confirmationType === CONFIRMATION_URGENT) {
                 closeUrgentModal();
             }
@@ -680,7 +747,7 @@ function initializeJoinFabric() {
                     return;
                 }
             }
-            showNotice(error.message, 'error');
+            showNotice(error.message, 'error', true);
         } finally {
             if (!pendingUrgentBarcode) {
                 scanInput?.focus();
@@ -710,10 +777,14 @@ function initializeJoinFabric() {
     scheduleInput.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') {
             event.preventDefault();
+            prepareScanAudio();
             loadSchedule();
         }
     });
-    scheduleSubmit.addEventListener('click', loadSchedule);
+    scheduleSubmit.addEventListener('click', () => {
+        prepareScanAudio();
+        loadSchedule();
+    });
     if (scanInput) {
     scanInput.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') {

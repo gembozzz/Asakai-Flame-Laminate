@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\DashboardController;
+use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
@@ -31,10 +32,25 @@ class DashboardQualityParetoTest extends TestCase
 
     protected function tearDown(): void
     {
+        Carbon::setTestNow();
         Schema::dropIfExists('outflow_defects');
         Schema::dropIfExists('internal_rejects');
 
         parent::tearDown();
+    }
+
+    public function test_quality_default_range_on_monday_uses_friday(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-11-02 07:00:00', 'Asia/Jakarta'));
+
+        $rangeMethod = new \ReflectionMethod(DashboardController::class, 'range');
+        $range = $rangeMethod->invoke(
+            app(DashboardController::class),
+            Request::create('/dashboard/chart/quality'),
+            'quality',
+        );
+
+        $this->assertSame(['2026-10-30', '2026-10-30'], $range['between']);
     }
 
     public function test_internal_and_outflow_pareto_data_are_aggregated_separately_per_month(): void

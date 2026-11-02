@@ -782,6 +782,7 @@
                 return;
             }
 
+            prepareScanAudio();
             scheduleSubmit.disabled = true;
             scheduleSubmit.textContent = 'Memuat...';
             try {
@@ -831,6 +832,7 @@
                 return;
             }
 
+            prepareScanAudio();
             window.clearTimeout(focusAfterScanTimer);
             scanInput.disabled = true;
             scanSubmit.disabled = true;

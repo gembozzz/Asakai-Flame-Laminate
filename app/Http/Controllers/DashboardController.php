@@ -30,7 +30,7 @@ class DashboardController extends Controller
             default => $today->copy()->subDay()->startOfDay(),
         };
         if ($prefix === 'quality') {
-            while ($defaultEnd->isSunday()) {
+            while ($defaultEnd->isWeekend()) {
                 $defaultEnd->subDay();
             }
         }

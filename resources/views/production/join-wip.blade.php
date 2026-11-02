@@ -42,22 +42,26 @@
         </button>
     </div>
 
-    <div class="grid gap-3 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-4 sm:px-6">
-        <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
-            <p class="text-xs text-gray-500 dark:text-gray-400">Schedule Produksi</p>
-            <p id="join-wip-summary-target" class="mt-1 text-lg font-semibold text-gray-800 dark:text-white/90">0 m</p>
+    <div class="join-wip-summary-grid grid grid-cols-2 gap-3 px-5 pb-5 md:grid-cols-4 sm:px-6">
+        <div class="min-w-0 rounded-xl border border-brand-500/60 bg-brand-500/10 p-3">
+            <p class="truncate text-xs font-medium text-brand-700 dark:text-brand-300">Schedule Produksi</p>
+            <p id="join-wip-summary-target" class="mt-1 truncate text-xl font-bold leading-tight tabular-nums text-gray-800 dark:text-white/90 sm:text-2xl">0 m</p>
+            <p class="mt-1 hidden text-xs text-gray-500 dark:text-gray-400 xl:block">Total sesuai schedule</p>
         </div>
-        <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
-            <p class="text-xs text-gray-500 dark:text-gray-400">Pemakaian Aktual WIP</p>
-            <p id="join-wip-summary-actual" class="mt-1 text-lg font-semibold text-gray-800 dark:text-white/90">0 m</p>
+        <div class="min-w-0 rounded-xl border border-success-500/60 bg-success-500/10 p-3">
+            <p class="truncate text-xs font-medium text-success-700 dark:text-success-300">Pemakaian Aktual WIP</p>
+            <p id="join-wip-summary-actual" class="mt-1 truncate text-xl font-bold leading-tight tabular-nums text-gray-800 dark:text-white/90 sm:text-2xl">0 m</p>
+            <p class="mt-1 hidden text-xs text-gray-500 dark:text-gray-400 xl:block">Total pemakaian aktual</p>
         </div>
-        <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
-            <p class="text-xs text-gray-500 dark:text-gray-400">Total NG</p>
-            <p id="join-wip-summary-defect" class="mt-1 text-lg font-semibold text-gray-800 dark:text-white/90">0 m</p>
+        <div class="min-w-0 rounded-xl border border-error-500/60 bg-error-500/10 p-3">
+            <p class="truncate text-xs font-medium text-error-700 dark:text-error-400">Total NG</p>
+            <p id="join-wip-summary-defect" class="mt-1 truncate text-xl font-bold leading-tight tabular-nums text-gray-800 dark:text-white/90 sm:text-2xl">0 m</p>
+            <p class="mt-1 hidden text-xs text-gray-500 dark:text-gray-400 xl:block">Total defect</p>
         </div>
-        <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
-            <p class="text-xs text-gray-500 dark:text-gray-400">Hasil OK</p>
-            <p id="join-wip-summary-good" class="mt-1 text-lg font-semibold text-gray-800 dark:text-white/90">0 m</p>
+        <div class="min-w-0 rounded-xl border border-success-500/60 bg-success-500/10 p-3">
+            <p class="truncate text-xs font-medium text-success-700 dark:text-success-300">Hasil OK</p>
+            <p id="join-wip-summary-good" class="mt-1 truncate text-xl font-bold leading-tight tabular-nums text-gray-800 dark:text-white/90 sm:text-2xl">0 m</p>
+            <p class="mt-1 hidden text-xs text-gray-500 dark:text-gray-400 xl:block">Aktual dikurangi NG</p>
         </div>
     </div>
 

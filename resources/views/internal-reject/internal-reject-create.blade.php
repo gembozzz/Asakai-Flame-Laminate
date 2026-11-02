@@ -7,7 +7,7 @@
     selectedEmployee: null,
 
     rejectDate: @js(old('finding_date', date('Y-m-d'))),
-    lotProduction: @js(old('lot_production', '')),
+    lotProduction: @js(old('lot_production', date('Y-m-d'))),
     idBarang: @js(old('id_barang', '')),
     defectType: @js(old('defect_type', '')),
     defectQty: @js(old('defect_qty', '')),
@@ -127,7 +127,7 @@
         this.searchEmployee = '';
         this.selectedEmployee = null;
         this.rejectDate = @js(date('Y-m-d'));
-        this.lotProduction = '';  
+        this.lotProduction = @js(date('Y-m-d'));
         this.idBarang = '';  
         this.defectType = '';
         this.defectQty = '';
@@ -162,7 +162,8 @@
             <div x-show="showCreateInternalReject" x-transition:enter="ease-out duration-200"
                 x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100"
                 x-transition:leave="ease-in duration-150" x-transition:leave-start="opacity-100 scale-100"
-                x-transition:leave-end="opacity-0 scale-95" @click.outside="showCreateInternalReject = false"
+                x-transition:leave-end="opacity-0 scale-95"
+                @click.outside="if (!$event.target.closest('.flatpickr-calendar')) showCreateInternalReject = false"
                 class="relative flex max-h-[calc(100dvh-8rem)] w-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900"
                 style="max-width: 56rem;">
 

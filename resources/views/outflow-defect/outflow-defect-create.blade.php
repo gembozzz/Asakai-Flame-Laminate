@@ -7,7 +7,7 @@
     selectedItem: null,
 
     rejectDate: @js(old('finding_date', date('Y-m-d'))),
-    lotProduction: @js(old('lot_production', '')),
+    lotProduction: @js(old('lot_production', date('Y-m-d'))),
     defectType: @js(old('defect_type', '')),
     defectQty: @js(old('defect_qty', '')),
     status: @js(old('status', '')),
@@ -115,7 +115,7 @@
         this.searchItem = '';
         this.selectedItem = null;
         this.rejectDate = @js(date('Y-m-d'));
-        this.lotProduction = '';
+        this.lotProduction = @js(date('Y-m-d'));
         this.defectType = '';
         this.defectQty = '';
         this.status = '';
