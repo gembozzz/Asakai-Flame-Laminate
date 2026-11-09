@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\Employee;
 use App\Models\InternalReject;
-use App\Models\ItemMaster;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 
@@ -19,6 +18,7 @@ class InternalRejectColumnFilter
         'finding_date',
         'employee',
         'id_barang',
+        'production_type',
         'customer',
         'model',
         'fabric',
@@ -31,14 +31,15 @@ class InternalRejectColumnFilter
         'lot_production' => 'internal_rejects.lot_production',
         'finding_date' => 'internal_rejects.finding_date',
         'id_barang' => 'internal_rejects.id_barang',
+        'production_type' => 'internal_rejects.production_type',
         'defect_type' => 'internal_rejects.defect_type',
         'defect_qty' => 'internal_rejects.defect_qty',
     ];
 
     private const ITEM_COLUMNS = [
-        'customer' => 'customer',
-        'model' => 'model',
-        'fabric' => 'fabric',
+        'customer' => ['item_customer', 'customer'],
+        'model' => ['item_model', 'model'],
+        'fabric' => ['item_fabric', 'fabric'],
     ];
 
     private const NULL_ONLY_COLUMNS = [
@@ -63,7 +64,7 @@ class InternalRejectColumnFilter
             } elseif ($column === 'employee') {
                 $this->applyRelationFilter($query, 'employee', 'employee_name', $values);
             } elseif (isset(self::ITEM_COLUMNS[$column])) {
-                $this->applyRelationFilter($query, 'itemMaster', self::ITEM_COLUMNS[$column], $values);
+                $this->applyItemFilter($query, $column, $values);
             } else {
                 $this->applyDirectFilter($query, self::DIRECT_COLUMNS[$column], $values);
             }
@@ -87,13 +88,15 @@ class InternalRejectColumnFilter
                 ->orWhere('internal_rejects.defect_type', 'like', $like)
                 ->orWhereRaw('CAST(internal_rejects.defect_qty AS CHAR) LIKE ?', [$like])
                 ->orWhereHas('employee', fn (Builder $employeeQuery) => $employeeQuery->where('employee_name', 'like', $like))
-                ->orWhereHas('itemMaster', function (Builder $itemQuery) use ($like): void {
-                    $itemQuery
-                        ->where('id_barang', 'like', $like)
-                        ->orWhere('customer', 'like', $like)
-                        ->orWhere('model', 'like', $like)
-                        ->orWhere('fabric', 'like', $like);
-                });
+                ->orWhere('internal_rejects.id_barang', 'like', $like);
+
+            foreach (QualityProductionSpecification::ITEM_FIELDS as $field) {
+                $snapshot = 'item_'.$field;
+                $builder->orWhereRaw(
+                    $this->itemValueExpression($snapshot, $field).' LIKE ?',
+                    [$like],
+                );
+            }
         });
     }
 
@@ -133,14 +136,36 @@ class InternalRejectColumnFilter
                 ->orderBy('employee_name');
             $field = 'employee_name';
         } elseif (isset(self::ITEM_COLUMNS[$column])) {
-            $field = self::ITEM_COLUMNS[$column];
-            $valuesQuery = ItemMaster::query()
-                ->whereIn('id_barang', (clone $query)->select('id_barang'))
-                ->select($field)
-                ->whereNotNull($field)
-                ->where($field, '<>', '')
+            [$snapshot, $field] = self::ITEM_COLUMNS[$column];
+            $expression = $this->itemValueExpression($snapshot, $field);
+            $valuesQuery = (clone $query)
+                ->whereRaw($expression.' IS NOT NULL')
+                ->whereRaw($expression." <> ''")
+                ->selectRaw($expression.' AS filter_value')
                 ->distinct()
-                ->orderBy($field);
+                ->orderBy('filter_value');
+            if ($search !== '') {
+                $valuesQuery->whereRaw($expression.' like ?', ['%'.$search.'%']);
+            }
+
+            $values = $valuesQuery->limit($limit + 1)->pluck('filter_value');
+            $hasEmpty = (clone $query)->whereRaw('('.$expression.' IS NULL OR '.$expression." = '')")->exists();
+            $visibleLimit = $hasEmpty ? max($limit - 1, 0) : $limit;
+            $options = $values->take($visibleLimit)
+                ->map(static fn (mixed $value): array => [
+                    'value' => (string) $value,
+                    'label' => (string) $value,
+                ])
+                ->values();
+
+            if ($hasEmpty) {
+                $options->prepend(['value' => self::EMPTY_VALUE, 'label' => '(Kosong)']);
+            }
+
+            return [
+                'values' => $options->all(),
+                'truncated' => $values->count() > $visibleLimit,
+            ];
         } else {
             $field = self::DIRECT_COLUMNS[$column];
             $valuesQuery = (clone $query)
@@ -165,7 +190,9 @@ class InternalRejectColumnFilter
         $options = $values->take($visibleLimit)
             ->map(static fn (mixed $value): array => [
                 'value' => (string) $value,
-                'label' => (string) $value,
+                'label' => $column === 'production_type'
+                    ? ucfirst((string) $value)
+                    : (string) $value,
             ])
             ->values();
 
@@ -221,6 +248,32 @@ class InternalRejectColumnFilter
         });
     }
 
+    private function applyItemFilter(Builder $query, string $column, array $values): void
+    {
+        [$snapshot, $field] = self::ITEM_COLUMNS[$column];
+        $expression = $this->itemValueExpression($snapshot, $field);
+        $includeEmpty = in_array(self::EMPTY_VALUE, $values, true);
+        $selected = array_values(array_filter($values, static fn (string $value): bool => $value !== self::EMPTY_VALUE));
+
+        $query->where(function (Builder $builder) use ($expression, $includeEmpty, $selected): void {
+            if ($selected !== []) {
+                $placeholders = implode(', ', array_fill(0, count($selected), '?'));
+                $builder->whereRaw($expression.' IN ('.$placeholders.')', $selected);
+            }
+            if ($includeEmpty) {
+                $method = $selected === [] ? 'whereRaw' : 'orWhereRaw';
+                $builder->{$method}('('.$expression.' IS NULL OR '.$expression." = '')");
+            }
+        });
+    }
+
+    private function itemValueExpression(string $snapshot, string $field): string
+    {
+        return "COALESCE(NULLIF(internal_rejects.{$snapshot}, ''), "
+            ."(SELECT item_masters.{$field} FROM item_masters "
+            .'WHERE item_masters.id_barang = internal_rejects.id_barang))';
+    }
+
     private function applyPhotoFilter(Builder $query, array $values): void
     {
         $hasPhotos = in_array(self::HAS_PHOTOS, $values, true);
@@ -244,9 +297,9 @@ class InternalRejectColumnFilter
             return;
         }
         if (isset(self::ITEM_COLUMNS[$column])) {
-            $field = self::ITEM_COLUMNS[$column];
-            $query->whereDoesntHave('itemMaster')
-                ->orWhereHas('itemMaster', fn (Builder $related) => $related->whereNull($field)->orWhere($field, ''));
+            [$snapshot, $field] = self::ITEM_COLUMNS[$column];
+            $expression = $this->itemValueExpression($snapshot, $field);
+            $query->whereRaw('('.$expression.' IS NULL OR '.$expression." = '')");
             return;
         }
         if (isset(self::DIRECT_COLUMNS[$column])) {

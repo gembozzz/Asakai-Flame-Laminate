@@ -324,7 +324,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const to = Number(el.dataset.to) || 0;
             const dec = Number(el.dataset.dec) || 0;
             const suf = el.dataset.suf || '';
-            const format = el.dataset.exact === '1' ? fmtQty : value => fmtNum(value, dec);
+            const format = el.dataset.compactQty === '1'
+                ? fmtParetoQty
+                : (el.dataset.exact === '1' ? fmtQty : value => fmtNum(value, dec));
             const t0 = performance.now();
             const D = 900;
             cancelAnimationFrame(el._raf);
@@ -1631,7 +1633,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             offsetY: -35,
                             style: { fontSize: chartValueFontSize(), fontWeight: 600, colors: [textColor()] },
                             background: { enabled: false },
-                            formatter: fmtQty,
+                            formatter: fmtParetoQty,
                         },
                         grid: { ...base().grid, padding: { top: 24 } },
                         stroke: { show: true, width: 2, colors: ['transparent'] },
@@ -1651,12 +1653,13 @@ document.addEventListener('DOMContentLoaded', () => {
                         yaxis: {
                             min: 0,
                             forceNiceScale: true,
-                            labels: { ...axisLabel(), formatter: fmtQty },
+                            labels: { ...axisLabel(), formatter: fmtParetoQty },
                         },
                         tooltip: {
                             shared: true,
                             intersect: false,
                             x: { formatter: (v, o) => data.types[o?.dataPointIndex] ?? v }, // nama lengkap saat hover
+                            y: { formatter: fmtParetoQty },
                         },
                         noData,
                     };
@@ -1688,7 +1691,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             offsetY: -30,
                             style: { fontSize: chartValueFontSize(), fontWeight: 600, colors: [textColor()] },
                             background: { enabled: false },
-                            formatter: fmtQty,
+                            formatter: fmtParetoQty,
                         },
                         grid: { ...base().grid, padding: { top: 24 } },
                         xaxis: {
@@ -1700,8 +1703,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         yaxis: {
                             min: 0,
                             forceNiceScale: true,
-                            labels: { ...axisLabel(), formatter: fmtQty },
+                            labels: { ...axisLabel(), formatter: fmtParetoQty },
                         },
+                        tooltip: { y: { formatter: fmtParetoQty } },
                         noData,
                     };
                 }
@@ -1732,7 +1736,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                     enabled: true,
                                     offsetY: -8,
                                     style: { fontSize: chartValueFontSize(), fontWeight: 600, color: textColor() },
-                                    formatter: fmtQty,
+                                    formatter: fmtParetoQty,
                                 },
                             },
                         },
@@ -1748,9 +1752,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     yaxis: {
                         min: 0,
                         forceNiceScale: true,
-                        labels: { ...axisLabel(), formatter: fmtQty },
+                        labels: { ...axisLabel(), formatter: fmtParetoQty },
                     },
-                    tooltip: { shared: true, intersect: false },
+                    tooltip: { shared: true, intersect: false, y: { formatter: fmtParetoQty } },
                     noData,
                 };
             };
@@ -2053,8 +2057,17 @@ document.addEventListener('DOMContentLoaded', () => {
         const updateQualityKpis = d => {
             const internalTotal = sumArr(d.internal.map(sumArr));
             const outflowTotal = sumArr(d.outflow.map(sumArr));
-            setKpi('kQualInternal', internalTotal, { suf: ' m', exact: true });
-            setKpi('kQualOutflow', outflowTotal, { suf: ' m', exact: true });
+            const setQualityTotal = (id, value) => {
+                const element = document.getElementById(id);
+                element.dataset.to = value;
+                element.dataset.suf = ' m';
+                element.dataset.exact = '0';
+                element.dataset.dec = '0';
+                element.dataset.compactQty = '1';
+                element.textContent = fmtParetoQty(value) + ' m';
+            };
+            setQualityTotal('kQualInternal', internalTotal);
+            setQualityTotal('kQualOutflow', outflowTotal);
             const topBySource = { internal: { name: '-', qty: 0 }, outflow: { name: '-', qty: 0 } };
             d.types.forEach((name, i) => {
                 const internalQty = sumArr(d.internal[i]);
@@ -2074,7 +2087,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 const nameEl = document.getElementById(nameId);
                 delete nameEl.dataset.to;
                 nameEl.textContent = name;
-                document.getElementById(subId).textContent = qty ? fmtQty(qty) + ' m pada rentang terpilih' : 'Tidak ada data';
+                document.getElementById(subId).textContent = qty
+                    ? fmtParetoQty(qty) + ' m pada rentang terpilih'
+                    : 'Tidak ada data';
             });
         };
         updateQualityKpis(dashboardConfig.quality);
@@ -2725,15 +2740,16 @@ document.addEventListener('DOMContentLoaded', () => {
             photoNav.hidden = activePhotoSet.length < 2;
             showPhotoSlide(0);
             const badge = document.getElementById('pmBadge');
-            badge.className = 'badge ' + (it.source === 'internal' ? 'b-int' : 'b-out');
-            badge.textContent = srcLabel(it.source) + (it.source === 'internal' ? ' reject' : '');
+            const isTrial = it.production_type === 'trial';
+            badge.className = 'badge ' + (isTrial ? 'b-trial' : (it.source === 'internal' ? 'b-int' : 'b-out'));
+            badge.textContent = srcLabel(it.source) + (it.source === 'internal' ? ' reject' : '') + (isTrial ? ' · Trial' : '');
             document.getElementById('pmType').textContent = it.defect_type;
 
             const box = document.getElementById('pmDetails');
             box.replaceChildren();
 
             if (it.item) {
-                addSection(box, 'Item Master', [
+                addSection(box, isTrial ? 'Spesifikasi Trial' : 'Item Master', [
                     ['Id Barang', it.item.id_barang],
                     ['Customer', it.item.customer],
                     ['Model', it.item.model],

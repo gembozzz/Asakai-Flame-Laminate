@@ -28,7 +28,7 @@
 <!-- Breadcrumb End -->
 
 <div class="space-y-5 sm:space-y-6">
-    <div class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+    <div class="quality-list-surface rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
         <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6 sm:py-5">
             <h3 class="text-base font-medium text-gray-800 dark:text-white/90">
                 Daftar Internal Reject
@@ -59,7 +59,7 @@
             <x-date-filter :action="route('internal-reject')" :export-url="route('export.quality-internal')" />
             <!-- ====== Table Six Start -->
             <div
-                class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                class="quality-list-surface overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                 <div class="custom-scrollbar data-table-scroll-wrapper">
                     <table class="w-full whitespace-nowrap" style="min-width: 1400px;" data-datatable
                         data-datatable-filterable data-datatable-no-order
@@ -90,6 +90,10 @@
                                 <th data-datatable-column="id_barang" data-filterable
                                     class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Id Barang</p>
+                                </th>
+                                <th data-datatable-column="production_type" data-filterable
+                                    class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Production Type</p>
                                 </th>
                                 <th data-datatable-column="customer" data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Customer</p>
@@ -170,25 +174,31 @@
 
                                 <td class="px-5 py-3 sm:px-6 rtl:text-right">
                                     <p class="text-theme-sm text-gray-800 dark:text-white/90">
-                                        {{ $internalReject->itemMaster?->id_barang ?? '-' }}
+                                        {{ $internalReject->id_barang ?? '-' }}
+                                    </p>
+                                </td>
+
+                                <td class="px-5 py-3 sm:px-6 rtl:text-right">
+                                    <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium {{ $internalReject->production_type === 'trial' ? 'bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-400' : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' }}">
+                                        {{ ucfirst($internalReject->production_type ?? 'regular') }}
+                                    </span>
+                                </td>
+
+                                <td class="px-5 py-3 sm:px-6 rtl:text-right">
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">
+                                        {{ $internalReject->itemSpecification('customer') ?? '-' }}
                                     </p>
                                 </td>
 
                                 <td class="px-5 py-3 sm:px-6 rtl:text-right">
                                     <p class="text-theme-sm text-gray-800 dark:text-white/90">
-                                        {{ $internalReject->itemMaster?->customer ?? '-' }}
+                                        {{ $internalReject->itemSpecification('model') ?? '-' }}
                                     </p>
                                 </td>
 
                                 <td class="px-5 py-3 sm:px-6 rtl:text-right">
                                     <p class="text-theme-sm text-gray-800 dark:text-white/90">
-                                        {{ $internalReject->itemMaster?->model ?? '-' }}
-                                    </p>
-                                </td>
-
-                                <td class="px-5 py-3 sm:px-6 rtl:text-right">
-                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">
-                                        {{ $internalReject->itemMaster?->fabric ?? '-' }}
+                                        {{ $internalReject->itemSpecification('fabric') ?? '-' }}
                                     </p>
                                 </td>
 
@@ -246,11 +256,23 @@
                                     $editPayloadJson = json_encode([
                                     'id' => $internalReject->id,
                                     'id_barang' => $internalReject->id_barang,
+                                    'production_type' => $internalReject->production_type ?? 'regular',
+                                    'item_customer' => $internalReject->itemSpecification('customer'),
+                                    'item_model' => $internalReject->itemSpecification('model'),
+                                    'item_fabric_code' => $internalReject->itemSpecification('fabric_code'),
+                                    'item_fabric' => $internalReject->itemSpecification('fabric'),
+                                    'item_color' => $internalReject->itemSpecification('color'),
+                                    'item_ft' => $internalReject->itemSpecification('ft'),
+                                    'item_foam' => $internalReject->itemSpecification('foam'),
+                                    'item_backing' => $internalReject->itemSpecification('backing'),
+                                    'item_wip_code' => $internalReject->itemSpecification('wip_code'),
                                     'employee_id' => $internalReject->employee_id,
                                     'lot_production' => $internalReject->lot_production,
                                     'finding_date' => $internalReject->finding_date,
                                     'defect_type' => $internalReject->defect_type,
                                     'defect_qty' => $internalReject->defect_qty,
+                                    'location' => $internalReject->location,
+                                    'notes' => $internalReject->notes,
                                     'defect_photo' => $internalReject->defect_photo,
                                     'photos' => $defectPhotos->map(fn($photo) => [
                                     'id' => $photo->id ?? null,

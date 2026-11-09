@@ -125,6 +125,15 @@ const initializeDataTables = () => {
             },
             initComplete() {
                 initializeColumnFilters(table, this.api());
+
+                if (table.dataset.datatableScrollStart === 'left') {
+                    const scrollBody = this.api().table().container().querySelector('.dt-scroll-body');
+                    if (scrollBody) {
+                        requestAnimationFrame(() => {
+                            scrollBody.scrollLeft = 0;
+                        });
+                    }
+                }
             },
             drawCallback() {
                 initializeColumnFilters(table, this.api());

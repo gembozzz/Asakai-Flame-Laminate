@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\ItemMaster;
 use App\Models\OutflowDefect;
 use App\Services\ImageUploadService;
+use App\Services\QualityProductionSpecification;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -73,7 +75,11 @@ class OutflowDefectController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request, ImageUploadService $images)
+    public function store(
+        Request $request,
+        ImageUploadService $images,
+        QualityProductionSpecification $specification,
+    )
     {
         if (is_string($request->input('defect_qty'))) {
             $request->merge([
@@ -81,10 +87,18 @@ class OutflowDefectController extends Controller
             ]);
         }
 
+        $productionType = $request->input('production_type');
+        $isRegular = $productionType === 'regular';
+        $request->merge($specification->normalizeInput($request->all()));
+        if ($productionType === 'trial') {
+            $request->merge(['id_barang' => null]);
+        }
+
         $validatedData = $request->validate([
+            'production_type' => ['required', 'string', 'in:regular,trial'],
             'lot_production' => ['nullable', 'date'],
             'finding_date' => ['required', 'date'],
-            'id_barang' => ['required', 'exists:item_masters,id_barang'],
+            'id_barang' => $isRegular ? ['required', 'string', 'exists:item_masters,id_barang'] : ['exclude'],
             'defect_type' => ['required', 'in:curl,deform,dirty,miss process,no bonding,orange skin,foam bantat,wrinkle/fishbone,pin hole,galer,not center,dimensi', 'string', 'max:255'],
             'defect_qty' => ['required', 'numeric', 'min:0'],
             'defect_photos' => ['nullable', 'array', 'max:10'],
@@ -92,12 +106,20 @@ class OutflowDefectController extends Controller
             'location' => ['nullable', 'string'],
             'status' => ['required', 'in:complain,claim'],
             'notes' => ['nullable', 'string'],
+            ...($isRegular ? $specification->ignoredItemRules() : $specification->trialValidationRules()),
         ], array_merge(
             $this->imageValidationMessages(['defect_photos.*' => 'Setiap foto']),
             ['defect_photos.max' => 'Maksimal 10 foto yang dapat diunggah.']
         ));
 
-        $validatedData['user_id'] = auth()->id();
+        $itemMaster = $isRegular
+            ? ItemMaster::query()->findOrFail($validatedData['id_barang'])
+            : null;
+        $validatedData = array_merge(
+            $validatedData,
+            $specification->snapshotAttributes($validatedData['production_type'], $itemMaster, $validatedData),
+        );
+        $validatedData['user_id'] = Auth::id();
         unset($validatedData['defect_photos']);
         $photoPaths = $this->storeDefectPhotos($request, 'outflow-defects');
         $validatedData['defect_photo'] = $photoPaths[0] ?? '';
@@ -140,7 +162,12 @@ class OutflowDefectController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, OutflowDefect $outflowDefect, ImageUploadService $images)
+    public function update(
+        Request $request,
+        OutflowDefect $outflowDefect,
+        ImageUploadService $images,
+        QualityProductionSpecification $specification,
+    )
     {
         if (is_string($request->input('defect_qty'))) {
             $request->merge([
@@ -148,10 +175,18 @@ class OutflowDefectController extends Controller
             ]);
         }
 
+        $productionType = $request->input('production_type');
+        $isRegular = $productionType === 'regular';
+        $request->merge($specification->normalizeInput($request->all()));
+        if ($productionType === 'trial') {
+            $request->merge(['id_barang' => null]);
+        }
+
         $validatedData = $request->validate([
+            'production_type' => ['required', 'string', 'in:regular,trial'],
             'lot_production' => ['nullable', 'date'],
             'finding_date' => ['required', 'date'],
-            'id_barang' => ['required', 'exists:item_masters,id_barang'],
+            'id_barang' => $isRegular ? ['required', 'string', 'exists:item_masters,id_barang'] : ['exclude'],
             'defect_type' => ['required', 'in:curl,deform,dirty,miss process,no bonding,orange skin,foam bantat,wrinkle/fishbone,pin hole,galer,not center,dimensi', 'string', 'max:255'],
             'defect_qty' => ['required', 'numeric', 'min:0'],
             'defect_photos' => ['nullable', 'array', 'max:10'],
@@ -161,11 +196,19 @@ class OutflowDefectController extends Controller
             'location' => ['nullable', 'string'],
             'status' => ['required', 'in:complain,claim'],
             'notes' => ['nullable', 'string'],
+            ...($isRegular ? $specification->ignoredItemRules() : $specification->trialValidationRules()),
         ], array_merge(
             $this->imageValidationMessages(['defect_photos.*' => 'Setiap foto']),
             ['defect_photos.max' => 'Maksimal 10 foto yang dapat diunggah.']
         ));
 
+        $itemMaster = $isRegular
+            ? ItemMaster::query()->findOrFail($validatedData['id_barang'])
+            : null;
+        $validatedData = array_merge(
+            $validatedData,
+            $specification->snapshotAttributes($validatedData['production_type'], $itemMaster, $validatedData),
+        );
         $photoPaths = $this->storeDefectPhotos($request, 'outflow-defects');
         $removeIds = $validatedData['remove_photos'] ?? [];
         unset($validatedData['defect_photos'], $validatedData['remove_photos']);

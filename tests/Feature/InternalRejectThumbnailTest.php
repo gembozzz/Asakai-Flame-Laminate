@@ -44,13 +44,29 @@ class InternalRejectThumbnailTest extends TestCase
             $table->string('id_barang')->primary();
             $table->string('customer')->nullable();
             $table->string('model')->nullable();
+            $table->string('fabric_code')->nullable();
             $table->string('fabric')->nullable();
+            $table->string('color')->nullable();
+            $table->string('ft')->nullable();
+            $table->string('foam')->nullable();
+            $table->string('backing')->nullable();
+            $table->string('wip_code')->nullable();
         });
         Schema::create('internal_rejects', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('user_id')->nullable();
             $table->unsignedBigInteger('employee_id')->nullable();
             $table->string('id_barang')->nullable();
+            $table->string('production_type', 10)->default('regular');
+            $table->string('item_customer')->nullable();
+            $table->string('item_model')->nullable();
+            $table->string('item_fabric_code')->nullable();
+            $table->string('item_fabric')->nullable();
+            $table->string('item_color')->nullable();
+            $table->string('item_ft')->nullable();
+            $table->string('item_foam')->nullable();
+            $table->string('item_backing')->nullable();
+            $table->string('item_wip_code')->nullable();
             $table->date('lot_production')->nullable();
             $table->date('finding_date');
             $table->string('defect_type');
@@ -108,7 +124,11 @@ class InternalRejectThumbnailTest extends TestCase
         ]);
         $storeRequest->setUserResolver(fn (): User => $this->user);
 
-        app(InternalRejectController::class)->store($storeRequest, app(ImageUploadService::class));
+        app(InternalRejectController::class)->store(
+            $storeRequest,
+            app(ImageUploadService::class),
+            app(\App\Services\QualityProductionSpecification::class),
+        );
 
         $record = DB::table('internal_rejects')->sole();
         $originalPath = $record->defect_photo;
@@ -129,6 +149,7 @@ class InternalRejectThumbnailTest extends TestCase
             $updateRequest,
             \App\Models\InternalReject::query()->findOrFail($record->id),
             app(ImageUploadService::class),
+            app(\App\Services\QualityProductionSpecification::class),
         );
 
         $updatedRecord = DB::table('internal_rejects')->where('id', $record->id)->first();
@@ -379,6 +400,7 @@ class InternalRejectThumbnailTest extends TestCase
     private function validPayload(): array
     {
         return [
+            'production_type' => 'regular',
             'employee_id' => 1,
             'id_barang' => '12345',
             'lot_production' => '2026-10-01',

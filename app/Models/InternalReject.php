@@ -5,11 +5,16 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Notifications\Notifiable;
+use App\Models\Concerns\HasItemSpecificationSnapshot;
 use App\Models\Concerns\NotifiesDashboard;
 
+/**
+ * @property string $production_type
+ * @property-read ItemMaster|null $itemMaster
+ */
 class InternalReject extends Model
 {
-    use HasFactory, Notifiable, NotifiesDashboard;
+    use HasFactory, Notifiable, NotifiesDashboard, HasItemSpecificationSnapshot;
 
     public string $dashboardChart = 'flow';
 
@@ -19,6 +24,16 @@ class InternalReject extends Model
         'user_id',
         'employee_id',
         'id_barang',
+        'production_type',
+        'item_customer',
+        'item_model',
+        'item_fabric_code',
+        'item_fabric',
+        'item_color',
+        'item_ft',
+        'item_foam',
+        'item_backing',
+        'item_wip_code',
         'lot_production',
         'finding_date',
         'defect_type',

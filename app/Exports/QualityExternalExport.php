@@ -47,6 +47,16 @@ class QualityExternalExport extends DefaultValueBinder implements FromQuery, Sho
             ->select([
                 'id',
                 'id_barang',
+                'production_type',
+                'item_customer',
+                'item_model',
+                'item_fabric_code',
+                'item_fabric',
+                'item_color',
+                'item_ft',
+                'item_foam',
+                'item_backing',
+                'item_wip_code',
                 'lot_production',
                 'finding_date',
                 'status',
@@ -54,7 +64,7 @@ class QualityExternalExport extends DefaultValueBinder implements FromQuery, Sho
                 'defect_qty',
             ])
             ->with([
-                'itemMaster:id_barang,customer,model,fabric',
+                'itemMaster:id_barang,customer,model,fabric_code,fabric,color,ft,foam,backing,wip_code',
             ])
             ->whereBetween('finding_date', [$this->start, $this->end])
             ->orderBy('finding_date')
@@ -67,9 +77,16 @@ class QualityExternalExport extends DefaultValueBinder implements FromQuery, Sho
             'Lot Produksi',
             'Tanggal Temuan',
             'Id Barang',
+            'Production Type',
             'Customer',
             'Model',
+            'Fabric Code',
             'Fabric',
+            'Color',
+            'FT',
+            'Foam',
+            'Backing',
+            'WIP Code',
             'Status',
             'Defect Type',
             'Defect Qty',
@@ -85,10 +102,17 @@ class QualityExternalExport extends DefaultValueBinder implements FromQuery, Sho
         return [
             (string) ($defect->lot_production ?? ''),
             Date::dateTimeToExcel(CarbonImmutable::parse($defect->finding_date, 'Asia/Jakarta')),
-            (string) ($defect->itemMaster?->id_barang ?? '-'),
-            $defect->itemMaster?->customer ?? '-',
-            $defect->itemMaster?->model ?? '-',
-            $defect->itemMaster?->fabric ?? '-',
+            (string) ($defect->id_barang ?? '-'),
+            ucfirst($defect->production_type ?? 'regular'),
+            $defect->itemSpecification('customer') ?? '-',
+            $defect->itemSpecification('model') ?? '-',
+            $defect->itemSpecification('fabric_code') ?? '-',
+            $defect->itemSpecification('fabric') ?? '-',
+            $defect->itemSpecification('color') ?? '-',
+            $defect->itemSpecification('ft') ?? '-',
+            $defect->itemSpecification('foam') ?? '-',
+            $defect->itemSpecification('backing') ?? '-',
+            $defect->itemSpecification('wip_code') ?? '-',
             match ($defect->status) {
                 'complain' => 'Complain',
                 'claim' => 'Claim',
@@ -123,25 +147,19 @@ class QualityExternalExport extends DefaultValueBinder implements FromQuery, Sho
             'A' => NumberFormat::FORMAT_TEXT,
             'B' => 'dd/mm/yyyy',
             'C' => NumberFormat::FORMAT_TEXT,
-            'I' => '#,##0.##',
+            'P' => '#,##0.##',
         ];
     }
 
     protected function reportTotals(Worksheet $sheet, int $firstDataRow, int $lastDataRow): ?array
     {
         return [
-            'TOTAL',
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            (float) OutflowDefect::query()
+            ...array_replace(array_fill(0, 16, null), [
+                0 => 'TOTAL',
+                15 => (float) OutflowDefect::query()
                 ->whereBetween('finding_date', [$this->start, $this->end])
                 ->sum('defect_qty'),
-            null,
+            ]),
         ];
     }
 }

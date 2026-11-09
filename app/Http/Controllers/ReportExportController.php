@@ -79,7 +79,7 @@ class ReportExportController extends Controller
         return $pdf->stream('pdf.reports.quality-internal', [
             'filters' => ['start' => $start, 'end' => $end],
             'rows' => $rows,
-            'summary' => ['Jumlah data' => count($rows), 'Total defect qty' => array_sum(array_column($rows, 8))],
+            'summary' => ['Jumlah data' => count($rows), 'Total defect qty' => array_sum(array_column($rows, 15))],
         ], 'Laporan Quality Internal');
     }
 
@@ -113,7 +113,7 @@ class ReportExportController extends Controller
         return $pdf->stream('pdf.reports.quality-external', [
             'filters' => ['start' => $start, 'end' => $end],
             'rows' => $rows,
-            'summary' => ['Jumlah data' => count($rows), 'Total defect qty' => array_sum(array_column($rows, 8))],
+            'summary' => ['Jumlah data' => count($rows), 'Total defect qty' => array_sum(array_column($rows, 15))],
         ], 'Laporan Quality External');
     }
 

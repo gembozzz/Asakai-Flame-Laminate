@@ -727,11 +727,12 @@ class DashboardController extends Controller
                     'r.id as record_id',
                     'r.finding_date',
                     'r.defect_type',
-                    'r.defect_qty'
+                    'r.defect_qty',
+                    'r.production_type'
                 )
                 ->whereBetween('r.finding_date', [$start, $end])
                 ->when($type, fn($q) => $q->where('r.defect_type', $type))
-                ->groupBy('r.id', 'r.finding_date', 'r.defect_type', 'r.defect_qty');
+                ->groupBy('r.id', 'r.finding_date', 'r.defect_type', 'r.defect_qty', 'r.production_type');
         };
 
         $internal = $photoQuery('internal_rejects', 'internal_reject_id', 'internal');
@@ -754,16 +755,16 @@ class DashboardController extends Controller
             ->get();
 
         $itemCols = [
-            'i.id_barang as item_id',
-            'i.customer',
-            'i.model',
-            'i.fabric_code',
-            'i.fabric',
-            'i.color',
-            'i.foam',
-            'i.ft',
-            'i.backing',
-            'i.wip_code',
+            'r.id_barang as item_id',
+            DB::raw("COALESCE(NULLIF(r.item_customer, ''), i.customer) as customer"),
+            DB::raw("COALESCE(NULLIF(r.item_model, ''), i.model) as model"),
+            DB::raw("COALESCE(NULLIF(r.item_fabric_code, ''), i.fabric_code) as fabric_code"),
+            DB::raw("COALESCE(NULLIF(r.item_fabric, ''), i.fabric) as fabric"),
+            DB::raw("COALESCE(NULLIF(r.item_color, ''), i.color) as color"),
+            DB::raw("COALESCE(NULLIF(r.item_foam, ''), i.foam) as foam"),
+            DB::raw("COALESCE(NULLIF(r.item_ft, ''), i.ft) as ft"),
+            DB::raw("COALESCE(NULLIF(r.item_backing, ''), i.backing) as backing"),
+            DB::raw("COALESCE(NULLIF(r.item_wip_code, ''), i.wip_code) as wip_code"),
         ];
 
         // Detail internal reject (+ item master + karyawan)
@@ -815,22 +816,23 @@ class DashboardController extends Controller
 
             return [
                 'source'       => $r->source,
+                'production_type' => $r->production_type ?? 'regular',
                 'defect_type'  => $r->defect_type,
                 'defect_qty'   => (float) $r->defect_qty,
                 'finding_date' => Carbon::parse($r->finding_date)->format('d M Y'),
                 'photo_url'    => $photos[0] ?? null,
                 'photos'       => $photos,
-                'item'         => $d && $d->item_id ? [
-                    'id_barang' => $d->item_id,
-                    'customer'  => $d->customer,
-                    'model'     => $d->model,
-                    'fabric_code' => $d->fabric_code,
-                    'fabric'    => $d->fabric,
-                    'color'     => $d->color,
-                    'foam'      => $d->foam,
-                    'ft'        => $d->ft,
-                    'backing'   => $d->backing,
-                    'wip_code'  => $d->wip_code,
+                'item'         => $d ? [
+                    'id_barang' => $d->item_id ?? '-',
+                    'customer'  => $d->customer ?? '-',
+                    'model'     => $d->model ?? '-',
+                    'fabric_code' => $d->fabric_code ?? '-',
+                    'fabric'    => $d->fabric ?? '-',
+                    'color'     => $d->color ?? '-',
+                    'foam'      => $d->foam ?? '-',
+                    'ft'        => $d->ft ?? '-',
+                    'backing'   => $d->backing ?? '-',
+                    'wip_code'  => $d->wip_code ?? '-',
                 ] : null,
                 'employee'     => $isInternal && $d && $d->employee_name ? [
                     'name' => $d->employee_name,

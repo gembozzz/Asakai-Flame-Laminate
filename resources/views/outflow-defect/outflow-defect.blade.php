@@ -28,7 +28,7 @@
 <!-- Breadcrumb End -->
 
 <div class="space-y-5 sm:space-y-6">
-    <div class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+    <div class="quality-list-surface rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
         <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6 sm:py-5">
             <h3 class="text-base font-medium text-gray-800 dark:text-white/90">
                 Daftar External Defect
@@ -58,10 +58,10 @@
             <x-date-filter :action="route('outflow-defect')" :export-url="route('export.quality-external')" />
             <!-- ====== Table Six Start -->
             <div
-                class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                class="quality-list-surface overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                 <div class="custom-scrollbar data-table-scroll-wrapper">
                     <table class="w-full whitespace-nowrap" style="min-width: 1400px;" data-datatable data-datatable-filterable data-datatable-no-order
-                        data-datatable-scroll>
+                        data-datatable-scroll data-datatable-scroll-start="left">
                         <thead>
                             <tr class="border-b border-gray-100 dark:border-gray-800">
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
@@ -86,6 +86,11 @@
                                 </th>
                                 <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
+                                        Production Type
+                                    </p>
+                                </th>
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Customer
                                     </p>
                                 </th>
@@ -99,6 +104,12 @@
                                         Fabric
                                     </p>
                                 </th>
+                                <th class="hidden">Fabric Code</th>
+                                <th class="hidden">Color</th>
+                                <th class="hidden">FT</th>
+                                <th class="hidden">Foam</th>
+                                <th class="hidden">Backing</th>
+                                <th class="hidden">WIP Code</th>
                                 <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Status
@@ -148,24 +159,35 @@
                                 </td>
                                 <td class="px-5 py-3 sm:px-6 rtl:text-right">
                                     <p class="text-theme-sm text-gray-800 dark:text-white/90">
-                                        {{ $outflowDefect->itemMaster->id_barang }}
+                                        {{ $outflowDefect->id_barang ?? '-' }}
+                                    </p>
+                                </td>
+                                <td class="px-5 py-3 sm:px-6 rtl:text-right">
+                                    <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium {{ $outflowDefect->production_type === 'trial' ? 'bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-400' : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' }}">
+                                        {{ ucfirst($outflowDefect->production_type ?? 'regular') }}
+                                    </span>
+                                </td>
+                                <td class="px-5 py-3 sm:px-6 rtl:text-right">
+                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">
+                                        {{ $outflowDefect->itemSpecification('customer') ?? '-' }}
                                     </p>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6 rtl:text-right">
                                     <p class="text-theme-sm text-gray-800 dark:text-white/90">
-                                        {{ $outflowDefect->itemMaster->customer }}
+                                        {{ $outflowDefect->itemSpecification('model') ?? '-' }}
                                     </p>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6 rtl:text-right">
                                     <p class="text-theme-sm text-gray-800 dark:text-white/90">
-                                        {{ $outflowDefect->itemMaster->model }}
+                                        {{ $outflowDefect->itemSpecification('fabric') ?? '-' }}
                                     </p>
                                 </td>
-                                <td class="px-5 py-3 sm:px-6 rtl:text-right">
-                                    <p class="text-theme-sm text-gray-800 dark:text-white/90">
-                                        {{ $outflowDefect->itemMaster->fabric }}
-                                    </p>
-                                </td>
+                                <td class="hidden">{{ $outflowDefect->itemSpecification('fabric_code') ?? '-' }}</td>
+                                <td class="hidden">{{ $outflowDefect->itemSpecification('color') ?? '-' }}</td>
+                                <td class="hidden">{{ $outflowDefect->itemSpecification('ft') ?? '-' }}</td>
+                                <td class="hidden">{{ $outflowDefect->itemSpecification('foam') ?? '-' }}</td>
+                                <td class="hidden">{{ $outflowDefect->itemSpecification('backing') ?? '-' }}</td>
+                                <td class="hidden">{{ $outflowDefect->itemSpecification('wip_code') ?? '-' }}</td>
                                 <td class="px-5 py-3 sm:px-6 rtl:text-right">
                                     @if ($outflowDefect->status == 'complain')
                                     <p
@@ -220,6 +242,16 @@
                                         $editPayloadJson = json_encode([
                                         'id' => $outflowDefect->id,
                                         'id_barang' => $outflowDefect->id_barang,
+                                        'production_type' => $outflowDefect->production_type ?? 'regular',
+                                        'item_customer' => $outflowDefect->itemSpecification('customer'),
+                                        'item_model' => $outflowDefect->itemSpecification('model'),
+                                        'item_fabric_code' => $outflowDefect->itemSpecification('fabric_code'),
+                                        'item_fabric' => $outflowDefect->itemSpecification('fabric'),
+                                        'item_color' => $outflowDefect->itemSpecification('color'),
+                                        'item_ft' => $outflowDefect->itemSpecification('ft'),
+                                        'item_foam' => $outflowDefect->itemSpecification('foam'),
+                                        'item_backing' => $outflowDefect->itemSpecification('backing'),
+                                        'item_wip_code' => $outflowDefect->itemSpecification('wip_code'),
                                         'lot_production' => $outflowDefect->lot_production,
                                         'finding_date' => $outflowDefect->finding_date,
                                         'defect_type' => $outflowDefect->defect_type,

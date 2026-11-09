@@ -6,6 +6,7 @@ export default defineConfig({
         laravel({
             input: [
                 'resources/css/app.css',
+                'resources/css/quality-form-modal.css',
                 'resources/js/app.js',
                 'resources/css/dashboard.css',
                 'resources/js/dashboard.js',

@@ -9,9 +9,11 @@ use App\Http\Requests\InternalRejectFilterRequest;
 use App\Services\ImageUploadException;
 use App\Services\ImageUploadService;
 use App\Services\InternalRejectColumnFilter;
+use App\Services\QualityProductionSpecification;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -112,7 +114,7 @@ class InternalRejectController extends Controller
             'length' => ['nullable', 'integer', 'min:-1'],
             'search.value' => ['nullable', 'string', 'max:200'],
             'order' => ['nullable', 'array'],
-            'order.*.column' => ['required_with:order', 'integer', 'min:0', 'max:11'],
+            'order.*.column' => ['required_with:order', 'integer', 'min:0', 'max:12'],
             'order.*.dir' => ['required_with:order', 'in:asc,desc'],
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
@@ -133,8 +135,9 @@ class InternalRejectController extends Controller
             1 => 'internal_rejects.lot_production',
             2 => 'internal_rejects.finding_date',
             4 => 'internal_rejects.id_barang',
-            8 => 'internal_rejects.defect_type',
-            9 => 'internal_rejects.defect_qty',
+            5 => 'internal_rejects.production_type',
+            9 => 'internal_rejects.defect_type',
+            10 => 'internal_rejects.defect_qty',
         ];
         $orders = $request->input('order', []);
         $ordered = false;
@@ -153,12 +156,10 @@ class InternalRejectController extends Controller
                     $direction,
                 );
                 $ordered = true;
-            } elseif (in_array($column, [5, 6, 7], true)) {
-                $itemColumn = [5 => 'customer', 6 => 'model', 7 => 'fabric'][$column];
+            } elseif (in_array($column, [6, 7, 8], true)) {
+                $itemColumn = [6 => 'item_customer', 7 => 'item_model', 8 => 'item_fabric'][$column];
                 $filteredQuery->orderBy(
-                    ItemMaster::query()
-                        ->select($itemColumn)
-                        ->whereColumn('item_masters.id_barang', 'internal_rejects.id_barang'),
+                    $itemColumn,
                     $direction,
                 );
                 $ordered = true;
@@ -178,6 +179,16 @@ class InternalRejectController extends Controller
                 'internal_rejects.id',
                 'internal_rejects.employee_id',
                 'internal_rejects.id_barang',
+                'internal_rejects.production_type',
+                'internal_rejects.item_customer',
+                'internal_rejects.item_model',
+                'internal_rejects.item_fabric_code',
+                'internal_rejects.item_fabric',
+                'internal_rejects.item_color',
+                'internal_rejects.item_ft',
+                'internal_rejects.item_foam',
+                'internal_rejects.item_backing',
+                'internal_rejects.item_wip_code',
                 'internal_rejects.lot_production',
                 'internal_rejects.finding_date',
                 'internal_rejects.defect_type',
@@ -186,7 +197,7 @@ class InternalRejectController extends Controller
             ])
             ->with([
                 'employee:id,employee_name,employee_photo',
-                'itemMaster:id_barang,customer,model,fabric',
+                'itemMaster:id_barang,customer,model,fabric_code,fabric,color,ft,foam,backing,wip_code',
                 'photos:id,internal_reject_id,path',
             ])
             ->offset($startRow)
@@ -265,7 +276,11 @@ class InternalRejectController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request, ImageUploadService $images)
+    public function store(
+        Request $request,
+        ImageUploadService $images,
+        QualityProductionSpecification $specification,
+    )
     {
         if (is_string($request->input('defect_qty'))) {
             $request->merge([
@@ -273,8 +288,16 @@ class InternalRejectController extends Controller
             ]);
         }
 
+        $productionType = $request->input('production_type');
+        $isRegular = $productionType === 'regular';
+        $request->merge($specification->normalizeInput($request->all()));
+        if ($productionType === 'trial') {
+            $request->merge(['id_barang' => null]);
+        }
+
         $validatedData = $request->validate([
-            'id_barang' => ['required', 'exists:item_masters,id_barang'],
+            'production_type' => ['required', 'string', 'in:regular,trial'],
+            'id_barang' => $isRegular ? ['required', 'string', 'exists:item_masters,id_barang'] : ['exclude'],
             'employee_id' => ['required', 'exists:employees,id'],
             'lot_production' => ['nullable', 'date'],
             'finding_date' => ['required', 'date'],
@@ -284,12 +307,20 @@ class InternalRejectController extends Controller
             'defect_photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
             'location' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
+            ...($isRegular ? $specification->ignoredItemRules() : $specification->trialValidationRules()),
         ], array_merge(
             $this->imageValidationMessages(['defect_photos.*' => 'Setiap foto']),
             ['defect_photos.max' => 'Maksimal 10 foto yang dapat diunggah.']
         ));
 
-        $validatedData['user_id'] = auth()->id();
+        $itemMaster = $isRegular
+            ? ItemMaster::query()->findOrFail($validatedData['id_barang'])
+            : null;
+        $validatedData = array_merge(
+            $validatedData,
+            $specification->snapshotAttributes($validatedData['production_type'], $itemMaster, $validatedData),
+        );
+        $validatedData['user_id'] = Auth::id();
         unset($validatedData['defect_photos']);
         $photoPaths = $this->storeInternalRejectPhotos($request, $images);
         $validatedData['defect_photo'] = $photoPaths[0] ?? '';
@@ -330,7 +361,12 @@ class InternalRejectController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, InternalReject $internalReject, ImageUploadService $images)
+    public function update(
+        Request $request,
+        InternalReject $internalReject,
+        ImageUploadService $images,
+        QualityProductionSpecification $specification,
+    )
     {
         if (is_string($request->input('defect_qty'))) {
             $request->merge([
@@ -338,9 +374,17 @@ class InternalRejectController extends Controller
             ]);
         }
 
+        $productionType = $request->input('production_type');
+        $isRegular = $productionType === 'regular';
+        $request->merge($specification->normalizeInput($request->all()));
+        if ($productionType === 'trial') {
+            $request->merge(['id_barang' => null]);
+        }
+
         $validatedData = $request->validate([
             'employee_id' => ['required', 'exists:employees,id'],
-            'id_barang' => ['required', 'exists:item_masters,id_barang'],
+            'production_type' => ['required', 'string', 'in:regular,trial'],
+            'id_barang' => $isRegular ? ['required', 'string', 'exists:item_masters,id_barang'] : ['exclude'],
             'lot_production' => ['nullable', 'date'],
             'finding_date' => ['required', 'date'],
             'defect_type' => ['required', 'in:curl,deform,dirty,miss process,no bonding,orange skin,foam bantat,wrinkle/fishbone,pin hole,galer,not center,dimensi', 'string', 'max:255'],
@@ -351,11 +395,19 @@ class InternalRejectController extends Controller
             'remove_photos.*' => ['integer'],
             'location' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
+            ...($isRegular ? $specification->ignoredItemRules() : $specification->trialValidationRules()),
         ], array_merge(
             $this->imageValidationMessages(['defect_photos.*' => 'Setiap foto']),
             ['defect_photos.max' => 'Maksimal 10 foto yang dapat diunggah.']
         ));
 
+        $itemMaster = $isRegular
+            ? ItemMaster::query()->findOrFail($validatedData['id_barang'])
+            : null;
+        $validatedData = array_merge(
+            $validatedData,
+            $specification->snapshotAttributes($validatedData['production_type'], $itemMaster, $validatedData),
+        );
         $photoPaths = $this->storeInternalRejectPhotos($request, $images);
         $removeIds = $validatedData['remove_photos'] ?? [];
         unset($validatedData['defect_photos'], $validatedData['remove_photos']);
@@ -477,6 +529,16 @@ class InternalRejectController extends Controller
             $payload = json_encode([
                 'id' => $reject->id,
                 'id_barang' => $reject->id_barang,
+                'production_type' => $reject->production_type,
+                'item_customer' => $reject->itemSpecification('customer'),
+                'item_model' => $reject->itemSpecification('model'),
+                'item_fabric_code' => $reject->itemSpecification('fabric_code'),
+                'item_fabric' => $reject->itemSpecification('fabric'),
+                'item_color' => $reject->itemSpecification('color'),
+                'item_ft' => $reject->itemSpecification('ft'),
+                'item_foam' => $reject->itemSpecification('foam'),
+                'item_backing' => $reject->itemSpecification('backing'),
+                'item_wip_code' => $reject->itemSpecification('wip_code'),
                 'employee_id' => $reject->employee_id,
                 'lot_production' => $reject->lot_production,
                 'finding_date' => $reject->finding_date,
@@ -512,10 +574,15 @@ class InternalRejectController extends Controller
                     ? '<img src="' . e(asset('storage/' . $employeePhoto)) . '" alt="' . e($employeeName) . '" width="40" height="40" loading="lazy" decoding="async" onerror="this.remove()" class="absolute inset-0 h-full w-full object-cover">'
                     : '')
                 . '</div><p class="text-theme-sm text-gray-800 dark:text-white/90">' . e($employeeName) . '</p></div>',
-            'id_barang' => e((string) ($reject->itemMaster?->id_barang ?? '-')),
-            'customer' => e((string) ($reject->itemMaster?->customer ?? '-')),
-            'model' => e((string) ($reject->itemMaster?->model ?? '-')),
-            'fabric' => e((string) ($reject->itemMaster?->fabric ?? '-')),
+            'id_barang' => e((string) ($reject->id_barang ?? '-')),
+            'production_type' => '<span class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium '
+                .($reject->production_type === 'trial'
+                    ? 'bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-400'
+                    : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300')
+                .'">'.e(ucfirst($reject->production_type ?? 'regular')).'</span>',
+            'customer' => e($reject->itemSpecification('customer') ?? '-'),
+            'model' => e($reject->itemSpecification('model') ?? '-'),
+            'fabric' => e($reject->itemSpecification('fabric') ?? '-'),
             'defect_type' => e((string) $reject->defect_type),
             'defect_qty' => e((string) $reject->defect_qty),
             'photos' => $photoHtml,

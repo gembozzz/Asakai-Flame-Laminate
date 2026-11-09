@@ -9,6 +9,16 @@
     rejectDate: @js(old('finding_date', date('Y-m-d'))),
     lotProduction: @js(old('lot_production', date('Y-m-d'))),
     idBarang: @js(old('id_barang', '')),
+    productionType: @js(old('production_type', 'regular')),
+    itemCustomer: @js(old('item_customer', '')),
+    itemModel: @js(old('item_model', '')),
+    itemFabricCode: @js(old('item_fabric_code', '')),
+    itemFabric: @js(old('item_fabric', '')),
+    itemColor: @js(old('item_color', '')),
+    itemFt: @js(old('item_ft', '')),
+    itemFoam: @js(old('item_foam', '')),
+    itemBacking: @js(old('item_backing', '')),
+    itemWipCode: @js(old('item_wip_code', '')),
     defectType: @js(old('defect_type', '')),
     defectQty: @js(old('defect_qty', '')),
 
@@ -123,12 +133,67 @@
         this.searchItem = '';
     },
 
+    hasTrialSpecification() {
+        return [
+            this.itemCustomer,
+            this.itemModel,
+            this.itemFabricCode,
+            this.itemFabric,
+            this.itemColor,
+            this.itemFt,
+            this.itemFoam,
+            this.itemBacking,
+            this.itemWipCode,
+        ].some(value => String(value || '').trim() !== '');
+    },
+
+    clearSpecification() {
+        this.clearItem();
+        this.itemCustomer = '';
+        this.itemModel = '';
+        this.itemFabricCode = '';
+        this.itemFabric = '';
+        this.itemColor = '';
+        this.itemFt = '';
+        this.itemFoam = '';
+        this.itemBacking = '';
+        this.itemWipCode = '';
+    },
+
+    async changeProductionType(nextType) {
+        if (nextType === this.productionType) return;
+
+        const hasValues = this.productionType === 'regular'
+            ? Boolean(this.selectedItem || this.searchItem.trim())
+            : this.hasTrialSpecification();
+        if (hasValues) {
+            const result = await window.Swal.fire({
+                text: 'Ganti tipe akan mengosongkan isian spesifikasi. Lanjutkan?',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Lanjutkan',
+                cancelButtonText: 'Batal',
+            });
+            if (!result.isConfirmed) {
+                this.$root.querySelectorAll('input[name=production_type]').forEach(input => {
+                    input.checked = input.value === this.productionType;
+                });
+                return;
+            }
+        }
+
+        this.clearSpecification();
+        this.productionType = nextType;
+    },
+
     resetForm() {
         this.searchEmployee = '';
         this.selectedEmployee = null;
         this.rejectDate = @js(date('Y-m-d'));
         this.lotProduction = @js(date('Y-m-d'));
         this.idBarang = '';  
+        this.productionType = 'regular';
+        this.clearSpecification();
         this.defectType = '';
         this.defectQty = '';
         this.previewFotos.forEach(foto => URL.revokeObjectURL(foto.url));
@@ -142,16 +207,59 @@
         }
     },
 
+    resetModalScroll() {
+        this.$nextTick(() => {
+            const area = document.getElementById('create-internal-reject-scroll-area');
+            if (!area) return;
+
+            area.scrollTop = 0;
+            const error = [...area.querySelectorAll('p.text-error-500')]
+                .filter(item => item.getClientRects().length)
+                .sort((left, right) => left.getBoundingClientRect().top - right.getBoundingClientRect().top)[0];
+            if (!error) return;
+
+            const previous = error.previousElementSibling;
+            const field = previous?.matches('input, select, textarea')
+                ? previous
+                : error.parentElement?.querySelector('input:not([type=hidden]), select, textarea');
+            const target = field ?? error;
+            area.scrollTop = Math.max(
+                0,
+                area.scrollTop + target.getBoundingClientRect().top - area.getBoundingClientRect().top - 16
+            );
+        });
+    },
+
     openCreateInternalReject() {
         this.resetForm();
         this.showCreateInternalReject = true;
+        this.resetModalScroll();
     }
-}" x-on:open-create-internal-reject.window="openCreateInternalReject()"
+}" x-init="
+    const oldItem = @js(old('id_barang'));
+    if (oldItem && productionType === 'regular') {
+        selectedItem = itemMasters.find(item => String(item.id_barang) === String(oldItem)) || null;
+        if (selectedItem) searchItem = selectedItem.label;
+    }
+    let previousBodyOverflow = null;
+    const syncBodyScroll = isOpen => {
+        if (isOpen) {
+            if (previousBodyOverflow === null) previousBodyOverflow = document.body.style.overflow;
+            document.body.style.overflow = 'hidden';
+            $nextTick(() => resetModalScroll());
+        } else if (previousBodyOverflow !== null) {
+            document.body.style.overflow = previousBodyOverflow;
+            previousBodyOverflow = null;
+        }
+    };
+    $watch('showCreateInternalReject', syncBodyScroll);
+    syncBodyScroll(showCreateInternalReject);
+" x-on:open-create-internal-reject.window="openCreateInternalReject()"
     x-on:keydown.escape.window="showCreateInternalReject = false">
 
     <template x-teleport="body">
         <div x-show="showCreateInternalReject" x-transition.opacity
-            class="fixed inset-0 z-[99999] flex items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6"
+            class="fixed inset-0 z-[99999] flex items-start justify-center overflow-y-auto bg-gray-900/50 p-2 sm:p-4"
             style="display: none; z-index: 999999;" role="dialog" aria-modal="true"
             aria-labelledby="create-internal-reject-title">
 
@@ -164,14 +272,14 @@
                 x-transition:leave="ease-in duration-150" x-transition:leave-start="opacity-100 scale-100"
                 x-transition:leave-end="opacity-0 scale-95"
                 @click.outside="if (!$event.target.closest('.flatpickr-calendar')) showCreateInternalReject = false"
-                class="relative flex max-h-[calc(100dvh-8rem)] w-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900"
-                style="max-width: 56rem;">
+                class="quality-form-modal-panel relative flex max-h-[calc(100dvh-2rem)] w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl transition-all duration-300 dark:border-gray-800 dark:bg-gray-900"
+                :class="productionType === 'trial' ? 'max-w-5xl' : 'max-w-3xl'">
 
                 {{-- ===================================================== --}}
                 {{-- HEADER --}}
                 {{-- ===================================================== --}}
 
-                <div class="shrink-0 border-b border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
+                <div class="sticky top-0 z-20 shrink-0 border-b border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900 sm:px-6">
                     <div class="flex items-start justify-between gap-4">
 
                         <div>
@@ -203,7 +311,7 @@
                 {{-- ===================================================== --}}
 
                 <form method="POST" action="{{ route('internal-reject.store') }}" enctype="multipart/form-data" data-image-upload
-                    class="min-h-0 flex-1 overflow-y-auto">
+                    class="flex min-h-0 flex-1 flex-col overflow-hidden">
 
                     @csrf
 
@@ -211,13 +319,39 @@
                     {{-- FORM CONTENT --}}
                     {{-- ================================================= --}}
 
-                    <div class="px-5 py-5 sm:px-6 sm:py-6">
-                        <div class="grid grid-cols-1 items-start gap-5 sm:grid-cols-2">
-
+                    <div id="create-internal-reject-scroll-area"
+                        class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6 sm:py-6">
+                        <div class="quality-form-modal-grid grid grid-cols-1 items-stretch gap-x-4 gap-y-4 md:grid-cols-2"
+                            :class="productionType === 'trial' ? 'xl:grid-cols-3' : 'xl:grid-cols-2'">
+                            <div class="col-span-full">
+                                <span class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                    Production Type
+                                </span>
+                                <div class="inline-flex rounded-lg bg-gray-100 p-1 dark:bg-gray-800">
+                                    <label class="cursor-pointer rounded-md px-4 py-2 text-sm font-medium transition"
+                                        :class="productionType === 'regular' ? 'bg-white text-gray-800 shadow-theme-xs dark:bg-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400'">
+                                        <input type="radio" name="production_type" value="regular"
+                                            :checked="productionType === 'regular'"
+                                            tabindex="1"
+                                            @change="changeProductionType('regular')" class="sr-only">
+                                        Regular
+                                    </label>
+                                    <label class="cursor-pointer rounded-md px-4 py-2 text-sm font-medium transition"
+                                        :class="productionType === 'trial' ? 'bg-white text-gray-800 shadow-theme-xs dark:bg-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400'">
+                                        <input type="radio" name="production_type" value="trial"
+                                            :checked="productionType === 'trial'"
+                                            tabindex="1"
+                                            @change="changeProductionType('trial')" class="sr-only">
+                                        Trial
+                                    </label>
+                                </div>
+                                @error('production_type')
+                                <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                                @enderror
+                            </div>
                             {{-- KOLOM KIRI --}}
-                            <div class="flex flex-col gap-5">
                                 {{-- Lot Produksi --}}
-                                <div>
+                                <div :style="productionType === 'trial' ? 'order: 1' : 'order: 1'">
                                     <label for="create-internal-reject-lot-production"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                         lot Produksi
@@ -226,6 +360,7 @@
 
                                     <input id="create-internal-reject-lot-production" name="lot_production" type="date"
                                         x-model="lotProduction" required
+                                        :tabindex="productionType === 'trial' ? 2 : 2"
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
 
                                     @error('lot_production')
@@ -236,7 +371,7 @@
                                 </div>
 
                                 {{-- TANGGAL TEMUAN --}}
-                                <div>
+                                <div :style="productionType === 'trial' ? 'order: 2' : 'order: 3'">
                                     <label for="create-internal-reject-date"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                         Tanggal Temuan
@@ -245,6 +380,7 @@
 
                                     <input id="create-internal-reject-date" name="finding_date" type="date"
                                         x-model="rejectDate" required
+                                        :tabindex="productionType === 'trial' ? 3 : 4"
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
 
                                     @error('finding_date')
@@ -255,7 +391,7 @@
                                 </div>
 
                                 {{-- DEFECT TYPE --}}
-                                <div>
+                                <div :style="productionType === 'trial' ? 'order: 14' : 'order: 5'">
                                     <label for="create-internal-reject-defect-type"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                         Defect Type
@@ -264,6 +400,7 @@
 
                                     <select id="create-internal-reject-defect-type" name="defect_type"
                                         x-model="defectType" required
+                                        :tabindex="productionType === 'trial' ? 14 : 6"
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-white px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
                                         <option value="">Pilih jenis defect</option>
                                         <option value="curl">Curl</option>
@@ -288,7 +425,8 @@
                                 </div>
 
                                 {{-- FOTO --}}
-                                <div>
+                                <div :class="productionType === 'trial' ? 'xl:col-span-2' : ''"
+                                    :style="productionType === 'trial' ? 'order: 17' : 'order: 7'">
                                     <div class="mb-1.5 flex items-center justify-between">
                                         <label for="create-internal-reject-fotos"
                                             class="block text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -302,16 +440,19 @@
 
                                     {{-- Dropzone --}}
                                     <div
-                                        class="group relative flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-300 bg-gray-50/60 px-4 py-6 text-center transition hover:border-brand-500 hover:bg-brand-50/40 focus-within:border-brand-500 focus-within:ring-3 focus-within:ring-brand-500/10 dark:border-gray-700 dark:bg-white/[0.02] dark:hover:border-brand-500 dark:hover:bg-white/[0.04]">
+                                        class="group relative flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-300 bg-gray-50/60 px-4 py-6 text-center transition hover:border-brand-500 hover:bg-brand-50/40 focus-within:border-brand-500 focus-within:ring-3 focus-within:ring-brand-500/10 dark:border-gray-700 dark:bg-white/[0.02] dark:hover:border-brand-500 dark:hover:bg-white/[0.04]"
+                                        :class="productionType === 'trial' ? 'min-h-[120px] py-3' : ''">
 
                                         <input id="create-internal-reject-fotos" name="defect_photos[]" type="file"
                                             accept="image/jpeg,image/png,image/webp" multiple
+                                            :tabindex="productionType === 'trial' ? 17 : 8"
                                             @change="handleFotoChange($event)"
                                             :class="previewFotos.length >= 10 ? 'pointer-events-none' : 'cursor-pointer'"
                                             class="absolute inset-0 h-full w-full opacity-0">
 
                                         <div
-                                            class="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-white text-gray-400 shadow-theme-xs ring-1 ring-gray-200 transition group-hover:text-brand-500 dark:bg-gray-800 dark:ring-gray-700">
+                                            class="flex items-center justify-center rounded-full bg-white text-gray-400 shadow-theme-xs ring-1 ring-gray-200 transition group-hover:text-brand-500 dark:bg-gray-800 dark:ring-gray-700"
+                                            :class="productionType === 'trial' ? 'mb-1.5 h-8 w-8' : 'mb-2 h-10 w-10'">
                                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
                                                 <path
                                                     d="M12 16V5M12 5L8 9M12 5L16 9M4 15V17C4 18.1046 4.89543 19 6 19H18C19.1046 19 20 18.1046 20 17V15"
@@ -383,7 +524,7 @@
                                     </div>
                                 </div>
 
-                                <div>
+                                <div :style="productionType === 'trial' ? 'order: 16' : 'order: 9'">
                                     <label for="create-location"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                         Lokasi
@@ -392,6 +533,7 @@
 
                                     <input id="create-location" name="location" type="text"
                                         value="{{ old('location') }}" placeholder="Contoh: Area Produksi"
+                                        :tabindex="productionType === 'trial' ? 16 : 10"
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
 
                                     @error('location')
@@ -401,13 +543,10 @@
                                     @enderror
                                 </div>
 
-                            </div>
-
                             {{-- KOLOM KANAN --}}
-                            <div class="flex flex-col gap-5">
 
                                 {{-- KARYAWAN --}}
-                                <div class="relative z-20" style="z-index: 20;">
+                                <div class="relative z-20" :style="productionType === 'trial' ? 'order: 3' : 'order: 2'">
                                     <label for="create-internal-reject-employee"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                         Karyawan
@@ -417,6 +556,7 @@
                                     <div class="group relative">
                                         <input id="create-internal-reject-employee" type="text" x-model="searchEmployee"
                                             placeholder="Cari nama atau NIP..." autocomplete="off"
+                                            :tabindex="productionType === 'trial' ? 4 : 3"
                                             class="h-11 w-full rounded-lg border border-gray-300 bg-transparent pl-11 pr-4 text-sm text-gray-800 shadow-theme-xs outline-none transition-all duration-200 placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
 
                                         <div
@@ -518,7 +658,15 @@
                                 </div>
 
                                 {{-- ITEM MASTER --}}
-                                <div class="relative z-10" style="z-index: 10;">
+                                <div x-show="productionType === 'regular'"
+                                    x-transition:enter="transition ease-out duration-200"
+                                    x-transition:enter-start="translate-y-2 opacity-0"
+                                    x-transition:enter-end="translate-y-0 opacity-100"
+                                    x-transition:leave="transition ease-in duration-150"
+                                    x-transition:leave-start="translate-y-0 opacity-100"
+                                    x-transition:leave-end="translate-y-2 opacity-0"
+                                    class="relative z-10"
+                                    :style="productionType === 'trial' ? 'order: 0' : 'order: 4'">
                                     <label for="create-internal-reject-item-master"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                         Item Master
@@ -529,6 +677,7 @@
                                         <input id="create-internal-reject-item-master" type="text" x-model="searchItem"
                                             placeholder="Cari customer, model, fabric, atau WIP code..."
                                             autocomplete="off"
+                                            :tabindex="productionType === 'regular' ? 5 : null"
                                             class="h-11 w-full rounded-lg border border-gray-300 bg-transparent pl-11 pr-4 text-sm text-gray-800 shadow-theme-xs outline-none transition-all duration-200 placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
 
                                         <div
@@ -593,9 +742,57 @@
                                     </p>
                                     @enderror
                                 </div>
+                                <p x-show="productionType === 'trial'" class="col-span-full text-xs text-gray-500 dark:text-gray-400"
+                                    :style="productionType === 'trial' ? 'order: 4' : ''">Semua kolom spesifikasi opsional.</p>
+                                        <div x-show="productionType === 'trial'" :style="productionType === 'trial' ? 'order: 5' : ''">
+                                            <label for="create-internal-item-customer" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Customer</label>
+                                            <input id="create-internal-item-customer" name="item_customer" type="text" maxlength="255" x-model="itemCustomer" :tabindex="productionType === 'trial' ? 5 : null" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                            @error('item_customer')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+                                        </div>
+                                        <div x-show="productionType === 'trial'" :style="productionType === 'trial' ? 'order: 6' : ''">
+                                            <label for="create-internal-item-model" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Model</label>
+                                            <input id="create-internal-item-model" name="item_model" type="text" maxlength="255" x-model="itemModel" :tabindex="productionType === 'trial' ? 6 : null" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                            @error('item_model')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+                                        </div>
+                                        <div x-show="productionType === 'trial'" :style="productionType === 'trial' ? 'order: 7' : ''">
+                                            <label for="create-internal-item-fabric-code" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Fabric Code</label>
+                                            <input id="create-internal-item-fabric-code" name="item_fabric_code" type="text" maxlength="255" x-model="itemFabricCode" :tabindex="productionType === 'trial' ? 7 : null" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                            @error('item_fabric_code')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+                                        </div>
+                                        <div x-show="productionType === 'trial'" :style="productionType === 'trial' ? 'order: 8' : ''">
+                                            <label for="create-internal-item-fabric" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Fabric</label>
+                                            <input id="create-internal-item-fabric" name="item_fabric" type="text" maxlength="255" x-model="itemFabric" :tabindex="productionType === 'trial' ? 8 : null" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                            @error('item_fabric')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+                                        </div>
+                                        <div x-show="productionType === 'trial'" :style="productionType === 'trial' ? 'order: 9' : ''">
+                                            <label for="create-internal-item-color" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Color</label>
+                                            <input id="create-internal-item-color" name="item_color" type="text" maxlength="255" x-model="itemColor" :tabindex="productionType === 'trial' ? 9 : null" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                            @error('item_color')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+                                        </div>
+                                        <div x-show="productionType === 'trial'" :style="productionType === 'trial' ? 'order: 10' : ''">
+                                            <label for="create-internal-item-ft" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">FT</label>
+                                            <input id="create-internal-item-ft" name="item_ft" type="text" maxlength="255" x-model="itemFt" :tabindex="productionType === 'trial' ? 10 : null" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                            @error('item_ft')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+                                        </div>
+                                        <div x-show="productionType === 'trial'" :style="productionType === 'trial' ? 'order: 11' : ''">
+                                            <label for="create-internal-item-foam" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Foam</label>
+                                            <input id="create-internal-item-foam" name="item_foam" type="text" maxlength="255" x-model="itemFoam" :tabindex="productionType === 'trial' ? 11 : null" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                            @error('item_foam')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+                                        </div>
+                                        <div x-show="productionType === 'trial'" :style="productionType === 'trial' ? 'order: 12' : ''">
+                                            <label for="create-internal-item-backing" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Backing</label>
+                                            <input id="create-internal-item-backing" name="item_backing" type="text" maxlength="255" x-model="itemBacking" :tabindex="productionType === 'trial' ? 12 : null" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                            @error('item_backing')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+                                        </div>
+                                        <div x-show="productionType === 'trial'" :style="productionType === 'trial' ? 'order: 13' : ''">
+                                            <label for="create-internal-item-wip-code" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">WIP Code</label>
+                                            <input id="create-internal-item-wip-code" name="item_wip_code" type="text" maxlength="255" x-model="itemWipCode" :tabindex="productionType === 'trial' ? 13 : null" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                            @error('item_wip_code')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+
+                                </div>
 
                                 {{-- DEFECT QUANTITY --}}
-                                <div>
+                                <div :style="productionType === 'trial' ? 'order: 15' : 'order: 6'">
                                     <label for="create-internal-reject-defect-qty"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                         Defect Qty
@@ -604,6 +801,7 @@
 
                                     <input id="create-internal-reject-defect-qty" name="defect_qty" type="text"
                                         inputmode="decimal" x-model="defectQty" required
+                                        :tabindex="productionType === 'trial' ? 15 : 7"
                                         placeholder="Masukkan jumlah defect (contoh: 1,5)"
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
 
@@ -614,7 +812,8 @@
                                     @enderror
                                 </div>
 
-                                <div class="sm:col-span-2">
+                                <div :style="productionType === 'trial' ? 'order: 18' : 'order: 8'"
+                                    class="flex h-full flex-col">
 
                                     <label for="create-notes"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -622,15 +821,15 @@
                                     </label>
 
                                     <textarea id="create-notes" name="notes" rows="3" placeholder="Masukkan notes"
-                                        class="w-full resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">{{ old('chronology') }}</textarea>
+                                        :tabindex="productionType === 'trial' ? 18 : 9"
+                                        class="w-full resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500"
+                                        :class="productionType === 'trial' ? 'min-h-[120px] flex-1' : ''">{{ old('chronology') }}</textarea>
 
                                     @error('notes')
                                     <p class="mt-1.5 text-xs text-error-500">
                                         {{ $message }}
                                     </p>
                                     @enderror
-
-                                </div>
 
                             </div>
 
@@ -641,8 +840,7 @@
                     {{-- FOOTER --}}
                     {{-- ===================================================== --}}
 
-                    <div class="sticky bottom-0 z-30 flex shrink-0 items-center justify-end gap-3 border-t border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900 sm:px-6"
-                        style="z-index: 30;">
+                    <div class="sticky bottom-0 z-20 flex shrink-0 items-center justify-end gap-3 border-t border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900 sm:px-6">
 
                         <button type="button" @click="showCreateInternalReject = false"
                             class="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">
@@ -651,7 +849,7 @@
 
                         </button>
 
-                        <button type="submit" :disabled="!selectedEmployee || !selectedItem"
+                        <button type="submit" :disabled="!selectedEmployee || (productionType === 'regular' && !selectedItem)"
                             class="inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-medium text-white shadow-theme-xs transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50">
 
                             <svg class="mr-1.5" width="18" height="18" viewBox="0 0 24 24" fill="none">

@@ -11,6 +11,9 @@
     </title>
     <link rel="icon" href="{{ asset('assets/src/images/logo/asafl.png') }}">
     <link href="{{ asset('assets/style.css') }}" rel="stylesheet">
+    @if (request()->routeIs('internal-reject', 'outflow-defect'))
+    @vite(['resources/css/quality-form-modal.css'])
+    @endif
     <style>
         /* Mode layar penuh: sidebar disembunyikan total, bukan di-minimize */
         .fs-mode .sidebar {
@@ -157,7 +160,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">
 </head>
 
-<body
+<body class="{{ request()->routeIs('internal-reject') ? 'internal-reject-page' : '' }}"
     x-data="{ page: 'ecommerce', 'loaded': true, 'darkMode': false, 'stickyMenu': false, 'sidebarToggle': false, 'scrollTop': false }"
     x-init="
          darkMode = JSON.parse(localStorage.getItem('darkMode'));

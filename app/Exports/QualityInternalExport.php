@@ -51,6 +51,16 @@ class QualityInternalExport extends DefaultValueBinder implements FromQuery, Sho
             ->select([
                 'id',
                 'id_barang',
+                'production_type',
+                'item_customer',
+                'item_model',
+                'item_fabric_code',
+                'item_fabric',
+                'item_color',
+                'item_ft',
+                'item_foam',
+                'item_backing',
+                'item_wip_code',
                 'employee_id',
                 'lot_production',
                 'finding_date',
@@ -59,7 +69,7 @@ class QualityInternalExport extends DefaultValueBinder implements FromQuery, Sho
             ])
             ->with([
                 'employee:id,employee_name',
-                'itemMaster:id_barang,customer,model,fabric',
+                'itemMaster:id_barang,customer,model,fabric_code,fabric,color,ft,foam,backing,wip_code',
             ])
             ->whereBetween('finding_date', [$this->start, $this->end])
             ->orderBy('finding_date')
@@ -78,9 +88,16 @@ class QualityInternalExport extends DefaultValueBinder implements FromQuery, Sho
             'Tanggal Temuan',
             'Karyawan',
             'Id Barang',
+            'Production Type',
             'Customer',
             'Model',
+            'Fabric Code',
             'Fabric',
+            'Color',
+            'FT',
+            'Foam',
+            'Backing',
+            'WIP Code',
             'Defect Type',
             'Defect Qty',
         ];
@@ -96,10 +113,17 @@ class QualityInternalExport extends DefaultValueBinder implements FromQuery, Sho
             (string) ($reject->lot_production ?? ''),
             Date::dateTimeToExcel(CarbonImmutable::parse($reject->finding_date, 'Asia/Jakarta')),
             $reject->employee?->employee_name ?? '-',
-            (string) ($reject->itemMaster?->id_barang ?? '-'),
-            $reject->itemMaster?->customer ?? '-',
-            $reject->itemMaster?->model ?? '-',
-            $reject->itemMaster?->fabric ?? '-',
+            (string) ($reject->id_barang ?? '-'),
+            ucfirst($reject->production_type ?? 'regular'),
+            $reject->itemSpecification('customer') ?? '-',
+            $reject->itemSpecification('model') ?? '-',
+            $reject->itemSpecification('fabric_code') ?? '-',
+            $reject->itemSpecification('fabric') ?? '-',
+            $reject->itemSpecification('color') ?? '-',
+            $reject->itemSpecification('ft') ?? '-',
+            $reject->itemSpecification('foam') ?? '-',
+            $reject->itemSpecification('backing') ?? '-',
+            $reject->itemSpecification('wip_code') ?? '-',
             (string) $reject->defect_type,
             (float) $reject->defect_qty,
         ];
@@ -129,7 +153,7 @@ class QualityInternalExport extends DefaultValueBinder implements FromQuery, Sho
             'A' => NumberFormat::FORMAT_TEXT,
             'B' => 'dd/mm/yyyy',
             'D' => NumberFormat::FORMAT_TEXT,
-            'I' => '#,##0.##',
+            'P' => '#,##0.##',
         ];
     }
 
@@ -140,16 +164,10 @@ class QualityInternalExport extends DefaultValueBinder implements FromQuery, Sho
         $this->columnFilter->applyFilters($query, $this->filters);
 
         return [
-            'TOTAL',
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            (float) $query->sum('defect_qty'),
-            null,
+            ...array_replace(array_fill(0, 16, null), [
+                0 => 'TOTAL',
+                15 => (float) $query->sum('defect_qty'),
+            ]),
         ];
     }
 }

@@ -1,0 +1,226 @@
+.quality-form-modal-panel {
+    max-height: calc(100dvh - 2rem);
+}
+
+.quality-form-modal-panel.max-w-3xl {
+    max-width: 48rem;
+}
+
+.quality-form-modal-panel.max-w-5xl {
+    max-width: 64rem;
+}
+
+.outflow-defect-modal-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+}
+
+.outflow-defect-modal-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+}
+
+.quality-list-surface {
+    background-color: #fff;
+}
+
+.dark .quality-list-surface {
+    background-color: rgba(255, 255, 255, 0.03);
+}
+
+.quality-form-modal-grid {
+    column-gap: 1rem;
+    row-gap: 1rem;
+}
+
+.quality-form-modal-grid .col-span-full {
+    grid-column: 1 / -1;
+}
+
+.quality-form-modal-grid .contents {
+    display: contents;
+}
+
+@media (min-width: 768px) {
+    .quality-form-modal-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 1280px) {
+    .quality-form-modal-grid.xl\:grid-cols-2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .quality-form-modal-grid.xl\:grid-cols-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .quality-form-modal-grid .xl\:col-span-2 {
+        grid-column: span 2 / span 2;
+    }
+}
+
+.outflow-defect-modal-panel.max-w-3xl,
+.outflow-defect-modal-panel.max-w-5xl {
+    max-height: calc(100dvh - 2rem);
+}
+
+.outflow-defect-modal-panel.max-w-3xl {
+    max-width: 48rem;
+}
+
+.outflow-defect-modal-panel.max-w-5xl {
+    max-width: 64rem;
+}
+
+.outflow-defect-modal-grid {
+    column-gap: 1rem;
+    row-gap: 1rem;
+}
+
+.outflow-defect-modal-grid .col-span-full {
+    grid-column: 1 / -1;
+}
+
+.outflow-defect-modal-grid .contents {
+    display: contents;
+}
+
+@media (min-width: 768px) {
+    .outflow-defect-modal-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 1280px) {
+    .outflow-defect-modal-grid.xl\:grid-cols-2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .outflow-defect-modal-grid.xl\:grid-cols-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .outflow-defect-modal-grid .xl\:col-span-2 {
+        grid-column: span 2 / span 2;
+    }
+
+    .outflow-defect-modal-grid.outflow-regular .outflow-defect-item-master {
+        grid-column: span 2 / span 2;
+    }
+
+    .outflow-defect-modal-grid.outflow-trial .outflow-defect-photo {
+        grid-column: span 2 / span 2;
+    }
+}
+
+.outflow-defect-modal-grid.outflow-regular .outflow-defect-lot {
+    order: 10;
+}
+
+.outflow-defect-modal-grid.outflow-regular .outflow-defect-date {
+    order: 20;
+}
+
+.outflow-defect-modal-grid.outflow-regular .outflow-defect-item-master {
+    order: 30;
+}
+
+.outflow-defect-modal-grid.outflow-regular .outflow-defect-location {
+    order: 40;
+}
+
+.outflow-defect-modal-grid.outflow-regular .outflow-defect-type {
+    order: 50;
+}
+
+.outflow-defect-modal-grid.outflow-regular .outflow-defect-quantity {
+    order: 60;
+}
+
+.outflow-defect-modal-grid.outflow-regular .outflow-defect-status {
+    order: 70;
+}
+
+.outflow-defect-modal-grid.outflow-regular .outflow-defect-photo {
+    order: 80;
+}
+
+.outflow-defect-modal-grid.outflow-regular .outflow-defect-notes {
+    order: 90;
+}
+
+.outflow-defect-modal-grid.outflow-trial .outflow-defect-lot {
+    order: 10;
+}
+
+.outflow-defect-modal-grid.outflow-trial .outflow-defect-date {
+    order: 20;
+}
+
+.outflow-defect-modal-grid.outflow-trial .outflow-defect-status {
+    order: 30;
+}
+
+.outflow-defect-modal-grid.outflow-trial .outflow-defect-specifications > .col-span-full {
+    order: 40;
+}
+
+.outflow-defect-modal-grid.outflow-trial .outflow-defect-specifications > .contents > div:nth-child(1) {
+    order: 50;
+}
+
+.outflow-defect-modal-grid.outflow-trial .outflow-defect-specifications > .contents > div:nth-child(2) {
+    order: 60;
+}
+
+.outflow-defect-modal-grid.outflow-trial .outflow-defect-specifications > .contents > div:nth-child(3) {
+    order: 70;
+}
+
+.outflow-defect-modal-grid.outflow-trial .outflow-defect-specifications > .contents > div:nth-child(4) {
+    order: 80;
+}
+
+.outflow-defect-modal-grid.outflow-trial .outflow-defect-specifications > .contents > div:nth-child(5) {
+    order: 90;
+}
+
+.outflow-defect-modal-grid.outflow-trial .outflow-defect-specifications > .contents > div:nth-child(6) {
+    order: 100;
+}
+
+.outflow-defect-modal-grid.outflow-trial .outflow-defect-specifications > .contents > div:nth-child(7) {
+    order: 110;
+}
+
+.outflow-defect-modal-grid.outflow-trial .outflow-defect-specifications > .contents > div:nth-child(8) {
+    order: 120;
+}
+
+.outflow-defect-modal-grid.outflow-trial .outflow-defect-specifications > .contents > div:nth-child(9) {
+    order: 130;
+}
+
+.outflow-defect-modal-grid.outflow-trial .outflow-defect-location {
+    order: 140;
+}
+
+.outflow-defect-modal-grid.outflow-trial .outflow-defect-type {
+    order: 150;
+}
+
+.outflow-defect-modal-grid.outflow-trial .outflow-defect-quantity {
+    order: 160;
+}
+
+.outflow-defect-modal-grid.outflow-trial .outflow-defect-photo {
+    order: 170;
+}
+
+.outflow-defect-modal-grid.outflow-trial .outflow-defect-notes {
+    order: 180;
+}

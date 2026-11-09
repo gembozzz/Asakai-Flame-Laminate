@@ -11,10 +11,23 @@
         searchItem: '',
         selectedItem: null,
 
+        productionType: 'regular',
+        itemCustomer: '',
+        itemModel: '',
+        itemFabricCode: '',
+        itemFabric: '',
+        itemColor: '',
+        itemFt: '',
+        itemFoam: '',
+        itemBacking: '',
+        itemWipCode: '',
+
         lotProduction: '',
         rejectDate: '',
         defectType: '',
         defectQty: '',
+        location: '',
+        notes: '',
 
         oldPhotos: [],
         removedPhotos: [],
@@ -71,6 +84,59 @@
         clearItem() {
             this.selectedItem = null;
             this.searchItem = '';
+        },
+
+        hasTrialSpecification() {
+            return [
+                this.itemCustomer,
+                this.itemModel,
+                this.itemFabricCode,
+                this.itemFabric,
+                this.itemColor,
+                this.itemFt,
+                this.itemFoam,
+                this.itemBacking,
+                this.itemWipCode,
+            ].some(value => String(value || '').trim() !== '');
+        },
+
+        clearSpecification() {
+            this.clearItem();
+            this.itemCustomer = '';
+            this.itemModel = '';
+            this.itemFabricCode = '';
+            this.itemFabric = '';
+            this.itemColor = '';
+            this.itemFt = '';
+            this.itemFoam = '';
+            this.itemBacking = '';
+            this.itemWipCode = '';
+        },
+
+        async changeProductionType(nextType) {
+            if (nextType === this.productionType) return;
+
+            const hasValues = this.productionType === 'regular'
+                ? Boolean(this.selectedItem || this.searchItem.trim())
+                : this.hasTrialSpecification();
+            if (hasValues) {
+                const result = await window.Swal.fire({
+                    text: 'Ganti tipe akan mengosongkan isian spesifikasi. Lanjutkan?',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonText: 'Lanjutkan',
+                    cancelButtonText: 'Batal',
+                });
+                if (!result.isConfirmed) {
+                    this.$root.querySelectorAll('input[name=production_type]').forEach(input => {
+                        input.checked = input.value === this.productionType;
+                    });
+                    return;
+                }
+            }
+
+            this.clearSpecification();
+            this.productionType = nextType;
         },
 
         handleFotoChange(event) {
@@ -140,11 +206,23 @@
 
         openUpdateInternalReject(data) {
             this.updateId = data.id;
+            this.productionType = data.production_type ?? 'regular';
+            this.itemCustomer = data.item_customer ?? '';
+            this.itemModel = data.item_model ?? '';
+            this.itemFabricCode = data.item_fabric_code ?? '';
+            this.itemFabric = data.item_fabric ?? '';
+            this.itemColor = data.item_color ?? '';
+            this.itemFt = data.item_ft ?? '';
+            this.itemFoam = data.item_foam ?? '';
+            this.itemBacking = data.item_backing ?? '';
+            this.itemWipCode = data.item_wip_code ?? '';
 
             this.lotProduction = String(data.lot_production ?? '').slice(0, 10);
             this.rejectDate = String(data.finding_date ?? '').slice(0, 10);
             this.defectType = data.defect_type ?? '';
             this.defectQty = data.defect_qty ?? '';
+            this.location = data.location ?? '';
+            this.notes = data.notes ?? '';
 
             this.oldPhotos = data.photos ?? [];
             this.removedPhotos = [];
@@ -181,12 +259,38 @@
             }
 
             this.showUpdateInternalReject = true;
+            this.resetModalScroll();
+        },
+
+        resetModalScroll() {
+            this.$nextTick(() => {
+                const area = document.getElementById('update-internal-reject-scroll-area');
+                if (!area) return;
+
+                area.scrollTop = 0;
+                const error = [...area.querySelectorAll('p.text-error-500')]
+                    .filter(item => item.getClientRects().length)
+                    .sort((left, right) => left.getBoundingClientRect().top - right.getBoundingClientRect().top)[0];
+                if (!error) return;
+
+                const previous = error.previousElementSibling;
+                const field = previous?.matches('input, select, textarea')
+                    ? previous
+                    : error.parentElement?.querySelector('input:not([type=hidden]), select, textarea');
+                const target = field ?? error;
+                area.scrollTop = Math.max(
+                    0,
+                    area.scrollTop + target.getBoundingClientRect().top - area.getBoundingClientRect().top - 16
+                );
+            });
         },
 
         closeUpdateInternalReject() {
             this.showUpdateInternalReject = false;
 
             this.updateId = null;
+            this.productionType = 'regular';
+            this.clearSpecification();
             this.searchEmployee = '';
             this.selectedEmployee = null;
             this.searchItem = '';
@@ -209,12 +313,26 @@
                 fotoInput.value = '';
             }
         }
-    }" x-on:open-update-internal-reject.window="openUpdateInternalReject($event.detail)"
+    }" x-init="
+        let previousBodyOverflow = null;
+        const syncBodyScroll = isOpen => {
+            if (isOpen) {
+                if (previousBodyOverflow === null) previousBodyOverflow = document.body.style.overflow;
+                document.body.style.overflow = 'hidden';
+                $nextTick(() => resetModalScroll());
+            } else if (previousBodyOverflow !== null) {
+                document.body.style.overflow = previousBodyOverflow;
+                previousBodyOverflow = null;
+            }
+        };
+        $watch('showUpdateInternalReject', syncBodyScroll);
+        syncBodyScroll(showUpdateInternalReject);
+    " x-on:open-update-internal-reject.window="openUpdateInternalReject($event.detail)"
     x-on:keydown.escape.window="closeUpdateInternalReject()">
 
     <template x-teleport="body">
         <div x-show="showUpdateInternalReject" x-transition.opacity
-            class="fixed inset-0 z-[99999] flex items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6"
+            class="fixed inset-0 z-[99999] flex items-start justify-center overflow-y-auto bg-gray-900/50 p-2 sm:p-4"
             style="display: none; z-index: 999999;" role="dialog" aria-modal="true"
             aria-labelledby="update-internal-reject-title">
 
@@ -224,11 +342,11 @@
                 x-transition:leave="ease-in duration-150" x-transition:leave-start="opacity-100 scale-100"
                 x-transition:leave-end="opacity-0 scale-95"
                 @click.outside="if (!$event.target.closest('.flatpickr-calendar')) closeUpdateInternalReject()"
-                class="relative flex max-h-[calc(100dvh-8rem)] w-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900"
-                style="max-width: 48rem;">
+                class="quality-form-modal-panel relative flex max-h-[calc(100dvh-2rem)] w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl transition-all duration-300 dark:border-gray-800 dark:bg-gray-900"
+                :class="productionType === 'trial' ? 'max-w-5xl' : 'max-w-3xl'">
 
                 {{-- HEADER --}}
-                <div class="shrink-0 border-b border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
+                <div class="sticky top-0 z-20 shrink-0 border-b border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900 sm:px-6">
 
                     <div class="flex items-start justify-between gap-4">
 
@@ -259,20 +377,46 @@
                 {{-- FORM --}}
                 <form method="POST" :action="updateId
                 ? '{{ url('internal-reject') }}/' + updateId
-                : '#'                " enctype="multipart/form-data" class="min-h-0 flex-1 overflow-y-auto" data-image-upload>
+                : '#'                " enctype="multipart/form-data" class="flex min-h-0 flex-1 flex-col overflow-hidden" data-image-upload>
 
                     @csrf
                     @method('PUT')
 
                     {{-- CONTENT --}}
-                    <div class="px-5 py-5 sm:px-6 sm:py-6">
-                        <div class="grid grid-cols-1 items-start gap-5 sm:grid-cols-2">
-
+                    <div id="update-internal-reject-scroll-area"
+                        class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6 sm:py-6">
+                        <div class="quality-form-modal-grid grid grid-cols-1 items-stretch gap-x-4 gap-y-4 md:grid-cols-2"
+                            :class="productionType === 'trial' ? 'xl:grid-cols-3' : 'xl:grid-cols-2'">
+                            <div class="col-span-full">
+                                <span class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                    Production Type
+                                </span>
+                                <div class="inline-flex rounded-lg bg-gray-100 p-1 dark:bg-gray-800">
+                                    <label class="cursor-pointer rounded-md px-4 py-2 text-sm font-medium transition"
+                                        :class="productionType === 'regular' ? 'bg-white text-gray-800 shadow-theme-xs dark:bg-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400'">
+                                        <input type="radio" name="production_type" value="regular"
+                                            :checked="productionType === 'regular'"
+                                            tabindex="1"
+                                            @change="changeProductionType('regular')" class="sr-only">
+                                        Regular
+                                    </label>
+                                    <label class="cursor-pointer rounded-md px-4 py-2 text-sm font-medium transition"
+                                        :class="productionType === 'trial' ? 'bg-white text-gray-800 shadow-theme-xs dark:bg-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400'">
+                                        <input type="radio" name="production_type" value="trial"
+                                            :checked="productionType === 'trial'"
+                                            tabindex="1"
+                                            @change="changeProductionType('trial')" class="sr-only">
+                                        Trial
+                                    </label>
+                                </div>
+                                @error('production_type')
+                                <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                                @enderror
+                            </div>
                             {{-- KOLOM KIRI --}}
-                            <div class="flex flex-col gap-5">
 
                                 {{-- Lot Produksi --}}
-                                <div>
+                                <div :style="productionType === 'trial' ? 'order: 1' : 'order: 1'">
 
                                     <label for="update-internal-lot_production"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -282,12 +426,16 @@
 
                                     <input id="update-internal-lot_production" name="lot_production" type="date"
                                         x-model="lotProduction" required
+                                        :tabindex="productionType === 'trial' ? 2 : 2"
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
 
+                                    @error('lot_production')
+                                    <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                                    @enderror
                                 </div>
 
                                 {{-- TANGGAL --}}
-                                <div>
+                                <div :style="productionType === 'trial' ? 'order: 2' : 'order: 3'">
 
                                     <label for="update-internal-reject-date"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -297,12 +445,16 @@
 
                                     <input id="update-internal-reject-date" name="finding_date" type="date"
                                         x-model="rejectDate" required
+                                        :tabindex="productionType === 'trial' ? 3 : 4"
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
 
+                                    @error('finding_date')
+                                    <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                                    @enderror
                                 </div>
 
                                 {{-- DEFECT TYPE --}}
-                                <div>
+                                <div :style="productionType === 'trial' ? 'order: 14' : 'order: 5'">
 
                                     <label for="update-internal-reject-defect-type"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -312,6 +464,7 @@
 
                                     <select id="update-internal-reject-defect-type" name="defect_type"
                                         x-model="defectType" required
+                                        :tabindex="productionType === 'trial' ? 14 : 6"
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-white px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
 
                                         <option value="">Pilih jenis defect</option>
@@ -330,10 +483,14 @@
                                         <option value="dimensi">Dimensi</option>
                                     </select>
 
+                                    @error('defect_type')
+                                    <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                                    @enderror
                                 </div>
 
                                 {{-- FOTO --}}
-                                <div>
+                                <div :class="productionType === 'trial' ? 'xl:col-span-2' : ''"
+                                    :style="productionType === 'trial' ? 'order: 17' : 'order: 7'">
                                     <div class="mb-1.5 flex items-center justify-between">
                                         <label for="update-internal-reject-fotos"
                                             class="block text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -347,16 +504,19 @@
 
                                     {{-- Dropzone --}}
                                     <div
-                                        class="group relative flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-300 bg-gray-50/60 px-4 py-6 text-center transition hover:border-brand-500 hover:bg-brand-50/40 focus-within:border-brand-500 focus-within:ring-3 focus-within:ring-brand-500/10 dark:border-gray-700 dark:bg-white/[0.02] dark:hover:border-brand-500 dark:hover:bg-white/[0.04]">
+                                        class="group relative flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-300 bg-gray-50/60 px-4 py-6 text-center transition hover:border-brand-500 hover:bg-brand-50/40 focus-within:border-brand-500 focus-within:ring-3 focus-within:ring-brand-500/10 dark:border-gray-700 dark:bg-white/[0.02] dark:hover:border-brand-500 dark:hover:bg-white/[0.04]"
+                                        :class="productionType === 'trial' ? 'min-h-[120px] py-3' : ''">
 
                                         <input id="update-internal-reject-fotos" name="defect_photos[]" type="file"
                                             accept="image/jpeg,image/png,image/webp" multiple
+                                            :tabindex="productionType === 'trial' ? 17 : 8"
                                             @change="handleFotoChange($event)"
                                             :class="previewFotos.length >= 10 ? 'pointer-events-none' : 'cursor-pointer'"
                                             class="absolute inset-0 h-full w-full opacity-0">
 
                                         <div
-                                            class="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-white text-gray-400 shadow-theme-xs ring-1 ring-gray-200 transition group-hover:text-brand-500 dark:bg-gray-800 dark:ring-gray-700">
+                                            class="flex items-center justify-center rounded-full bg-white text-gray-400 shadow-theme-xs ring-1 ring-gray-200 transition group-hover:text-brand-500 dark:bg-gray-800 dark:ring-gray-700"
+                                            :class="productionType === 'trial' ? 'mb-1.5 h-8 w-8' : 'mb-2 h-10 w-10'">
                                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
                                                 <path
                                                     d="M12 16V5M12 5L8 9M12 5L16 9M4 15V17C4 18.1046 4.89543 19 6 19H18C19.1046 19 20 18.1046 20 17V15"
@@ -495,13 +655,10 @@
                                     </div>
                                 </div>
 
-                            </div>
-
                             {{-- KOLOM KANAN --}}
-                            <div class="flex flex-col gap-5">
 
                                 {{-- KARYAWAN --}}
-                                <div class="relative z-20" style="z-index: 20;">
+                                <div class="relative z-20" :style="productionType === 'trial' ? 'order: 3' : 'order: 2'">
 
                                     <label for="update-internal-reject-employee"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -513,6 +670,7 @@
 
                                         <input id="update-internal-reject-employee" type="text" x-model="searchEmployee"
                                             placeholder="Cari nama atau NIP..." autocomplete="off"
+                                            :tabindex="productionType === 'trial' ? 4 : 3"
                                             class="h-11 w-full rounded-lg border border-gray-300 bg-transparent pl-11 pr-4 text-sm text-gray-800 shadow-theme-xs outline-none transition-all duration-200 placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
 
                                         {{-- SEARCH ICON --}}
@@ -620,8 +778,10 @@
                                 </div>
 
                                 {{-- ITEM MASTER --}}
-                                <div class="relative z-10" style="z-index: 10;">
+                                <div class="contents">
 
+                                    <div x-show="productionType === 'regular'" class="relative z-10"
+                                        :style="productionType === 'trial' ? 'order: 0' : 'order: 4'">
                                     <label for="update-internal-reject-item-master"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                         Item Master
@@ -633,6 +793,7 @@
                                         <input id="update-internal-reject-item-master" type="text" x-model="searchItem"
                                             placeholder="Cari customer, model, fabric, atau WIP code..."
                                             autocomplete="off"
+                                            :tabindex="productionType === 'regular' ? 5 : null"
                                             class="h-11 w-full rounded-lg border border-gray-300 bg-transparent pl-11 pr-4 text-sm text-gray-800 shadow-theme-xs outline-none transition-all duration-200 placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
 
                                         {{-- SEARCH ICON --}}
@@ -651,69 +812,98 @@
                                     <input type="hidden" name="id_barang"
                                         :value="selectedItem ? selectedItem.id_barang : ''">
 
-                                    {{-- DROPDOWN --}}
-                                    <div x-show="searchItem.length > 0 && !selectedItem" x-transition
+                                    <div x-show="productionType === 'regular' && searchItem.length > 0 && !selectedItem"
+                                        x-transition
                                         class="absolute left-0 right-0 top-full z-[999] mt-1 max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-800">
-
                                         <template x-for="item in filteredItemMasters" :key="item.id_barang">
-
                                             <button type="button" @click="selectItem(item)"
                                                 class="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-gray-50 dark:hover:bg-gray-700">
-
                                                 <div class="min-w-0 flex-1">
-
                                                     <p class="truncate text-sm font-medium text-gray-800 dark:text-white"
                                                         x-text="item.customer + ' - ' + item.model"></p>
-
                                                     <p class="truncate text-xs text-gray-500 dark:text-gray-400"
                                                         x-text="[item.fabric, item.color, item.wip_code].filter(Boolean).join(' | ')">
                                                     </p>
-
                                                 </div>
-
-                                                <span class="shrink-0 text-xs text-brand-500">
-                                                    Pilih
-                                                </span>
-
+                                                <span class="shrink-0 text-xs text-brand-500">Pilih</span>
                                             </button>
-
                                         </template>
-
                                         <div x-show="filteredItemMasters.length === 0"
                                             class="px-4 py-4 text-center text-sm text-gray-500 dark:text-gray-400">
                                             Item master tidak ditemukan.
                                         </div>
-
                                     </div>
 
-
-                                    {{-- SELECTED ITEM --}}
-                                    <div x-show="selectedItem" x-transition
+                                    <div x-show="productionType === 'regular' && selectedItem" x-transition
                                         class="mt-2 flex items-center justify-between rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800">
-
                                         <div class="min-w-0">
-
                                             <p class="truncate text-sm font-medium text-gray-800 dark:text-white"
                                                 x-text="selectedItem ? selectedItem.customer + ' - ' + selectedItem.model : ''">
                                             </p>
-
                                             <p class="truncate text-xs text-gray-500 dark:text-gray-400"
                                                 x-text="selectedItem ? [selectedItem.fabric, selectedItem.color, selectedItem.wip_code].filter(Boolean).join(' | ') : ''">
                                             </p>
-
                                         </div>
-
                                         <button type="button" @click="clearItem()"
                                             class="ml-3 shrink-0 text-xs font-medium text-error-500 hover:text-error-600">
                                             Ganti
                                         </button>
+                                    </div>
+
+                                    </div>
+                                        <p x-show="productionType === 'trial'" class="col-span-full text-xs text-gray-500 dark:text-gray-400"
+                                            :style="productionType === 'trial' ? 'order: 4' : ''">Semua kolom spesifikasi opsional.</p>
+                                            <div x-show="productionType === 'trial'" :style="productionType === 'trial' ? 'order: 5' : ''">
+                                                <label for="update-internal-item-customer" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Customer</label>
+                                                <input id="update-internal-item-customer" name="item_customer" type="text" maxlength="255" x-model="itemCustomer" :tabindex="productionType === 'trial' ? 5 : null" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                                @error('item_customer')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+                                            </div>
+                                            <div x-show="productionType === 'trial'" :style="productionType === 'trial' ? 'order: 6' : ''">
+                                                <label for="update-internal-item-model" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Model</label>
+                                                <input id="update-internal-item-model" name="item_model" type="text" maxlength="255" x-model="itemModel" :tabindex="productionType === 'trial' ? 6 : null" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                                @error('item_model')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+                                            </div>
+                                            <div x-show="productionType === 'trial'" :style="productionType === 'trial' ? 'order: 7' : ''">
+                                                <label for="update-internal-item-fabric-code" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Fabric Code</label>
+                                                <input id="update-internal-item-fabric-code" name="item_fabric_code" type="text" maxlength="255" x-model="itemFabricCode" :tabindex="productionType === 'trial' ? 7 : null" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                                @error('item_fabric_code')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+                                            </div>
+                                            <div x-show="productionType === 'trial'" :style="productionType === 'trial' ? 'order: 8' : ''">
+                                                <label for="update-internal-item-fabric" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Fabric</label>
+                                                <input id="update-internal-item-fabric" name="item_fabric" type="text" maxlength="255" x-model="itemFabric" :tabindex="productionType === 'trial' ? 8 : null" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                                @error('item_fabric')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+                                            </div>
+                                            <div x-show="productionType === 'trial'" :style="productionType === 'trial' ? 'order: 9' : ''">
+                                                <label for="update-internal-item-color" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Color</label>
+                                                <input id="update-internal-item-color" name="item_color" type="text" maxlength="255" x-model="itemColor" :tabindex="productionType === 'trial' ? 9 : null" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                                @error('item_color')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+                                            </div>
+                                            <div x-show="productionType === 'trial'" :style="productionType === 'trial' ? 'order: 10' : ''">
+                                                <label for="update-internal-item-ft" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">FT</label>
+                                                <input id="update-internal-item-ft" name="item_ft" type="text" maxlength="255" x-model="itemFt" :tabindex="productionType === 'trial' ? 10 : null" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                                @error('item_ft')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+                                            </div>
+                                            <div x-show="productionType === 'trial'" :style="productionType === 'trial' ? 'order: 11' : ''">
+                                                <label for="update-internal-item-foam" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Foam</label>
+                                                <input id="update-internal-item-foam" name="item_foam" type="text" maxlength="255" x-model="itemFoam" :tabindex="productionType === 'trial' ? 11 : null" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                                @error('item_foam')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+                                            </div>
+                                            <div x-show="productionType === 'trial'" :style="productionType === 'trial' ? 'order: 12' : ''">
+                                                <label for="update-internal-item-backing" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Backing</label>
+                                                <input id="update-internal-item-backing" name="item_backing" type="text" maxlength="255" x-model="itemBacking" :tabindex="productionType === 'trial' ? 12 : null" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                                @error('item_backing')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
+                                            </div>
+                                            <div x-show="productionType === 'trial'" :style="productionType === 'trial' ? 'order: 13' : ''">
+                                                <label for="update-internal-item-wip-code" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">WIP Code</label>
+                                                <input id="update-internal-item-wip-code" name="item_wip_code" type="text" maxlength="255" x-model="itemWipCode" :tabindex="productionType === 'trial' ? 13 : null" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                                @error('item_wip_code')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
 
                                     </div>
 
                                 </div>
 
                                 {{-- DEFECT QTY --}}
-                                <div>
+                                <div :style="productionType === 'trial' ? 'order: 15' : 'order: 6'">
 
                                     <label for="update-internal-reject-defect-qty"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -723,29 +913,58 @@
 
                                     <input id="update-internal-reject-defect-qty" name="defect_qty" type="text"
                                         inputmode="decimal" x-model="defectQty" required
+                                        :tabindex="productionType === 'trial' ? 15 : 7"
                                         placeholder="Masukkan jumlah defect (contoh: 1,5)"
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
 
+                                    @error('defect_qty')
+                                    <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                                    @enderror
                                 </div>
 
+                                <div :style="productionType === 'trial' ? 'order: 16' : 'order: 9'">
+                                    <label for="update-internal-reject-location"
+                                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                        Lokasi
+                                    </label>
+                                    <input id="update-internal-reject-location" name="location" type="text"
+                                        x-model="location" placeholder="Contoh: Area Produksi"
+                                        :tabindex="productionType === 'trial' ? 16 : 10"
+                                        class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
+                                    @error('location')
+                                    <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                                    @enderror
+                                </div>
 
-                            </div>
-
+                                <div :style="productionType === 'trial' ? 'order: 18' : 'order: 8'"
+                                    class="flex h-full flex-col">
+                                    <label for="update-internal-reject-notes"
+                                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                        Notes
+                                    </label>
+                                    <textarea id="update-internal-reject-notes" name="notes" rows="3"
+                                        x-model="notes" placeholder="Masukkan notes"
+                                        :tabindex="productionType === 'trial' ? 18 : 9"
+                                        class="w-full resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500"
+                                        :class="productionType === 'trial' ? 'min-h-[120px] flex-1' : ''"></textarea>
+                                    @error('notes')
+                                    <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                                    @enderror
+                                </div>
                         </div>
 
                     </div>
 
 
                     {{-- FOOTER --}}
-                    <div class="sticky bottom-0 z-30 flex shrink-0 items-center justify-end gap-3 border-t border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900 sm:px-6"
-                        style="z-index: 30;">
+                    <div class="sticky bottom-0 z-20 flex shrink-0 items-center justify-end gap-3 border-t border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900 sm:px-6">
 
                         <button type="button" @click="closeUpdateInternalReject()"
                             class="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">
                             Batal
                         </button>
 
-                        <button type="submit" :disabled="!selectedEmployee || !selectedItem"
+                        <button type="submit" :disabled="!selectedEmployee || (productionType === 'regular' && !selectedItem)"
                             class="inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-medium text-white shadow-theme-xs transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50">
 
                             <svg class="mr-1.5" width="18" height="18" viewBox="0 0 24 24" fill="none">

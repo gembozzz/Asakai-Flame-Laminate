@@ -331,7 +331,7 @@
                                 <div
                                     class="dash-card kpi quality-kpi-card quality-source-card quality-source-internal rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
                                     <p class="kpi-label">Defect Terbanyak</p>
-                                    <p class="kpi-num" id="kQualInternalTop">-</p>
+                                    <p class="kpi-num quality-kpi-top-name" id="kQualInternalTop">-</p>
                                     <p class="kpi-sub" id="kQualInternalTopSub">Tidak ada data</p>
                                 </div>
                             </div>
@@ -448,7 +448,7 @@
                                 <div
                                     class="dash-card kpi quality-kpi-card quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
                                     <p class="kpi-label">Defect Terbanyak</p>
-                                    <p class="kpi-num" id="kQualExternalTop">-</p>
+                                    <p class="kpi-num quality-kpi-top-name" id="kQualExternalTop">-</p>
                                     <p class="kpi-sub" id="kQualExternalTopSub">Tidak ada data</p>
                                 </div>
                             </div>

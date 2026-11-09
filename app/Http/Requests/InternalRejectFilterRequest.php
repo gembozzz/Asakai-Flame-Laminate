@@ -21,7 +21,7 @@ class InternalRejectFilterRequest extends FormRequest
             'length' => ['nullable', 'integer', 'min:-1'],
             'search.value' => ['nullable', 'string', 'max:200'],
             'order' => ['nullable', 'array'],
-            'order.*.column' => ['required_with:order', 'integer', 'min:0', 'max:11'],
+            'order.*.column' => ['required_with:order', 'integer', 'min:0', 'max:12'],
             'order.*.dir' => ['required_with:order', 'in:asc,desc'],
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
