@@ -131,11 +131,11 @@ class QualityProductionTypeTest extends TestCase
 
     public function test_regular_create_uses_item_master_snapshot_for_both_quality_flows(): void
     {
-        $internal = $this->storeInternal(array_merge($this->internalPayload(), [
+        $this->storeInternal(array_merge($this->internalPayload(), [
             'id_barang' => 'ITEM-1',
             'item_customer' => 'Client-supplied value',
         ]));
-        $external = $this->storeExternal(array_merge($this->externalPayload(), [
+        $this->storeExternal(array_merge($this->externalPayload(), [
             'id_barang' => 'ITEM-1',
             'item_customer' => 'Client-supplied value',
         ]));

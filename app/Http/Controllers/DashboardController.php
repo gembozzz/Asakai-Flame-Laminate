@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Downtime;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
@@ -74,7 +75,7 @@ class DashboardController extends Controller
     }
 
     // Isi nilai tiap bucket, yang tidak ada datanya = 0
-    private function fill(array $range, $data): array
+    private function fill(array $range, Collection $data): array
     {
         return array_map(fn($k) => (int) ($data[$k] ?? 0), array_keys($range['keys']));
     }
@@ -106,7 +107,7 @@ class DashboardController extends Controller
     }
 
     // Rekap qty per defect type per bucket: [tipe => [qty bucket 1, qty bucket 2, ...]]
-    private function byType($rows, array $range): array
+    private function byType(Collection $rows, array $range): array
     {
         $pos  = array_flip(array_keys($range['keys']));
         $zero = array_fill(0, count($pos), 0.0);
