@@ -1673,11 +1673,19 @@
                                 picker.altInput.placeholder = 'dd/mm/yyyy';
                                 if (input.id) {
                                     picker.altInput.id = `${input.id}-display`;
-                                    Array.from(input.labels ?? []).forEach(label => {
-                                        label.htmlFor = picker.altInput.id;
+                                    document.querySelectorAll('label[for]').forEach(label => {
+                                        if (label.htmlFor === input.id) {
+                                            label.htmlFor = picker.altInput.id;
+                                        }
                                     });
                                 }
                             }
+
+                            const pickerId = input.id || input.name;
+                            const month = picker.calendarContainer?.querySelector('.flatpickr-monthDropdown-months');
+                            const year = picker.calendarContainer?.querySelector('.numInput.cur-year');
+                            if (pickerId && month) month.id = `${pickerId}-calendar-month`;
+                            if (pickerId && year) year.id = `${pickerId}-calendar-year`;
 
                             const value = getDateValue();
                             if (value) picker.setDate(value, false);
@@ -1732,6 +1740,26 @@
         });
 
         document.addEventListener('DOMContentLoaded', () => {
+            const configurePickerControls = picker => {
+                const input = picker.input;
+                const pickerId = input.id || input.name;
+                if (!pickerId) return;
+
+                if (picker.altInput) {
+                    picker.altInput.id = `${pickerId}-display`;
+                    document.querySelectorAll('label[for]').forEach(label => {
+                        if (label.htmlFor === input.id) {
+                            label.htmlFor = picker.altInput.id;
+                        }
+                    });
+                }
+
+                const month = picker.calendarContainer?.querySelector('.flatpickr-monthDropdown-months');
+                const year = picker.calendarContainer?.querySelector('.numInput.cur-year');
+                if (month) month.id = `${pickerId}-calendar-month`;
+                if (year) year.id = `${pickerId}-calendar-year`;
+            };
+
             const reportStart = document.querySelector('[data-report-date-filter="start"]');
             const reportEnd = document.querySelector('[data-report-date-filter="end"]');
             if (!reportStart || !reportEnd) {
@@ -1743,11 +1771,13 @@
                     dateFormat: 'Y-m-d',
                     allowInput: true,
                     minDate: start.value || null,
+                    onReady: (_, __, picker) => configurePickerControls(picker),
                 });
                 flatpickr(start, {
                     dateFormat: 'Y-m-d',
                     allowInput: true,
                     maxDate: end.value || null,
+                    onReady: (_, __, picker) => configurePickerControls(picker),
                     onChange: (_, str) => endPicker.set('minDate', str || null),
                 });
                 return;
@@ -1775,6 +1805,7 @@
                 allowInput: true,
                 disableMobile: true,
                 locale: indonesianLocale,
+                onReady: (_, __, picker) => configurePickerControls(picker),
             };
             const endPicker = flatpickr(end, {
                 ...pickerOptions,

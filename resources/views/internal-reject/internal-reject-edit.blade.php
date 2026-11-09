@@ -418,7 +418,7 @@
                                 {{-- Lot Produksi --}}
                                 <div :style="productionType === 'trial' ? 'order: 1' : 'order: 1'">
 
-                                    <label for="update-internal-lot_production"
+                                    <label for="update-internal-lot_production-display"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                         Lot Produksi
                                         <span class="text-error-500">*</span>
@@ -437,7 +437,7 @@
                                 {{-- TANGGAL --}}
                                 <div :style="productionType === 'trial' ? 'order: 2' : 'order: 3'">
 
-                                    <label for="update-internal-reject-date"
+                                    <label for="update-internal-reject-date-display"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                         Tanggal Temuan
                                         <span class="text-error-500">*</span>

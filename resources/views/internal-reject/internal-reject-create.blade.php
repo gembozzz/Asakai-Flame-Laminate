@@ -352,7 +352,7 @@
                             {{-- KOLOM KIRI --}}
                                 {{-- Lot Produksi --}}
                                 <div :style="productionType === 'trial' ? 'order: 1' : 'order: 1'">
-                                    <label for="create-internal-reject-lot-production"
+                                    <label for="create-internal-reject-lot-production-display"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                         lot Produksi
                                         <span class="text-error-500">*</span>
@@ -372,7 +372,7 @@
 
                                 {{-- TANGGAL TEMUAN --}}
                                 <div :style="productionType === 'trial' ? 'order: 2' : 'order: 3'">
-                                    <label for="create-internal-reject-date"
+                                    <label for="create-internal-reject-date-display"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                         Tanggal Temuan
                                         <span class="text-error-500">*</span>

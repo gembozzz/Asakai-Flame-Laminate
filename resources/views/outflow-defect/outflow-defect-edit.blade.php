@@ -289,7 +289,7 @@
     };
     $watch('showUpdateOutflowDefect', syncBodyScroll);
     syncBodyScroll(showUpdateOutflowDefect);
-}" x-on:open-update-outflow-defect.window="openUpdateOutflowDefect($event.detail)"
+" x-on:open-update-outflow-defect.window="openUpdateOutflowDefect($event.detail)"
     x-on:keydown.escape.window="closeUpdateOutflowDefect()">
 
     <template x-teleport="body">
@@ -363,7 +363,7 @@
                         <div class="contents">
                             <div class="contents">
                                 <div class="outflow-defect-lot">
-                                    <label for="update-outflow-lot-production"
+                                    <label for="update-outflow-lot-production-display"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                         Lot Production
                                         <span class="text-error-500">*</span>
@@ -374,7 +374,7 @@
                                 </div>
 
                                 <div class="outflow-defect-date">
-                                    <label for="update-outflow-defect-date"
+                                    <label for="update-outflow-defect-date-display"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                         Tanggal Temuan
                                         <span class="text-error-500">*</span>

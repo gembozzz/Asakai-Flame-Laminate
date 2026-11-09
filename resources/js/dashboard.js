@@ -1366,6 +1366,31 @@ document.addEventListener('DOMContentLoaded', () => {
             productionMonthlyController = undefined;
         };
 
+        const configureDatePickerAccessibility = (input, picker) => {
+            const inputId = input.id;
+            if (!inputId) return;
+
+            const label = input.getAttribute('aria-label') ||
+                `Rentang tanggal ${input.closest('.dash-card')?.querySelector('.dash-title')?.textContent?.trim() || 'dashboard'}`;
+            input.setAttribute('aria-label', label);
+
+            if (picker.altInput) {
+                picker.altInput.id = `${inputId}-display`;
+                picker.altInput.setAttribute('aria-label', label);
+            }
+
+            const month = picker.calendarContainer.querySelector('.flatpickr-monthDropdown-months');
+            const year = picker.calendarContainer.querySelector('.numInput.cur-year');
+            if (month) {
+                month.id = `${inputId}-calendar-month`;
+                month.setAttribute('aria-label', `Bulan kalender ${label}`);
+            }
+            if (year) {
+                year.id = `${inputId}-calendar-year`;
+                year.setAttribute('aria-label', `Tahun kalender ${label}`);
+            }
+        };
+
         const productionSingleDateOptions = {
             mode: 'single',
             dateFormat: 'Y-m-d',
@@ -1374,6 +1399,7 @@ document.addEventListener('DOMContentLoaded', () => {
             altInput: true,
             altFormat: 'M j, Y',
             altInputClass: 'range-input',
+            onReady: (_, __, picker) => configureDatePickerAccessibility(picker.input, picker),
         };
         const previousProductionDate = dateAtUtc(...today.split('-').map(Number));
         previousProductionDate.setUTCDate(previousProductionDate.getUTCDate() - 1);
@@ -1424,6 +1450,7 @@ document.addEventListener('DOMContentLoaded', () => {
             altInput: true,
             altFormat: 'M j, Y',
             altInputClass: 'range-input',
+            onReady: (_, __, picker) => configureDatePickerAccessibility(picker.input, picker),
             defaultDate: productionMonthBounds(productionMonth),
             locale: { rangeSeparator: ' - ' },
             onOpen: stopProductionDowntimeAutoScroll,
@@ -2023,6 +2050,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 altFormat: 'F Y',
                 altInputClass: 'range-input',
                 defaultDate: dateAtUtc(...today.split('-').map(Number).slice(0, 2), 1),
+                onReady: (_, __, picker) => configureDatePickerAccessibility(monthInput, picker),
                 onChange: dates => {
                     if (!dates.length) return;
                     month = toMonthKey(dates[0]);
@@ -2414,8 +2442,14 @@ document.addEventListener('DOMContentLoaded', () => {
         /* ================== FILTER TANGGAL (flatpickr range) ================== */
         // Satu rentang bisa punya beberapa picker (di slide berbeda); semuanya disinkronkan
         const pickers = {};
-        document.querySelectorAll('[data-range]').forEach(input => {
+        document.querySelectorAll('[data-range]').forEach((input, index) => {
             const prefix = input.dataset.range;
+            const dashboardCard = input.closest('.dash-card');
+            const cardTitle = dashboardCard?.querySelector('.dash-title')?.textContent?.trim();
+            const fieldLabel = `Rentang tanggal ${cardTitle || prefix}`;
+            const inputId = `dashboard-date-${prefix}-${index + 1}`;
+            input.id = inputId;
+            input.setAttribute('aria-label', fieldLabel);
             let calendarFrame;
             const positionCalendar = () => {
                 cancelAnimationFrame(calendarFrame);
@@ -2465,6 +2499,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 altInput: true,
                 altFormat: 'M j, Y',
                 altInputClass: 'range-input',
+                onReady: (_, __, picker) => configureDatePickerAccessibility(input, picker),
                 defaultDate: [filterForm.elements[prefix + '_start'].value, filterForm.elements[prefix + '_end'].value],
                 locale: { rangeSeparator: ' - ' },
                 position: 'auto right',

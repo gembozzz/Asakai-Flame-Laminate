@@ -340,7 +340,7 @@
 
                                 {{-- Lot Production --}}
                                 <div class="outflow-defect-lot">
-                                    <label for="create-outflow-lot-production"
+                                    <label for="create-outflow-lot-production-display"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                         Lot Produksi
                                         <span class="text-error-500">*</span>
@@ -359,7 +359,7 @@
 
                                 {{-- TANGGAL TEMUAN --}}
                                 <div class="outflow-defect-date">
-                                    <label for="create-outflow-defect-date"
+                                    <label for="create-outflow-defect-date-display"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                         Tanggal Temuan
                                         <span class="text-error-500">*</span>

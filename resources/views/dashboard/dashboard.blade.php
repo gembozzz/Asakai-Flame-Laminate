@@ -304,7 +304,7 @@
                                                 <rect x="3" y="5" width="18" height="16" rx="3" />
                                                 <path d="M8 3v4M16 3v4M3 10h18" />
                                             </svg>
-                                            <input type="text" readonly data-quality-pareto-month
+                                            <input id="dashboard-quality-pareto-internal-month" type="text" readonly data-quality-pareto-month
                                                 aria-label="Pilih bulan Pareto internal" placeholder="Pilih bulan">
                                         </div>
                                         <button type="button" data-quality-pareto-next
@@ -421,7 +421,7 @@
                                                 <rect x="3" y="5" width="18" height="16" rx="3" />
                                                 <path d="M8 3v4M16 3v4M3 10h18" />
                                             </svg>
-                                            <input type="text" readonly data-quality-pareto-month
+                                            <input id="dashboard-quality-pareto-external-month" type="text" readonly data-quality-pareto-month
                                                 aria-label="Pilih bulan Pareto external" placeholder="Pilih bulan">
                                         </div>
                                         <button type="button" data-quality-pareto-next
@@ -532,7 +532,7 @@
                                             <rect x="3" y="5" width="18" height="16" rx="3" />
                                             <path d="M8 3v4M16 3v4M3 10h18" />
                                         </svg>
-                                        <input type="text" readonly data-production-achievement-date-picker
+                                        <input id="dashboard-production-achievement-date" type="text" readonly data-production-achievement-date-picker
                                             aria-label="Pilih tanggal pencapaian produksi" placeholder="Pilih tanggal">
                                     </div>
                                     <div class="production-achievement-percent" data-production-achievement-percent>0%
@@ -563,7 +563,7 @@
                                         <rect x="3" y="5" width="18" height="16" rx="3" />
                                         <path d="M8 3v4M16 3v4M3 10h18" />
                                     </svg>
-                                    <input type="text" readonly data-production-today-date-picker
+                                    <input id="dashboard-production-today-date" type="text" readonly data-production-today-date-picker
                                         aria-label="Pilih tanggal schedule produksi" placeholder="Pilih tanggal">
                                 </div>
                             </div>
@@ -595,7 +595,7 @@
                                             <rect x="3" y="5" width="18" height="16" rx="3" />
                                             <path d="M8 3v4M16 3v4M3 10h18" />
                                         </svg>
-                                        <input type="text" readonly data-production-downtime-date-picker
+                                        <input id="dashboard-production-downtime-date" type="text" readonly data-production-downtime-date-picker
                                             aria-label="Pilih tanggal downtime" placeholder="Pilih tanggal">
                                     </div>
                                     <div class="production-downtime-total">
@@ -638,7 +638,8 @@
                                             <rect x="3" y="5" width="18" height="16" rx="3" />
                                             <path d="M8 3v4M16 3v4M3 10h18" />
                                         </svg>
-                                        <input type="text" readonly data-production-range placeholder="Pilih tanggal">
+                                        <input id="dashboard-production-range" type="text" readonly data-production-range
+                                            aria-label="Rentang tanggal pencapaian produksi bulanan" placeholder="Pilih tanggal">
                                     </div>
                                     <button type="button" data-production-month-next
                                         aria-label="Bulan berikutnya">›</button>

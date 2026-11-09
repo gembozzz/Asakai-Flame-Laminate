@@ -245,7 +245,7 @@
                                     <span class="text-error-500">*</span>
                                 </label>
 
-                                <select id="create-role" name="role" required
+                                <select id="update-role" name="role" required
                                     class="h-11 w-full rounded-lg border border-gray-300 bg-white px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
 
                                     <option value="">

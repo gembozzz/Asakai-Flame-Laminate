@@ -29,7 +29,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.querySelectorAll('#warehouse-wip-summary-app [data-date-filter]').forEach((input) => {
         if (typeof window.flatpickr === 'function') {
-            window.flatpickr(input, { dateFormat: 'Y-m-d', allowInput: true });
+            window.flatpickr(input, {
+                dateFormat: 'Y-m-d',
+                allowInput: true,
+                disableMobile: true,
+                onReady: (_, __, picker) => {
+                    const inputId = input.id || input.name;
+                    if (!inputId) return;
+
+                    const fieldLabel = input.labels?.[0]?.textContent?.trim() || input.name;
+                    const month = picker.calendarContainer.querySelector('.flatpickr-monthDropdown-months');
+                    const year = picker.calendarContainer.querySelector('.numInput.cur-year');
+                    if (month) {
+                        month.id = `${inputId}-calendar-month`;
+                        month.setAttribute('aria-label', `Bulan kalender ${fieldLabel}`);
+                    }
+                    if (year) {
+                        year.id = `${inputId}-calendar-year`;
+                        year.setAttribute('aria-label', `Tahun kalender ${fieldLabel}`);
+                    }
+                },
+            });
         }
     });
 
