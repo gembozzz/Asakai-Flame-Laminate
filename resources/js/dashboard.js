@@ -1496,6 +1496,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const futureData = chartData.data.map((value, index) =>
                 chartData.periods[index].start >= today ? value : null
             );
+            const maxValue = chartData.data.reduce((max, value) => Math.max(max, value), 2);
             const futureMarkers = todayIndex >= 0
                 ? [
                     {
@@ -1563,9 +1564,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     },
                 },
                 yaxis: {
-                    min: 0,
-                    forceNiceScale: true,
-                    labels: { formatter: v => Math.round(v), style: { colors: textColor() } },
+                    min: -0.15,
+                    max: maxValue + 0.15,
+                    tickAmount: maxValue,
+                    labels: {
+                        formatter: v => Math.round(v),
+                        style: { colors: textColor() },
+                    },
                 },
             };
         };
