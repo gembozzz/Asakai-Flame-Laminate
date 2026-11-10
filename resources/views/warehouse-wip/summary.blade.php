@@ -11,10 +11,7 @@
 <div id="warehouse-wip-summary-app" class="min-w-0 max-w-full overflow-x-clip"
     data-data-url="{{ route('warehouse-wip.summary.data') }}"
     data-detail-url="{{ route('warehouse-wip.summary.detail') }}"
-    data-warehouse-url="{{ route('warehouse-wip.index') }}"
-    data-export-url="{{ route('warehouse-wip.summary.export') }}"
-    data-pdf-url="{{ route('warehouse-wip.summary.pdf') }}">
-    <input id="warehouse-wip-summary-csrf" type="hidden" value="{{ csrf_token() }}">
+    data-warehouse-url="{{ route('warehouse-wip.index') }}">
     <div id="warehouse-wip-summary-notice" class="mb-5 hidden rounded-lg border px-4 py-3 text-sm" role="status" aria-live="polite"></div>
 
     <section class="warehouse-wip-kpi-grid mb-4">
@@ -34,34 +31,6 @@
             <div><p class="text-xs font-medium text-gray-500 dark:text-gray-400">Roll Habis</p><p id="warehouse-wip-summary-exhausted" class="mt-1.5 text-2xl font-semibold text-gray-800 dark:text-white/90">0</p></div>
             <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300" aria-hidden="true"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"><path d="M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/></svg></div>
         </div>
-    </section>
-
-    <section class="mb-4 overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
-        <form id="warehouse-wip-summary-filter" class="warehouse-wip-filter-form">
-            <div class="warehouse-wip-filter-header">
-                <div><h3 class="text-base font-semibold text-gray-800 dark:text-white/90">Filter Ringkasan</h3><p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Saring berdasarkan tanggal produksi atau WIP Code.</p></div>
-                <div class="flex shrink-0 items-center gap-2">
-                    <button type="submit" class="inline-flex h-10 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">Cari</button>
-                    <button id="warehouse-wip-summary-reset" type="button" class="inline-flex h-10 items-center justify-center rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">Reset</button>
-                </div>
-            </div>
-            <div class="warehouse-wip-filter-fields warehouse-wip-summary-filter-fields p-4 sm:p-6">
-                <div>
-                    <label for="warehouse-wip-summary-start-date" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Dari Tanggal</label>
-                    <input id="warehouse-wip-summary-start-date" name="start_date" type="text" value="{{ request('start_date') }}" autocomplete="off" placeholder="YYYY-MM-DD" data-date-filter="start_date" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                </div>
-                <div>
-                    <label for="warehouse-wip-summary-end-date" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Sampai Tanggal</label>
-                    <input id="warehouse-wip-summary-end-date" name="end_date" type="text" value="{{ request('end_date') }}" autocomplete="off" placeholder="YYYY-MM-DD" data-date-filter="end_date" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                </div>
-                <div>
-                    <label for="warehouse-wip-summary-code" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">WIP Code</label>
-                    <select id="warehouse-wip-summary-code" name="wip_code" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                        <option value="">Semua WIP Code</option>
-                    </select>
-                </div>
-            </div>
-        </form>
     </section>
 
     <section class="warehouse-wip-table-card min-w-0 max-w-full overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">

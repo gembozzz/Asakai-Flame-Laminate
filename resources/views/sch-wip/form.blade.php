@@ -15,12 +15,12 @@
         </p>
         @if (isset($header))
         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            Sumber revisi: {{ $header->wip_id }} (Revisi {{ $header->revisi }}). Revisi berikutnya dibuat otomatis saat
+            Sumber revisi: {{ $header->wip_id }} (Revisi {{ $header->revisi }}). Revisi berikutnya disimpan otomatis saat
             disimpan.
         </p>
-        @if ($hasScheduleActivity ?? false)
-        <p class="mt-1 text-xs text-warning-700 dark:text-warning-400">
-            Jadwal memiliki aktivitas Join Foam atau stok WIP. Tanggal, shift, serta data utama baris aktif dikunci.
+        @if (isset($header))
+        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            Semua baris bisa diubah atau dihapus. Perubahan disimpan sebagai revisi baru; riwayat aktivitas, stok, dan data revisi sebelumnya tetap tersimpan.
         </p>
         @endif
         @endif
@@ -47,13 +47,12 @@
                     <div class="min-w-0 flex-1 basis-full sm:basis-64">
                         <label for="schedule_date"
                             class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Tanggal</label>
-                        <input id="schedule_date" name="schedule_date" type="date"
-                            value="{{ old('schedule_date', isset($header) ? $header->schedule_date->toDateString() : now()->toDateString()) }}"
-                            required @disabled($hasScheduleActivity ?? false)
+                        <input id="schedule_date" @if (!isset($header)) name="schedule_date" @endif type="date"
+                            value="{{ isset($header) ? $header->schedule_date->toDateString() : old('schedule_date', now()->toDateString()) }}"
+                            required @disabled(isset($header))
                             class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none focus:border-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                        @if ($hasScheduleActivity ?? false)
-                        <input type="hidden" name="schedule_date"
-                            value="{{ old('schedule_date', $header->schedule_date->toDateString()) }}">
+                        @if (isset($header))
+                        <input type="hidden" name="schedule_date" value="{{ $header->schedule_date->toDateString() }}">
                         @endif
                         @error('schedule_date')
                         <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
@@ -62,27 +61,23 @@
                     <div class="min-w-0 flex-1 basis-full sm:basis-64">
                         <label for="shift"
                             class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Shift</label>
-                        @php($selectedShift = old('shift', isset($header) ? ($header->shift ?? '') : ''))
-                        <select id="shift" name="shift" required @disabled($hasScheduleActivity ?? false)
+                        @php($selectedShift = isset($header) ? ($header->shift ?? '') : old('shift', ''))
+                        <select id="shift" @if (!isset($header)) name="shift" @endif required @disabled(isset($header))
                             class="h-11 w-full rounded-lg border border-gray-300 bg-white px-4 text-sm text-gray-800 shadow-theme-xs outline-none focus:border-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                            @if ($selectedShift && !in_array($selectedShift, \App\Support\ScheduleShift::OPTIONS, true))
-                            <option value="" selected disabled>Shift lama: {{ $selectedShift }} — pilih Shift 1 atau
-                                Shift 2</option>
-                            @else
-                            @if (isset($header) && $selectedShift === '')
-                            <option value="" selected disabled>Tanpa shift (jadwal lama) — pilih Shift 1 atau Shift 2
+                            @if (isset($header))
+                            <option value="{{ $selectedShift }}" selected>
+                                {{ $selectedShift !== '' ? $selectedShift : 'Tanpa shift (jadwal lama)' }}
                             </option>
                             @else
                             <option value="" disabled @selected($selectedShift==='' )>Pilih shift</option>
-                            @endif
-                            @endif
                             @foreach (\App\Support\ScheduleShift::OPTIONS as $shiftOption)
                             <option value="{{ $shiftOption }}" @selected($selectedShift===$shiftOption)>{{ $shiftOption
                                 }}</option>
                             @endforeach
+                            @endif
                         </select>
-                        @if ($hasScheduleActivity ?? false)
-                        <input type="hidden" name="shift" value="{{ old('shift', $header->shift) }}">
+                        @if (isset($header))
+                        <input type="hidden" name="shift" value="{{ $header->shift }}">
                         @endif
                         @error('shift')
                         <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
@@ -114,6 +109,7 @@
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">FT</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Roll</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Meter</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Preview Stok</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Keterangan</th>
                             <th
                                 class="sticky right-0 z-10 bg-gray-50 px-3 py-3 text-xs font-medium text-gray-500 dark:bg-gray-800/50">
@@ -123,6 +119,12 @@
                     <tbody id="rows" class="divide-y divide-gray-100 dark:divide-gray-800"></tbody>
                 </table>
             </div>
+
+            <section id="stock-preview-summary"
+                class="rounded-xl border border-gray-200 bg-gray-50/70 px-4 py-3 text-sm text-gray-600 dark:border-gray-800 dark:bg-gray-900/40 dark:text-gray-300"
+                aria-live="polite">
+                Isi material dan jumlah untuk melihat simulasi stok. Preview tidak mengurangi atau memesan stok.
+            </section>
 
             <div class="flex justify-end">
                 <button type="submit"
@@ -223,6 +225,11 @@
                 placeholder="Meter">
             <p class="meter-error hidden text-xs text-error-500" role="alert"></p>
         </td>
+        <td class="px-2 py-2 align-top">
+            <div class="stock-preview min-w-64 space-y-1 whitespace-nowrap text-xs text-gray-500 dark:text-gray-400">
+                Lengkapi WIP dan kebutuhan
+            </div>
+        </td>
         <td class="px-2 py-2"><input type="text"
                 class="in-keterangan h-9 w-48 rounded border border-gray-300 bg-transparent px-2 text-xs text-gray-800 dark:border-gray-700 dark:text-white/90"
                 placeholder="Keterangan">
@@ -281,11 +288,157 @@
     const validationErrors = @json($errors->getMessages());
     const itemMasterUrl = @json(route('item-masters.show', ['wipCode' => '__WIP_CODE__']));
     const scrimSearchUrl = @json(route('sch-wip.scrim-search'));
+    const stockPreviewUrl = @json(route('sch-wip.stock-preview'));
+    const sourceHeaderId = @json(isset($header) ? $header->wip_id : null);
     const scrimCodeOptions = document.getElementById('schedule-wip-scrim-code-options');
+    const stockPreviewSummary = document.getElementById('stock-preview-summary');
     let scrimSearchTimer = null;
     let scrimSearchVersion = 0;
+    let stockPreviewTimer = null;
+    let stockPreviewVersion = 0;
+    let stockPreviewController = null;
     let activeWipInput = null;
     let nextIndex = 0;
+
+    function formatPreviewMeters(value) {
+        return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(Number(value) || 0);
+    }
+
+    function showStockPreviewRow(tr, rowResult) {
+        const container = tr.querySelector('.stock-preview');
+        container.replaceChildren();
+
+        [
+            ['Foam', rowResult.foam],
+            ['Scrim', rowResult.scrim],
+        ].forEach(([label, material]) => {
+            if (!material) return;
+            const line = document.createElement('div');
+            line.className = 'flex items-center gap-2';
+            line.title = `${label}: tersedia ${formatPreviewMeters(material.total_available)} m · kebutuhan ${formatPreviewMeters(material.required)} m`;
+
+            const name = document.createElement('span');
+            name.className = 'w-10 shrink-0 font-medium text-gray-700 dark:text-gray-300';
+            name.textContent = label;
+            line.appendChild(name);
+
+            if (Number(material.total_available) > 0) {
+                const available = document.createElement('span');
+                available.className = 'text-gray-600 dark:text-gray-400';
+                available.textContent = `${formatPreviewMeters(material.total_available)} m`;
+                line.appendChild(available);
+            }
+
+            if (material.is_short) {
+                const shortage = document.createElement('span');
+                shortage.className = 'inline-flex rounded-full bg-error-50 px-2 py-0.5 font-medium text-error-700 dark:bg-error-500/10 dark:text-error-400';
+                shortage.textContent = `Kurang ${formatPreviewMeters(material.shortage)} m`;
+                line.appendChild(shortage);
+                line.title += ` · Kurang ${formatPreviewMeters(material.shortage)} m`;
+            }
+
+            container.appendChild(line);
+        });
+
+        if (!container.childElementCount) {
+            container.textContent = 'Material belum dipilih';
+        }
+    }
+
+    function scheduleStockPreview() {
+        window.clearTimeout(stockPreviewTimer);
+        stockPreviewVersion += 1;
+        const version = stockPreviewVersion;
+        stockPreviewController?.abort();
+
+        const previewItems = [];
+        rows.querySelectorAll('tr').forEach((tr) => {
+            const type = tr.querySelector('.in-type').value;
+            const foamCode = tr.querySelector('.f-foam_code').value.trim();
+            const foamAlt = tr.querySelector('.f-foam_alt').value.trim();
+            const scrimCode = tr.querySelector('.f-scrim_code').value.trim();
+            const meter = tr.querySelector('.in-meter').value.trim();
+            if (!meter || !Number.isFinite(Number(meter)) || (!foamCode && !foamAlt && !scrimCode)) {
+                tr.querySelector('.stock-preview').textContent = 'Lengkapi WIP dan kebutuhan';
+                return;
+            }
+
+            previewItems.push({
+                row_key: tr.dataset.rowKey,
+                wip_type: type,
+                wip_code: tr.querySelector('.in-wip').value.trim(),
+                foam_code: foamCode,
+                foam_alt: foamAlt,
+                qty_foam: tr.querySelector('.f-qty_foam').value.trim(),
+                qty_foam_alt: tr.querySelector('.f-qty_foam_alt').value.trim(),
+                roll: tr.querySelector('.in-roll').value.trim(),
+                roll_alt: tr.querySelector('.in-roll_alt').value.trim() || '0',
+                meter,
+                scrim_code: scrimCode,
+                scrim_width: tr.querySelector('.f-scrim_width').value.trim(),
+            });
+            tr.querySelector('.stock-preview').textContent = 'Menghitung stok...';
+        });
+
+        if (!previewItems.length) {
+            stockPreviewSummary.textContent = 'Isi material dan jumlah untuk melihat simulasi stok. Preview tidak mengurangi atau memesan stok.';
+            return;
+        }
+
+        stockPreviewSummary.textContent = 'Menghitung stok dan kebutuhan seluruh baris...';
+        stockPreviewTimer = window.setTimeout(async () => {
+            const controller = new AbortController();
+            stockPreviewController = controller;
+            try {
+                const csrfToken = document.querySelector('#schedule-form input[name="_token"]')?.value;
+                const response = await fetch(stockPreviewUrl, {
+                    method: 'POST',
+                    signal: controller.signal,
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken || '',
+                    },
+                    body: JSON.stringify({
+                        schedule_date: document.getElementById('schedule_date').value,
+                        shift: document.getElementById('shift').value,
+                        source_header: sourceHeaderId,
+                        items: previewItems,
+                    }),
+                });
+                const result = await response.json();
+                if (!response.ok) {
+                    throw new Error(result.message || 'Preview stok gagal dimuat.');
+                }
+                if (version !== stockPreviewVersion) return;
+
+                const rowsByKey = new Map(
+                    Array.from(rows.querySelectorAll('tr')).map((tr) => [tr.dataset.rowKey, tr]),
+                );
+                result.rows.forEach((rowResult) => {
+                    const tr = rowsByKey.get(rowResult.row_key);
+                    if (tr) showStockPreviewRow(tr, rowResult);
+                });
+
+                const summary = result.summary;
+                const shortageLabels = [];
+                if (summary.foam_shortage_rows) shortageLabels.push(`Foam kurang ${summary.foam_shortage_rows} baris`);
+                if (summary.scrim_shortage_rows) shortageLabels.push(`Scrim kurang ${summary.scrim_shortage_rows} baris`);
+                stockPreviewSummary.textContent = shortageLabels.length
+                    ? `Preview ${summary.checked_rows} baris: ${shortageLabels.join(' · ')}. Stok tidak dikurangi atau dipesan.`
+                    : `Preview ${summary.checked_rows} baris: stok Foam dan Scrim mencukupi. Stok tidak dikurangi atau dipesan.`;
+                stockPreviewSummary.classList.toggle('border-error-200', shortageLabels.length > 0);
+                stockPreviewSummary.classList.toggle('text-error-700', shortageLabels.length > 0);
+                stockPreviewSummary.classList.toggle('dark:border-error-500/40', shortageLabels.length > 0);
+                stockPreviewSummary.classList.toggle('dark:text-error-400', shortageLabels.length > 0);
+            } catch (error) {
+                if (error.name === 'AbortError' || version !== stockPreviewVersion) return;
+                stockPreviewSummary.textContent = error.message || 'Preview stok gagal dimuat.';
+                stockPreviewSummary.classList.add('border-error-200', 'text-error-700', 'dark:border-error-500/40', 'dark:text-error-400');
+                console.error(error);
+            }
+        }, 250);
+    }
 
     function clearRow(tr) {
         tr.querySelectorAll('[class*="f-"]').forEach((field) => {
@@ -303,7 +456,7 @@
         tr.querySelector('.in-keterangan').value = '';
     }
 
-    function updateRegularMeter(tr) {
+    function updateRegularMeter(tr, preserveMeter = false) {
         const rollInput = tr.querySelector('.in-roll');
         const meterInput = tr.querySelector('.in-meter');
         const isTrial = tr.querySelector('.in-type').value === 'TRIAL';
@@ -313,6 +466,9 @@
         meterInput.classList.toggle('dark:bg-gray-800', !isTrial);
         meterInput.classList.toggle('bg-transparent', isTrial);
         if (isTrial) {
+            return;
+        }
+        if (preserveMeter) {
             return;
         }
 
@@ -384,7 +540,7 @@
         const tr = fragment.querySelector('tr');
         const rowType = values.wip_type === 'TRIAL' ? 'TRIAL' : 'REGULAR';
         const hasScans = Boolean(values.has_scans);
-        const hasActivity = values.has_activity ?? (hasScans || Boolean(values.has_trial_usages));
+        const hasActivity = false;
         [
             ['.f-foam_alt', '.label-foam-alt', 'foam-alt'],
             ['.in-roll', '.label-roll', 'roll'],
@@ -422,6 +578,7 @@
         tr.querySelector('.in-actual').name = `items[${index}][actual]`;
         tr.querySelector('.in-keterangan').name = `items[${index}][keterangan]`;
         tr.querySelector('.in-id').value = values.id ?? '';
+        tr.dataset.rowKey = String(index);
         tr.querySelector('.in-wip').value = values.wip_code ?? '';
         tr.querySelector('.in-roll').value = values.roll ?? '';
         tr.querySelector('.in-roll_alt').value = values.roll_alt ?? 0;
@@ -457,8 +614,8 @@
 
         rows.appendChild(fragment);
         const addedRow = rows.lastElementChild;
-        applyRowType(addedRow);
-        updateRegularMeter(addedRow);
+        const hasSavedMeter = Object.prototype.hasOwnProperty.call(values, 'meter');
+        applyRowType(addedRow, hasSavedMeter);
         if (hasActivity) {
             const wipInput = addedRow.querySelector('.in-wip');
             wipInput.disabled = true;
@@ -466,9 +623,9 @@
             addedRow.querySelector('.locked-wip-code').value = wipInput.value;
             addedRow.querySelector('.locked-wip-code').disabled = false;
             addedRow.querySelector('.btn-wip-picker').disabled = true;
-            addedRow.querySelector('.btn-wip-picker').title = 'WIP Code tidak dapat diubah karena baris ini memiliki aktivitas.';
+            addedRow.querySelector('.btn-wip-picker').title = 'WIP Code tidak dapat diubah karena baris ini masih memiliki stok WIP aktif.';
             addedRow.querySelector('.btn-remove').disabled = true;
-            addedRow.querySelector('.btn-remove').title = 'Baris dengan aktivitas tidak dapat dihapus.';
+            addedRow.querySelector('.btn-remove').title = 'Baris dengan stok WIP aktif tidak dapat dihapus dari revisi.';
             const typeInput = addedRow.querySelector('.in-type');
             typeInput.disabled = true;
             addedRow.querySelector('.locked-type').value = rowType;
@@ -504,14 +661,15 @@
         }
         if (rowType === 'TRIAL') {
             addedRow.querySelector('.in-wip').value = 'TRIAL';
-        } else if (values.wip_code && !hasScans && !Object.prototype.hasOwnProperty.call(values, 'foam_alt')) {
-            fillRow(addedRow);
+        } else if (!values.id && values.wip_code && !hasScans && !Object.prototype.hasOwnProperty.call(values, 'foam_alt')) {
+            fillRow(addedRow).then(scheduleStockPreview);
         }
 
+        scheduleStockPreview();
         return addedRow;
     }
 
-    function applyRowType(tr) {
+    function applyRowType(tr, preserveMeter = false) {
         const isTrial = tr.querySelector('.in-type').value === 'TRIAL';
         const wipInput = tr.querySelector('.in-wip');
         const pickerButton = tr.querySelector('.btn-wip-picker');
@@ -558,7 +716,7 @@
         roll.required = false;
         roll.min = '0';
         meter.required = isTrial;
-        updateRegularMeter(tr);
+        updateRegularMeter(tr, preserveMeter);
     }
 
     function rowHasValues(tr) {
@@ -625,10 +783,11 @@
             if (typeInput.value === 'TRIAL') {
                 tr.querySelector('.in-wip').value = 'TRIAL';
             }
+            scheduleStockPreview();
             return;
         }
         if (event.target.matches('.in-wip')) {
-            fillRow(event.target.closest('tr'));
+            fillRow(event.target.closest('tr')).then(scheduleStockPreview);
         }
     });
     rows.addEventListener('input', (event) => {
@@ -683,6 +842,7 @@
                 }
             }, 200);
         }
+        scheduleStockPreview();
     });
     rows.addEventListener('click', (event) => {
         const pickerButton = event.target.closest('.btn-wip-picker');
@@ -698,6 +858,7 @@
 
         if (event.target.closest('.btn-remove')) {
             event.target.closest('tr').remove();
+            scheduleStockPreview();
         }
     });
 
@@ -734,6 +895,7 @@
         addRow();
     }
     rows.querySelectorAll('tr').forEach(applyRowType);
+    scheduleStockPreview();
 })();
 </script>
 @endsection
@@ -752,19 +914,34 @@
             });
         }
         if (!warning) return;
-        const list = document.createElement('ul');
-        list.className = 'mt-3 space-y-1 text-left';
+        const content = document.createElement('div');
+        content.className = 'mt-3 space-y-3 text-left';
+        [
+            { title: 'Foam', items: warning.foam || [], code: 'foam_code' },
+            { title: 'Scrim', items: warning.scrim || [], code: 'scrim_code' },
+        ].forEach((section) => {
+            if (!section.items.length) return;
+            const heading = document.createElement('h3');
+            heading.className = 'font-semibold';
+            heading.textContent = section.title;
+            content.appendChild(heading);
 
-        warning.items.forEach((item) => {
-            const entry = document.createElement('li');
-            entry.textContent = `${item.foam_code} (${item.wip_code || 'WIP'}) — ${item.label}`;
-            list.appendChild(entry);
+            const list = document.createElement('ul');
+            list.className = 'space-y-1';
+            section.items.forEach((item) => {
+                const entry = document.createElement('li');
+                const code = item[section.code] || '-';
+                const wipCode = item.wip_code || '-';
+                entry.textContent = `${code} (${wipCode}) — ${item.label || '-'}`;
+                list.appendChild(entry);
+            });
+            content.appendChild(list);
         });
 
         await window.Swal.fire({
             icon: 'warning',
-            title: 'Jadwal tersimpan, stok foam kurang',
-            html: list,
+            title: 'Jadwal tersimpan. Perubahan ini menyebabkan kekurangan stok',
+            html: content,
             confirmButtonText: 'Mengerti',
         });
     });

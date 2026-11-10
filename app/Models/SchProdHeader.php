@@ -16,6 +16,7 @@ class SchProdHeader extends Model
         'schedule_version',
         'revision_reason',
         'created_by',
+        'archived_at',
     ];
 
     protected function casts(): array
@@ -24,6 +25,7 @@ class SchProdHeader extends Model
             'schedule_date' => 'date',
             'revisi' => 'integer',
             'schedule_version' => 'integer',
+            'archived_at' => 'datetime',
         ];
     }
 

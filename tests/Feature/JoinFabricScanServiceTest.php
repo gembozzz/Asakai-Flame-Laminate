@@ -55,6 +55,7 @@ class JoinFabricScanServiceTest extends TestCase
             $table->unsignedInteger('revisi')->default(0);
             $table->unsignedInteger('schedule_version')->default(0);
             $table->string('revision_reason', 1000)->nullable();
+            $table->timestamp('archived_at')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
             $table->timestamps();
         });
@@ -946,7 +947,7 @@ class JoinFabricScanServiceTest extends TestCase
         $this->assertSame(1, JoinFabricScan::query()->where('sch_prod_id', $product->id)->whereNotNull('canceled_at')->count());
     }
 
-    public function test_schedule_revision_keeps_scan_history_attached_and_schedule_deletion_is_blocked(): void
+    public function test_schedule_revision_keeps_scan_history_and_archived_schedule_resolvable(): void
     {
         $header = $this->createSchedule();
         $product = $this->createProduct($header, 'AF-81', 1);
@@ -978,11 +979,16 @@ class JoinFabricScanServiceTest extends TestCase
             'product_uid' => $product->product_uid,
             'id_barang' => 'AF-81',
         ]);
-        $this->assertValidationFailure(
-            fn () => $scheduleService->deleteSchedule($header->prod_id),
-            '1 item memiliki riwayat',
-        );
+        $scheduleService->archiveSchedule($header->prod_id);
+        $this->assertNotNull($revision->fresh()->archived_at);
         $this->assertDatabaseHas('sch_prods', ['id' => $product->id]);
+        $this->assertDatabaseHas('join_fabric_scans', [
+            'product_uid' => $product->product_uid,
+            'id_barang' => 'AF-81',
+            'canceled_at' => null,
+        ]);
+        $resolvedHeader = app(\App\Services\JoinFabricScheduleResolver::class)->resolve($header->prod_id);
+        $this->assertSame($revision->prod_id, $resolvedHeader->prod_id);
     }
 
     public function test_canceled_slot_can_be_reused(): void

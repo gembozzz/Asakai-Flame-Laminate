@@ -583,7 +583,7 @@
 
                     <!-- Menu Group 3-->
                     @canany(['sch-prod.view', 'sch-wip.view', 'sch-join-wip.view',
-                    'join-foam.view', 'join-wip.view', 'join-fabric.view', 'maketory.view'])
+                    'join-foam.view', 'join-foam.track', 'join-wip.view', 'join-fabric.view', 'maketory.view'])
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
                             <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">PERENCANAAN &amp;
@@ -682,7 +682,7 @@
                             @endcanany
                             <!-- Menu PPIC -->
                             <!-- Menu Production -->
-                            @canany(['join-foam.view','join-wip.view','join-fabric.view','maketory.view'])
+                            @canany(['join-foam.view','join-foam.track','join-wip.view','join-fabric.view','maketory.view'])
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'Production' ? '' : 'Production')"
                                     class="menu-item group {{ $selectedMenu === 'Production' ? 'menu-item-active' : 'menu-item-inactive' }}">
@@ -727,12 +727,14 @@
                                     <ul :class="sidebarToggle ? 'xl:hidden' : 'flex'"
                                         class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
 
-                                        <li>
-                                            <a href="{{ route('join-foam') }}"
-                                                class="menu-item group {{ request()->routeIs('join-foam') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                Join Foam
-                                            </a>
-                                        </li>
+                                        @canany(['join-foam.view','join-foam.track'])
+                                            <li>
+                                                <a href="{{ route('join-foam') }}"
+                                                    class="menu-item group {{ request()->routeIs('join-foam') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                    Join Foam
+                                                </a>
+                                            </li>
+                                        @endcanany
                                         @can('join-wip.view')
                                         <li>
                                             <a href="{{ route('join-wip.index') }}"

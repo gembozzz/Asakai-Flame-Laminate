@@ -61,7 +61,7 @@ $singleHeader = $headers->count() === 1 ? $headers->first() : null;
             <td>{{ $isBreak ? '' : $item->ft }}</td>
             <td>{{ $isBreak ? '' : $item->foam }}</td>
             <td>{{ $isBreak ? '' : ($item->wip_code ?: '-') }}</td>
-            <td class="number">{{ $isBreak ? '' : \App\Support\ScheduleNumberFormatter::format($item->getAttribute('display_continuation') ? null : ($item->joinWip ? ($stockIndicators[$item->joinWip->id]['balance'] ?? null) : null), true) }}</td>
+            <td class="number">{{ $isBreak ? '' : ($item->getAttribute('display_continuation') ? '-' : ($item->joinWip ? ($stockIndicators[$item->joinWip->id]['display'] ?? '-') : '-')) }}</td>
             <td>{{ $isBreak ? '' : $item->size_foam }}</td>
             <td>{{ $isBreak ? '' : $item->tricot }}</td>
             <td>{{ $isBreak ? '' : $item->meter }}</td>

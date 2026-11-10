@@ -6,18 +6,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-scrim-summary-app');
     if (!app) return;
 
-    const filterForm = document.getElementById('warehouse-scrim-summary-filter');
-    const startDateInput = document.getElementById('warehouse-scrim-summary-start-date');
-    const endDateInput = document.getElementById('warehouse-scrim-summary-end-date');
-    const typeInput = document.getElementById('warehouse-scrim-summary-type');
-    const resetButton = document.getElementById('warehouse-scrim-summary-reset');
     const notice = document.getElementById('warehouse-scrim-summary-notice');
     const table = document.getElementById('warehouse-scrim-summary-table');
     const typeTotal = document.getElementById('warehouse-scrim-summary-types');
     const availableTotal = document.getElementById('warehouse-scrim-summary-available');
     const qtyTotal = document.getElementById('warehouse-scrim-summary-qty');
     const exhaustedTotal = document.getElementById('warehouse-scrim-summary-exhausted');
-    const exportLink = document.getElementById('warehouse-scrim-summary-export');
     const detailModal = document.getElementById('warehouse-scrim-summary-detail-modal');
     const detailSubtitle = document.getElementById('warehouse-scrim-summary-detail-subtitle');
     const detailContent = document.getElementById('warehouse-scrim-summary-detail-content');
@@ -95,14 +89,6 @@ document.addEventListener('DOMContentLoaded', () => {
         return Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
     }
 
-    function currentFilters() {
-        return {
-            start_date: startDateInput.value,
-            end_date: endDateInput.value,
-            scrim_type: typeInput.value,
-        };
-    }
-
     function queryString(filters) {
         const query = new URLSearchParams();
         Object.entries(filters).forEach(([key, value]) => {
@@ -131,36 +117,14 @@ document.addEventListener('DOMContentLoaded', () => {
         notice.className = 'mb-5 rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400';
     }
 
-    function updateTypeOptions(types) {
-        const selected = typeInput.value;
-        typeInput.replaceChildren(new Option('Semua Scrim Type', ''));
-        types.forEach((type) => typeInput.add(new Option(type, type)));
-        typeInput.value = selected;
-    }
-
-    function updateExportLink(filters) {
-        if (!exportLink) return;
-        const query = queryString(filters);
-        exportLink.href = query ? `${app.dataset.exportUrl}?${query}` : app.dataset.exportUrl;
-        const pdfLink = document.getElementById('warehouse-scrim-summary-pdf');
-        if (pdfLink) {
-            pdfLink.href = query ? `${pdfLink.dataset.reportPdfUrl}?${query}` : pdfLink.dataset.reportPdfUrl;
-        }
-    }
-
     async function loadData() {
-        const filters = currentFilters();
-        const query = queryString(filters);
-        const url = query ? `${app.dataset.dataUrl}?${query}` : app.dataset.dataUrl;
         try {
-            const data = await requestJson(url);
-            updateTypeOptions(data.types);
+            const data = await requestJson(app.dataset.dataUrl);
             dataTable.clear().rows.add(data.items).draw();
             typeTotal.textContent = formatNumber(data.summary.scrim_types);
             availableTotal.textContent = formatNumber(data.summary.available_count);
             qtyTotal.textContent = formatNumber(data.summary.available_qty);
             exhaustedTotal.textContent = formatNumber(data.summary.exhausted_count);
-            updateExportLink(filters);
             notice.classList.add('hidden');
             detailRequests.clear();
         } catch (error) {
@@ -261,7 +225,6 @@ document.addEventListener('DOMContentLoaded', () => {
         detailClose.focus();
 
         const filters = {
-            ...currentFilters(),
             scrim_code: item.scrim_code,
             scrim_type: item.scrim_type,
             scrim_width: item.scrim_width,
@@ -284,20 +247,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
     }
-
-    filterForm.addEventListener('submit', (event) => {
-        event.preventDefault();
-        void loadData();
-    });
-
-    resetButton.addEventListener('click', () => {
-        startDateInput._flatpickr?.clear();
-        endDateInput._flatpickr?.clear();
-        startDateInput.value = '';
-        endDateInput.value = '';
-        typeInput.value = '';
-        void loadData();
-    });
 
     table.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;

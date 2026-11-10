@@ -31,9 +31,11 @@ class SchProdController extends Controller
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'search' => ['nullable', 'string', 'max:255'],
+            'show_archived' => ['nullable', 'boolean'],
         ]);
-        $filters = $request->only(['start_date', 'end_date', 'search']);
-        $headers = $this->latestHeadersQuery()
+        $filters = $request->only(['start_date', 'end_date', 'search', 'show_archived']);
+        $showArchived = $request->boolean('show_archived');
+        $headers = $this->scheduleListHeadersQuery($showArchived)
             ->with([
                 'creator',
                 'urgentLogs.user',
@@ -64,10 +66,14 @@ class SchProdController extends Controller
         $stockIndicators = app(SchJoinWipStockAvailabilityService::class)->calculate($stockRows);
         app(SchProdDisplayService::class)->prepare($headers->getCollection());
         $revisionHistory = app(SchProdRevisionHistoryService::class);
-        $headers->getCollection()->each(fn (SchProdHeader $header) => $header->setAttribute(
-            'revision_history',
-            $revisionHistory->forHeader($header),
-        ));
+        $scheduleService = app(SchProdScheduleService::class);
+        $headers->getCollection()->each(function (SchProdHeader $header) use ($revisionHistory, $scheduleService): void {
+            $header->setAttribute('revision_history', $revisionHistory->forHeader($header));
+            $header->setAttribute(
+                'can_permanently_delete',
+                $header->archived_at !== null && $scheduleService->canPermanentlyDeleteSchedule($header),
+            );
+        });
 
         return view('sch-prod.index', compact('headers', 'filters', 'stockIndicators'));
     }
@@ -250,12 +256,34 @@ class SchProdController extends Controller
         return redirect()->route('sch-prod')->with('success', 'Baris schedule berhasil dihapus.');
     }
 
-    public function destroySchedule(Request $request, SchProdScheduleService $service)
+    public function archiveSchedule(Request $request, SchProdScheduleService $service)
     {
         $prodId = (string) $request->route('prodId');
-        $service->deleteSchedule($prodId);
+        $service->archiveSchedule($prodId);
 
-        return redirect()->route('sch-prod')->with('success', 'Schedule '.$prodId.' berhasil dihapus.');
+        return redirect()->route('sch-prod')
+            ->with('success', 'Schedule '.$prodId.' berhasil diarsipkan. Riwayat dan data Join WIP serta Join Fabric tetap tersimpan.');
+    }
+
+    public function restoreSchedule(Request $request, SchProdScheduleService $service)
+    {
+        $prodId = (string) $request->route('prodId');
+        if (! $service->restoreSchedule($prodId)) {
+            return redirect()->route('sch-prod', ['show_archived' => 1])
+                ->with('error', 'Sudah ada schedule aktif untuk tanggal dan shift ini.');
+        }
+
+        return redirect()->route('sch-prod')
+            ->with('success', 'Schedule '.$prodId.' berhasil dipulihkan dari arsip.');
+    }
+
+    public function permanentlyDeleteSchedule(Request $request, SchProdScheduleService $service)
+    {
+        $prodId = (string) $request->route('prodId');
+        $service->permanentlyDeleteSchedule($prodId);
+
+        return redirect()->route('sch-prod', ['show_archived' => 1])
+            ->with('success', 'Schedule '.$prodId.' dan seluruh revisinya berhasil dihapus permanen.');
     }
 
     public function itemMasterList()
@@ -407,9 +435,10 @@ class SchProdController extends Controller
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'search' => ['nullable', 'string', 'max:255'],
+            'show_archived' => ['nullable', 'boolean'],
         ]);
 
-        return $this->latestHeadersQuery()
+        return $this->scheduleListHeadersQuery($request->boolean('show_archived'))
             ->when($request->input('start_date'), fn ($query, $date) => $query->whereDate('schedule_date', '>=', $date))
             ->when($request->input('end_date'), fn ($query, $date) => $query->whereDate('schedule_date', '<=', $date))
             ->when($request->input('search'), fn ($query, $search) => $query->where(function ($query) use ($search): void {
@@ -428,6 +457,20 @@ class SchProdController extends Controller
         return SchProdHeader::query()
             ->whereRaw(
                 'revisi = (SELECT MAX(latest.revisi) FROM sch_prod_headers AS latest WHERE latest.schedule_date = sch_prod_headers.schedule_date AND latest.shift = sch_prod_headers.shift)'
+            )
+            ->whereHas('items');
+    }
+
+    private function scheduleListHeadersQuery(bool $showArchived)
+    {
+        return SchProdHeader::query()
+            ->when(
+                $showArchived,
+                fn ($query) => $query->whereNotNull('archived_at'),
+                fn ($query) => $query->whereNull('archived_at'),
+            )
+            ->whereRaw(
+                'revisi = (SELECT MAX(latest.revisi) FROM sch_prod_headers AS latest WHERE latest.schedule_date = sch_prod_headers.schedule_date AND latest.shift = sch_prod_headers.shift AND latest.archived_at IS '.($showArchived ? 'NOT ' : '').'NULL)'
             )
             ->whereHas('items');
     }

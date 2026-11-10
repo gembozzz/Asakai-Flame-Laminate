@@ -7,19 +7,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!app) return;
 
     const csrfToken = document.getElementById('warehouse-foam-csrf').value;
-    const filterForm = document.getElementById('warehouse-foam-filter');
-    const startDateInput = document.getElementById('warehouse-foam-start-date');
-    const endDateInput = document.getElementById('warehouse-foam-end-date');
-    const statusInput = document.getElementById('warehouse-foam-status');
-    const foamCodeInput = document.getElementById('warehouse-foam-foam-code');
-    const lotFoamingInput = document.getElementById('warehouse-foam-lot-foaming');
-    const resetButton = document.getElementById('warehouse-foam-reset-filter');
     const notice = document.getElementById('warehouse-foam-notice');
     const table = document.getElementById('warehouse-foam-table');
     const inStockRolls = document.getElementById('warehouse-foam-in-stock-rolls');
     const inStockQty = document.getElementById('warehouse-foam-in-stock-qty');
     const issuedRolls = document.getElementById('warehouse-foam-issued-rolls');
-    const exportLink = document.getElementById('warehouse-foam-export');
     const movementsModal = document.getElementById('warehouse-foam-movements-modal');
     const movementsSubtitle = document.getElementById('warehouse-foam-movements-subtitle');
     const movementsContent = document.getElementById('warehouse-foam-movements-content');
@@ -185,25 +177,6 @@ document.addEventListener('DOMContentLoaded', () => {
         return Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 3 });
     }
 
-    function currentFilters() {
-        return {
-            start_date: startDateInput.value,
-            end_date: endDateInput.value,
-            status: statusInput.value,
-            foam_code: foamCodeInput.value,
-            lot_foaming: lotFoamingInput.value,
-        };
-    }
-
-    function queryString(filters) {
-        const query = new URLSearchParams();
-        Object.entries(filters).forEach(([key, value]) => {
-            if (value) query.set(key, value);
-        });
-
-        return query.toString();
-    }
-
     async function requestJson(url, method = 'GET', payload = null) {
         const response = await fetch(url, {
             method,
@@ -235,29 +208,13 @@ document.addEventListener('DOMContentLoaded', () => {
             : 'mb-5 rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400';
     }
 
-    function updateExportLink(filters) {
-        if (!exportLink) return;
-
-        const query = queryString(filters);
-        exportLink.href = query ? `${app.dataset.exportUrl}?${query}` : app.dataset.exportUrl;
-        const pdfLink = document.getElementById('warehouse-foam-pdf');
-        if (pdfLink) {
-            pdfLink.href = query ? `${pdfLink.dataset.reportPdfUrl}?${query}` : pdfLink.dataset.reportPdfUrl;
-        }
-    }
-
     async function loadData() {
-        const filters = currentFilters();
-        const query = queryString(filters);
-        const url = query ? `${app.dataset.dataUrl}?${query}` : app.dataset.dataUrl;
-
         try {
-            const data = await requestJson(url);
+            const data = await requestJson(app.dataset.dataUrl);
             dataTable.clear().rows.add(data.items).draw();
             inStockRolls.textContent = formatNumber(data.summary.in_stock_rolls);
             inStockQty.textContent = formatNumber(data.summary.in_stock_qty);
             issuedRolls.textContent = formatNumber(data.summary.issued_rolls);
-            updateExportLink(filters);
             notice.classList.add('hidden');
         } catch (error) {
             showNotice(error.message, 'error');
@@ -393,22 +350,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
     }
-
-    filterForm.addEventListener('submit', (event) => {
-        event.preventDefault();
-        void loadData();
-    });
-
-    resetButton.addEventListener('click', () => {
-        startDateInput._flatpickr?.clear();
-        endDateInput._flatpickr?.clear();
-        startDateInput.value = '';
-        endDateInput.value = '';
-        statusInput.value = '';
-        foamCodeInput.value = '';
-        lotFoamingInput.value = '';
-        void loadData();
-    });
 
     table.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;

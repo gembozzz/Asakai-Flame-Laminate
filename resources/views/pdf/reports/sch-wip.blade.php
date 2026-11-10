@@ -29,8 +29,8 @@
             <td class="number">{{ $item->roll }}</td><td class="number">{{ $item->roll_alt }}</td>
             <td class="number">{{ max((int) $item->roll - (int) $item->roll_alt, 0) }}</td><td class="number">{{ $item->meter }}</td>
             <td class="number">{{ \App\Support\ScheduleNumberFormatter::format($item->actual_meter ?? 0) }}</td><td>{{ $item->keterangan }}</td><td>{{ $item->status }}</td>
-            <td class="number">{{ \App\Support\ScheduleNumberFormatter::format($stockIndicators[$item->id]['balance'] ?? null, true) }}</td>
-            <td class="number">{{ \App\Support\ScheduleNumberFormatter::format($stockIndicators[$item->id]['scrim_stock']['balance'] ?? null, true) }}</td>
+            <td class="number">{{ $stockIndicators[$item->id]['display'] ?? '-' }}</td>
+            <td class="number">{{ $stockIndicators[$item->id]['scrim_stock']['display'] ?? '-' }}</td>
         </tr>
         @empty
         <tr><td class="empty-state" colspan="23">Tidak ada data pada filter ini</td></tr>

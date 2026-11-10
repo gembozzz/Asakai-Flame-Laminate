@@ -48,7 +48,7 @@
             <td>{{ $isBreak ? '' : $item->ft }}</td>
             <td>{{ $isBreak ? '' : $item->foam }}</td>
             <td>{{ $isBreak ? '' : $item->wip_code }}</td>
-            <td>{{ $isBreak ? '' : ($item->getAttribute('display_continuation') ? '-' : ($item->joinWip ? ($stockIndicators[$item->joinWip->id]['balance'] ?? '-') : '-')) }}</td>
+            <td>{{ $isBreak ? '' : ($item->getAttribute('display_continuation') ? '-' : ($item->joinWip ? ($stockIndicators[$item->joinWip->id]['display'] ?? '-') : '-')) }}</td>
             <td>{{ $isBreak ? '' : $item->size_foam }}</td>
             <td>{{ $isBreak ? '' : $item->tricot }}</td>
             <td>{{ $isBreak ? '' : $item->foam_code }}</td>

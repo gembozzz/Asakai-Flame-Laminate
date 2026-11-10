@@ -11,8 +11,7 @@
 <div id="warehouse-scrim-summary-app" class="min-w-0 max-w-full overflow-x-clip"
     data-data-url="{{ route('warehouse-scrim.summary.data') }}"
     data-detail-url="{{ route('warehouse-scrim.summary.detail') }}"
-    data-warehouse-url="{{ route('warehouse-scrim.index') }}"
-    data-export-url="{{ route('warehouse-scrim.summary.export') }}">
+    data-warehouse-url="{{ route('warehouse-scrim.index') }}">
     <input id="warehouse-scrim-summary-csrf" type="hidden" value="{{ csrf_token() }}">
     <div id="warehouse-scrim-summary-notice" class="mb-5 hidden rounded-lg border px-4 py-3 text-sm" role="status" aria-live="polite"></div>
 
@@ -33,37 +32,6 @@
             <div><p class="text-xs font-medium text-gray-500 dark:text-gray-400">Roll Habis</p><p id="warehouse-scrim-summary-exhausted" class="mt-1.5 text-2xl font-semibold text-gray-800 dark:text-white/90">0</p></div>
             <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300" aria-hidden="true"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"><path d="M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/></svg></div>
         </div>
-    </section>
-
-    <section class="mb-4 overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
-        <form id="warehouse-scrim-summary-filter" class="warehouse-scrim-filter-form">
-            <div class="warehouse-scrim-filter-header">
-                <div>
-                    <h3 class="text-base font-semibold text-gray-800 dark:text-white/90">Filter Ringkasan</h3>
-                    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Saring berdasarkan tanggal masuk dan tipe scrim.</p>
-                </div>
-                <div class="warehouse-scrim-filter-actions">
-                    <button type="submit" class="inline-flex h-10 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">Cari</button>
-                    <button id="warehouse-scrim-summary-reset" type="button" class="inline-flex h-10 items-center justify-center rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">Reset</button>
-                </div>
-            </div>
-            <div class="warehouse-scrim-filter-fields p-4 sm:p-6">
-                <div>
-                    <label for="warehouse-scrim-summary-start-date" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Dari Tanggal</label>
-                    <input id="warehouse-scrim-summary-start-date" name="start_date" type="text" autocomplete="off" placeholder="YYYY-MM-DD" data-date-filter="start_date" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                </div>
-                <div>
-                    <label for="warehouse-scrim-summary-end-date" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Sampai Tanggal</label>
-                    <input id="warehouse-scrim-summary-end-date" name="end_date" type="text" autocomplete="off" placeholder="YYYY-MM-DD" data-date-filter="end_date" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                </div>
-                <div>
-                    <label for="warehouse-scrim-summary-type" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Scrim Type</label>
-                    <select id="warehouse-scrim-summary-type" name="scrim_type" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                        <option value="">Semua Scrim Type</option>
-                    </select>
-                </div>
-            </div>
-        </form>
     </section>
 
     <section class="warehouse-scrim-table-card min-w-0 max-w-full overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">

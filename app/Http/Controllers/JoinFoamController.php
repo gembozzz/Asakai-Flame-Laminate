@@ -15,9 +15,13 @@ use App\Services\WarehouseWipService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB as Database;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class JoinFoamController extends Controller
 {
@@ -40,15 +44,21 @@ class JoinFoamController extends Controller
             ->whereRaw('LOWER(TRIM(wip_id)) = ?', [$scheduleCode])
             ->whereNull('archived_at')
             ->with([
-                'items.scans' => fn ($query) => $query->with('scrimMovements')->orderByDesc('scanned_at')->orderByDesc('id'),
+                'items.scans' => fn ($query) => $query->with([
+                    'scrimMovements.warehouseScrim',
+                    'warehouseWip',
+                ])->orderByDesc('scanned_at')->orderByDesc('id'),
                 'items.trialUsages.user',
                 'items.trialUsages.warehouseFoam',
+                'items.warehouseWips',
             ])
             ->first();
 
         if (! $header) {
             return response()->json(['message' => 'Schedule WIP tidak ditemukan.'], 404);
         }
+
+        $this->prepareItemsForDisplay($header->items);
 
         return response()->json([
             'schedule' => [
@@ -63,6 +73,149 @@ class JoinFoamController extends Controller
                 ->all(),
             'summary' => $this->formatSummary($header->items),
         ]);
+    }
+
+    public function trackingSchedules(): JsonResponse
+    {
+        $query = SchWipHeader::query()
+            ->whereNull('archived_at')
+            ->whereRaw(
+                "revisi = (SELECT MAX(latest.revisi) FROM sch_wip_headers AS latest WHERE latest.schedule_date = sch_wip_headers.schedule_date AND COALESCE(latest.shift, '') = COALESCE(sch_wip_headers.shift, '') AND latest.archived_at IS NULL)"
+            )
+            ->orderByDesc('schedule_date')
+            ->orderBy('shift')
+            ->orderByDesc('wip_id')
+            ->limit(100);
+        $headers = $query->get(['wip_id', 'schedule_date', 'shift', 'revisi']);
+        $scheduleIds = $headers->pluck('wip_id');
+        if ($scheduleIds->isEmpty()) {
+            return response()->json(['schedules' => []]);
+        }
+
+        $itemTotals = Database::table('sch_wips')
+            ->whereIn('schwip_id', $scheduleIds)
+            ->select('schwip_id')
+            ->selectRaw('COUNT(*) AS wip_count')
+            ->selectRaw("SUM(CASE WHEN wip_type = 'TRIAL' THEN 0 ELSE COALESCE(roll, 0) END) AS target_roll")
+            ->selectRaw('SUM(COALESCE(actual_roll, 0)) AS actual_roll')
+            ->selectRaw('SUM(COALESCE(meter, 0)) AS target_meter')
+            ->groupBy('schwip_id')
+            ->get()
+            ->keyBy('schwip_id');
+        $scanTotals = Database::table('join_foam_scans')
+            ->join('sch_wips', 'sch_wips.id', '=', 'join_foam_scans.wip_schedule_item_id')
+            ->whereIn('sch_wips.schwip_id', $scheduleIds)
+            ->select('sch_wips.schwip_id')
+            ->selectRaw('SUM(COALESCE(join_foam_scans.aktual, 0)) AS actual_meter')
+            ->selectRaw('SUM(CASE WHEN join_foam_scans.is_alt = 1 THEN 1 ELSE 0 END) AS actual_roll_alt')
+            ->groupBy('sch_wips.schwip_id')
+            ->get()
+            ->keyBy('schwip_id');
+        $trialTotals = Database::table('join_foam_trial_usages')
+            ->join('sch_wips', 'sch_wips.id', '=', 'join_foam_trial_usages.wip_schedule_item_id')
+            ->whereIn('sch_wips.schwip_id', $scheduleIds)
+            ->select('sch_wips.schwip_id')
+            ->selectRaw('SUM(COALESCE(join_foam_trial_usages.meter, 0)) AS actual_meter')
+            ->groupBy('schwip_id')
+            ->get()
+            ->keyBy('schwip_id');
+        $warehouseTotals = Database::table('warehouse_wips')
+            ->whereIn('schwip_id', $scheduleIds)
+            ->where('status', '!=', \App\Models\WarehouseWip::STATUS_CANCELLED)
+            ->select('schwip_id')
+            ->selectRaw('COUNT(*) AS wip_rolls')
+            ->groupBy('schwip_id')
+            ->get()
+            ->keyBy('schwip_id');
+
+        return response()->json([
+            'schedules' => $headers->map(function (SchWipHeader $header) use ($itemTotals, $scanTotals, $trialTotals, $warehouseTotals): array {
+                $totals = $itemTotals->get($header->wip_id);
+                $scans = $scanTotals->get($header->wip_id);
+                $trials = $trialTotals->get($header->wip_id);
+                $targetRoll = (int) ($totals->target_roll ?? 0);
+                $actualRoll = (int) ($totals->actual_roll ?? 0);
+                $actualMeter = (float) ($scans->actual_meter ?? 0) + (float) ($trials->actual_meter ?? 0);
+
+                return [
+                    'wip_id' => $header->wip_id,
+                    'schedule_date' => $header->schedule_date?->format('Y-m-d'),
+                    'schedule_title' => $header->schedule_date?->translatedFormat('l, d M Y'),
+                    'shift' => $header->shift,
+                    'revisi' => (int) $header->revisi,
+                    'wip_count' => (int) ($totals->wip_count ?? 0),
+                    'target_roll' => $targetRoll,
+                    'actual_roll' => $actualRoll,
+                    'progress_percent' => $targetRoll > 0 ? min(100, round($actualRoll / $targetRoll * 100, 1)) : 0,
+                    'actual_meter' => round($actualMeter, 3),
+                    'target_meter' => (float) ($totals->target_meter ?? 0),
+                    'wip_rolls' => (int) ($warehouseTotals->get($header->wip_id)->wip_rolls ?? 0),
+                    'status' => $targetRoll > 0 && $actualRoll >= $targetRoll
+                        ? 'Selesai'
+                        : ($actualRoll > 0 || $actualMeter > 0 ? 'Berjalan' : 'Belum mulai'),
+                ];
+            })->values(),
+        ]);
+    }
+
+    public function trackingShow(string $schedule): JsonResponse
+    {
+        $header = $this->trackingHeader($schedule);
+        $items = $header->items->sortBy('id')->values();
+        $this->prepareItemsForDisplay($items);
+        $formattedItems = $items->map(fn (SchWip $item): array => $this->formatItem($item))->all();
+        $summary = $this->formatSummary($items);
+        $reporting = $this->trackingReporting($items, $formattedItems);
+
+        return response()->json([
+            'schedule' => [
+                'wip_id' => $header->wip_id,
+                'schedule_date' => $header->schedule_date?->format('Y-m-d'),
+                'schedule_title' => $header->schedule_date?->translatedFormat('l, d F Y'),
+                'shift' => $header->shift,
+            ],
+            'items' => $formattedItems,
+            'summary' => [
+                ...$summary,
+                'progress_percent' => $summary['target_roll'] > 0
+                    ? min(100, round($summary['actual_roll'] / $summary['target_roll'] * 100, 1))
+                    : 0,
+                'completed_count' => $reporting['completed_count'],
+                'running_count' => $reporting['running_count'],
+                'not_started_count' => $reporting['not_started_count'],
+            ],
+            'reporting' => $reporting,
+        ]);
+    }
+
+    public function trackingExport(string $schedule): BinaryFileResponse
+    {
+        $data = $this->trackingData($schedule);
+
+        return Excel::download(
+            new \App\Exports\JoinFoamTrackingExport($this->trackingExportRows($data['items'])),
+            'tracking-join-foam-'.$data['schedule']['wip_id'].'.xlsx',
+        );
+    }
+
+    public function trackingPdf(string $schedule, \App\Support\PdfReport $pdf): Response
+    {
+        $data = $this->trackingData($schedule);
+        $rows = $this->trackingExportRows($data['items']);
+        $pdf->assertRowCount(count($rows));
+
+        return $pdf->stream('pdf.reports.join-foam-tracking', [
+            'filters' => ['date' => $data['schedule']['schedule_date']],
+            'schedule' => $data['schedule'],
+            'rows' => $rows,
+            'summary' => [
+                'Target roll' => $data['summary']['target_roll'],
+                'Roll terscan' => $data['summary']['actual_roll'],
+                'Target meter' => $data['summary']['target_meter'],
+                'Aktual meter' => $data['summary']['actual_meter'],
+                'Roll WIP terbentuk' => $data['summary']['wip_rolls'],
+            ],
+        ], 'Tracking Join Foam '.$data['schedule']['wip_id'], 'landscape');
     }
 
     public function scan(Request $request): JsonResponse
@@ -95,7 +248,7 @@ class JoinFoamController extends Controller
         }
 
         try {
-            $result = DB::transaction(function () use ($header, $barcode, $segments, $request): array {
+            $result = Database::transaction(function () use ($header, $barcode, $segments, $request): array {
                 $item = null;
                 $selectedFoamType = null;
                 $matchingRegularFound = false;
@@ -332,7 +485,7 @@ class JoinFoamController extends Controller
         $itemId = $scan->wip_schedule_item_id;
 
         try {
-            $item = DB::transaction(function () use ($request, $scan, $itemId): SchWip {
+            $item = Database::transaction(function () use ($request, $scan, $itemId): SchWip {
             $item = SchWip::query()->lockForUpdate()->findOrFail($itemId);
             $lockedScan = JoinFoamScan::query()->lockForUpdate()->findOrFail($scan->getKey());
             app(WarehouseWipService::class)->onScanDeleting(
@@ -450,7 +603,7 @@ class JoinFoamController extends Controller
         ]);
 
         try {
-            $result = DB::transaction(function () use ($request, $id, $validated): array {
+            $result = Database::transaction(function () use ($request, $id, $validated): array {
                 $item = SchWip::query()->lockForUpdate()->findOrFail($id);
                 if (! $item->isTrial()) {
                     throw ValidationException::withMessages([
@@ -582,7 +735,7 @@ class JoinFoamController extends Controller
     public function trialUsageDestroy(Request $request, JoinFoamTrialUsage $usage): JsonResponse
     {
         try {
-            $result = DB::transaction(function () use ($request, $usage): array {
+            $result = Database::transaction(function () use ($request, $usage): array {
                 $item = SchWip::query()->lockForUpdate()->findOrFail($usage->wip_schedule_item_id);
                 if (! $item->isTrial()) {
                     throw ValidationException::withMessages([
@@ -684,8 +837,12 @@ class JoinFoamController extends Controller
             : ($targetRoll > 0 && $actualRoll >= $targetRoll
                 ? 'Selesai'
                 : ($actualRoll > 0 ? 'Berjalan' : 'Belum mulai'));
-        $warehouseWips = $item->warehouseWips()
-            ->where('status', '!=', \App\Models\WarehouseWip::STATUS_CANCELLED);
+        $warehouseWips = $item->relationLoaded('warehouseWips')
+            ? $item->warehouseWips->where('status', '!=', \App\Models\WarehouseWip::STATUS_CANCELLED)->count()
+            : $item->warehouseWips()
+                ->where('status', '!=', \App\Models\WarehouseWip::STATUS_CANCELLED)
+                ->count();
+        $scans = $item->relationLoaded('scans') ? $item->scans : collect();
 
         return [
             'id' => $item->getKey(),
@@ -712,8 +869,10 @@ class JoinFoamController extends Controller
             'actual_meter' => $actualMeter,
             'status' => $status,
             'keterangan' => $item->keterangan,
-            'wip_rolls_formed' => (clone $warehouseWips)->count(),
-            'wip_pending_scans' => $item->scans()->whereNull('warehouse_wip_id')->count(),
+            'wip_rolls_formed' => $warehouseWips,
+            'wip_pending_scans' => $item->relationLoaded('scans')
+                ? $scans->whereNull('warehouse_wip_id')->count()
+                : $item->scans()->whereNull('warehouse_wip_id')->count(),
             'scans' => $item->scans->map(fn (JoinFoamScan $scan): array => [
                 'id' => $scan->getKey(),
                 'lot_looper' => $scan->lot_looper,
@@ -750,6 +909,10 @@ class JoinFoamController extends Controller
 
     private function resolveFoamCode(SchWip $item): string
     {
+        if (array_key_exists('resolved_foam_code', $item->getAttributes())) {
+            return (string) $item->getAttribute('resolved_foam_code');
+        }
+
         $foamCode = trim((string) $item->foam_code);
 
         if ($foamCode !== '') {
@@ -805,6 +968,133 @@ class JoinFoamController extends Controller
                 ? (float) $item->trialUsages->sum(fn (JoinFoamTrialUsage $usage): float => (float) $usage->meter)
                 : (float) $item->actual_meter),
         ];
+    }
+
+    private function trackingHeader(string $schedule): SchWipHeader
+    {
+        return SchWipHeader::query()
+            ->whereRaw('LOWER(TRIM(wip_id)) = ?', [mb_strtolower(trim($schedule))])
+            ->with([
+                'items.scans' => fn ($query) => $query->with([
+                    'scrimMovements.warehouseScrim',
+                    'warehouseWip',
+                ])->orderByDesc('scanned_at')->orderByDesc('id'),
+                'items.trialUsages' => fn ($query) => $query->with([
+                    'user:id,name',
+                    'warehouseFoam:id,lot_looper',
+                    'scrimMovements.warehouseScrim',
+                ])->orderByDesc('created_at')->orderByDesc('id'),
+                'items.warehouseWips',
+            ])
+            ->firstOrFail();
+    }
+
+    private function trackingData(string $schedule): array
+    {
+        $header = $this->trackingHeader($schedule);
+        $items = $header->items->sortBy('id')->values();
+        $this->prepareItemsForDisplay($items);
+        $formattedItems = $items->map(fn (SchWip $item): array => $this->formatItem($item))->all();
+        $summary = $this->formatSummary($items);
+
+        return [
+            'schedule' => [
+                'wip_id' => $header->wip_id,
+                'schedule_date' => $header->schedule_date?->format('Y-m-d'),
+                'schedule_title' => $header->schedule_date?->translatedFormat('l, d F Y'),
+                'shift' => $header->shift,
+            ],
+            'items' => $formattedItems,
+            'summary' => [
+                ...$summary,
+                'progress_percent' => $summary['target_roll'] > 0
+                    ? min(100, round($summary['actual_roll'] / $summary['target_roll'] * 100, 1))
+                    : 0,
+            ],
+            'reporting' => $this->trackingReporting($items, $formattedItems),
+        ];
+    }
+
+    private function prepareItemsForDisplay(Collection $items): void
+    {
+        $fallbackCodes = $items
+            ->filter(fn (SchWip $item): bool => trim((string) $item->foam_code) === '')
+            ->map(fn (SchWip $item): string => mb_strtolower(trim((string) $item->wip_code)))
+            ->filter()
+            ->unique()
+            ->values();
+        $foamCodes = $fallbackCodes->isEmpty()
+            ? collect()
+            : ItemMaster::query()
+                ->whereIn(Database::raw('LOWER(TRIM(wip_code))'), $fallbackCodes)
+                ->orderByDesc('id_barang')
+                ->get(['wip_code', 'foam_code'])
+                ->groupBy(fn (ItemMaster $master): string => mb_strtolower(trim((string) $master->wip_code)))
+                ->map(fn (Collection $masters): string => trim((string) $masters->first()?->foam_code));
+
+        $items->each(function (SchWip $item) use ($foamCodes): void {
+            $item->setAttribute(
+                'resolved_foam_code',
+                trim((string) $item->foam_code) !== ''
+                    ? trim((string) $item->foam_code)
+                    : (string) $foamCodes->get(mb_strtolower(trim((string) $item->wip_code)), ''),
+            );
+        });
+    }
+
+    private function trackingReporting(Collection $items, ?array $formattedItems = null): array
+    {
+        $scans = $items->flatMap(fn (SchWip $item) => $item->scans);
+        $trialUsages = $items->flatMap(fn (SchWip $item) => $item->trialUsages);
+        $timestamps = $scans->pluck('scanned_at')
+            ->merge($trialUsages->pluck('created_at'))
+            ->filter()
+            ->sort();
+        $formattedItems ??= $items->map(fn (SchWip $item): array => $this->formatItem($item))->all();
+        $itemById = collect($formattedItems)->keyBy('id');
+        $shortageItems = $items->filter(function (SchWip $item) use ($itemById): bool {
+            return $item->scans->contains(fn (JoinFoamScan $scan): bool => (float) $scan->scrim_shortage > 0)
+                || $item->trialUsages->contains(fn (JoinFoamTrialUsage $usage): bool => (float) $usage->scrim_shortage > 0);
+        })->map(fn (SchWip $item): string => (string) ($itemById->get($item->getKey())['wip_code'] ?? '-'))
+            ->values();
+        $statuses = collect($formattedItems)->pluck('status');
+        $firstActivity = $timestamps->first();
+        $lastActivity = $timestamps->last();
+
+        return [
+            'scrim_shortage_count' => $shortageItems->count(),
+            'scrim_shortage_items' => $shortageItems->all(),
+            'alt_scan_count' => $scans->where('is_alt', true)->count(),
+            'not_started_count' => $statuses->filter(fn (string $status): bool => $status === 'Belum mulai')->count(),
+            'completed_count' => $statuses->filter(fn (string $status): bool => $status === 'Selesai')->count(),
+            'running_count' => $statuses->filter(fn (string $status): bool => $status === 'Berjalan')->count(),
+            'first_activity_at' => $firstActivity ? $firstActivity->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') : null,
+            'last_activity_at' => $lastActivity ? $lastActivity->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') : null,
+        ];
+    }
+
+    private function trackingExportRows(array $items): array
+    {
+        return collect($items)->values()->map(fn (array $item, int $index): array => [
+            $index + 1,
+            $item['wip_type'],
+            $item['wip_code'],
+            $item['foam_code'],
+            $item['foam_alt'],
+            $item['type_foam'],
+            $item['qty_foam'],
+            $item['qty_foam_alt'],
+            $item['width'],
+            $item['thickness'],
+            $item['scrim'],
+            $item['scrim_width'],
+            $item['ft'],
+            $item['actual_roll'].' / '.$item['target_roll'],
+            $item['actual_roll_alt'].' / '.$item['roll_alt'],
+            $item['actual_meter'].' / '.$item['target_meter'],
+            $item['status'],
+            $item['wip_rolls_formed'],
+        ])->all();
     }
 
     private function formatMeters(float $quantity): string

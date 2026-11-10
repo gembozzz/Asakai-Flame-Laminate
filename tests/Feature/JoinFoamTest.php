@@ -12,7 +12,10 @@ use App\Models\WarehouseFoam;
 use App\Models\WarehouseScrim;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Maatwebsite\Excel\Facades\Excel;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 class JoinFoamTest extends TestCase
@@ -216,8 +219,13 @@ class JoinFoamTest extends TestCase
 
     protected function tearDown(): void
     {
-        \DB::table('warehouse_wip_movements')->whereNotNull('reverses_movement_id')->delete();
-        \DB::table('warehouse_wip_movements')->delete();
+        Schema::dropIfExists('model_has_permissions');
+        Schema::dropIfExists('model_has_roles');
+        Schema::dropIfExists('role_has_permissions');
+        Schema::dropIfExists('roles');
+        Schema::dropIfExists('permissions');
+        DB::table('warehouse_wip_movements')->whereNotNull('reverses_movement_id')->delete();
+        DB::table('warehouse_wip_movements')->delete();
         Schema::dropIfExists('warehouse_wip_movements');
         Schema::dropIfExists('warehouse_wip_sources');
         Schema::dropIfExists('join_foam_scans');
@@ -261,6 +269,125 @@ class JoinFoamTest extends TestCase
         $this->assertSame('Belum mulai', $response->getData(true)['items'][0]['status']);
     }
 
+    public function test_tracking_schedule_list_returns_only_the_latest_active_revision_per_date_and_shift(): void
+    {
+        $createHeader = function (string $wipId, string $date, string $shift, int $revision): SchWipHeader {
+            $header = new SchWipHeader;
+            $header->forceFill([
+                'wip_id' => $wipId,
+                'schedule_date' => $date,
+                'shift' => $shift,
+                'revisi' => $revision,
+            ])->save();
+
+            return $header;
+        };
+        $olderRevision = $createHeader('wip-261014-pagi-r0', '2026-10-14', 'Pagi', 0);
+        $olderRevision->items()->create(['wip_code' => 'WIP-OLD', 'roll' => 1]);
+        $latestRevision = $createHeader('wip-261014-pagi-r2', '2026-10-14', 'Pagi', 2);
+        $latestRevision->items()->create(['wip_code' => 'WIP-LATEST', 'roll' => 2]);
+        $archivedRevision = $createHeader('wip-261014-pagi-r3', '2026-10-14', 'Pagi', 3);
+        $archivedRevision->forceFill(['archived_at' => now()])->save();
+        $nightShift = $createHeader('wip-261014-malam-r0', '2026-10-14', 'Malam', 0);
+        $nightShift->items()->create(['wip_code' => 'WIP-NIGHT', 'roll' => 1]);
+        $newerDate = $createHeader('wip-261015-pagi-r0', '2026-10-15', 'Pagi', 0);
+        $newerDate->items()->create(['wip_code' => 'WIP-NEWER-DATE', 'roll' => 1]);
+
+        $response = app(JoinFoamController::class)->trackingSchedules();
+
+        $this->assertSame(200, $response->getStatusCode());
+        $schedules = $response->getData(true)['schedules'];
+        $this->assertCount(3, $schedules);
+        $this->assertSame([
+            'wip-261015-pagi-r0',
+            'wip-261014-malam-r0',
+            'wip-261014-pagi-r2',
+        ], array_column($schedules, 'wip_id'));
+        $latestPerShift = collect($schedules)->firstWhere('wip_id', 'wip-261014-pagi-r2');
+        $this->assertSame(2, $latestPerShift['revisi']);
+        $this->assertSame(1, $latestPerShift['wip_count']);
+    }
+
+    public function test_tracking_show_matches_schedule_metrics_and_does_not_change_data(): void
+    {
+        Excel::fake();
+        $item = $this->createWipItem(['roll' => 2, 'actual_roll' => 1, 'meter' => 480, 'actual_meter' => 240]);
+        JoinFoamScan::query()->create([
+            'wip_schedule_item_id' => $item->id,
+            'barcode_raw' => 'K|A|FOAM-01|240|B|C|240|LOT0001',
+            'foam_code_scan' => 'FOAM-01',
+            'aktual' => 240,
+            'lot_produksi' => 'LOT0001',
+            'scanned_by' => $this->operator->id,
+            'scanned_at' => now(),
+        ]);
+        $scanCount = JoinFoamScan::query()->count();
+        $itemCount = SchWip::query()->count();
+
+        $schedule = app(JoinFoamController::class)->schedule(Request::create(
+            '/production/join-foam/schedule',
+            'POST',
+            ['schedule_code' => 'WIP-261014'],
+        ))->getData(true);
+        app(JoinFoamController::class)->trackingSchedules();
+        $tracking = app(JoinFoamController::class)->trackingShow('WIP-261014')->getData(true);
+        app(JoinFoamController::class)->trackingExport('wip-261014');
+
+        $this->assertSame($schedule['items'][0]['actual_roll'], $tracking['items'][0]['actual_roll']);
+        $this->assertSame($schedule['items'][0]['actual_meter'], $tracking['items'][0]['actual_meter']);
+        $this->assertSame($schedule['items'][0]['status'], $tracking['items'][0]['status']);
+        $this->assertSame($schedule['summary']['actual_roll'], $tracking['summary']['actual_roll']);
+        $this->assertSame($scanCount, JoinFoamScan::query()->count());
+        $this->assertSame($itemCount, SchWip::query()->count());
+    }
+
+    public function test_tracking_export_uses_the_selected_schedule(): void
+    {
+        Excel::fake();
+        $selected = SchWipHeader::query()->create(['schedule_date' => '2026-10-14']);
+        $selected->items()->create(['wip_code' => 'WIP-SELECTED', 'roll' => 1]);
+        $other = SchWipHeader::query()->create(['schedule_date' => '2026-10-15']);
+        $other->items()->create(['wip_code' => 'WIP-OTHER', 'roll' => 1]);
+
+        $response = app(JoinFoamController::class)->trackingExport($selected->wip_id);
+
+        $this->assertSame(200, $response->getStatusCode());
+        Excel::assertDownloaded('tracking-join-foam-'.$selected->wip_id.'.xlsx', function ($export): bool {
+            return $export->array()[0][2] === 'WIP-SELECTED';
+        });
+    }
+
+    public function test_tracking_endpoints_require_tracking_permission(): void
+    {
+        $this->createPermissionTables();
+        $this->actingAs($this->operator)
+            ->get(route('join-foam.track.schedules'))
+            ->assertForbidden();
+    }
+
+    public function test_tracking_only_user_sees_tracking_without_scan_card(): void
+    {
+        $this->createPermissionTables();
+        $this->operator->givePermissionTo(Permission::query()->create([
+            'name' => 'join-foam.track',
+            'guard_name' => 'web',
+        ]));
+
+        $this->actingAs($this->operator)
+            ->get(route('join-foam'))
+            ->assertOk()
+            ->assertSee('id="join-foam-tracking"', false)
+            ->assertSee('role="combobox"', false)
+            ->assertSee('Ada revisi lebih baru')
+            ->assertDontSee('Dari Tanggal')
+            ->assertDontSee('Sampai Tanggal')
+            ->assertDontSee('id="join-foam-tracking-load"', false)
+            ->assertDontSee('id="schedule-scan-section"', false)
+            ->assertDontSee('id="schedule-scan-form"', false);
+
+        $this->post(route('join-foam.scan'))->assertForbidden();
+    }
+
     public function test_archived_schedule_is_not_available_in_join_foam(): void
     {
         $header = SchWipHeader::query()->create([
@@ -283,7 +410,7 @@ class JoinFoamTest extends TestCase
     public function test_scan_saves_barcode_actual_lot_and_summary_using_master_foam_fallback(): void
     {
         $item = $this->createWipItem(['foam_code' => null, 'roll' => 2]);
-        \DB::table('item_masters')->insert([
+        DB::table('item_masters')->insert([
             'id_barang' => 'ITEM-1',
             'wip_code' => ' wip-01 ',
             'foam_code' => 'GRULGHGR24014503.1',
@@ -296,7 +423,7 @@ class JoinFoamTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
         $this->assertStringContainsString('240 m tercatat.', $response->getData(true)['message']);
         $this->assertStringContainsString('Scrim code belum diisi pada WIP ini', $response->getData(true)['message']);
-        $this->assertSame(0, \DB::table('warehouse_scrim_movements')->count());
+        $this->assertSame(0, DB::table('warehouse_scrim_movements')->count());
         $this->assertDatabaseHas('join_foam_scans', [
             'wip_schedule_item_id' => $item->id,
             'barcode_raw' => 'K|GR60923566|grulghgr24014503.1|240|GFGTK|240000X1450X3.1|240|0809261026',
@@ -512,7 +639,7 @@ class JoinFoamTest extends TestCase
             'foam_alt' => 'FOAM-SNAPSHOT',
             'roll' => 2,
         ]);
-        \DB::table('item_masters')->insert([
+        DB::table('item_masters')->insert([
             'id_barang' => 'ITEM-ALT',
             'wip_code' => 'WIP-01',
             'foam_code' => 'FOAM-MAIN',
@@ -691,7 +818,7 @@ class JoinFoamTest extends TestCase
         $this->assertCount(2, $rolls);
 
         foreach ($rolls as $roll) {
-            $altFlags = \DB::table('warehouse_wip_sources')
+            $altFlags = DB::table('warehouse_wip_sources')
                 ->join('join_foam_scans', 'join_foam_scans.id', '=', 'warehouse_wip_sources.join_foam_scan_id')
                 ->where('warehouse_wip_sources.warehouse_wip_id', $roll->id)
                 ->distinct()
@@ -769,7 +896,7 @@ class JoinFoamTest extends TestCase
 
         $roll = \App\Models\WarehouseWip::query()->where('sch_wip_id', $item->id)->sole();
         $this->assertSame(2, $roll->sources()->count());
-        $altFlags = \DB::table('warehouse_wip_sources')
+        $altFlags = DB::table('warehouse_wip_sources')
             ->join('join_foam_scans', 'join_foam_scans.id', '=', 'warehouse_wip_sources.join_foam_scan_id')
             ->where('warehouse_wip_sources.warehouse_wip_id', $roll->id)
             ->distinct()
@@ -809,7 +936,7 @@ class JoinFoamTest extends TestCase
         $wip->setRemainingQuantity(100);
         $wip->save();
         $deletedScan = JoinFoamScan::query()->where('barcode_raw', 'K|A|FOAM-01|240|B|C|100|LOT0001')->firstOrFail();
-        $foamQuantityBefore = \DB::table('warehouse_foams')->where('id', $deletedScan->warehouse_foam_id)->value('qty_remaining');
+        $foamQuantityBefore = DB::table('warehouse_foams')->where('id', $deletedScan->warehouse_foam_id)->value('qty_remaining');
         $movementCountBefore = $wip->movements()->count();
         $request = Request::create('/production/join-foam/scan/'.$deletedScan->id, 'DELETE');
         $request->setUserResolver(fn (): User => $this->operator);
@@ -821,7 +948,7 @@ class JoinFoamTest extends TestCase
         $this->assertDatabaseHas('join_foam_scans', ['id' => $deletedScan->id]);
         $this->assertSame(100.0, (float) $wip->fresh()->qty_remaining);
         $this->assertSame($movementCountBefore, $wip->movements()->count());
-        $this->assertSame($foamQuantityBefore, \DB::table('warehouse_foams')->where('id', $deletedScan->warehouse_foam_id)->value('qty_remaining'));
+        $this->assertSame($foamQuantityBefore, DB::table('warehouse_foams')->where('id', $deletedScan->warehouse_foam_id)->value('qty_remaining'));
     }
 
     public function test_wip_backfill_dry_run_is_safe_and_real_run_is_idempotent(): void
@@ -857,10 +984,10 @@ class JoinFoamTest extends TestCase
             ->assertExitCode(0);
         $this->assertDatabaseCount('warehouse_wips', 2);
 
-        $movementCount = \DB::table('warehouse_wip_movements')->count();
+        $movementCount = DB::table('warehouse_wip_movements')->count();
         $this->artisan('warehouse:build-wip-from-join-foam')->assertExitCode(0);
         $this->assertDatabaseCount('warehouse_wips', 2);
-        $this->assertSame($movementCount, \DB::table('warehouse_wip_movements')->count());
+        $this->assertSame($movementCount, DB::table('warehouse_wip_movements')->count());
     }
 
     public function test_scan_automatically_assigns_first_matching_wip_with_capacity(): void
@@ -919,7 +1046,7 @@ class JoinFoamTest extends TestCase
             'foam_code' => null,
             'roll' => 1,
         ]);
-        \DB::table('item_masters')->insert([
+        DB::table('item_masters')->insert([
             'id_barang' => 'TRIAL-MASTER',
             'wip_code' => 'TRIAL',
             'foam_code' => 'FOAM-TRIAL',
@@ -1011,7 +1138,7 @@ class JoinFoamTest extends TestCase
             'qty_remaining' => 40,
             'status' => 'in_stock',
         ]);
-        $this->assertSame(1, \DB::table('warehouse_foam_movements')->where('type', 'out')->count());
+        $this->assertSame(1, DB::table('warehouse_foam_movements')->where('type', 'out')->count());
         $this->assertDatabaseHas('join_foam_trial_usages', [
             'wip_schedule_item_id' => $item->id,
             'warehouse_foam_id' => null,
@@ -1069,8 +1196,8 @@ class JoinFoamTest extends TestCase
         $this->assertSame(200, $deleteResponse->getStatusCode());
         $this->assertDatabaseHas('warehouse_scrims', ['id' => $firstRoll->id, 'qty_remaining' => 27, 'status' => 'in_stock']);
         $this->assertDatabaseHas('warehouse_scrims', ['id' => $secondRoll->id, 'qty_remaining' => 498, 'status' => 'in_stock']);
-        $this->assertSame(2, \DB::table('warehouse_scrim_movements')->where('type', 'out')->count());
-        $this->assertSame(2, \DB::table('warehouse_scrim_movements')->where('type', 'reverse')->count());
+        $this->assertSame(2, DB::table('warehouse_scrim_movements')->where('type', 'out')->count());
+        $this->assertSame(2, DB::table('warehouse_scrim_movements')->where('type', 'reverse')->count());
     }
 
     public function test_scrim_shortage_is_recorded_when_stock_requirement_is_disabled(): void
@@ -1103,7 +1230,7 @@ class JoinFoamTest extends TestCase
         $this->assertDatabaseMissing('join_foam_scans', ['wip_schedule_item_id' => $item->id]);
         $this->assertDatabaseHas('warehouse_foams', ['qty_remaining' => 240, 'status' => 'in_stock']);
         $this->assertDatabaseHas('warehouse_scrims', ['id' => $scrimRoll->id, 'qty_remaining' => 20]);
-        $this->assertSame(0, \DB::table('warehouse_foam_movements')->where('type', 'out')->count());
+        $this->assertSame(0, DB::table('warehouse_foam_movements')->where('type', 'out')->count());
     }
 
     public function test_trial_scrim_roll_is_optional_and_cancel_restores_the_selected_roll(): void
@@ -1139,8 +1266,8 @@ class JoinFoamTest extends TestCase
 
         $this->assertSame(200, $cancelResponse->getStatusCode());
         $this->assertDatabaseHas('warehouse_scrims', ['id' => $selectedRoll->id, 'qty_remaining' => 70]);
-        $this->assertSame(1, \DB::table('warehouse_scrim_movements')->where('type', 'reverse')->count());
-        $this->assertSame(1, \DB::table('warehouse_scrim_movements')->where('type', 'out')->count());
+        $this->assertSame(1, DB::table('warehouse_scrim_movements')->where('type', 'reverse')->count());
+        $this->assertSame(1, DB::table('warehouse_scrim_movements')->where('type', 'out')->count());
     }
 
     public function test_scrim_reconcile_dry_run_is_safe_and_persisted_run_is_idempotent(): void
@@ -1188,9 +1315,9 @@ class JoinFoamTest extends TestCase
             'scrim_shortage' => 0,
         ]);
         $this->assertDatabaseHas('warehouse_scrims', ['id' => $roll->id, 'qty_remaining' => 20]);
-        $movementCount = \DB::table('warehouse_scrim_movements')->count();
+        $movementCount = DB::table('warehouse_scrim_movements')->count();
         $this->artisan('warehouse:reconcile-scrim-join-foam')->assertExitCode(0);
-        $this->assertSame($movementCount, \DB::table('warehouse_scrim_movements')->count());
+        $this->assertSame($movementCount, DB::table('warehouse_scrim_movements')->count());
     }
 
     public function test_reconcile_command_is_dry_run_safe_and_idempotent(): void
@@ -1224,9 +1351,9 @@ class JoinFoamTest extends TestCase
             'qty_remaining' => 20,
         ]);
 
-        $movementCount = \DB::table('warehouse_foam_movements')->count();
+        $movementCount = DB::table('warehouse_foam_movements')->count();
         $this->artisan('warehouse:reconcile-join-foam')->assertExitCode(0);
-        $this->assertSame($movementCount, \DB::table('warehouse_foam_movements')->count());
+        $this->assertSame($movementCount, DB::table('warehouse_foam_movements')->count());
     }
 
     private function createWipItem(array $attributes = []): SchWip
@@ -1244,6 +1371,43 @@ class JoinFoamTest extends TestCase
             'roll' => 2,
             'meter' => 480,
         ], $attributes));
+    }
+
+    private function createPermissionTables(): void
+    {
+        Schema::create('permissions', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('guard_name');
+            $table->timestamps();
+            $table->unique(['name', 'guard_name']);
+        });
+        Schema::create('roles', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('guard_name');
+            $table->timestamps();
+            $table->unique(['name', 'guard_name']);
+        });
+        Schema::create('model_has_permissions', function (Blueprint $table): void {
+            $table->unsignedBigInteger('permission_id');
+            $table->string('model_type');
+            $table->unsignedBigInteger('model_id');
+            $table->index(['model_id', 'model_type']);
+            $table->primary(['permission_id', 'model_id', 'model_type']);
+        });
+        Schema::create('model_has_roles', function (Blueprint $table): void {
+            $table->unsignedBigInteger('role_id');
+            $table->string('model_type');
+            $table->unsignedBigInteger('model_id');
+            $table->index(['model_id', 'model_type']);
+            $table->primary(['role_id', 'model_id', 'model_type']);
+        });
+        Schema::create('role_has_permissions', function (Blueprint $table): void {
+            $table->unsignedBigInteger('permission_id');
+            $table->unsignedBigInteger('role_id');
+            $table->primary(['permission_id', 'role_id']);
+        });
     }
 
     private function createScrimRoll(
@@ -1294,7 +1458,7 @@ class JoinFoamTest extends TestCase
             return;
         }
 
-        if (\DB::table('foam_receiving')->where('barcode_raw', $barcode)->exists()) {
+        if (DB::table('foam_receiving')->where('barcode_raw', $barcode)->exists()) {
             return;
         }
 
@@ -1314,7 +1478,7 @@ class JoinFoamTest extends TestCase
         float $quantity,
         ?string $barcode = null,
     ): WarehouseFoam {
-        $receivingId = \DB::table('foam_receiving')->insertGetId([
+        $receivingId = DB::table('foam_receiving')->insertGetId([
             'barcode_raw' => $barcode ?? 'TEST|'.$foamCode.'|'.uniqid('', true),
         ]);
 

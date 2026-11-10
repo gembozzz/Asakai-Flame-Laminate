@@ -4,6 +4,54 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { calculateSchProdSchedule, getVisibleSchProdPauses } from '../../resources/js/sch-prod-schedule.js';
 
+test('WIP schedule revision hydration keeps the saved meter until schedule values change', () => {
+    const form = readFileSync('resources/views/sch-wip/form.blade.php', 'utf8');
+    const meterUpdater = form.match(/function updateRegularMeter\(tr, preserveMeter = false\) \{[\s\S]*?\n    \}/)?.[0];
+    assert.ok(meterUpdater, 'WIP form should define a meter updater with a hydration-preservation option');
+    assert.match(form, /Object\.prototype\.hasOwnProperty\.call\(values, 'meter'\)/);
+    assert.match(form, /applyRowType\(addedRow, hasSavedMeter\)/);
+    assert.match(
+        form,
+        /else if \(!values\.id && values\.wip_code[\s\S]*?fillRow\(addedRow\)/,
+        'Existing revision rows must not be reloaded from Item Master during form hydration',
+    );
+
+    const updateRegularMeter = new Function(`return (${meterUpdater})`)();
+    const fields = {
+        '.in-roll': { value: '10' },
+        '.in-meter': { value: '400', classList: { toggle() {} } },
+        '.in-type': { value: 'REGULAR' },
+        '.f-qty_foam': { value: '240', classList: { toggle() {} } },
+    };
+    const row = { querySelector: (selector) => fields[selector] };
+
+    updateRegularMeter(row, true);
+    assert.equal(fields['.in-meter'].value, '400');
+
+    updateRegularMeter(row);
+    assert.equal(fields['.in-meter'].value, '2400');
+});
+
+test('production schedule row removal falls back to native confirmation when SweetAlert is unavailable', async () => {
+    const form = readFileSync('resources/views/sch-prod/form.blade.php', 'utf8');
+    const confirmationFunction = form.match(/async function confirmRowRemoval\(\) \{[\s\S]*?\n    \}/)?.[0];
+    assert.ok(confirmationFunction, 'Production form should define row-removal confirmation');
+
+    const messages = [];
+    const confirmRowRemoval = new Function(
+        'window',
+        `${confirmationFunction}; return confirmRowRemoval;`,
+    )({
+        confirm: (message) => {
+            messages.push(message);
+            return true;
+        },
+    });
+
+    assert.equal(await confirmRowRemoval(), true);
+    assert.deepEqual(messages, ['Hapus baris schedule ini? Data pada baris akan dihapus.']);
+});
+
 test('schedule preview matches the shared PHP fixture', () => {
     const fixture = JSON.parse(readFileSync('tests/fixtures/sch-prod-schedule.json', 'utf8'));
     const configuration = JSON.parse(execFileSync('php', [

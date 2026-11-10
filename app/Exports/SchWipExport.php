@@ -85,10 +85,6 @@ class SchWipExport implements FromView, ShouldAutoSize, WithDrawings, WithEvents
                 $sheet->getStyle("S7:S{$lastRow}")
                     ->getNumberFormat()
                     ->setFormatCode(ScheduleNumberFormatter::excelFormatCode());
-                $sheet->getStyle("V7:W{$lastRow}")
-                    ->getNumberFormat()
-                    ->setFormatCode(ScheduleNumberFormatter::excelFormatCode(signed: true));
-
                 $sheet->getStyle('A6:W6')->applyFromArray([
                     'font' => ['bold' => true],
                     'fill' => [

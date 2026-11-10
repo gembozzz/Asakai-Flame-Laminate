@@ -18,33 +18,45 @@
 </div>
 
 <div class="space-y-5">
-    <section class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] sm:p-6">
-        <x-date-filter :action="route('sch-wip.index', request()->only('contains_trial', 'show_archived'))" />
-    </section>
-
-    <form method="GET" action="{{ route('sch-wip.index') }}" class="flex flex-wrap items-center gap-3">
-        @if (request('start_date'))
-        <input type="hidden" name="start_date" value="{{ request('start_date') }}">
-        @endif
-        @if (request('end_date'))
-        <input type="hidden" name="end_date" value="{{ request('end_date') }}">
-        @endif
-        <div class="flex items-center gap-3">
-            <label for="trial-filter" class="text-sm font-medium text-gray-700 dark:text-gray-300">Tipe WIP</label>
-            <select id="trial-filter" name="contains_trial" onchange="this.form.submit()" style="width: 12rem"
-                class="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+    <form method="GET" action="{{ route('sch-wip.index') }}"
+        class="grid gap-3 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] sm:grid-cols-2 lg:grid-cols-5">
+        <div>
+            <label for="start_date" class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Dari
+                tanggal</label>
+            <input id="start_date" type="text" name="start_date" value="{{ request('start_date') }}" autocomplete="off"
+                placeholder="YYYY-MM-DD" data-date-filter="start_date"
+                class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </div>
+        <div>
+            <label for="end_date" class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Sampai
+                tanggal</label>
+            <input id="end_date" type="text" name="end_date" value="{{ request('end_date') }}" autocomplete="off"
+                placeholder="YYYY-MM-DD" data-date-filter="end_date"
+                class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </div>
+        <div>
+            <label for="trial-filter" class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Tipe
+                WIP</label>
+            <select id="trial-filter" name="contains_trial"
+                class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
                 <option value="">Semua Jadwal</option>
                 <option value="1" @selected(request('contains_trial')==='1' )>Mengandung TRIAL</option>
             </select>
         </div>
-        <div class="flex items-center gap-3">
-            <label for="schedule-status-filter" class="text-sm font-medium text-gray-700 dark:text-gray-300">Status
-                Jadwal</label>
-            <select id="schedule-status-filter" name="show_archived" onchange="this.form.submit()" style="width: 12rem"
-                class="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                <option value="0" @selected(!request()->boolean('show_archived'))>Jadwal aktif</option>
+        <div>
+            <label for="schedule-status-filter"
+                class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Status jadwal</label>
+            <select id="schedule-status-filter" name="show_archived"
+                class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+                <option value="0" @selected(! request()->boolean('show_archived'))>Jadwal aktif</option>
                 <option value="1" @selected(request()->boolean('show_archived'))>Arsip</option>
             </select>
+        </div>
+        <div class="flex items-end gap-2">
+            <button type="submit"
+                class="h-10 rounded-lg bg-brand-500 px-4 text-sm font-medium text-white hover:bg-brand-600">Cari</button>
+            <a href="{{ route('sch-wip.index') }}"
+                class="inline-flex h-10 items-center rounded-lg border border-gray-300 px-4 text-sm text-gray-700 dark:border-gray-700 dark:text-gray-300">Reset</a>
         </div>
     </form>
 
@@ -131,6 +143,26 @@
                         Pulihkan
                     </button>
                 </form>
+                @if ($header->can_permanently_delete)
+                <form method="POST" action="{{ route('sch-wip.schedule.permanent-delete', $header) }}"
+                    data-confirm-icon="warning" data-confirm-title="Hapus jadwal WIP permanen?"
+                    data-confirm-text="Semua revisi dan data jadwal WIP ini akan dihapus permanen. Tindakan ini tidak dapat dibatalkan."
+                    data-confirm-button-text="Ya, hapus permanen" data-confirm-color="#dc2626">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" aria-label="Hapus permanen jadwal WIP {{ $header->wip_id }}"
+                        class="inline-flex items-center gap-2 rounded-lg bg-error-500 px-4 py-2 text-sm font-medium text-white shadow-theme-xs transition hover:bg-error-600">
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6" />
+                        </svg>
+                        Hapus Permanen
+                    </button>
+                </form>
+                @else
+                <span class="text-xs text-gray-500 dark:text-gray-400">Masih ada stok WIP aktif di warehouse, tidak
+                    dapat dihapus</span>
+                @endif
                 @else
                 <form method="POST" action="{{ route('sch-wip.schedule.archive', $header) }}"
                     data-confirm-icon="question" data-confirm-title="Arsipkan jadwal ini?"
@@ -212,10 +244,12 @@
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aktual (m)</p>
                                 </th>
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
-                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Stok Foam (m)</p>
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Stok Foam (m)
+                                    </p>
                                 </th>
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
-                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Stok Scrim (m)</p>
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Stok Scrim (m)
+                                    </p>
                                 </th>
                             </tr>
                         </thead>
@@ -228,12 +262,18 @@
                                 $actualMeterDisplay = \App\Support\ScheduleNumberFormatter::format($actualMeter);
                                 $targetMeterDisplay = rtrim(rtrim(number_format($targetMeter, 2, ',', '.'), '0'), ',');
                                 $hasFoamCode = trim((string) $item->foam_code) !== ''
-                                    || trim((string) $item->foam_alt) !== '';
-                                $foamBalance = $hasFoamCode
-                                    ? ($stockIndicators[$item->id]['balance'] ?? null)
-                                    : null;
+                                || trim((string) $item->foam_alt) !== '';
+                                $foamIsShort = $stockIndicators[$item->id]['is_short'] ?? false;
+                                $foamStockDisplay = $hasFoamCode
+                                ? ($stockIndicators[$item->id]['display'] ?? null)
+                                : null;
+                                $foamStockOrder = $hasFoamCode
+                                ? ($stockIndicators[$item->id]['display_order'] ?? null)
+                                : null;
                                 $scrimStock = $stockIndicators[$item->id]['scrim_stock'] ?? [];
-                                $scrimBalance = $scrimStock['balance'] ?? null;
+                                $scrimIsShort = ($scrimStock['shortage'] ?? 0) > 0;
+                                $scrimStockDisplay = $scrimStock['display'] ?? null;
+                                $scrimStockOrder = $scrimStock['display_order'] ?? null;
                                 @endphp
                                 <td class="px-5 py-3 sm:px-6 rtl:text-right">
                                     <p class="text-theme-sm text-gray-500 dark:text-gray-400">{{ $loop->iteration }}</p>
@@ -307,25 +347,26 @@
                                 </td>
                                 <td class="px-5 py-3 sm:px-6" data-order="{{ $actualMeter }}"
                                     data-search="{{ $actualMeterDisplay }}">
-                                    <span title="Aktual {{ $actualMeterDisplay }} dari target {{ $targetMeterDisplay }} m"
-                                    class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium {{ $actualMeter > 0 ? ($actualMeter >= $targetMeter && $targetMeter > 0 ? 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400' : 'bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400') : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' }}">
+                                    <span
+                                        title="Aktual {{ $actualMeterDisplay }} dari target {{ $targetMeterDisplay }} m"
+                                        class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium {{ $actualMeter > 0 ? ($actualMeter >= $targetMeter && $targetMeter > 0 ? 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400' : 'bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400') : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' }}">
                                         {{ $actualMeterDisplay }}
                                     </span>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6"
-                                    data-order="{{ $foamBalance === null ? '' : $foamBalance }}"
-                                    data-search="{{ \App\Support\ScheduleNumberFormatter::format($foamBalance, true) }}">
+                                    data-order="{{ $foamStockOrder === null ? '' : $foamStockOrder }}"
+                                    data-search="{{ $foamStockDisplay ?? '-' }}">
                                     <span title="{{ $stockIndicators[$item->id]['title'] ?? '' }}"
-                                        class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium {{ $foamBalance === null ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' : ($foamBalance < 0 ? 'bg-error-50 text-error-700 dark:bg-error-500/10 dark:text-error-400' : 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400') }}">
-                                        {{ \App\Support\ScheduleNumberFormatter::format($foamBalance, true) }}
+                                        class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium {{ $foamIsShort ? 'bg-error-50 text-error-700 dark:bg-error-500/10 dark:text-error-400' : ($foamStockDisplay === null ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' : 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400') }}">
+                                        {{ $foamStockDisplay ?? '-' }}
                                     </span>
                                 </td>
                                 <td class="px-5 py-3 sm:px-6"
-                                    data-order="{{ $scrimBalance === null ? '' : $scrimBalance }}"
-                                    data-search="{{ \App\Support\ScheduleNumberFormatter::format($scrimBalance, true) }}">
+                                    data-order="{{ $scrimStockOrder === null ? '' : $scrimStockOrder }}"
+                                    data-search="{{ $scrimStockDisplay ?? '-' }}">
                                     <span title="{{ $scrimStock['title'] ?? '' }}"
-                                        class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium {{ $scrimBalance === null ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' : ($scrimBalance < 0 ? 'bg-error-50 text-error-700 dark:bg-error-500/10 dark:text-error-400' : 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400') }}">
-                                        {{ \App\Support\ScheduleNumberFormatter::format($scrimBalance, true) }}
+                                        class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium {{ $scrimIsShort ? 'bg-error-50 text-error-700 dark:bg-error-500/10 dark:text-error-400' : ($scrimStockDisplay === null ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' : 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400') }}">
+                                        {{ $scrimStockDisplay ?? '-' }}
                                     </span>
                                 </td>
                             </tr>
@@ -362,17 +403,33 @@
         }
 
         if (!stockWarning) return;
-        const list = document.createElement('ul');
-        list.className = 'mt-3 space-y-1 text-left';
-        stockWarning.items.forEach((item) => {
-            const entry = document.createElement('li');
-            entry.textContent = `${item.foam_code} (${item.wip_code || 'WIP'}) — ${item.label}`;
-            list.appendChild(entry);
+        const content = document.createElement('div');
+        content.className = 'mt-3 space-y-3 text-left';
+        [
+            { title: 'Foam', items: stockWarning.foam || [], code: 'foam_code' },
+            { title: 'Scrim', items: stockWarning.scrim || [], code: 'scrim_code' },
+        ].forEach((section) => {
+            if (!section.items.length) return;
+            const heading = document.createElement('h3');
+            heading.className = 'font-semibold';
+            heading.textContent = section.title;
+            content.appendChild(heading);
+
+            const list = document.createElement('ul');
+            list.className = 'space-y-1';
+            section.items.forEach((item) => {
+                const entry = document.createElement('li');
+                const code = item[section.code] || '-';
+                const wipCode = item.wip_code || '-';
+                entry.textContent = `${code} (${wipCode}) — ${item.label || '-'}`;
+                list.appendChild(entry);
+            });
+            content.appendChild(list);
         });
         await window.Swal.fire({
             icon: 'warning',
-            title: 'Jadwal tersimpan, stok foam kurang',
-            html: list,
+            title: 'Jadwal tersimpan. Perubahan ini menyebabkan kekurangan stok',
+            html: content,
             confirmButtonText: 'Mengerti',
         });
     });

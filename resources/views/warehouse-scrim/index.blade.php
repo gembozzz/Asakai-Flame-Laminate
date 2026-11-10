@@ -48,51 +48,6 @@
         </div>
     </section>
 
-    <section class="mb-4 overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
-        <form id="warehouse-scrim-filter" class="warehouse-scrim-filter-form">
-            <div class="warehouse-scrim-filter-header">
-                <div>
-                    <h3 class="text-base font-semibold text-gray-800 dark:text-white/90">Filter Warehouse Scrim</h3>
-                    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Saring berdasarkan tanggal masuk, status, kode, atau roll.</p>
-                </div>
-                <div class="warehouse-scrim-filter-actions">
-                    <button type="submit" class="inline-flex h-10 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">Cari</button>
-                    <button id="warehouse-scrim-reset" type="button" class="inline-flex h-10 items-center justify-center rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">Reset</button>
-                </div>
-            </div>
-            <div class="warehouse-scrim-filter-fields p-4 sm:p-6">
-                <div>
-                    <label for="warehouse-scrim-start-date" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Dari Tanggal</label>
-                    <input id="warehouse-scrim-start-date" name="start_date" type="text" value="{{ request('start_date') }}" autocomplete="off" placeholder="YYYY-MM-DD" data-date-filter="start_date" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                </div>
-                <div>
-                    <label for="warehouse-scrim-end-date" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Sampai Tanggal</label>
-                    <input id="warehouse-scrim-end-date" name="end_date" type="text" value="{{ request('end_date') }}" autocomplete="off" placeholder="YYYY-MM-DD" data-date-filter="end_date" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                </div>
-                <div>
-                    <label for="warehouse-scrim-status" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Status</label>
-                    <select id="warehouse-scrim-status" name="status" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                        <option value="">Semua</option>
-                        <option value="in_stock" @selected(request('status') === 'in_stock')>Tersedia</option>
-                        <option value="issued" @selected(request('status') === 'issued')>Habis</option>
-                    </select>
-                </div>
-                <div>
-                    <label for="warehouse-scrim-code" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Scrim Code</label>
-                    <input id="warehouse-scrim-code" name="scrim_code" type="text" value="{{ request('scrim_code') }}" maxlength="255" placeholder="Scrim Code" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                </div>
-                <div>
-                    <label for="warehouse-scrim-lot-production" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Roll Production</label>
-                    <input id="warehouse-scrim-lot-production" name="lot_production" type="text" value="{{ request('lot_production') }}" maxlength="255" placeholder="Roll Production" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                </div>
-                <div>
-                    <label for="warehouse-scrim-roll-no" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">No. Roll</label>
-                    <input id="warehouse-scrim-roll-no" name="roll_no" type="text" value="{{ request('roll_no') }}" maxlength="50" placeholder="No. Roll" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                </div>
-            </div>
-        </form>
-    </section>
-
     <section class="warehouse-scrim-table-card min-w-0 max-w-full overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
         <div class="flex flex-col gap-3 border-b border-gray-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:border-gray-800">
             <div>

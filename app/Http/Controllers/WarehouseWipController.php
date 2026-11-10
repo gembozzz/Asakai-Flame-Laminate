@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\WarehouseWipExport;
 use App\Models\JoinFoamScan;
 use App\Models\SchWip;
+use App\Models\WarehouseScrimMovement;
 use App\Models\WarehouseWip;
 use App\Models\WarehouseWipMovement;
 use App\Support\PdfReport;
@@ -100,6 +101,127 @@ class WarehouseWipController extends Controller
                 'lot_production' => $wip->lot_production,
             ],
             'movements' => $movements,
+        ]);
+    }
+
+    public function materials(int $id): JsonResponse
+    {
+        $wip = WarehouseWip::query()
+            ->with('scheduleItem')
+            ->findOrFail($id);
+        $sourceIds = $wip->sources()
+            ->pluck('join_foam_scan_id')
+            ->filter()
+            ->unique()
+            ->values();
+        $scans = $sourceIds->isEmpty()
+            ? collect()
+            : JoinFoamScan::query()
+                ->with('warehouseFoam:id,lot_looper,lot_foaming')
+                ->whereIn('id', $sourceIds)
+                ->orderBy('scanned_at')
+                ->orderBy('id')
+                ->get();
+        $scanMap = $scans->keyBy(fn (JoinFoamScan $scan): int => (int) $scan->getKey());
+        $scanPayload = $scans->map(fn (JoinFoamScan $scan): array => [
+            'id' => $scan->getKey(),
+            'foam_code_scan' => $scan->foam_code_scan,
+            'is_alt' => (bool) $scan->is_alt,
+            'lot_looper' => $scan->lot_looper ?: $scan->warehouseFoam?->lot_looper,
+            'lot_foaming' => $scan->warehouseFoam?->lot_foaming ?: $scan->lot_produksi,
+            'aktual' => (float) $scan->aktual,
+            'scanned_at' => $scan->scanned_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') ?? '-',
+            'warehouse_foam_id' => $scan->warehouse_foam_id,
+            'scrim_shortage' => (float) $scan->scrim_shortage,
+        ])->values();
+
+        $scrimMovements = $sourceIds->isEmpty()
+            ? collect()
+            : WarehouseScrimMovement::query()
+                ->with('warehouseScrim:id,scrim_code,lot_production,roll_no')
+                ->where('reference_type', (new JoinFoamScan)->getMorphClass())
+                ->whereIn('reference_id', $sourceIds)
+                ->whereIn('type', [WarehouseScrimMovement::TYPE_OUT, WarehouseScrimMovement::TYPE_REVERSE])
+                ->orderBy('id')
+                ->get();
+        $outMovements = $scrimMovements->where('type', WarehouseScrimMovement::TYPE_OUT);
+        $scrimRolls = $outMovements
+            ->groupBy('warehouse_scrim_id')
+            ->map(function ($rollMovements, $rollId) use ($scrimMovements, $scanMap): array {
+                $reverseMovements = $scrimMovements
+                    ->where('warehouse_scrim_id', $rollId)
+                    ->where('type', WarehouseScrimMovement::TYPE_REVERSE);
+                $roll = $rollMovements->first()->warehouseScrim;
+                $sourceScans = $rollMovements
+                    ->pluck('reference_id')
+                    ->unique()
+                    ->map(fn ($scanId): ?JoinFoamScan => $scanMap->get((int) $scanId))
+                    ->filter()
+                    ->map(fn (JoinFoamScan $scan): array => [
+                        'foam_code_scan' => $scan->foam_code_scan,
+                        'scanned_at' => $scan->scanned_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') ?? '-',
+                    ])
+                    ->values();
+
+                return [
+                    'scrim_code' => $roll?->scrim_code,
+                    'lot_production' => $roll?->lot_production,
+                    'roll_no' => $roll?->roll_no,
+                    'meters_used' => round(
+                        (float) $rollMovements->sum(fn (WarehouseScrimMovement $movement): float => (float) $movement->qty)
+                        - (float) $reverseMovements->sum(fn (WarehouseScrimMovement $movement): float => (float) $movement->qty),
+                        2,
+                    ),
+                    'source_scans' => $sourceScans,
+                ];
+            })
+            ->values();
+        $movementScanIds = $outMovements->pluck('reference_id')->map(fn ($id): int => (int) $id)->unique();
+        $warnings = $scans->flatMap(function (JoinFoamScan $scan) use ($movementScanIds): array {
+            $scanWarnings = [];
+            if ((float) $scan->scrim_shortage > 0) {
+                $scanWarnings[] = [
+                    'type' => 'shortage',
+                    'foam_code_scan' => $scan->foam_code_scan,
+                    'scanned_at' => $scan->scanned_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') ?? '-',
+                    'meters' => (float) $scan->scrim_shortage,
+                ];
+            }
+            if (! $movementScanIds->contains((int) $scan->getKey())) {
+                $scanWarnings[] = [
+                    'type' => 'missing_movement',
+                    'foam_code_scan' => $scan->foam_code_scan,
+                    'scanned_at' => $scan->scanned_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') ?? '-',
+                    'meters' => null,
+                ];
+            }
+
+            return $scanWarnings;
+        })->values();
+        $foamMeters = (float) $scans->sum(fn (JoinFoamScan $scan): float => (float) $scan->aktual);
+        $scrimMeters = (float) $scrimRolls->sum('meters_used');
+
+        return response()->json([
+            'wip' => [
+                'wip_code' => $wip->wip_code,
+                'roll_no' => $wip->roll_no,
+                'qty' => (float) $wip->qty,
+                'lot_production' => $wip->lot_production,
+                'schedule' => $wip->scheduleItem?->schwip_id ?? $wip->schwip_id,
+            ],
+            'foam' => $scanPayload,
+            'scrim' => $scrimRolls,
+            'totals' => [
+                'foam_rolls' => $scans->pluck('warehouse_foam_id')->filter()->unique()->count(),
+                'foam_meters' => round($foamMeters, 3),
+                'scrim_rolls' => $scrimRolls->count(),
+                'scrim_meters' => round($scrimMeters, 2),
+                'difference' => round($foamMeters - $scrimMeters, 2),
+            ],
+            'warnings' => $warnings,
+            'message' => $scans->isEmpty()
+                ? 'Data sumber scan tidak tersedia untuk roll WIP ini.'
+                : null,
         ]);
     }
 

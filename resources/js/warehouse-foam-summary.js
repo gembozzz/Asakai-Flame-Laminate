@@ -6,19 +6,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-foam-summary-app');
     if (!app) return;
 
-    const csrfToken = document.getElementById('warehouse-foam-summary-csrf').value;
-    const filterForm = document.getElementById('warehouse-foam-summary-filter');
-    const startDateInput = document.getElementById('warehouse-foam-summary-start-date');
-    const endDateInput = document.getElementById('warehouse-foam-summary-end-date');
-    const typeInput = document.getElementById('warehouse-foam-summary-type');
-    const showZeroInput = document.getElementById('warehouse-foam-summary-show-zero');
-    const resetButton = document.getElementById('warehouse-foam-summary-reset');
     const notice = document.getElementById('warehouse-foam-summary-notice');
     const table = document.getElementById('warehouse-foam-summary-table');
     const typeTotal = document.getElementById('warehouse-foam-summary-types');
     const rollTotal = document.getElementById('warehouse-foam-summary-rolls');
     const qtyTotal = document.getElementById('warehouse-foam-summary-qty');
-    const exportLink = document.getElementById('warehouse-foam-summary-export');
     const detailModal = document.getElementById('warehouse-foam-summary-detail-modal');
     const detailModalSubtitle = document.getElementById('warehouse-foam-summary-detail-subtitle');
     const detailModalContent = document.getElementById('warehouse-foam-summary-detail-content');
@@ -148,15 +140,6 @@ document.addEventListener('DOMContentLoaded', () => {
         return Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 3 });
     }
 
-    function currentFilters() {
-        return {
-            start_date: startDateInput.value,
-            end_date: endDateInput.value,
-            type_foam: typeInput.value,
-            show_zero: showZeroInput.checked ? '1' : '',
-        };
-    }
-
     function queryString(filters) {
         const query = new URLSearchParams();
         Object.entries(filters).forEach(([key, value]) => {
@@ -189,41 +172,13 @@ document.addEventListener('DOMContentLoaded', () => {
         notice.className = 'mb-5 rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400';
     }
 
-    function updateTypeOptions(types) {
-        const selected = typeInput.value;
-        typeInput.replaceChildren(new Option('Semua Type Foam', ''));
-        types.forEach((type) => {
-            const value = type === null ? '__empty__' : type;
-            const label = type === null || type === '' ? 'Type Foam kosong' : type;
-            typeInput.add(new Option(label, value));
-        });
-        typeInput.value = selected;
-    }
-
-    function updateExportLink(filters) {
-        if (!exportLink) return;
-
-        const query = queryString(filters);
-        exportLink.href = query ? `${app.dataset.exportUrl}?${query}` : app.dataset.exportUrl;
-        const pdfLink = document.getElementById('warehouse-foam-summary-pdf');
-        if (pdfLink) {
-            pdfLink.href = query ? `${pdfLink.dataset.reportPdfUrl}?${query}` : pdfLink.dataset.reportPdfUrl;
-        }
-    }
-
     async function loadData() {
-        const filters = currentFilters();
-        const query = queryString(filters);
-        const url = query ? `${app.dataset.dataUrl}?${query}` : app.dataset.dataUrl;
-
         try {
-            const data = await requestJson(url);
-            updateTypeOptions(data.types);
+            const data = await requestJson(app.dataset.dataUrl);
             dataTable.clear().rows.add(data.items).draw();
             typeTotal.textContent = formatNumber(data.summary.foam_types);
             rollTotal.textContent = formatNumber(data.summary.in_stock_rolls);
             qtyTotal.textContent = formatNumber(data.summary.in_stock_qty);
-            updateExportLink(filters);
             notice.classList.add('hidden');
             detailRequests.clear();
         } catch (error) {
@@ -337,7 +292,6 @@ document.addEventListener('DOMContentLoaded', () => {
         detailModalClose.focus();
 
         const detailFilters = {
-            ...currentFilters(),
             foam_code: item.foam_code,
             type_foam: item.type_foam ?? '__empty__',
             size_foam: item.size_foam,
@@ -363,21 +317,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
     }
-
-    filterForm.addEventListener('submit', (event) => {
-        event.preventDefault();
-        void loadData();
-    });
-
-    resetButton.addEventListener('click', () => {
-        startDateInput._flatpickr?.clear();
-        endDateInput._flatpickr?.clear();
-        startDateInput.value = '';
-        endDateInput.value = '';
-        typeInput.value = '';
-        showZeroInput.checked = false;
-        void loadData();
-    });
 
     table.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;

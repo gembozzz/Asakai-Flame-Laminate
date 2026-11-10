@@ -5,8 +5,7 @@
 @section('content')
 <div class="mb-6">
     <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">Join Foam</h2>
-    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Scan schedule lalu scan barcode foam untuk mencatat hasil
-        produksi.</p>
+    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Pantau dan kelola progres Join Foam sesuai akses Anda.</p>
 </div>
 
 <input id="join-foam-csrf" type="hidden" value="{{ csrf_token() }}">
@@ -14,6 +13,7 @@
 <div id="join-foam-notice" class="mb-5 hidden rounded-lg border px-4 py-3 text-sm" role="status" aria-live="polite">
 </div>
 
+@can('join-foam.scan')
 <section id="schedule-scan-section"
     class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/3 sm:p-6">
     <form id="schedule-scan-form" class="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -32,6 +32,428 @@
     </form>
 </section>
 
+@endcan
+
+@can('join-foam.track')
+<section id="join-foam-tracking" class="mt-6 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] sm:p-6">
+    <div class="mb-5">
+        <h3 class="text-lg font-semibold text-gray-800 dark:text-white/90">Tracking Schedule</h3>
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Pantau progres schedule secara read-only. Tidak ada input produksi pada mode tracking.</p>
+    </div>
+    <div class="w-full max-w-xl">
+        <label id="join-foam-tracking-schedule-label" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Jadwal</label>
+        <div class="flex items-center gap-2">
+            <div class="relative min-w-0 flex-1">
+                <button id="join-foam-tracking-schedule" type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="join-foam-tracking-options" aria-labelledby="join-foam-tracking-schedule-label"
+                    class="flex h-12 w-full items-center justify-between gap-3 rounded-lg border border-gray-300 bg-white px-4 text-left text-sm text-gray-800 shadow-theme-xs outline-none transition hover:border-brand-500 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                    <span id="join-foam-tracking-selected-label" class="truncate text-gray-500 dark:text-gray-400">Pilih jadwal</span>
+                    <svg id="join-foam-tracking-loading" class="hidden h-4 w-4 shrink-0 animate-spin text-brand-500" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>
+                    <svg class="h-4 w-4 shrink-0 text-gray-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.22 7.47a.75.75 0 011.06 0L10 11.19l3.72-3.72a.75.75 0 111.06 1.06l-4.25 4.25a.75.75 0 01-1.06 0L5.22 8.53a.75.75 0 010-1.06z" clip-rule="evenodd"></path></svg>
+                </button>
+                <div id="join-foam-tracking-dropdown" class="absolute left-0 right-0 top-full z-40 mt-2 hidden overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-900">
+                    <div class="border-b border-gray-200 p-2 dark:border-gray-800">
+                        <label class="sr-only" for="join-foam-tracking-search">Cari jadwal berdasarkan kode, tanggal, atau shift</label>
+                        <input id="join-foam-tracking-search" type="search" autocomplete="off" placeholder="Ketik kode, tanggal, atau shift..."
+                            class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 outline-none placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-950 dark:text-white/90">
+                    </div>
+                    <div id="join-foam-tracking-options" role="listbox" aria-labelledby="join-foam-tracking-schedule-label" class="custom-scrollbar max-h-72 overflow-y-auto p-1">
+                        <p id="join-foam-tracking-empty" class="px-3 py-5 text-center text-sm text-gray-500 dark:text-gray-400">Memuat jadwal...</p>
+                    </div>
+                </div>
+            </div>
+            <button id="join-foam-tracking-clear" type="button" class="hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-300 text-gray-500 transition hover:bg-gray-100 hover:text-gray-800 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white" aria-label="Hapus pilihan jadwal" title="Hapus pilihan jadwal">
+                <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z"></path></svg>
+            </button>
+        </div>
+        <p id="join-foam-tracking-load-error" class="mt-2 hidden text-sm text-error-600 dark:text-error-400" role="alert"></p>
+    </div>
+
+    <section id="join-foam-tracking-result" class="mt-6 hidden border-t border-gray-200 pt-5 dark:border-gray-800">
+        <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <h4 id="join-foam-tracking-title" class="text-lg font-semibold text-gray-800 dark:text-white/90"></h4>
+                <p id="join-foam-tracking-code" class="mt-1 text-sm text-gray-500 dark:text-gray-400"></p>
+                <span class="mt-2 inline-flex rounded-full bg-warning-50 px-2.5 py-1 text-xs font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">Mode tracking (hanya lihat)</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <button id="join-foam-tracking-refresh" type="button" class="inline-flex h-10 items-center justify-center rounded-lg border border-gray-300 px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">Refresh</button>
+                <a id="join-foam-tracking-excel" href="#" class="inline-flex h-10 items-center justify-center rounded-lg border border-success-300 px-3 text-sm font-medium text-success-700 hover:bg-success-50 dark:border-success-500/30 dark:text-success-400 dark:hover:bg-success-500/10">Print Excel</a>
+                <a id="join-foam-tracking-pdf" href="#" target="_blank" rel="noopener" class="inline-flex h-10 items-center justify-center rounded-lg border border-error-300 px-3 text-sm font-medium text-error-700 hover:bg-error-50 dark:border-error-500/30 dark:text-error-400 dark:hover:bg-error-500/10">Print PDF</a>
+                <button id="join-foam-tracking-change" type="button" class="inline-flex h-10 items-center justify-center rounded-lg border border-gray-300 px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">Ganti Jadwal</button>
+            </div>
+        </div>
+        <div id="join-foam-tracking-newer-revision" class="mb-4 hidden items-center justify-between gap-3 rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm dark:border-warning-500/30 dark:bg-warning-500/10">
+            <p class="font-medium text-warning-800 dark:text-warning-300">Ada revisi lebih baru</p>
+            <button id="join-foam-tracking-open-newer" type="button" class="shrink-0 rounded-lg bg-warning-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-warning-700">Buka revisi terbaru</button>
+        </div>
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+            <div class="rounded-xl border border-brand-200 bg-brand-50 p-3 dark:border-brand-500/30 dark:bg-brand-500/10"><p class="text-xs font-medium text-brand-700 dark:text-brand-300">Target Roll</p><p id="join-foam-track-target-roll" class="mt-1 text-xl font-bold tabular-nums text-gray-800 dark:text-white/90">0</p></div>
+            <div class="rounded-xl border border-success-200 bg-success-50 p-3 dark:border-success-500/30 dark:bg-success-500/10"><p class="text-xs font-medium text-success-700 dark:text-success-300">Roll Terscan</p><p id="join-foam-track-actual-roll" class="mt-1 text-xl font-bold tabular-nums text-gray-800 dark:text-white/90">0</p></div>
+            <div class="rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800/50"><div class="flex items-center justify-between gap-2"><p class="text-xs font-medium text-gray-600 dark:text-gray-400">Progres</p><p id="join-foam-track-progress-label" class="text-sm font-bold tabular-nums text-gray-800 dark:text-white/90">0%</p></div><div class="mt-2 h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700"><div id="join-foam-track-progress-bar" class="h-full rounded-full bg-brand-500 transition-all" style="width:0%"></div></div></div>
+            <div class="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-900"><p class="text-xs font-medium text-gray-600 dark:text-gray-400">Total Meter</p><p id="join-foam-track-meter" class="mt-1 text-sm font-bold tabular-nums text-gray-800 dark:text-white/90">0 / 0 m</p></div>
+            <div class="rounded-xl border border-warning-200 bg-warning-50 p-3 dark:border-warning-500/30 dark:bg-warning-500/10"><p class="text-xs font-medium text-warning-700 dark:text-warning-300">WIP Selesai / Berjalan / Belum</p><p id="join-foam-track-wip-status" class="mt-1 text-sm font-bold tabular-nums text-gray-800 dark:text-white/90">0 / 0 / 0</p></div>
+            <div class="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-900"><p class="text-xs font-medium text-gray-600 dark:text-gray-400">Roll WIP Terbentuk</p><p id="join-foam-track-wip-rolls" class="mt-1 text-xl font-bold tabular-nums text-gray-800 dark:text-white/90">0</p></div>
+        </div>
+        <div class="mt-5 min-w-0 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
+            <div class="custom-scrollbar w-full overflow-x-auto">
+                <table id="join-foam-tracking-table" class="w-full min-w-[1500px] border-separate border-spacing-0 whitespace-nowrap text-left">
+                    <thead class="bg-gray-50 dark:bg-gray-800">
+                        <tr>
+                            <th class="sticky left-0 z-20 bg-gray-50 px-3 py-3 text-xs font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400">No.</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Tipe</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">WIP Code</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Foam Code</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Foam Alt</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Type Foam</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Qty Foam</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Qty Foam Alt</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Width</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Thickness</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Scrim</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Scrim Width</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">FT</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll Alt</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Meter</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Status / Aktual</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Roll WIP</th>
+                            <th class="sticky right-0 z-20 bg-gray-50 px-3 py-3 text-center text-xs font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="join-foam-tracking-rows" class="divide-y divide-gray-100 dark:divide-gray-800"></tbody>
+                </table>
+            </div>
+        </div>
+        <section class="mt-5 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-white/[0.03]">
+            <h5 class="text-sm font-semibold text-gray-800 dark:text-white/90">Pelaporan</h5>
+            <div id="join-foam-tracking-report" class="mt-2 grid gap-2 text-sm text-gray-600 dark:text-gray-300 sm:grid-cols-2"></div>
+        </section>
+    </section>
+</section>
+<div id="join-foam-tracking-history" class="join-foam-detail-modal fixed inset-0 z-[999999] hidden items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="join-foam-tracking-history-title">
+    <div class="flex max-h-[calc(100dvh-2rem)] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
+        <header class="flex items-start justify-between gap-4 border-b border-gray-200 px-5 py-4 dark:border-gray-800">
+            <div><h2 id="join-foam-tracking-history-title" class="text-lg font-semibold text-gray-800 dark:text-white/90">Riwayat Schedule</h2><p id="join-foam-tracking-history-subtitle" class="mt-1 text-sm text-gray-500 dark:text-gray-400"></p></div>
+            <button id="join-foam-tracking-history-close" type="button" class="flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800" aria-label="Tutup riwayat">✕</button>
+        </header>
+        <div id="join-foam-tracking-history-content" class="min-h-0 overflow-auto p-4 sm:p-5"></div>
+    </div>
+</div>
+<script>
+    (() => {
+        const config = {
+            schedules: @js(route('join-foam.track.schedules')),
+            show: @js(route('join-foam.track.show', ['schedule' => '__SCHEDULE__'])),
+            excel: @js(route('join-foam.track.export', ['schedule' => '__SCHEDULE__'])),
+            pdf: @js(route('join-foam.track.pdf', ['schedule' => '__SCHEDULE__'])),
+        };
+        const scheduleSelect = document.getElementById('join-foam-tracking-schedule');
+        const selectedLabel = document.getElementById('join-foam-tracking-selected-label');
+        const dropdown = document.getElementById('join-foam-tracking-dropdown');
+        const searchInput = document.getElementById('join-foam-tracking-search');
+        const optionsList = document.getElementById('join-foam-tracking-options');
+        const emptyOptions = document.getElementById('join-foam-tracking-empty');
+        const clearButton = document.getElementById('join-foam-tracking-clear');
+        const loadingIcon = document.getElementById('join-foam-tracking-loading');
+        const resultSection = document.getElementById('join-foam-tracking-result');
+        const loadError = document.getElementById('join-foam-tracking-load-error');
+        const tbody = document.getElementById('join-foam-tracking-rows');
+        const historyModal = document.getElementById('join-foam-tracking-history');
+        document.body.append(historyModal);
+        const historyContent = document.getElementById('join-foam-tracking-history-content');
+        const historySubtitle = document.getElementById('join-foam-tracking-history-subtitle');
+        const notice = document.getElementById('join-foam-notice');
+        const newerRevisionBanner = document.getElementById('join-foam-tracking-newer-revision');
+        const openNewerButton = document.getElementById('join-foam-tracking-open-newer');
+        let currentScheduleCode = '';
+        let currentSchedule = null;
+        let newerSchedule = null;
+        let scheduleOptions = [];
+        let trackingItems = new Map();
+        let loadSequence = 0;
+
+        const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
+        })[character]);
+        const formatNumber = (value, digits = 2) => Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: digits });
+        const formatMeter = (value) => `${formatNumber(value)} m`;
+        const notify = (message, type = 'error') => {
+            if (window.Swal?.fire) {
+                window.Swal.fire({ toast: true, position: 'top-end', icon: type, title: message, showConfirmButton: false, timer: 4500 });
+                return;
+            }
+            notice.textContent = message;
+            notice.classList.remove('hidden');
+        };
+        const requestJson = async (url) => {
+            const response = await fetch(url, { headers: { Accept: 'application/json' } });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                throw new Error(result.message || 'Permintaan tracking gagal diproses.');
+            }
+            return result;
+        };
+        const scheduleLabel = (schedule) => `${schedule.schedule_title} · ${schedule.shift || 'Tanpa shift'} · Revisi ${schedule.revisi}`;
+        const sameScheduleGroup = (left, right) => left
+            && right
+            && left.schedule_date === right.schedule_date
+            && String(left.shift || '').trim().toLowerCase() === String(right.shift || '').trim().toLowerCase();
+        const setLoading = (loading) => {
+            loadingIcon.classList.toggle('hidden', !loading);
+            scheduleSelect.disabled = loading;
+            scheduleSelect.setAttribute('aria-busy', loading ? 'true' : 'false');
+        };
+        const closeDropdown = () => {
+            dropdown.classList.add('hidden');
+            scheduleSelect.setAttribute('aria-expanded', 'false');
+        };
+        const openDropdown = () => {
+            dropdown.classList.remove('hidden');
+            scheduleSelect.setAttribute('aria-expanded', 'true');
+            searchInput.value = '';
+            renderScheduleOptions();
+            searchInput.focus();
+        };
+        const renderScheduleOptions = () => {
+            const query = searchInput.value.trim().toLocaleLowerCase();
+            const matches = scheduleOptions.filter((schedule) => [
+                schedule.wip_id,
+                schedule.schedule_date,
+                schedule.schedule_title,
+                schedule.shift,
+                `revisi ${schedule.revisi}`,
+            ].join(' ').toLocaleLowerCase().includes(query));
+            optionsList.querySelectorAll('[data-tracking-schedule-option]').forEach((option) => option.remove());
+            emptyOptions.textContent = matches.length ? '' : 'Tidak ada jadwal';
+            emptyOptions.classList.toggle('hidden', matches.length > 0);
+            matches.forEach((schedule) => {
+                const option = document.createElement('button');
+                option.type = 'button';
+                option.setAttribute('role', 'option');
+                option.setAttribute('aria-selected', schedule.wip_id === currentScheduleCode ? 'true' : 'false');
+                option.dataset.trackingScheduleOption = schedule.wip_id;
+                option.className = 'block w-full rounded-lg px-3 py-2.5 text-left transition hover:bg-gray-100 focus:bg-gray-100 focus:outline-none dark:hover:bg-gray-800 dark:focus:bg-gray-800';
+                option.innerHTML = `<span class="block truncate text-sm font-medium text-gray-800 dark:text-white/90">${escapeHtml(scheduleLabel(schedule))}</span><span class="mt-0.5 block truncate text-xs text-gray-500 dark:text-gray-400">${escapeHtml(schedule.wip_id)} · ${formatNumber(schedule.wip_count, 0)} WIP</span>`;
+                optionsList.append(option);
+            });
+        };
+        const loadScheduleOptions = async () => {
+            loadError.classList.add('hidden');
+            try {
+                const result = await requestJson(config.schedules);
+                scheduleOptions = result.schedules;
+                renderScheduleOptions();
+                return true;
+            } catch (error) {
+                emptyOptions.textContent = 'Gagal memuat jadwal.';
+                emptyOptions.classList.remove('hidden');
+                loadError.textContent = error.message;
+                loadError.classList.remove('hidden');
+                return false;
+            }
+        };
+        const renderRow = (item, index) => {
+            const isTrial = item.wip_type === 'TRIAL';
+            const completed = item.status === 'Selesai';
+            const statusClass = completed
+                ? 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400'
+                : item.status === 'Berjalan'
+                    ? 'bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400'
+                    : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300';
+            const typeClass = isTrial
+                ? 'bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400'
+                : 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-400';
+            const mainRoll = isTrial ? '-' : `${formatNumber(item.actual_roll_utama, 0)} / ${formatNumber(item.roll_utama, 0)}`;
+            const altRoll = isTrial || Number(item.roll_alt) === 0 ? '-' : `${formatNumber(item.actual_roll_alt, 0)} / ${formatNumber(item.roll_alt, 0)}`;
+            return `<tr class="${completed ? 'join-foam-row-complete' : ''} border-b border-gray-100 dark:border-gray-800">
+                <td class="sticky left-0 z-10 bg-white px-3 py-3 text-sm text-gray-700 dark:bg-gray-900 dark:text-gray-300">${index + 1}</td>
+                <td class="px-3 py-3 text-sm"><span class="rounded-full px-2 py-1 text-xs font-medium ${typeClass}">${escapeHtml(item.wip_type)}</span></td>
+                <td class="px-3 py-3 text-sm font-medium text-gray-800 dark:text-white/90">${escapeHtml(item.wip_code || '-')}</td>
+                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">${escapeHtml(item.foam_code || '-')}</td>
+                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">${escapeHtml(item.foam_alt || '-')}</td>
+                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">${escapeHtml(item.type_foam || '-')}</td>
+                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">${escapeHtml(item.qty_foam ?? '-')}</td>
+                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">${escapeHtml(item.qty_foam_alt ?? '-')}</td>
+                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">${escapeHtml(item.width ?? '-')}</td>
+                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">${escapeHtml(item.thickness ?? '-')}</td>
+                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">${escapeHtml(item.scrim || '-')}</td>
+                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">${escapeHtml(item.scrim_width ?? '-')}</td>
+                <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">${escapeHtml(item.ft || '-')}</td>
+                <td class="px-3 py-3 text-sm tabular-nums text-gray-700 dark:text-gray-300">${mainRoll}</td>
+                <td class="px-3 py-3 text-sm tabular-nums text-gray-700 dark:text-gray-300">${altRoll}</td>
+                <td class="px-3 py-3 text-sm tabular-nums text-gray-700 dark:text-gray-300">${formatMeter(item.actual_meter)} / ${formatMeter(item.target_meter)}</td>
+                <td class="px-3 py-3 text-sm"><span class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${statusClass}">${escapeHtml(item.status)} · ${formatMeter(item.actual_meter)}</span></td>
+                <td class="px-3 py-3 text-sm tabular-nums text-gray-700 dark:text-gray-300">${formatNumber(item.wip_rolls_formed, 0)}${Number(item.wip_pending_scans) ? ` · ${formatNumber(item.wip_pending_scans, 0)} menunggu` : ''}</td>
+                <td class="sticky right-0 z-10 bg-white px-3 py-3 text-center dark:bg-gray-900"><button type="button" data-tracking-history="${escapeHtml(item.id)}" class="inline-flex items-center rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">Riwayat</button></td>
+            </tr>`;
+        };
+        const renderSummary = (data) => {
+            const { summary, reporting, schedule } = data;
+            document.getElementById('join-foam-tracking-title').textContent = `${schedule.schedule_title} · ${schedule.shift || 'Tanpa shift'}`;
+            document.getElementById('join-foam-tracking-code').textContent = schedule.wip_id;
+            document.getElementById('join-foam-track-target-roll').textContent = formatNumber(summary.target_roll, 0);
+            document.getElementById('join-foam-track-actual-roll').textContent = formatNumber(summary.actual_roll, 0);
+            document.getElementById('join-foam-track-progress-label').textContent = `${summary.progress_percent}%`;
+            document.getElementById('join-foam-track-progress-bar').style.width = `${summary.progress_percent}%`;
+            document.getElementById('join-foam-track-meter').textContent = `${formatMeter(summary.actual_meter)} / ${formatMeter(summary.target_meter)}`;
+            document.getElementById('join-foam-track-wip-status').textContent = `${reporting.completed_count} / ${reporting.running_count} / ${reporting.not_started_count}`;
+            document.getElementById('join-foam-track-wip-rolls').textContent = formatNumber(summary.wip_rolls, 0);
+            document.getElementById('join-foam-tracking-excel').href = config.excel.replace('__SCHEDULE__', encodeURIComponent(schedule.wip_id));
+            document.getElementById('join-foam-tracking-pdf').href = config.pdf.replace('__SCHEDULE__', encodeURIComponent(schedule.wip_id));
+            const warnings = [];
+            warnings.push(reporting.scrim_shortage_count
+                ? `<p class="text-error-600 dark:text-error-400">Scrim kurang pada ${reporting.scrim_shortage_count} baris: ${reporting.scrim_shortage_items.map(escapeHtml).join(', ')}.</p>`
+                : '<p class="text-success-700 dark:text-success-400">Tidak ada baris dengan kekurangan scrim.</p>');
+            warnings.push(`<p>${formatNumber(reporting.alt_scan_count, 0)} scan menggunakan Foam Alt.</p>`);
+            warnings.push(`<p>${formatNumber(reporting.not_started_count, 0)} baris belum mulai.</p>`);
+            warnings.push(`<p>Scan pertama: ${escapeHtml(reporting.first_activity_at || '-')} · terakhir: ${escapeHtml(reporting.last_activity_at || '-')}</p>`);
+            document.getElementById('join-foam-tracking-report').innerHTML = warnings.join('');
+        };
+        const loadTracking = async (scheduleCode, silent = false, scheduleMeta = currentSchedule) => {
+            if (!scheduleCode) {
+                notify('Pilih jadwal yang akan ditampilkan.');
+                return;
+            }
+            const sequence = ++loadSequence;
+            loadError.classList.add('hidden');
+            setLoading(true);
+            try {
+                const data = await requestJson(config.show.replace('__SCHEDULE__', encodeURIComponent(scheduleCode)));
+                if (sequence !== loadSequence) return;
+                currentScheduleCode = data.schedule.wip_id;
+                currentSchedule = { ...(scheduleMeta || {}), ...data.schedule };
+                selectedLabel.textContent = scheduleLabel(currentSchedule);
+                selectedLabel.classList.remove('text-gray-500', 'dark:text-gray-400');
+                clearButton.classList.remove('hidden');
+                clearButton.classList.add('flex');
+                trackingItems = new Map(data.items.map((item) => [Number(item.id), item]));
+                renderSummary(data);
+                tbody.innerHTML = data.items.map(renderRow).join('');
+                resultSection.classList.remove('hidden');
+                if (!silent) resultSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } catch (error) {
+                if (sequence !== loadSequence) return;
+                loadError.textContent = error.message;
+                loadError.classList.remove('hidden');
+            } finally {
+                if (sequence === loadSequence) setLoading(false);
+            }
+        };
+        const chooseSchedule = (schedule) => {
+            if (!schedule) return;
+            currentScheduleCode = schedule.wip_id;
+            currentSchedule = schedule;
+            newerSchedule = null;
+            resultSection.classList.add('hidden');
+            newerRevisionBanner.classList.add('hidden');
+            newerRevisionBanner.classList.remove('flex');
+            selectedLabel.textContent = scheduleLabel(schedule);
+            selectedLabel.classList.remove('text-gray-500', 'dark:text-gray-400');
+            clearButton.classList.remove('hidden');
+            clearButton.classList.add('flex');
+            closeDropdown();
+            loadTracking(schedule.wip_id, false, schedule);
+        };
+        const clearSelection = () => {
+            loadSequence++;
+            currentScheduleCode = '';
+            currentSchedule = null;
+            newerSchedule = null;
+            selectedLabel.textContent = 'Pilih jadwal';
+            selectedLabel.classList.add('text-gray-500', 'dark:text-gray-400');
+            clearButton.classList.add('hidden');
+            clearButton.classList.remove('flex');
+            newerRevisionBanner.classList.add('hidden');
+            newerRevisionBanner.classList.remove('flex');
+            resultSection.classList.add('hidden');
+            loadError.classList.add('hidden');
+            setLoading(false);
+            closeDropdown();
+            scheduleSelect.focus();
+        };
+        const refreshTracking = async () => {
+            if (!currentScheduleCode || !currentSchedule) return;
+            if (!await loadScheduleOptions()) return;
+            const latest = scheduleOptions.find((schedule) => sameScheduleGroup(schedule, currentSchedule));
+            newerSchedule = latest && Number(latest.revisi) > Number(currentSchedule.revisi) ? latest : null;
+            newerRevisionBanner.classList.toggle('hidden', !newerSchedule);
+            newerRevisionBanner.classList.toggle('flex', Boolean(newerSchedule));
+            await loadTracking(currentScheduleCode, true, currentSchedule);
+        };
+        const closeHistory = () => {
+            historyModal.classList.add('hidden');
+            historyModal.classList.remove('flex');
+            document.body.classList.remove('overflow-hidden');
+        };
+        const openHistory = (item) => {
+            historySubtitle.textContent = `${item.wip_code || '-'} · ${item.foam_code || '-'}`;
+            const scans = item.scans.map((scan) => `<tr>
+                <td class="px-3 py-2">${escapeHtml(scan.scanned_at || '-')}</td><td class="px-3 py-2">${escapeHtml(scan.lot_looper || '-')}</td>
+                <td class="px-3 py-2">${escapeHtml(scan.foam_code_scan || '-')} ${scan.is_alt ? '<span class="rounded-full bg-warning-50 px-2 py-0.5 text-xs text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">Alt</span>' : ''}</td>
+                <td class="px-3 py-2">${escapeHtml(scan.lot_foaming || '-')}</td><td class="px-3 py-2">${formatMeter(scan.aktual)}</td>
+                <td class="px-3 py-2">${escapeHtml(scan.scrim_code_used || '-')} ${Number(scan.scrim_shortage) > 0 ? `· Kurang ${formatMeter(scan.scrim_shortage)}` : ''}</td>
+                <td class="px-3 py-2">${scan.warehouse_wip ? `Roll ${escapeHtml(scan.warehouse_wip.roll_no)} · ${escapeHtml(scan.warehouse_wip.lot_production)}` : 'Menunggu'}</td></tr>`).join('');
+            const trials = item.trial_usages.map((usage) => `<tr><td class="px-3 py-2">${escapeHtml(usage.created_at || '-')}</td><td class="px-3 py-2">${formatMeter(usage.meter)}</td><td class="px-3 py-2">${escapeHtml(usage.lot_looper || '-')}</td><td class="px-3 py-2">${escapeHtml(usage.user || '-')}</td><td class="px-3 py-2">${escapeHtml(usage.scrim_code_used || '-')} ${Number(usage.scrim_shortage) > 0 ? `· Kurang ${formatMeter(usage.scrim_shortage)}` : ''}</td></tr>`).join('');
+            historyContent.innerHTML = `<div class="space-y-5">
+                <section><h3 class="mb-2 text-sm font-semibold text-gray-800 dark:text-white/90">Riwayat Scan</h3><div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-800"><table class="w-full min-w-[52rem] text-left text-sm"><thead class="bg-gray-50 dark:bg-gray-800"><tr><th class="px-3 py-2">Waktu</th><th class="px-3 py-2">Lot Looper</th><th class="px-3 py-2">Foam</th><th class="px-3 py-2">Lot Foaming</th><th class="px-3 py-2">Aktual</th><th class="px-3 py-2">Scrim</th><th class="px-3 py-2">Roll WIP</th></tr></thead><tbody class="divide-y divide-gray-100 dark:divide-gray-800">${scans || '<tr><td colspan="7" class="px-3 py-5 text-center text-gray-500">Belum ada scan.</td></tr>'}</tbody></table></div></section>
+                <section><h3 class="mb-2 text-sm font-semibold text-gray-800 dark:text-white/90">Riwayat Trial</h3><div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-800"><table class="w-full min-w-[40rem] text-left text-sm"><thead class="bg-gray-50 dark:bg-gray-800"><tr><th class="px-3 py-2">Waktu</th><th class="px-3 py-2">Meter</th><th class="px-3 py-2">Roll Looper</th><th class="px-3 py-2">User</th><th class="px-3 py-2">Scrim</th></tr></thead><tbody class="divide-y divide-gray-100 dark:divide-gray-800">${trials || '<tr><td colspan="5" class="px-3 py-5 text-center text-gray-500">Belum ada input trial.</td></tr>'}</tbody></table></div></section>
+            </div>`;
+            historyModal.classList.remove('hidden');
+            historyModal.classList.add('flex');
+            document.body.classList.add('overflow-hidden');
+        };
+
+        scheduleSelect.addEventListener('click', () => {
+            if (dropdown.classList.contains('hidden')) {
+                openDropdown();
+            } else {
+                closeDropdown();
+            }
+        });
+        optionsList.addEventListener('click', (event) => {
+            if (!(event.target instanceof Element)) return;
+            const option = event.target.closest('[data-tracking-schedule-option]');
+            if (!option) return;
+            chooseSchedule(scheduleOptions.find((schedule) => schedule.wip_id === option.dataset.trackingScheduleOption));
+        });
+        searchInput.addEventListener('input', renderScheduleOptions);
+        clearButton.addEventListener('click', clearSelection);
+        document.getElementById('join-foam-tracking-refresh').addEventListener('click', refreshTracking);
+        document.getElementById('join-foam-tracking-change').addEventListener('click', () => {
+            scheduleSelect.focus();
+        });
+        openNewerButton.addEventListener('click', () => {
+            if (newerSchedule) chooseSchedule(newerSchedule);
+        });
+        document.addEventListener('click', (event) => {
+            if (!(event.target instanceof Node)) return;
+            if (!dropdown.contains(event.target) && !scheduleSelect.contains(event.target)) closeDropdown();
+        });
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && !dropdown.classList.contains('hidden')) {
+                closeDropdown();
+                scheduleSelect.focus();
+            }
+        });
+        tbody.addEventListener('click', (event) => {
+            if (!(event.target instanceof Element)) return;
+            const button = event.target.closest('[data-tracking-history]');
+            const item = button && trackingItems.get(Number(button.dataset.trackingHistory));
+            if (item) openHistory(item);
+        });
+        document.getElementById('join-foam-tracking-history-close').addEventListener('click', closeHistory);
+        historyModal.addEventListener('click', (event) => {
+            if (event.target === historyModal) closeHistory();
+        });
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && !historyModal.classList.contains('hidden')) closeHistory();
+        });
+        loadScheduleOptions();
+    })();
+</script>
+@endcan
+
+@can('join-foam.scan')
 <section id="schedule-content"
     class="mt-6 hidden overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
     <div class="flex flex-wrap items-start justify-between gap-3 px-5 py-4 sm:px-6 sm:py-5">
@@ -315,6 +737,7 @@
         const trialDeleteEndpoint = @json(route('join-foam.trial-usage.destroy', ['usage' => '__ID__']));
         const canDeleteScans = @json(auth()->user()->can('join-foam.scan-delete'));
         const canInputTrial = @json(auth()->user()->can('join-foam.trial-input'));
+        const savedScheduleKey = `join-foam-schedule:${@json(auth()->id())}`;
         let schedule = null;
         let summary = null;
         let itemsById = new Map();
@@ -774,9 +1197,7 @@
             historyItemId = null;
         }
 
-        scheduleForm.addEventListener('submit', async (event) => {
-            event.preventDefault();
-            const scheduleCode = scheduleInput.value.trim();
+        async function loadSchedule(scheduleCode, restoring = false) {
             if (!scheduleCode) {
                 scheduleInput.focus();
                 return;
@@ -788,6 +1209,8 @@
             try {
                 const data = await sendJson(scheduleEndpoint, 'POST', { schedule_code: scheduleCode });
                 schedule = data.schedule;
+                scheduleInput.value = data.schedule.wip_id;
+                window.localStorage.setItem(savedScheduleKey, data.schedule.wip_id);
                 summary = data.summary;
                 itemsById = new Map(data.items.map((item) => [Number(item.id), item]));
                 rowIndexesById.clear();
@@ -814,15 +1237,26 @@
                 if (data.items.length > 0) {
                     window.setTimeout(() => scanInput.focus(), 50);
                 }
-                showNotice(`Schedule ${data.schedule.wip_id} berhasil dimuat.`, 'success');
+                if (!restoring) {
+                    showNotice(`Schedule ${data.schedule.wip_id} berhasil dimuat.`, 'success');
+                }
             } catch (error) {
                 showNotice(error.message, 'error');
                 scheduleInput.select();
                 scheduleInput.focus();
+                if (restoring) {
+                    console.error('Gagal memulihkan schedule Join Foam tersimpan.', error);
+                }
             } finally {
                 scheduleSubmit.disabled = false;
                 scheduleSubmit.textContent = 'Buka Schedule';
             }
+        }
+
+        scheduleForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            prepareScanAudio();
+            loadSchedule(scheduleInput.value.trim());
         });
 
         scanForm.addEventListener('submit', async (event) => {
@@ -935,6 +1369,7 @@
 
         document.getElementById('change-schedule').addEventListener('click', () => {
             schedule = null;
+            window.localStorage.removeItem(savedScheduleKey);
             summary = null;
             itemsById.clear();
             rowIndexesById.clear();
@@ -951,8 +1386,14 @@
             scheduleInput.focus();
             notice.classList.add('hidden');
         });
+
+        const savedScheduleCode = window.localStorage.getItem(savedScheduleKey);
+        if (savedScheduleCode) {
+            loadSchedule(savedScheduleCode, true);
+        }
     })();
 </script>
+@endcan
 <style>
     .join-foam-detail-modal {
         z-index: 999999;

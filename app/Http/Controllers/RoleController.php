@@ -255,11 +255,12 @@ class RoleController extends Controller
                 'sch-prod.edit',
                 'sch-prod.delete',
             ],
-            'Joint Foam' => [
+            'Join Foam' => [
                 'join-foam.view',
                 'join-foam.scan',
                 'join-foam.scan-delete',
                 'join-foam.trial-input',
+                'join-foam.track',
             ],
 
             'Foam Receiving' => [

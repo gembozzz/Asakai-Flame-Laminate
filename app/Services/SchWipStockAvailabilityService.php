@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\SchWip;
+use App\Models\SchWipHeader;
 use App\Support\ScheduleNumberFormatter;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class SchWipStockAvailabilityService
@@ -15,9 +17,12 @@ class SchWipStockAvailabilityService
      *         label: string,
      *         title: string,
      *         available: float,
+     *         total_available: float,
      *         required: float,
      *         previous_demand: float,
      *         shortage: float,
+     *         display: string|null,
+     *         display_order: float|null,
      *         balance: float|null,
      *         is_short: bool,
      *         foam_alt: string
@@ -30,14 +35,40 @@ class SchWipStockAvailabilityService
      *     }>>
      * }
      */
-    public function calculate(): array
+    public function calculate(
+        ?SchWipHeader $revisionOverride = null,
+        ?array $previewRows = null,
+        ?string $previewDate = null,
+        ?string $previewShift = null,
+    ): array
     {
-        $items = SchWip::query()
+        $query = SchWip::query()
             ->join('sch_wip_headers', 'sch_wip_headers.wip_id', '=', 'sch_wips.schwip_id')
-            ->whereNull('sch_wip_headers.archived_at')
-            ->whereRaw(
-                "sch_wip_headers.revisi = (SELECT MAX(latest.revisi) FROM sch_wip_headers AS latest WHERE latest.schedule_date = sch_wip_headers.schedule_date AND COALESCE(latest.shift, '') = COALESCE(sch_wip_headers.shift, '') AND latest.archived_at IS NULL)"
-            )
+            ->whereNull('sch_wip_headers.archived_at');
+
+        $latestRevision = "sch_wip_headers.revisi = (SELECT MAX(latest.revisi) FROM sch_wip_headers AS latest WHERE latest.schedule_date = sch_wip_headers.schedule_date AND COALESCE(latest.shift, '') = COALESCE(sch_wip_headers.shift, '') AND latest.archived_at IS NULL)";
+        if ($previewRows === null && $revisionOverride === null) {
+            $query->whereRaw($latestRevision);
+        } elseif ($previewRows !== null) {
+            $previewDate = $revisionOverride?->schedule_date->toDateString() ?? $previewDate;
+            $previewShift = $revisionOverride?->shift ?? $previewShift;
+            $query->whereRaw($latestRevision)
+                ->whereRaw(
+                    "NOT (sch_wip_headers.schedule_date = ? AND COALESCE(sch_wip_headers.shift, '') = ?)",
+                    [$previewDate, (string) $previewShift],
+                );
+        } else {
+            $query->where(function ($query) use ($revisionOverride, $latestRevision): void {
+                $query->where(function ($query) use ($revisionOverride, $latestRevision): void {
+                    $query->whereRaw(
+                        $latestRevision.' AND NOT EXISTS (SELECT 1 FROM sch_wip_headers AS chosen WHERE chosen.wip_id = ? AND chosen.schedule_date = sch_wip_headers.schedule_date AND COALESCE(chosen.shift, \'\') = COALESCE(sch_wip_headers.shift, \'\'))',
+                        [$revisionOverride->wip_id],
+                    );
+                })->orWhere('sch_wip_headers.wip_id', $revisionOverride->wip_id);
+            });
+        }
+
+        $items = $query
             ->leftJoinSub(
                 DB::table('join_foam_trial_usages')
                     ->select('wip_schedule_item_id')
@@ -55,10 +86,62 @@ class SchWipStockAvailabilityService
             ->orderBy('sch_wips.id')
             ->get([
                 'sch_wips.*',
+                'sch_wip_headers.schedule_date as availability_schedule_date',
+                'sch_wip_headers.shift as availability_shift',
                 DB::raw('COALESCE(linked_trial_usages.linked_trial_meter, 0) as linked_trial_meter'),
                 DB::raw('COALESCE(linked_trial_usages.linked_scrim_meter, 0) as linked_scrim_meter'),
                 DB::raw('COALESCE(linked_trial_usages.total_trial_meter, 0) as total_trial_meter'),
             ]);
+
+        if ($previewRows !== null) {
+            $draftHeaderId = $revisionOverride?->wip_id ?? '__wip_stock_preview__';
+            $draftItems = collect($previewRows)->values()->map(function (array $row, int $index) use (
+                $draftHeaderId,
+                $previewDate,
+                $previewShift,
+                $previewRows,
+            ): SchWip {
+                $item = new SchWip;
+                $item->forceFill([
+                    ...$row,
+                    'id' => PHP_INT_MAX - count($previewRows) + $index,
+                    'schwip_id' => $draftHeaderId,
+                    'actual_roll' => 0,
+                    'actual_roll_alt' => 0,
+                    'actual_meter' => 0,
+                    'linked_trial_meter' => 0,
+                    'linked_scrim_meter' => 0,
+                    'total_trial_meter' => 0,
+                    'availability_schedule_date' => $previewDate,
+                    'availability_shift' => $previewShift,
+                ]);
+                $item->preview_row_key = (string) $row['row_key'];
+
+                return $item;
+            });
+            $items = $items->concat($draftItems)->sort(function (SchWip $left, SchWip $right): int {
+                $dateComparison = strcmp(
+                    (string) $left->availability_schedule_date,
+                    (string) $right->availability_schedule_date,
+                );
+                if ($dateComparison !== 0) {
+                    return $dateComparison;
+                }
+
+                $shiftOrder = static fn (?string $shift): int => match ($shift) {
+                    'Shift 1' => 1,
+                    'Shift 2' => 2,
+                    default => 0,
+                };
+                $shiftComparison = $shiftOrder($left->availability_shift)
+                    <=> $shiftOrder($right->availability_shift);
+                if ($shiftComparison !== 0) {
+                    return $shiftComparison;
+                }
+
+                return (int) $left->id <=> (int) $right->id;
+            })->values();
+        }
 
         $foamCodes = $items
             ->flatMap(fn (SchWip $item): array => [
@@ -162,6 +245,8 @@ class SchWipStockAvailabilityService
                         .$meterFallbackNote,
                     'required' => $required,
                     'shortage' => $isShort ? $required : 0.0,
+                    'display' => $this->stockDisplay(0.0, $isShort ? $required : 0.0),
+                    'display_order' => $this->stockDisplayOrder(0.0, $isShort ? $required : 0.0),
                     'balance' => null,
                     'is_short' => $isShort,
                 ];
@@ -252,27 +337,48 @@ class SchWipStockAvailabilityService
                 $label = 'Cukup';
             }
 
+            $balance = ScheduleNumberFormatter::balance($available, $required);
+            $mainStockTotal = $normalizedFoamCode !== ''
+                ? ($initialStockByFoamCode[$normalizedFoamCode] ?? 0.0)
+                : 0.0;
+            $altStockTotal = $normalizedFoamAlt !== '' && $normalizedFoamAlt !== $normalizedFoamCode
+                ? ($initialStockByFoamCode[$normalizedFoamAlt] ?? 0.0)
+                : 0.0;
             $byItem[$item->id] = [
                 'state' => $state,
                 'label' => $label,
                 'title' => ($usesSplitQuota
-                    ? 'Stok utama '.$foamCode.': '.$this->formatMeters($mainAvailable).' m'
+                    ? 'Akumulasi stok utama '.$foamCode.': '.$this->formatMeters($mainStockTotal).' m'
+                        .' | Tersedia sebelum baris: '.$this->formatMeters($mainAvailable).' m'
                         .' | Kebutuhan utama: '.$this->formatMeters($mainRequired).' m'
-                        .' | Stok alt '.$foamAlt.': '.$this->formatMeters($altAvailable).' m'
+                        .' | Akumulasi stok alt '.$foamAlt.': '.$this->formatMeters($altStockTotal).' m'
+                        .' | Tersedia alt sebelum baris: '.$this->formatMeters($altAvailable).' m'
                         .' | Kebutuhan alt: '.$this->formatMeters($altRequired).' m'
-                    : 'Stok tersedia: '.$this->formatMeters($available).' m'
+                    : 'Akumulasi stok untuk Foam Code '.$foamCode.': '.$this->formatMeters($mainStockTotal).' m'
+                        .($foamAlt !== '' ? ' | Akumulasi stok Foam Alt '.$foamAlt.': '.$this->formatMeters($altStockTotal).' m' : '')
+                        .' | Tersedia sebelum baris: '.$this->formatMeters($available).' m'
                         .' | Dari foam utama: '.$this->formatMeters($fromMain).' m'
                         .' | Dari foam alt '.($foamAlt !== '' ? $foamAlt : '-').': '.$this->formatMeters($fromAlt).' m')
                     .' | Sisa kebutuhan baris: '.$this->formatMeters($required).' m'
                     .' | Kebutuhan jadwal sebelumnya: '.$this->formatMeters($previousDemand).' m'
+                    .' | Saldo setelah baris: '.ScheduleNumberFormatter::format($balance, true).' m'
                     .$meterFallbackNote,
                 'available' => $available,
+                'total_available' => $initialAvailable,
+                'display' => $this->stockDisplay($initialAvailable, $isShort
+                    ? ($usesSplitQuota ? $mainShortage + $altShortage : abs($difference))
+                    : 0.0),
+                'display_order' => $this->stockDisplayOrder($initialAvailable, $isShort
+                    ? ($usesSplitQuota ? $mainShortage + $altShortage : abs($difference))
+                    : 0.0),
+                'main_total_available' => $mainStockTotal,
+                'alt_total_available' => $altStockTotal,
                 'required' => $required,
                 'previous_demand' => $previousDemand,
                 'shortage' => $isShort
                     ? ($usesSplitQuota ? round($mainShortage + $altShortage, 3) : abs($difference))
                     : 0.0,
-                'balance' => ScheduleNumberFormatter::balance($available, $required),
+                'balance' => $balance,
                 'is_short' => $isShort,
                 'foam_alt' => $foamAlt,
             ];
@@ -301,7 +407,8 @@ class SchWipStockAvailabilityService
         ];
     }
 
-    private function calculateScrimIndicators($items): array
+    /** @param Collection<int, SchWip> $items */
+    private function calculateScrimIndicators(Collection $items): array
     {
         $scrimCodes = $items
             ->pluck('scrim_code')
@@ -391,10 +498,15 @@ class SchWipStockAvailabilityService
                 $label = 'Cukup';
             }
 
-            $title = 'Stok tersedia untuk baris: '.$this->formatMeters($available).' m'
+            $title = 'Akumulasi stok Scrim '.$code.': '.$this->formatMeters($initialAvailable).' m'
+                .' | Tersedia sebelum baris: '.$this->formatMeters($available).' m'
                 .' | Roll tersedia: '.$rollCount.' roll · '.$this->formatMeters($initialAvailable).' m'
                 .' | Sisa kebutuhan baris: '.$this->formatMeters($required).' m'
-                .' | Kebutuhan baris sebelumnya: '.$this->formatMeters($previousDemand).' m';
+                .' | Kebutuhan baris sebelumnya: '.$this->formatMeters($previousDemand).' m'
+                .' | Saldo setelah baris: '.ScheduleNumberFormatter::format(
+                    ScheduleNumberFormatter::balance($available, $required),
+                    true,
+                ).' m';
             if ($rollLabels !== '') {
                 $title .= ' | Roll: '.$rollLabels;
                 if ($rollDetails->count() > 3) {
@@ -410,6 +522,8 @@ class SchWipStockAvailabilityService
                 'label' => $label,
                 'title' => $title,
                 'available' => $available,
+                'display' => $this->stockDisplay($initialAvailable, $shortage),
+                'display_order' => $this->stockDisplayOrder($initialAvailable, $shortage),
                 'required' => $required,
                 'balance' => ScheduleNumberFormatter::balance($available, $required),
                 'previous_demand' => $previousDemand,
@@ -445,6 +559,8 @@ class SchWipStockAvailabilityService
             'required' => 0.0,
             'previous_demand' => 0.0,
             'shortage' => 0.0,
+            'display' => null,
+            'display_order' => null,
             'balance' => null,
             'roll_count' => 0,
             'total_available' => 0.0,
@@ -457,10 +573,13 @@ class SchWipStockAvailabilityService
      *     label: string,
      *     title: string,
      *     available: float,
-     *     required: float,
-     *     previous_demand: float,
-     *     shortage: float,
-     *     balance: float|null,
+     *         total_available: float,
+     *         required: float,
+     *         previous_demand: float,
+     *         shortage: float,
+     *         display: string|null,
+     *         display_order: float|null,
+     *         balance: float|null,
      *     is_short: bool,
      *     foam_alt: string
      * }
@@ -475,6 +594,8 @@ class SchWipStockAvailabilityService
             'required' => 0.0,
             'previous_demand' => 0.0,
             'shortage' => 0.0,
+            'display' => null,
+            'display_order' => null,
             'balance' => null,
             'is_short' => false,
             'foam_alt' => $foamAlt,
@@ -489,5 +610,25 @@ class SchWipStockAvailabilityService
     private function formatMeters(float $quantity): string
     {
         return rtrim(rtrim(number_format($quantity, 3, '.', ''), '0'), '.') ?: '0';
+    }
+
+    private function stockDisplay(float $totalAvailable, float $shortage): ?string
+    {
+        if ($shortage > 0) {
+            return 'Kurang '.$this->formatMeters($shortage).' m';
+        }
+
+        return $totalAvailable > 0
+            ? ScheduleNumberFormatter::format($totalAvailable)
+            : null;
+    }
+
+    private function stockDisplayOrder(float $totalAvailable, float $shortage): ?float
+    {
+        if ($shortage > 0) {
+            return -$shortage;
+        }
+
+        return $totalAvailable > 0 ? $totalAvailable : null;
     }
 }

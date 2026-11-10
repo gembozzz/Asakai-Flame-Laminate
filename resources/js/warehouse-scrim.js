@@ -7,20 +7,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!app) return;
 
     const csrfToken = document.getElementById('warehouse-scrim-csrf').value;
-    const filterForm = document.getElementById('warehouse-scrim-filter');
-    const startDateInput = document.getElementById('warehouse-scrim-start-date');
-    const endDateInput = document.getElementById('warehouse-scrim-end-date');
-    const statusInput = document.getElementById('warehouse-scrim-status');
-    const scrimCodeInput = document.getElementById('warehouse-scrim-code');
-    const lotProductionInput = document.getElementById('warehouse-scrim-lot-production');
-    const rollNoInput = document.getElementById('warehouse-scrim-roll-no');
-    const resetButton = document.getElementById('warehouse-scrim-reset');
     const notice = document.getElementById('warehouse-scrim-notice');
     const table = document.getElementById('warehouse-scrim-table');
     const availableCount = document.getElementById('warehouse-scrim-available-count');
     const availableQty = document.getElementById('warehouse-scrim-available-qty');
     const exhaustedCount = document.getElementById('warehouse-scrim-exhausted-count');
-    const exportLink = document.getElementById('warehouse-scrim-export');
     const canUpdate = app.dataset.canUpdate === '1';
     const movementsModal = document.getElementById('warehouse-scrim-movements-modal');
     const movementsSubtitle = document.getElementById('warehouse-scrim-movements-subtitle');
@@ -182,25 +173,6 @@ document.addEventListener('DOMContentLoaded', () => {
         document.body.classList.remove('overflow-hidden');
     }
 
-    function currentFilters() {
-        return {
-            start_date: startDateInput.value,
-            end_date: endDateInput.value,
-            status: statusInput.value,
-            scrim_code: scrimCodeInput.value.trim(),
-            lot_production: lotProductionInput.value.trim(),
-            roll_no: rollNoInput.value.trim(),
-        };
-    }
-
-    function queryString(filters) {
-        const query = new URLSearchParams();
-        Object.entries(filters).forEach(([key, value]) => {
-            if (value) query.set(key, value);
-        });
-        return query.toString();
-    }
-
     async function requestJson(url, method = 'GET', payload = null) {
         const response = await fetch(url, {
             method,
@@ -232,22 +204,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function loadData() {
-        const filters = currentFilters();
-        const query = queryString(filters);
-        const url = query ? `${app.dataset.dataUrl}?${query}` : app.dataset.dataUrl;
         try {
-            const data = await requestJson(url);
+            const data = await requestJson(app.dataset.dataUrl);
             dataTable.clear().rows.add(data.items).draw();
             availableCount.textContent = formatNumber(data.summary.available_count);
             availableQty.textContent = formatNumber(data.summary.available_qty);
             exhaustedCount.textContent = formatNumber(data.summary.exhausted_count);
-            if (exportLink) {
-                exportLink.href = query ? `${app.dataset.exportUrl}?${query}` : app.dataset.exportUrl;
-            }
-            const pdfLink = document.getElementById('warehouse-scrim-pdf');
-            if (pdfLink) {
-                pdfLink.href = query ? `${pdfLink.dataset.reportPdfUrl}?${query}` : pdfLink.dataset.reportPdfUrl;
-            }
             notice.classList.add('hidden');
         } catch (error) {
             showNotice(error.message);
@@ -285,23 +247,6 @@ document.addEventListener('DOMContentLoaded', () => {
             button.disabled = false;
         }
     }
-
-    filterForm.addEventListener('submit', (event) => {
-        event.preventDefault();
-        void loadData();
-    });
-
-    resetButton.addEventListener('click', () => {
-        startDateInput._flatpickr?.clear();
-        endDateInput._flatpickr?.clear();
-        startDateInput.value = '';
-        endDateInput.value = '';
-        statusInput.value = '';
-        scrimCodeInput.value = '';
-        lotProductionInput.value = '';
-        rollNoInput.value = '';
-        void loadData();
-    });
 
     table.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;

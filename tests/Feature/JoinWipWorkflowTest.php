@@ -111,7 +111,10 @@ class JoinWipWorkflowTest extends TestCase
                 'actual_meter' => 1650,
             ])
             ->assertCreated()
-            ->assertJsonPath('stock_shortage', 0);
+            ->assertJsonPath('stock_shortage', 0)
+            ->assertJsonPath('progress.actual_meter', 1650)
+            ->assertJsonPath('progress.defect_meter', 0)
+            ->assertJsonPath('progress.good_meter', 1650);
 
         $this->assertSame(0.0, (float) $first->fresh()->qty_remaining);
         $this->assertSame(150.0, (float) $second->fresh()->qty_remaining);
@@ -190,6 +193,9 @@ class JoinWipWorkflowTest extends TestCase
         ])->assertOk()
             ->assertJsonPath('defect_meter', 40)
             ->assertJsonPath('good_meter', 60)
+            ->assertJsonPath('progress.actual_meter', 100)
+            ->assertJsonPath('progress.defect_meter', 40)
+            ->assertJsonPath('progress.good_meter', 60)
             ->assertJsonPath('warning', true);
 
         $this->assertDatabaseHas('join_wip_entry_defects', [
@@ -230,7 +236,10 @@ class JoinWipWorkflowTest extends TestCase
         ])->assertOk();
 
         $this->actingAs($this->user)->deleteJson(route('join-wip.entry.destroy', ['entry' => $entryId]))
-            ->assertOk();
+            ->assertOk()
+            ->assertJsonPath('progress.actual_meter', 0)
+            ->assertJsonPath('progress.defect_meter', 0)
+            ->assertJsonPath('progress.good_meter', 0);
 
         $this->assertSame(200.0, (float) $roll->fresh()->qty_remaining);
         $this->assertSame(1, WarehouseWipMovement::query()->where('type', 'out')->count());
@@ -238,6 +247,51 @@ class JoinWipWorkflowTest extends TestCase
         $this->assertSame(0, DB::table('join_wip_entry_defects')->where('join_wip_entry_id', $entryId)->count());
         $this->assertNotNull(JoinWipEntry::query()->findOrFail($entryId)->canceled_at);
         $this->assertSame(0.0, (float) $row->fresh()->actual_meter);
+    }
+
+    public function test_entry_moved_to_latest_revision_can_be_canceled_and_reverses_stock(): void
+    {
+        $oldRow = $this->createScheduleRows(1)[0];
+        $roll = $this->createRoll($oldRow->wip_code, 200);
+        $entryResponse = $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
+            'sch_join_wip_id' => $oldRow->id,
+            'actual_meter' => 80,
+        ])->assertCreated();
+        $entry = JoinWipEntry::query()->findOrFail($entryResponse->json('entry_id'));
+
+        $header = SchProdHeader::query()->create([
+            'prod_id' => 'prod-261025-shift-1-bd0f53-r4',
+            'schedule_date' => '2026-10-25',
+            'shift' => 'Shift 1',
+            'revisi' => 4,
+        ]);
+        $productionRow = SchProd::query()->create([
+            'schprod_id' => $header->prod_id,
+            'product_uid' => $oldRow->product_uid,
+            'no_urut' => 1,
+            'id_barang' => 'AAB10',
+            'wip_code' => $oldRow->wip_code,
+        ]);
+        $latestRow = SchJoinWip::query()->create([
+            'sch_prod_id' => $productionRow->id,
+            'product_uid' => $oldRow->product_uid,
+            'tanggal' => '2026-10-25',
+            'no_urut' => 1,
+            'wip_code' => $oldRow->wip_code,
+            'meter' => 1000,
+            'roll' => 10,
+            'shift' => 'Shift 1',
+        ]);
+
+        $this->actingAs($this->user)
+            ->deleteJson(route('join-wip.entry.destroy', ['entry' => $entry->id]))
+            ->assertOk();
+
+        $this->assertSame($latestRow->id, $entry->fresh()->sch_join_wip_id);
+        $this->assertNotNull($entry->fresh()->canceled_at);
+        $this->assertSame(200.0, (float) $roll->fresh()->qty_remaining);
+        $this->assertSame(1, WarehouseWipMovement::query()->where('type', 'reverse')->count());
+        $this->assertSame(0.0, (float) $latestRow->fresh()->actual_meter);
     }
 
     public function test_join_wip_permission_is_required(): void

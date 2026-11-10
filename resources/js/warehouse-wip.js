@@ -7,53 +7,23 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!app) return;
 
     const csrfToken = document.getElementById('warehouse-wip-csrf').value;
-    const filterForm = document.getElementById('warehouse-wip-filter');
-    const startDateInput = document.getElementById('warehouse-wip-start-date');
-    const endDateInput = document.getElementById('warehouse-wip-end-date');
-    const statusInput = document.getElementById('warehouse-wip-status');
-    const wipCodeInput = document.getElementById('warehouse-wip-code');
-    const lotInput = document.getElementById('warehouse-wip-lot');
-    const showCancelledInput = document.getElementById('warehouse-wip-show-cancelled');
     const notice = document.getElementById('warehouse-wip-notice');
     const table = document.getElementById('warehouse-wip-table');
     const availableRolls = document.getElementById('warehouse-wip-available-rolls');
     const availableQty = document.getElementById('warehouse-wip-available-qty');
     const exhaustedRolls = document.getElementById('warehouse-wip-exhausted-rolls');
-    const exportLink = document.getElementById('warehouse-wip-export');
-    const pdfLink = document.getElementById('warehouse-wip-pdf');
     const movementsModal = document.getElementById('warehouse-wip-movements-modal');
     const movementsSubtitle = document.getElementById('warehouse-wip-movements-subtitle');
     const movementsContent = document.getElementById('warehouse-wip-movements-content');
+    const materialsModal = document.getElementById('warehouse-wip-materials-modal');
+    const materialsSubtitle = document.getElementById('warehouse-wip-materials-subtitle');
+    const materialsContent = document.getElementById('warehouse-wip-materials-content');
     const closeModalButton = movementsModal.querySelector('[data-close-warehouse-wip-modal]');
+    const closeMaterialsButton = materialsModal.querySelector('[data-close-warehouse-wip-materials]');
     const canUpdate = app.dataset.canUpdate === '1';
     let movementRequestSequence = 0;
+    let materialsRequestSequence = 0;
     let previousBodyOverflow = '';
-
-    document.querySelectorAll('#warehouse-wip-app [data-date-filter]').forEach((input) => {
-        if (typeof window.flatpickr === 'function') {
-            window.flatpickr(input, {
-                dateFormat: 'Y-m-d',
-                allowInput: true,
-                disableMobile: true,
-                onReady: (_, __, picker) => {
-                    const inputId = input.id || input.name;
-                    if (!inputId) return;
-
-                    const fieldLabel = input.labels?.[0]?.textContent?.trim() || input.name;
-                    const month = picker.calendarContainer.querySelector('.flatpickr-monthDropdown-months');
-                    const year = picker.calendarContainer.querySelector('.numInput.cur-year');
-                    if (month) {
-                        month.id = `${inputId}-calendar-month`;
-                        month.setAttribute('aria-label', `Bulan kalender ${fieldLabel}`);
-                    }
-                    if (year) {
-                        year.id = `${inputId}-calendar-year`;
-                        year.setAttribute('aria-label', `Tahun kalender ${fieldLabel}`);
-                    }
-                },
-            });
-        }
-    });
 
     configureColumnFilters(table, {});
     const dataTable = new DataTable(table, {
@@ -137,7 +107,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 orderable: false,
                 searchable: false,
                 render: (value, type, row) => type === 'display'
-                    ? `<button type="button" data-warehouse-wip-movements="${escapeHtml(row.id)}" class="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" aria-label="Riwayat WIP"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Riwayat</span></button>`
+                    ? `<div class="inline-flex items-center gap-1">
+                        <button type="button" data-warehouse-wip-materials="${escapeHtml(row.id)}" class="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2 py-1.5 text-xs font-medium text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" aria-label="Material WIP">
+                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Material</span>
+                        </button>
+                        <button type="button" data-warehouse-wip-movements="${escapeHtml(row.id)}" class="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2 py-1.5 text-xs font-medium text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" aria-label="Riwayat WIP">
+                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Riwayat</span>
+                        </button>
+                    </div>`
                     : '',
             },
         ],
@@ -184,28 +161,8 @@ document.addEventListener('DOMContentLoaded', () => {
         })[character]);
     }
 
-    function formatNumber(value) {
-        return Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
-    }
-
-    function currentFilters() {
-        return {
-            start_date: startDateInput.value.trim(),
-            end_date: endDateInput.value.trim(),
-            status: statusInput.value,
-            wip_code: wipCodeInput.value.trim(),
-            lot_production: lotInput.value.trim(),
-            show_cancelled: showCancelledInput.checked ? '1' : '',
-        };
-    }
-
-    function queryString(filters) {
-        const query = new URLSearchParams();
-        Object.entries(filters).forEach(([key, value]) => {
-            if (value) query.set(key, value);
-        });
-
-        return query.toString();
+    function formatNumber(value, maximumFractionDigits = 2) {
+        return Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits });
     }
 
     async function requestJson(url, options = {}) {
@@ -237,25 +194,15 @@ document.addEventListener('DOMContentLoaded', () => {
             : 'mb-5 rounded-lg border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-400';
     }
 
-    function updateExportLinks(filters) {
-        const query = queryString(filters);
-        [exportLink, pdfLink].forEach((link) => {
-            if (link) link.href = `${link.href.split('?')[0]}${query ? `?${query}` : ''}`;
-        });
-    }
-
     async function loadData() {
-        const filters = currentFilters();
-        const query = queryString(filters);
         try {
-            const response = await requestJson(`${app.dataset.dataUrl}${query ? `?${query}` : ''}`);
+            const response = await requestJson(app.dataset.dataUrl);
             dataTable.clear();
             dataTable.rows.add(response.items.map((item) => ({ ...item, DT_RowId: `warehouse-wip-${item.id}` })));
             dataTable.draw();
             availableRolls.textContent = formatNumber(response.summary.available_rolls);
             availableQty.textContent = `${formatNumber(response.summary.available_qty)} m`;
             exhaustedRolls.textContent = formatNumber(response.summary.exhausted_rolls);
-            updateExportLinks(filters);
             notice.className = 'mb-5 hidden rounded-lg border px-4 py-3 text-sm';
         } catch (error) {
             showNotice(error.message);
@@ -317,6 +264,65 @@ document.addEventListener('DOMContentLoaded', () => {
             </tr></thead><tbody>${rows}</tbody></table></div>`;
     }
 
+    function renderMaterials(data) {
+        const warnings = data.warnings.length
+            ? `<div class="mb-5 rounded-xl border border-warning-200 bg-warning-50 p-4 text-sm text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300">
+                <p class="font-semibold">Perhatian material</p>
+                <ul class="mt-2 list-inside list-disc space-y-1">${data.warnings.map((warning) => {
+                    const cause = warning.type === 'shortage'
+                        ? `kekurangan scrim ${formatNumber(warning.meters)} m`
+                        : 'tidak ada pencatatan movement scrim';
+                    return `<li>${escapeHtml(warning.foam_code_scan)} · ${escapeHtml(warning.scanned_at)}: ${cause}</li>`;
+                }).join('')}</ul>
+            </div>`
+            : '';
+        const foamRows = data.foam.map((scan) => `<tr class="border-b border-gray-100 dark:border-gray-800">
+            <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">
+                <span>${escapeHtml(scan.foam_code_scan || '-')}</span>
+                ${scan.is_alt ? '<span class="ml-1 inline-flex rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">Alt</span>' : ''}
+            </td>
+            <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${escapeHtml(scan.lot_looper || '-')}</td>
+            <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${escapeHtml(scan.lot_foaming || '-')}</td>
+            <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${formatNumber(scan.aktual, 3)} m</td>
+            <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${escapeHtml(scan.scanned_at)}</td>
+        </tr>`).join('');
+        const scrimRows = data.scrim.map((roll) => `<tr class="border-b border-gray-100 dark:border-gray-800">
+            <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${escapeHtml(roll.scrim_code || '-')}</td>
+            <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${escapeHtml(roll.lot_production || '-')}</td>
+            <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${escapeHtml(roll.roll_no || '-')}</td>
+            <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${formatNumber(roll.meters_used)} m</td>
+            <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${roll.source_scans.map((scan) => `${escapeHtml(scan.foam_code_scan)} · ${escapeHtml(scan.scanned_at)}`).join('<br>')}</td>
+        </tr>`).join('');
+        const emptyMessage = data.message
+            ? `<div class="mb-5 rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">${escapeHtml(data.message)}</div>`
+            : '';
+
+        return `${emptyMessage}${warnings}
+            <div class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div class="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-medium text-gray-700 dark:border-gray-800 dark:bg-white/[0.03] dark:text-gray-300">${formatNumber(data.totals.foam_rolls)} roll foam · ${formatNumber(data.totals.foam_meters, 3)} m</div>
+                <div class="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-medium text-gray-700 dark:border-gray-800 dark:bg-white/[0.03] dark:text-gray-300">${formatNumber(data.totals.scrim_rolls)} roll scrim · ${formatNumber(data.totals.scrim_meters)} m</div>
+                <div class="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-medium text-gray-700 dark:border-gray-800 dark:bg-white/[0.03] dark:text-gray-300">Selisih catatan · ${formatNumber(data.totals.difference)} m</div>
+            </div>
+            <section class="mb-6">
+                <h4 class="mb-3 text-base font-semibold text-gray-800 dark:text-white/90">Foam</h4>
+                ${data.foam.length
+                    ? `<div class="warehouse-wip-table-scroll min-w-0 rounded-xl border border-gray-100 dark:border-gray-800"><table class="w-full min-w-[700px] whitespace-nowrap text-left">
+                        <thead class="sticky top-0 bg-gray-50 dark:bg-gray-800"><tr>
+                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Foam Code</th><th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Looper</th><th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming</th><th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Aktual (m)</th><th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Waktu Scan</th>
+                        </tr></thead><tbody>${foamRows}</tbody></table></div>`
+                    : '<p class="rounded-xl border border-gray-100 px-4 py-3 text-sm text-gray-500 dark:border-gray-800 dark:text-gray-400">Tidak ada data foam untuk roll ini.</p>'}
+            </section>
+            <section>
+                <h4 class="mb-3 text-base font-semibold text-gray-800 dark:text-white/90">Scrim</h4>
+                ${data.scrim.length
+                    ? `<div class="warehouse-wip-table-scroll min-w-0 rounded-xl border border-gray-100 dark:border-gray-800"><table class="w-full min-w-[650px] whitespace-nowrap text-left">
+                        <thead class="sticky top-0 bg-gray-50 dark:bg-gray-800"><tr>
+                            <th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Scrim Code</th><th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Production</th><th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">No. Roll</th><th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Meter Terpakai</th><th class="px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Scan Asal</th>
+                        </tr></thead><tbody>${scrimRows}</tbody></table></div>`
+                    : '<p class="rounded-xl border border-gray-100 px-4 py-3 text-sm text-gray-500 dark:border-gray-800 dark:text-gray-400">Scrim tidak tercatat untuk roll WIP ini.</p>'}
+            </section>`;
+    }
+
     async function openMovements(id) {
         const requestId = ++movementRequestSequence;
         movementsSubtitle.textContent = 'Memuat riwayat...';
@@ -339,6 +345,28 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    async function openMaterials(id) {
+        const requestId = ++materialsRequestSequence;
+        materialsSubtitle.textContent = 'Memuat material...';
+        materialsContent.innerHTML = '<p class="text-sm text-gray-500 dark:text-gray-400">Memuat material roll...</p>';
+        previousBodyOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        materialsModal.classList.remove('hidden');
+        materialsModal.classList.add('flex');
+        try {
+            const url = app.dataset.materialsUrl.replace('__ID__', encodeURIComponent(id));
+            const response = await requestJson(url);
+            if (requestId !== materialsRequestSequence) return;
+            materialsSubtitle.textContent = `${response.wip.wip_code} · Roll ${response.wip.roll_no} · ${response.wip.lot_production} · ${formatNumber(response.wip.qty)} m`;
+            materialsContent.innerHTML = renderMaterials(response);
+        } catch (error) {
+            if (requestId === materialsRequestSequence) {
+                materialsSubtitle.textContent = '';
+                materialsContent.innerHTML = `<p class="text-sm text-error-600 dark:text-error-400">${escapeHtml(error.message)}</p>`;
+            }
+        }
+    }
+
     function closeMovements() {
         movementRequestSequence += 1;
         movementsModal.classList.add('hidden');
@@ -346,17 +374,12 @@ document.addEventListener('DOMContentLoaded', () => {
         document.body.style.overflow = previousBodyOverflow;
     }
 
-    filterForm.addEventListener('submit', (event) => {
-        event.preventDefault();
-        loadData();
-    });
-
-    document.getElementById('warehouse-wip-reset').addEventListener('click', () => {
-        filterForm.reset();
-        startDateInput._flatpickr?.clear();
-        endDateInput._flatpickr?.clear();
-        loadData();
-    });
+    function closeMaterials() {
+        materialsRequestSequence += 1;
+        materialsModal.classList.add('hidden');
+        materialsModal.classList.remove('flex');
+        document.body.style.overflow = previousBodyOverflow;
+    }
 
     table.addEventListener('click', (event) => {
         const locationButton = event.target.closest('[data-warehouse-wip-location]');
@@ -365,15 +388,25 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         const movementButton = event.target.closest('[data-warehouse-wip-movements]');
-        if (movementButton) openMovements(movementButton.dataset.warehouseWipMovements);
+        if (movementButton) {
+            openMovements(movementButton.dataset.warehouseWipMovements);
+            return;
+        }
+        const materialsButton = event.target.closest('[data-warehouse-wip-materials]');
+        if (materialsButton) openMaterials(materialsButton.dataset.warehouseWipMaterials);
     });
 
     closeModalButton.addEventListener('click', closeMovements);
     movementsModal.addEventListener('click', (event) => {
         if (event.target === movementsModal) closeMovements();
     });
+    closeMaterialsButton.addEventListener('click', closeMaterials);
+    materialsModal.addEventListener('click', (event) => {
+        if (event.target === materialsModal) closeMaterials();
+    });
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && !movementsModal.classList.contains('hidden')) closeMovements();
+        if (event.key === 'Escape' && !materialsModal.classList.contains('hidden')) closeMaterials();
     });
 
     loadData();

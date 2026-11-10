@@ -6,19 +6,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-fabric-summary-app');
     if (!app) return;
 
-    const filterForm = document.getElementById('warehouse-fabric-summary-filter');
-    const startDateInput = document.getElementById('warehouse-fabric-summary-start-date');
-    const endDateInput = document.getElementById('warehouse-fabric-summary-end-date');
-    const fabricCodeInput = document.getElementById('warehouse-fabric-summary-code');
-    const colorInput = document.getElementById('warehouse-fabric-summary-color');
-    const showZeroInput = document.getElementById('warehouse-fabric-summary-show-zero');
-    const resetButton = document.getElementById('warehouse-fabric-summary-reset');
     const notice = document.getElementById('warehouse-fabric-summary-notice');
     const table = document.getElementById('warehouse-fabric-summary-table');
     const typeTotal = document.getElementById('warehouse-fabric-summary-types');
     const availableTotal = document.getElementById('warehouse-fabric-summary-available');
     const qtyTotal = document.getElementById('warehouse-fabric-summary-qty');
-    const exportLink = document.getElementById('warehouse-fabric-summary-export');
     const detailModal = document.getElementById('warehouse-fabric-summary-detail-modal');
     const detailSubtitle = document.getElementById('warehouse-fabric-summary-detail-subtitle');
     const detailContent = document.getElementById('warehouse-fabric-summary-detail-content');
@@ -91,16 +83,6 @@ document.addEventListener('DOMContentLoaded', () => {
         return Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
     }
 
-    function currentFilters() {
-        return {
-            start_date: startDateInput.value,
-            end_date: endDateInput.value,
-            fabric_code: fabricCodeInput.value.trim(),
-            color: colorInput.value.trim(),
-            show_zero: showZeroInput.checked ? '1' : '',
-        };
-    }
-
     function queryString(filters) {
         const query = new URLSearchParams();
         Object.entries(filters).forEach(([key, value]) => {
@@ -128,25 +110,13 @@ document.addEventListener('DOMContentLoaded', () => {
         notice.className = 'mb-5 rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400';
     }
 
-    function updateExportLinks(filters) {
-        const query = queryString(filters);
-        if (exportLink) exportLink.href = query ? `${app.dataset.exportUrl}?${query}` : app.dataset.exportUrl;
-        const pdfLink = document.getElementById('warehouse-fabric-summary-pdf');
-        if (pdfLink) {
-            pdfLink.href = query ? `${pdfLink.dataset.reportPdfUrl}?${query}` : pdfLink.dataset.reportPdfUrl;
-        }
-    }
-
     async function loadData() {
-        const filters = currentFilters();
-        const query = queryString(filters);
         try {
-            const data = await requestJson(query ? `${app.dataset.dataUrl}?${query}` : app.dataset.dataUrl);
+            const data = await requestJson(app.dataset.dataUrl);
             dataTable.clear().rows.add(data.items).draw();
             typeTotal.textContent = formatNumber(data.summary.fabric_types);
             availableTotal.textContent = formatNumber(data.summary.available_count);
             qtyTotal.textContent = formatNumber(data.summary.available_qty);
-            updateExportLinks(filters);
             notice.classList.add('hidden');
             detailRequests.clear();
         } catch (error) {
@@ -244,7 +214,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.body.style.overflow = 'hidden';
         detailModal.querySelector('[data-close-warehouse-fabric-summary-modal]').focus();
 
-        const filters = { ...currentFilters(), fabric_code: item.fabric_code, fabric: item.fabric, color: item.color };
+        const filters = { fabric_code: item.fabric_code, fabric: item.fabric, color: item.color };
         const query = queryString(filters);
         const key = JSON.stringify(filters);
         if (!detailRequests.has(key)) detailRequests.set(key, requestJson(`${app.dataset.detailUrl}?${query}`));
@@ -263,20 +233,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    filterForm.addEventListener('submit', (event) => {
-        event.preventDefault();
-        void loadData();
-    });
-    resetButton.addEventListener('click', () => {
-        startDateInput._flatpickr?.clear();
-        endDateInput._flatpickr?.clear();
-        startDateInput.value = '';
-        endDateInput.value = '';
-        fabricCodeInput.value = '';
-        colorInput.value = '';
-        showZeroInput.checked = false;
-        void loadData();
-    });
     table.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;
         const button = event.target.closest('[data-warehouse-fabric-summary-detail]');

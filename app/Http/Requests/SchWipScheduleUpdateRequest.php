@@ -19,6 +19,7 @@ class SchWipScheduleUpdateRequest extends FormRequest
     public static function rulesFor(array $items): array
     {
         $rules = SchWipScheduleStoreRequest::rulesFor($items);
+        unset($rules['schedule_date'], $rules['shift']);
         $rules['items.*.id'] = ['nullable', 'integer', 'distinct'];
 
         return $rules;

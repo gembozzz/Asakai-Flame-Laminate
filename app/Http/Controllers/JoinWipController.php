@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -130,6 +131,7 @@ class JoinWipController extends Controller
             return [
                 'entry' => $entry,
                 'shortage' => $stock['shortage'],
+                'progress' => $this->progressForRow($scheduleRow),
                 'available' => WarehouseWip::query()
                     ->whereRaw('UPPER(TRIM(wip_code)) = ?', [mb_strtoupper(trim((string) $scheduleRow->wip_code))])
                     ->where('status', WarehouseWip::STATUS_IN_STOCK)
@@ -148,6 +150,7 @@ class JoinWipController extends Controller
             'message' => $message,
             'entry_id' => $result['entry']->id,
             'stock_shortage' => (float) $result['shortage'],
+            'progress' => $result['progress'],
         ], 201);
     }
 
@@ -227,22 +230,59 @@ class JoinWipController extends Controller
 
     public function destroyEntry(Request $request, JoinWipEntry $entry): JsonResponse
     {
-        $message = DB::transaction(function () use ($request, $entry): string {
+        $result = DB::transaction(function () use ($request, $entry): array {
             $entrySnapshot = JoinWipEntry::query()
                 ->with('scheduleRow.productionRow.header')
                 ->findOrFail($entry->id);
-            $header = $entrySnapshot->scheduleRow?->productionRow?->header;
-            if (! $header) {
+            $sourceHeader = $entrySnapshot->scheduleRow?->productionRow?->header;
+            if (! $sourceHeader) {
                 throw ValidationException::withMessages(['entry' => 'Jadwal untuk pemakaian ini tidak ditemukan.']);
             }
-            SchProdHeader::query()->lockForUpdate()->findOrFail($header->getKey());
+
+            $latestHeader = SchProdHeader::query()
+                ->whereDate('schedule_date', $sourceHeader->schedule_date->toDateString())
+                ->where('shift', $sourceHeader->shift)
+                ->orderByDesc('revisi')
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->firstOrFail();
             $lockedEntry = JoinWipEntry::query()->lockForUpdate()->findOrFail($entry->id);
             if ($lockedEntry->isCanceled()) {
                 throw ValidationException::withMessages(['entry' => 'Pemakaian ini sudah dibatalkan.']);
             }
 
-            $scheduleRow = SchJoinWip::query()->lockForUpdate()->findOrFail($lockedEntry->sch_join_wip_id);
+            $productUid = $lockedEntry->product_uid
+                ?: $entrySnapshot->scheduleRow?->product_uid
+                ?: $entrySnapshot->scheduleRow?->productionRow?->product_uid;
+            $scheduleRowQuery = SchJoinWip::query()
+                ->whereHas('productionRow', function (Builder $query) use ($latestHeader, $productUid): void {
+                    $query->where('schprod_id', $latestHeader->prod_id);
+                    if ($productUid) {
+                        $query->where('product_uid', $productUid);
+                    }
+                });
+            $scheduleRow = $scheduleRowQuery->lockForUpdate()->first();
+            if (! $scheduleRow && (int) $sourceHeader->getKey() === (int) $latestHeader->getKey()) {
+                $scheduleRow = SchJoinWip::query()
+                    ->lockForUpdate()
+                    ->find($lockedEntry->sch_join_wip_id);
+            }
+            if (! $scheduleRow) {
+                throw ValidationException::withMessages([
+                    'entry' => 'Baris produk untuk actual ini tidak ditemukan pada revisi terbaru.',
+                ]);
+            }
+
             $this->assertCurrentScheduleRow($scheduleRow);
+            if (
+                (int) $lockedEntry->sch_join_wip_id !== (int) $scheduleRow->id
+                || ($productUid && $lockedEntry->product_uid !== $productUid)
+            ) {
+                $lockedEntry->forceFill([
+                    'sch_join_wip_id' => $scheduleRow->id,
+                    'product_uid' => $productUid,
+                ])->save();
+            }
             app(WarehouseWipService::class)->reverseByReference($lockedEntry, (int) $request->user()->id);
             $lockedEntry->defects()->delete();
             $lockedEntry->forceFill([
@@ -252,10 +292,13 @@ class JoinWipController extends Controller
             ])->save();
             $this->refreshScheduleActual($scheduleRow);
 
-            return 'Pemakaian dibatalkan dan stok WIP yang digunakan berhasil dikembalikan.';
+            return [
+                'message' => 'Pemakaian dibatalkan dan stok WIP yang digunakan berhasil dikembalikan.',
+                'progress' => $this->progressForRow($scheduleRow),
+            ];
         }, attempts: 3);
 
-        return response()->json(['message' => $message]);
+        return response()->json($result);
     }
 
     private function replaceDefects(Request $request, JoinWipEntry $entry): JsonResponse
@@ -311,10 +354,12 @@ class JoinWipController extends Controller
                 'defects_updated_by' => $request->user()->id,
                 'defects_updated_at' => now(),
             ])->save();
+            $lockedEntry->loadMissing('scheduleRow');
 
             return [
                 'defect_meter' => $total,
                 'good_meter' => (float) $lockedEntry->good_meter,
+                'progress' => $this->progressForRow($lockedEntry->scheduleRow),
                 'warning' => (float) $lockedEntry->actual_meter > 0
                     && $total > ((float) $lockedEntry->actual_meter * 0.1),
             ];
@@ -460,9 +505,44 @@ class JoinWipController extends Controller
         $row->forceFill(['actual_meter' => round((float) $actual, 2), 'actual_roll' => 0])->save();
     }
 
+    /** @return array{actual_meter: float, defect_meter: float, good_meter: float, schedule_row_ids: array<int, int>} */
+    private function progressForRow(SchJoinWip $row): array
+    {
+        $row->loadMissing('productionRow.header');
+        $header = $row->productionRow?->header;
+        $sourceRows = $header
+            ? SchJoinWip::query()
+                ->whereHas('productionRow', fn (Builder $query) => $query->where('schprod_id', $header->prod_id))
+                ->orderBy('no_urut')
+                ->get()
+            : collect([$row]);
+        $groups = app(SchJoinWipPresentationService::class)->aggregate($sourceRows);
+        $group = $groups->first(function (SchJoinWip $candidate) use ($row): bool {
+            $ids = $candidate->getAttribute('presentation_source_ids') ?? [$candidate->id];
+
+            return in_array((int) $row->id, array_map('intval', $ids), true);
+        }) ?? $row;
+        $rowIds = array_map('intval', $group->getAttribute('presentation_source_ids') ?? [$row->id]);
+        $productUids = $group->getAttribute('presentation_product_uids') ?? [];
+        $entriesQuery = JoinWipEntry::query()->whereNull('canceled_at');
+        $entries = $productUids
+            ? $entriesQuery->whereIn('product_uid', $productUids)
+            : $entriesQuery->whereIn('sch_join_wip_id', $rowIds);
+        $entries = $entries->withSum('defects', 'meter')->get();
+        $actual = round((float) $entries->sum('actual_meter'), 2);
+        $defect = round((float) $entries->sum('defects_sum_meter'), 2);
+
+        return [
+            'actual_meter' => $actual,
+            'defect_meter' => $defect,
+            'good_meter' => round($actual - $defect, 2),
+            'schedule_row_ids' => $rowIds,
+        ];
+    }
+
     private function userCan(string $permission): bool
     {
-        return auth()->user()?->can($permission) ?? false;
+        return Gate::allows($permission);
     }
 
     private static function formatMeter(float $meter): string

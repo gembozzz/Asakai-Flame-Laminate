@@ -1019,6 +1019,34 @@
             commitTotalInput(activeInput);
         }
     });
+
+    async function confirmRowRemoval() {
+        if (window.Swal?.fire) {
+            try {
+                const result = await window.Swal.fire({
+                    icon: 'warning',
+                    title: 'Hapus baris schedule?',
+                    text: 'Baris schedule ini sudah terisi. Data pada baris akan dihapus.',
+                    showCancelButton: true,
+                    confirmButtonText: 'Ya, hapus baris',
+                    cancelButtonText: 'Batal',
+                    confirmButtonColor: '#d92d20',
+                    cancelButtonColor: '#667085',
+                    reverseButtons: true,
+                    focusCancel: true,
+                    width: 'min(28rem, calc(100vw - 2rem))',
+                    customClass: { popup: 'delete-confirm-popup' },
+                });
+
+                return result.isConfirmed;
+            } catch (error) {
+                console.error('Gagal menampilkan konfirmasi hapus baris schedule.', error);
+            }
+        }
+
+        return window.confirm('Hapus baris schedule ini? Data pada baris akan dihapus.');
+    }
+
     rows.addEventListener('click', async (event) => {
         const moveButton = event.target.closest('.move-sch-prod-item-up, .move-sch-prod-item-down');
         if (moveButton && !moveButton.disabled) {
@@ -1042,33 +1070,14 @@
             const card = button.closest('.sch-prod-row');
             const hasValues = [...card.querySelectorAll('[data-field]')].some((input) => input.value.trim() !== '');
             if (hasValues) {
-                if (!window.Swal?.fire) {
-                    console.error('SweetAlert2 tidak tersedia untuk konfirmasi hapus baris schedule.');
-                    return;
-                }
                 button.disabled = true;
+                let confirmed = false;
                 try {
-                    const result = await window.Swal.fire({
-                        icon: 'warning',
-                        title: 'Hapus baris schedule?',
-                        text: 'Baris schedule ini sudah terisi. Data pada baris akan dihapus.',
-                        showCancelButton: true,
-                        confirmButtonText: 'Ya, hapus baris',
-                        cancelButtonText: 'Batal',
-                        confirmButtonColor: '#d92d20',
-                        cancelButtonColor: '#667085',
-                        reverseButtons: true,
-                        focusCancel: true,
-                        width: 'min(28rem, calc(100vw - 2rem))',
-                        customClass: { popup: 'delete-confirm-popup' },
-                    });
-                    if (!result.isConfirmed) return;
-                } catch (error) {
-                    console.error('Gagal menampilkan konfirmasi hapus baris schedule.', error);
-                    return;
+                    confirmed = await confirmRowRemoval();
                 } finally {
                     button.disabled = false;
                 }
+                if (!confirmed) return;
             }
             card.remove();
             recalculateSchedule();

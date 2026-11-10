@@ -19,7 +19,7 @@
 
 <div class="space-y-5">
     <form method="GET" action="{{ route('sch-prod') }}"
-        class="grid gap-3 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] sm:grid-cols-2 lg:grid-cols-5">
+        class="grid gap-3 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] sm:grid-cols-2 lg:grid-cols-6">
         <div>
             <label for="start_date" class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Dari
                 tanggal</label>
@@ -33,6 +33,14 @@
             <input id="end_date" type="text" name="end_date" value="{{ $filters['end_date'] ?? '' }}" autocomplete="off"
                 placeholder="YYYY-MM-DD" data-date-filter="end_date"
                 class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </div>
+        <div>
+            <label for="show_archived" class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Status jadwal</label>
+            <select id="show_archived" name="show_archived"
+                class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+                <option value="0" @selected(! request()->boolean('show_archived'))>Jadwal aktif</option>
+                <option value="1" @selected(request()->boolean('show_archived'))>Arsip</option>
+            </select>
         </div>
         <div class="lg:col-span-2">
             <label for="search" class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Cari</label>
@@ -59,6 +67,11 @@
                     $header->revisi }} · {{ $header->products->count() }} produk · Total {{
                     number_format((float) $header->displayRows->where('row_type', 'product')->sum('meter'), 0, ',', '.') }} m · {{
                     (int) $header->displayRows->where('row_type', 'product')->sum('roll') }} roll</p>
+                @if ($header->archived_at)
+                <span class="mt-2 inline-flex rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                    Diarsipkan
+                </span>
+                @endif
                 @if (count($header->revision_history))
                 <button type="button"
                     data-revision-history="{{ json_encode($header->revision_history, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
@@ -92,7 +105,7 @@
                 </a>
                 @endcan
                 @can('sch-prod.edit')
-                @if ($header->items->isNotEmpty())
+                @if (! $header->archived_at && $header->items->isNotEmpty())
                 <a href="{{ route('sch-prod.edit', $header->items->first()->id) }}"
                     class="inline-flex items-center gap-2 rounded-lg bg-warning-500 px-4 py-2 text-sm font-medium text-white shadow-theme-xs transition hover:bg-warning-600">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -105,28 +118,50 @@
                 @endif
                 @endcan
                 @can('sch-prod.delete')
-                <form method="POST" action="{{ route('sch-prod.schedule.destroy', $header->prod_id) }}"
-                    data-confirm-title="Hapus seluruh schedule?"
-                    data-confirm-text="Schedule {{ $header->prod_id }} akan dihapus. Batalkan aktivitas Join WIP dan scan Join Fabric terlebih dahulu."
-                    data-confirm-button-text="Ya, hapus schedule">
+                @if ($header->archived_at)
+                <form method="POST" action="{{ route('sch-prod.schedule.restore', $header->prod_id) }}">
+                    @csrf
+                    <button type="submit"
+                        class="inline-flex items-center gap-2 rounded-lg bg-success-500 px-4 py-2 text-sm font-medium text-white shadow-theme-xs transition hover:bg-success-600">
+                        Pulihkan Jadwal
+                    </button>
+                </form>
+                @if ($header->can_permanently_delete)
+                <form method="POST" action="{{ route('sch-prod.schedule.permanent-delete', $header->prod_id) }}"
+                    data-confirm-icon="warning" data-confirm-title="Hapus schedule permanen?"
+                    data-confirm-text="Semua revisi dan data schedule ini akan dihapus permanen. Tindakan ini tidak dapat dibatalkan."
+                    data-confirm-button-text="Ya, hapus permanen" data-confirm-color="#dc2626">
                     @csrf
                     @method('DELETE')
                     <button type="submit"
                         class="inline-flex items-center gap-2 rounded-lg bg-error-500 px-4 py-2 text-sm font-medium text-white shadow-theme-xs transition hover:bg-error-600">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <path
-                                d="M14.7223 12.7585C14.7426 12.3448 14.4237 11.9929 14.01 11.9726C13.5963 11.9522 13.2444 12.2711 13.2241 12.6848L12.9999 17.2415C12.9796 17.6552 13.2985 18.0071 13.7122 18.0274C14.1259 18.0478 14.4778 17.7289 14.4981 17.3152L14.7223 12.7585Z"
-                                fill="#ffffff" />
-                            <path
-                                d="M9.98802 11.9726C9.5743 11.9929 9.25542 12.3448 9.27577 12.7585L9.49993 17.3152C9.52028 17.7289 9.87216 18.0478 10.2859 18.0274C10.6996 18.0071 11.0185 17.6552 10.9981 17.2415L10.774 12.6848C10.7536 12.2711 10.4017 11.9522 9.98802 11.9726Z"
-                                fill="#ffffff" />
-                            <path fill-rule="evenodd" clip-rule="evenodd"
-                                d="M10.249 2C9.00638 2 7.99902 3.00736 7.99902 4.25V5H5.5C4.25736 5 3.25 6.00736 3.25 7.25C3.25 8.28958 3.95503 9.16449 4.91303 9.42267L5.54076 19.8848C5.61205 21.0729 6.59642 22 7.78672 22H16.2113C17.4016 22 18.386 21.0729 18.4573 19.8848L19.085 9.42267C20.043 9.16449 20.748 8.28958 20.748 7.25C20.748 6.00736 19.7407 5 18.498 5H15.999V4.25C15.999 3.00736 14.9917 2 13.749 2H10.249ZM14.499 5V4.25C14.499 3.83579 14.1632 3.5 13.749 3.5H10.249C9.83481 3.5 9.49902 3.83579 9.49902 4.25V5H14.499ZM5.5 6.5C5.08579 6.5 4.75 6.83579 4.75 7.25C4.75 7.66421 5.08579 8 5.5 8H18.498C18.9123 8 19.248 7.66421 19.248 7.25C19.248 6.83579 18.9123 6.5 18.498 6.5H5.5ZM6.42037 9.5H17.5777L16.96 19.7949C16.9362 20.191 16.6081 20.5 16.2113 20.5H7.78672C7.38995 20.5 7.06183 20.191 7.03807 19.7949L6.42037 9.5Z"
-                                fill="#ffffff" />
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6" />
                         </svg>
-                        Hapus Jadwal
+                        Hapus Permanen
                     </button>
                 </form>
+                @else
+                <span class="text-xs text-gray-500 dark:text-gray-400">Memiliki riwayat operasional, tidak dapat dihapus</span>
+                @endif
+                @else
+                <form method="POST" action="{{ route('sch-prod.schedule.archive', $header->prod_id) }}"
+                    data-confirm-icon="question" data-confirm-title="Arsipkan schedule ini?"
+                    data-confirm-text="Schedule akan dipindahkan ke Arsip. Riwayat dan aktivitas Join WIP serta Join Fabric tetap tersimpan."
+                    data-confirm-button-text="Ya, arsipkan" data-confirm-color="#465fff">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit"
+                        class="inline-flex items-center gap-2 rounded-lg bg-error-500 px-4 py-2 text-sm font-medium text-white shadow-theme-xs transition hover:bg-error-600">
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4" />
+                        </svg>
+                        Arsipkan Jadwal
+                    </button>
+                </form>
+                @endif
                 @endcan
             </div>
         </div>
@@ -218,9 +253,13 @@
                                                 $wipStockIndicator = $item->joinWip
                                                     ? ($stockIndicators[$item->joinWip->id] ?? [])
                                                     : [];
-                                                $wipStockBalance = $item->getAttribute('display_continuation')
+                                                $wipStockOrder = $item->getAttribute('display_continuation')
                                                     ? null
-                                                    : ($wipStockIndicator['balance'] ?? null);
+                                                    : ($wipStockIndicator['display_order'] ?? null);
+                                                $wipStockDisplay = $item->getAttribute('display_continuation')
+                                                    ? null
+                                                    : ($wipStockIndicator['display'] ?? null);
+                                                $wipStockIsShort = ($wipStockIndicator['shortage'] ?? 0) > 0;
                                                 $actualMeterValue = (float) ($item->actual_meter ?? 0);
                                                 $targetMeterValue = (float) ($item->meter ?? 0);
                                                 $actualRollValue = (int) ($item->actual_roll ?? 0);
@@ -236,11 +275,11 @@
                                                         : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300');
                                             @endphp
                                             <td class="px-3 py-3 text-sm"
-                                                data-order="{{ $wipStockBalance === null ? '' : $wipStockBalance }}"
-                                                data-search="{{ \App\Support\ScheduleNumberFormatter::format($wipStockBalance, true) }}"
+                                                data-order="{{ $wipStockOrder === null ? '' : $wipStockOrder }}"
+                                                data-search="{{ $wipStockDisplay ?? '-' }}"
                                                 title="{{ $item->joinWip ? ($wipStockIndicator['tooltip'] ?? '') : '' }}">
-                                                <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium {{ $wipStockBalance === null ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' : ($wipStockBalance < 0 ? 'bg-error-50 text-error-700 dark:bg-error-500/10 dark:text-error-400' : 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400') }}">
-                                                    {{ \App\Support\ScheduleNumberFormatter::format($wipStockBalance, true) }}
+                                                <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium {{ $wipStockIsShort ? 'bg-error-50 text-error-700 dark:bg-error-500/10 dark:text-error-400' : ($wipStockDisplay === null ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' : 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400') }}">
+                                                    {{ $wipStockDisplay ?? '-' }}
                                                 </span>
                                             </td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\SchJoinWip;
 use App\Models\SchProd;
 use App\Models\SchProdHeader;
 use App\Models\SchProdSlice;
@@ -118,7 +119,14 @@ class SchProdScheduleService
                 $allowUrgentRemoval,
             );
 
-            return $this->saveRevision($validated, $userId, $sourceProducts, $allowUrgent, $preserveRegularNumbers);
+            return $this->saveRevision(
+                $validated,
+                $userId,
+                $sourceProducts,
+                $allowUrgent,
+                $preserveRegularNumbers,
+                $lockedSource->archived_at !== null,
+            );
         });
     }
 
@@ -152,30 +160,91 @@ class SchProdScheduleService
         });
     }
 
-    public function deleteSchedule(string $prodId): void
+    public function archiveSchedule(string $prodId): void
     {
         DB::transaction(function () use ($prodId): void {
             $header = SchProdHeader::query()
                 ->where('prod_id', $prodId)
                 ->lockForUpdate()
                 ->firstOrFail();
-            if (
-                Schema::hasTable('join_fabric_scans')
-                && Schema::hasColumn('join_fabric_scans', 'repair_header_id')
-                && DB::table('join_fabric_scans')->where('repair_header_id', $header->getKey())->exists()
-            ) {
-                throw ValidationException::withMessages([
-                    'schedule' => 'Schedule memiliki riwayat scan repair dan tidak dapat dihapus.',
-                ]);
+            SchProdHeader::query()
+                ->whereDate('schedule_date', $header->schedule_date->toDateString())
+                ->where('shift', $header->shift)
+                ->whereNull('archived_at')
+                ->update(['archived_at' => now()]);
+        });
+    }
+
+    public function restoreSchedule(string $prodId): bool
+    {
+        return DB::transaction(function () use ($prodId): bool {
+            $header = SchProdHeader::query()
+                ->where('prod_id', $prodId)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $headers = SchProdHeader::query()
+                ->whereDate('schedule_date', $header->schedule_date->toDateString())
+                ->where('shift', $header->shift)
+                ->lockForUpdate();
+
+            if ((clone $headers)->whereNull('archived_at')->exists()) {
+                return false;
             }
-            $rows = SchProd::query()
-                ->where('schprod_id', $header->prod_id)
-                ->orderBy('no_urut')
-                ->orderBy('id')
+
+            (clone $headers)
+                ->whereNotNull('archived_at')
+                ->update(['archived_at' => null]);
+
+            return true;
+        });
+    }
+
+    public function canPermanentlyDeleteSchedule(SchProdHeader $header): bool
+    {
+        $headers = $this->scheduleHeaders($header)->get();
+        if ($headers->isEmpty() || $headers->contains(fn (SchProdHeader $revision): bool => $revision->archived_at === null)) {
+            return false;
+        }
+
+        $rows = SchProd::query()
+            ->whereIn('schprod_id', $headers->pluck('prod_id'))
+            ->get();
+
+        return ! $this->scheduleHasOperationalHistory($headers, $rows);
+    }
+
+    public function permanentlyDeleteSchedule(string $prodId): void
+    {
+        DB::transaction(function () use ($prodId): void {
+            $source = SchProdHeader::query()
+                ->where('prod_id', $prodId)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $headers = $this->scheduleHeaders($source)
                 ->lockForUpdate()
                 ->get();
 
-            $this->assertScheduleHasNoHistory($rows->where('row_type', 'product'));
+            if ($headers->isEmpty() || $headers->contains(fn (SchProdHeader $revision): bool => $revision->archived_at === null)) {
+                throw ValidationException::withMessages([
+                    'schedule' => 'Jadwal harus diarsipkan sebelum dapat dihapus permanen.',
+                ]);
+            }
+
+            $rows = SchProd::query()
+                ->whereIn('schprod_id', $headers->pluck('prod_id'))
+                ->lockForUpdate()
+                ->get();
+            if ($this->scheduleHasOperationalHistory($headers, $rows)) {
+                throw ValidationException::withMessages([
+                    'schedule' => 'Jadwal memiliki riwayat operasional dan tidak dapat dihapus permanen.',
+                ]);
+            }
+
+            $headerIds = $headers->modelKeys();
+            $prodIds = $headers->pluck('prod_id');
+            if (Schema::hasTable('sch_prod_product_audits')) {
+                DB::table('sch_prod_product_audits')->whereIn('prod_id', $prodIds)->delete();
+            }
 
             foreach ($rows as $row) {
                 $this->joinWipSync->deleteForProductionRow($row);
@@ -183,8 +252,48 @@ class SchProdScheduleService
                 $row->delete();
             }
 
-            $header->delete();
+            SchProdHeader::query()->whereKey($headerIds)->delete();
         });
+    }
+
+    private function scheduleHeaders(SchProdHeader $header)
+    {
+        return SchProdHeader::query()
+            ->whereDate('schedule_date', $header->schedule_date->toDateString())
+            ->where('shift', $header->shift);
+    }
+
+    private function scheduleHasOperationalHistory(Collection $headers, Collection $rows): bool
+    {
+        $headerIds = $headers->modelKeys();
+        if (
+            Schema::hasTable('join_fabric_scans')
+            && Schema::hasColumn('join_fabric_scans', 'repair_header_id')
+            && DB::table('join_fabric_scans')->whereIn('repair_header_id', $headerIds)->exists()
+        ) {
+            return true;
+        }
+
+        $products = $rows
+            ->reject(fn (SchProd $row): bool => $row->row_type === 'break')
+            ->groupBy(fn (SchProd $row): string => (string) ($row->product_uid ?: 'row-'.$row->getKey()))
+            ->map(fn (Collection $productRows): SchProd => $productRows->first());
+
+        if ($products->contains(function (SchProd $product): bool {
+            foreach (['actual_meter', 'actual_roll', 'fabric_actual_meter', 'fabric_actual_roll'] as $column) {
+                if (Schema::hasColumn('sch_prods', $column) && (float) $product->{$column} > 0) {
+                    return true;
+                }
+            }
+
+            return false;
+        })) {
+            return true;
+        }
+
+        return $products->contains(
+            fn (SchProd $product): bool => $this->historyService->summary($product)['has_history'],
+        );
     }
 
     private function deleteSegmentsForProductionRow(SchProd $row): void
@@ -208,6 +317,7 @@ class SchProdScheduleService
         ?Collection $sourceProducts = null,
         bool $allowUrgent = false,
         bool $preserveRegularNumbers = false,
+        bool $archived = false,
     ): SchProdHeader {
         $date = $validated['schedule_date'];
         $shift = trim($validated['shift']);
@@ -228,6 +338,7 @@ class SchProdScheduleService
             'schedule_version' => 0,
             'created_by' => $userId,
             'revision_reason' => $validated['revision_reason'] ?? null,
+            'archived_at' => $archived ? now() : null,
         ]);
 
         $items = array_map(function (array $item) use (
@@ -364,7 +475,47 @@ class SchProdScheduleService
             ]);
         }
 
+        $this->moveJoinWipEntriesToRevision($header);
+
         return $header;
+    }
+
+    private function moveJoinWipEntriesToRevision(SchProdHeader $header): void
+    {
+        if (
+            ! Schema::hasTable('join_wip_entries')
+            || ! Schema::hasColumn('join_wip_entries', 'product_uid')
+        ) {
+            return;
+        }
+
+        $currentRows = SchJoinWip::query()
+            ->whereHas('productionRow', fn ($query) => $query->where('schprod_id', $header->prod_id))
+            ->get(['id', 'product_uid'])
+            ->filter(fn (SchJoinWip $row): bool => (bool) $row->product_uid)
+            ->unique('product_uid');
+
+        foreach ($currentRows as $currentRow) {
+            $matchingRowIds = SchJoinWip::query()
+                ->where(function ($query) use ($currentRow): void {
+                    $query->where('product_uid', $currentRow->product_uid)
+                        ->orWhereHas('productionRow', fn ($query) => $query->where('product_uid', $currentRow->product_uid));
+                })
+                ->pluck('id');
+
+            DB::table('join_wip_entries')
+                ->where(function ($query) use ($currentRow, $matchingRowIds): void {
+                    $query->where('product_uid', $currentRow->product_uid)
+                        ->orWhere(function ($query) use ($matchingRowIds): void {
+                            $query->whereNull('product_uid')
+                                ->whereIn('sch_join_wip_id', $matchingRowIds);
+                        });
+                })
+                ->update([
+                    'sch_join_wip_id' => $currentRow->id,
+                    'product_uid' => $currentRow->product_uid,
+                ]);
+        }
     }
 
     private function assertRevisionChangesAllowed(
@@ -433,25 +584,6 @@ class SchProdScheduleService
                 'items' => "Item ID {$product->id_barang} sudah punya riwayat: tidak dapat dihapus.",
             ]);
         }
-    }
-
-    private function assertScheduleHasNoHistory(Collection $products): void
-    {
-        $uniqueProducts = $products
-            ->groupBy(fn (SchProd $product): string => (string) ($product->product_uid ?: 'row-'.$product->getKey()))
-            ->map(fn (Collection $rows): SchProd => $rows->first());
-        $lockedProducts = $uniqueProducts
-            ->filter(fn (SchProd $product): bool => $this->historyService->summary($product)['has_history'])
-            ->values();
-
-        if ($lockedProducts->isEmpty()) {
-            return;
-        }
-
-        $examples = $lockedProducts->take(3)->map(fn (SchProd $product): string => (string) $product->id_barang)->implode(', ');
-        throw ValidationException::withMessages([
-            'items' => "Schedule tidak dapat dihapus: {$lockedProducts->count()} item memiliki riwayat (contoh ID: {$examples}).",
-        ]);
     }
 
     private function recordProductChanges(SchProd $source, array $item, string $prodId, ?int $userId): void

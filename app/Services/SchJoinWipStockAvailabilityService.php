@@ -71,6 +71,13 @@ class SchJoinWipStockAvailabilityService
                 'remaining_need' => $remainingNeed,
                 'previous_need' => $previous,
                 'available_for_row' => $availableForRow,
+                'shortage' => $shortage,
+                'display' => $code === ''
+                    ? null
+                    : ($shortage > 0
+                        ? 'Kurang '.ScheduleNumberFormatter::format($shortage).' m'
+                        : ($available > 0 ? ScheduleNumberFormatter::format($available) : null)),
+                'display_order' => $shortage > 0 ? -$shortage : ($available > 0 ? $available : null),
                 'balance' => $code === ''
                     ? null
                     : ScheduleNumberFormatter::balance($availableForRow, $remainingNeed),

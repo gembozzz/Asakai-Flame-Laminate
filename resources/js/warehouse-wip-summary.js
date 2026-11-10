@@ -6,18 +6,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-wip-summary-app');
     if (!app) return;
 
-    const filterForm = document.getElementById('warehouse-wip-summary-filter');
-    const startDateInput = document.getElementById('warehouse-wip-summary-start-date');
-    const endDateInput = document.getElementById('warehouse-wip-summary-end-date');
-    const wipCodeInput = document.getElementById('warehouse-wip-summary-code');
     const notice = document.getElementById('warehouse-wip-summary-notice');
     const table = document.getElementById('warehouse-wip-summary-table');
     const codeTotal = document.getElementById('warehouse-wip-summary-codes');
     const rollTotal = document.getElementById('warehouse-wip-summary-rolls');
     const qtyTotal = document.getElementById('warehouse-wip-summary-qty');
     const exhaustedTotal = document.getElementById('warehouse-wip-summary-exhausted');
-    const exportLink = document.getElementById('warehouse-wip-summary-export');
-    const pdfLink = document.getElementById('warehouse-wip-summary-pdf');
     const detailModal = document.getElementById('warehouse-wip-summary-detail-modal');
     const detailSubtitle = document.getElementById('warehouse-wip-summary-detail-subtitle');
     const detailContent = document.getElementById('warehouse-wip-summary-detail-content');
@@ -26,32 +20,6 @@ document.addEventListener('DOMContentLoaded', () => {
     let previousBodyOverflow = '';
     let detailDataTable = null;
     const detailRequests = new Map();
-
-    document.querySelectorAll('#warehouse-wip-summary-app [data-date-filter]').forEach((input) => {
-        if (typeof window.flatpickr === 'function') {
-            window.flatpickr(input, {
-                dateFormat: 'Y-m-d',
-                allowInput: true,
-                disableMobile: true,
-                onReady: (_, __, picker) => {
-                    const inputId = input.id || input.name;
-                    if (!inputId) return;
-
-                    const fieldLabel = input.labels?.[0]?.textContent?.trim() || input.name;
-                    const month = picker.calendarContainer.querySelector('.flatpickr-monthDropdown-months');
-                    const year = picker.calendarContainer.querySelector('.numInput.cur-year');
-                    if (month) {
-                        month.id = `${inputId}-calendar-month`;
-                        month.setAttribute('aria-label', `Bulan kalender ${fieldLabel}`);
-                    }
-                    if (year) {
-                        year.id = `${inputId}-calendar-year`;
-                        year.setAttribute('aria-label', `Tahun kalender ${fieldLabel}`);
-                    }
-                },
-            });
-        }
-    });
 
     configureColumnFilters(table, {});
     const dataTable = new DataTable(table, {
@@ -126,14 +94,6 @@ document.addEventListener('DOMContentLoaded', () => {
         return Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
     }
 
-    function currentFilters() {
-        return {
-            start_date: startDateInput.value.trim(),
-            end_date: endDateInput.value.trim(),
-            wip_code: wipCodeInput.value,
-        };
-    }
-
     function queryString(filters) {
         const query = new URLSearchParams();
         Object.entries(filters).forEach(([key, value]) => {
@@ -160,26 +120,9 @@ document.addEventListener('DOMContentLoaded', () => {
         notice.className = 'mb-5 rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400';
     }
 
-    function updateExportLinks(filters) {
-        const query = queryString(filters);
-        [exportLink, pdfLink].forEach((link) => {
-            if (link) link.href = `${link.href.split('?')[0]}${query ? `?${query}` : ''}`;
-        });
-    }
-
-    function updateCodeOptions(codes) {
-        const selected = wipCodeInput.value;
-        wipCodeInput.replaceChildren(new Option('Semua WIP Code', ''));
-        codes.forEach((code) => wipCodeInput.add(new Option(code, code)));
-        wipCodeInput.value = selected;
-    }
-
     async function loadData() {
-        const filters = currentFilters();
-        const query = queryString(filters);
         try {
-            const response = await requestJson(`${app.dataset.dataUrl}${query ? `?${query}` : ''}`);
-            updateCodeOptions(response.wip_codes);
+            const response = await requestJson(app.dataset.dataUrl);
             dataTable.clear();
             dataTable.rows.add(response.items);
             dataTable.draw();
@@ -187,7 +130,6 @@ document.addEventListener('DOMContentLoaded', () => {
             rollTotal.textContent = formatNumber(response.summary.available_rolls);
             qtyTotal.textContent = `${formatNumber(response.summary.available_qty)} m`;
             exhaustedTotal.textContent = formatNumber(response.summary.exhausted_rolls);
-            updateExportLinks(filters);
             notice.className = 'mb-5 hidden rounded-lg border px-4 py-3 text-sm';
             detailRequests.clear();
         } catch (error) {
@@ -288,8 +230,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (detailModal.classList.contains('hidden')) {
             previousBodyOverflow = document.body.style.overflow;
         }
-        const filters = currentFilters();
-        const detailFilters = { ...filters, wip_code: row.wip_code };
+        const detailFilters = { wip_code: row.wip_code };
         const cacheKey = JSON.stringify(detailFilters);
         detailSubtitle.textContent = row.wip_code;
         detailContent.innerHTML = '<p class="text-sm text-gray-500 dark:text-gray-400">Memuat rincian lot...</p>';
@@ -325,18 +266,6 @@ document.addEventListener('DOMContentLoaded', () => {
         document.body.style.overflow = previousBodyOverflow;
     }
 
-    filterForm.addEventListener('submit', (event) => {
-        event.preventDefault();
-        detailRequests.clear();
-        loadData();
-    });
-    document.getElementById('warehouse-wip-summary-reset').addEventListener('click', () => {
-        filterForm.reset();
-        startDateInput._flatpickr?.clear();
-        endDateInput._flatpickr?.clear();
-        detailRequests.clear();
-        loadData();
-    });
     table.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;
         const button = event.target.closest('[data-warehouse-wip-summary-detail]');

@@ -68,6 +68,7 @@ class SchJoinWipScheduleTest extends TestCase
             $table->unsignedInteger('revisi')->default(0);
             $table->unsignedInteger('schedule_version')->default(0);
             $table->string('revision_reason', 1000)->nullable();
+            $table->timestamp('archived_at')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
             $table->timestamps();
             $table->unique(['schedule_date', 'shift', 'revisi']);
@@ -566,7 +567,11 @@ class SchJoinWipScheduleTest extends TestCase
             200.0,
             $productionData['stockIndicators'][$productionRow->joinWip->id]['balance'],
         );
-        $this->assertStringContainsString("\$wipStockIndicator['balance']", file_get_contents(
+        $this->assertSame(
+            '200',
+            $productionData['stockIndicators'][$productionRow->joinWip->id]['display'],
+        );
+        $this->assertStringContainsString("\$wipStockIndicator['display']", file_get_contents(
             resource_path('views/sch-prod/index.blade.php'),
         ));
 
@@ -589,7 +594,7 @@ class SchJoinWipScheduleTest extends TestCase
             'printedBy' => 'Test',
             'activeFilters' => [],
         ])->render();
-        $this->assertStringContainsString('>+200<', $pdfHtml);
+        $this->assertStringContainsString('>200<', $pdfHtml);
     }
 
     public function test_join_wip_entry_history_and_actual_progress_follow_product_uid_after_revision(): void
@@ -614,6 +619,18 @@ class SchJoinWipScheduleTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        DB::table('join_wip_entries')->insert([
+            'sch_join_wip_id' => $joinWip->id,
+            'product_uid' => null,
+            'product_snapshot' => json_encode(['id_barang' => '101', 'wip_code' => 'WIP-001']),
+            'wip_code' => 'WIP-001',
+            'actual_meter' => 7,
+            'good_meter' => 7,
+            'stock_shortage' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $joinWip->update(['actual_meter' => 7]);
         $revisionData = $this->scheduleData(meter: 150);
         $revisionData['items'][0]['product_uid'] = $product->product_uid;
         $revision = $service->revise($first, $revisionData, null);
@@ -626,8 +643,10 @@ class SchJoinWipScheduleTest extends TestCase
 
         $this->assertSame($product->product_uid, $revision->products->firstOrFail()->product_uid);
         $this->assertSame($product->product_uid, $currentWips->firstOrFail()->product_uid);
-        $this->assertEqualsWithDelta(28.0, (float) $presented->firstOrFail()->actual_meter, 0.001);
-        $this->assertSame(1, app(\App\Services\SchProdHistoryService::class)->summary($product)['history_count']);
+        $this->assertSame($currentWips->firstOrFail()->id, DB::table('join_wip_entries')->value('sch_join_wip_id'));
+        $this->assertSame(0, DB::table('join_wip_entries')->whereNull('product_uid')->count());
+        $this->assertEqualsWithDelta(35.0, (float) $presented->firstOrFail()->actual_meter, 0.001);
+        $this->assertSame(2, app(\App\Services\SchProdHistoryService::class)->summary($product)['history_count']);
     }
 
     public function test_schedule_meter_is_independent_of_join_wip_actual_while_roll_respects_scans(): void
@@ -1272,8 +1291,10 @@ class SchJoinWipScheduleTest extends TestCase
         $availability = app(SchJoinWipStockAvailabilityService::class)->calculate($rows);
 
         $this->assertSame('Cukup', $availability[1]['status']);
+        $this->assertSame('100', $availability[1]['display']);
         $this->assertSame(60.0, $availability[3]['previous_need']);
         $this->assertSame('Kurang 10 m', $availability[3]['status']);
+        $this->assertSame('Kurang 10 m', $availability[3]['display']);
         $this->assertSame(40.0, $availability[1]['balance']);
         $this->assertSame(-10.0, $availability[3]['balance']);
         $this->assertSame('-', $availability[2]['status']);
@@ -1281,6 +1302,7 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertSame(0.0, $availability[2]['remaining_need']);
         $this->assertSame(1, $availability[1]['available_rolls']);
         $this->assertSame('Belum ada stok', $availability[4]['status']);
+        $this->assertSame('Kurang 20 m', $availability[4]['display']);
         $this->assertSame(-20.0, $availability[4]['balance']);
     }
 
@@ -1549,7 +1571,7 @@ class SchJoinWipScheduleTest extends TestCase
         $joinWipView = app(SchJoinWipController::class)
             ->index(Request::create('/sch-join-wip', 'GET'));
 
-        $this->assertSame('sch-prod.index', $productionView->getName());
+        $this->assertSame('sch-prod.index', $productionView->name());
         $this->assertSame('WIP-001', $productionView->getData()['headers']->first()->products->first()->wip_code);
         $productionTemplate = file_get_contents(resource_path('views/sch-prod/index.blade.php'));
         preg_match_all('/<th\b[^>]*>(.*?)<\/th>/s', $productionTemplate, $matches);
@@ -1570,7 +1592,7 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertStringContainsString('data-field="fabric_code" maxlength="255"', $productionForm);
         $this->assertStringNotContainsString('data-field="fabric_code" maxlength="255" readonly', $productionForm);
         $this->assertStringNotContainsString('data-fabric-code-toggle', $productionForm);
-        $this->assertSame('sch-join-wip.index', $joinWipView->getName());
+        $this->assertSame('sch-join-wip.index', $joinWipView->name());
         $this->assertSame('WIP-001', $joinWipView->getData()['headers']->first()->items->first()->wip_code);
     }
 
@@ -1661,30 +1683,39 @@ class SchJoinWipScheduleTest extends TestCase
         }
     }
 
-    public function test_schedule_card_routes_are_registered_for_exports_and_schedule_delete(): void
+    public function test_schedule_card_routes_are_registered_for_exports_and_schedule_archive(): void
     {
         $excelRoute = Route::getRoutes()->match(Request::create('/sch-prod/schedule/prod-test/export', 'GET'));
         $pdfRoute = Route::getRoutes()->match(Request::create('/sch-prod/schedule/prod-test/pdf', 'GET'));
-        $deleteRoute = Route::getRoutes()->match(Request::create('/sch-prod/schedule/prod-test', 'DELETE'));
+        $archiveRoute = Route::getRoutes()->match(Request::create('/sch-prod/schedule/prod-test', 'DELETE'));
+        $restoreRoute = Route::getRoutes()->match(Request::create('/sch-prod/schedule/prod-test/restore', 'POST'));
+        $permanentDeleteRoute = Route::getRoutes()->match(Request::create('/sch-prod/schedule/prod-test/permanent-delete', 'DELETE'));
 
         $this->assertSame('sch-prod.schedule.export', $excelRoute->getName());
         $this->assertSame('sch-prod.schedule.pdf', $pdfRoute->getName());
-        $this->assertSame('sch-prod.schedule.destroy', $deleteRoute->getName());
+        $this->assertSame('sch-prod.schedule.archive', $archiveRoute->getName());
+        $this->assertSame('sch-prod.schedule.restore', $restoreRoute->getName());
+        $this->assertSame('sch-prod.schedule.permanent-delete', $permanentDeleteRoute->getName());
     }
 
-    public function test_deleting_schedule_card_removes_all_inactive_rows_and_join_wip_records(): void
+    public function test_archiving_schedule_card_preserves_all_rows_and_join_wip_records(): void
     {
         $this->createItemMaster();
         $header = app(SchProdScheduleService::class)->create($this->scheduleData(), null);
         $row = SchProd::query()->firstOrFail();
+        $rowCount = SchProd::query()->count();
         $this->assertGreaterThan(0, DB::table('sch_prod_segments')->where('sch_prod_id', $row->id)->count());
 
-        app(SchProdScheduleService::class)->deleteSchedule($header->prod_id);
+        app(SchProdScheduleService::class)->archiveSchedule($header->prod_id);
 
-        $this->assertSame(0, DB::table('sch_prod_headers')->count());
-        $this->assertSame(0, SchProd::query()->count());
-        $this->assertSame(0, SchJoinWip::query()->count());
-        $this->assertSame(0, DB::table('sch_prod_segments')->count());
+        $this->assertNotNull($header->fresh()->archived_at);
+        $this->assertSame(1, DB::table('sch_prod_headers')->count());
+        $this->assertSame($rowCount, SchProd::query()->count());
+        $this->assertSame(1, SchJoinWip::query()->count());
+        $this->assertGreaterThan(0, DB::table('sch_prod_segments')->count());
+
+        $this->assertTrue(app(SchProdScheduleService::class)->restoreSchedule($header->prod_id));
+        $this->assertNull($header->fresh()->archived_at);
     }
 
     public function test_deleting_production_row_removes_its_segments(): void
@@ -1701,20 +1732,110 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertDatabaseMissing('sch_prods', ['id' => $row->id]);
     }
 
-    public function test_deleting_schedule_card_is_blocked_by_join_wip_activity(): void
+    public function test_schedule_with_join_wip_activity_can_be_archived_and_restored(): void
     {
         $this->createItemMaster();
         $header = app(SchProdScheduleService::class)->create($this->scheduleData(), null);
         SchJoinWip::query()->firstOrFail()->update(['actual_meter' => 1]);
 
+        app(SchProdScheduleService::class)->archiveSchedule($header->prod_id);
+        $this->assertSame(1, DB::table('sch_prod_headers')->count());
+        $this->assertSame(1, SchJoinWip::query()->where('actual_meter', 1)->count());
+        $this->assertTrue(app(SchProdScheduleService::class)->restoreSchedule($header->prod_id));
+    }
+
+    public function test_archived_schedule_cannot_be_restored_while_an_active_revision_exists(): void
+    {
+        $this->createItemMaster();
+        $service = app(SchProdScheduleService::class);
+        $archivedHeader = $service->create($this->scheduleData(), null);
+        $service->archiveSchedule($archivedHeader->prod_id);
+        $activeHeader = $service->create($this->scheduleData(), null);
+
+        $this->assertFalse($service->restoreSchedule($archivedHeader->prod_id));
+        $this->assertNotNull($archivedHeader->fresh()->archived_at);
+        $this->assertNull($activeHeader->fresh()->archived_at);
+    }
+
+    public function test_schedule_index_separates_active_and_archived_schedules(): void
+    {
+        $this->createItemMaster();
+        $service = app(SchProdScheduleService::class);
+        $header = $service->create($this->scheduleData(), null);
+        $controller = app(SchProdController::class);
+
+        $activeView = $controller->index(Request::create('/sch-prod', 'GET'));
+        $this->assertSame(
+            [$header->prod_id],
+            $activeView->getData()['headers']->getCollection()->pluck('prod_id')->all(),
+        );
+
+        $service->archiveSchedule($header->prod_id);
+        $archivedView = $controller->index(Request::create('/sch-prod?show_archived=1', 'GET'));
+        $this->assertSame(
+            [$header->prod_id],
+            $archivedView->getData()['headers']->getCollection()->pluck('prod_id')->all(),
+        );
+        $this->assertTrue($archivedView->getData()['headers']->getCollection()->first()->can_permanently_delete);
+        $this->assertSame(
+            [],
+            $controller->index(Request::create('/sch-prod', 'GET'))
+                ->getData()['headers']->getCollection()->pluck('prod_id')->all(),
+        );
+    }
+
+    public function test_permanently_deleting_archived_production_schedule_removes_all_revisions(): void
+    {
+        $this->createItemMaster();
+        $service = app(SchProdScheduleService::class);
+        $firstRevision = $service->create($this->scheduleData(), null);
+        $latestRevision = $service->create($this->scheduleData(), null);
+        $service->archiveSchedule($latestRevision->prod_id);
+
+        $this->assertTrue($service->canPermanentlyDeleteSchedule($latestRevision));
+        $service->permanentlyDeleteSchedule($latestRevision->prod_id);
+
+        $this->assertSame(0, DB::table('sch_prod_headers')->count());
+        $this->assertSame(0, SchProd::query()->count());
+        $this->assertSame(0, SchJoinWip::query()->count());
+        $this->assertSame(0, DB::table('sch_prod_segments')->count());
+    }
+
+    public function test_archived_production_schedule_with_join_wip_activity_cannot_be_permanently_deleted(): void
+    {
+        $this->createItemMaster();
+        $service = app(SchProdScheduleService::class);
+        $header = $service->create($this->scheduleData(), null);
+        SchJoinWip::query()->firstOrFail()->update(['actual_meter' => 1]);
+        $service->archiveSchedule($header->prod_id);
+
+        $this->assertFalse($service->canPermanentlyDeleteSchedule($header));
         try {
-            app(SchProdScheduleService::class)->deleteSchedule($header->prod_id);
-            $this->fail('A schedule with Join WIP activity must not be deleted.');
+            $service->permanentlyDeleteSchedule($header->prod_id);
+            $this->fail('A schedule with operational history must not be permanently deleted.');
         } catch (ValidationException $exception) {
-            $this->assertStringContainsString('1 item memiliki riwayat', $exception->errors()['items'][0]);
+            $this->assertStringContainsString('riwayat operasional', $exception->errors()['schedule'][0]);
         }
 
-        $this->assertSame(1, DB::table('sch_prod_headers')->count());
+        $this->assertDatabaseHas('sch_prod_headers', ['prod_id' => $header->prod_id]);
+        $this->assertSame(1, SchJoinWip::query()->where('actual_meter', 1)->count());
+    }
+
+    public function test_archived_production_schedule_with_production_actual_cannot_be_permanently_deleted(): void
+    {
+        $this->createItemMaster();
+        $service = app(SchProdScheduleService::class);
+        $header = $service->create($this->scheduleData(), null);
+        SchProd::query()->where('row_type', 'product')->firstOrFail()->update(['actual_meter' => 1]);
+        $service->archiveSchedule($header->prod_id);
+
+        $this->assertFalse($service->canPermanentlyDeleteSchedule($header));
+        try {
+            $service->permanentlyDeleteSchedule($header->prod_id);
+            $this->fail('A schedule with production actuals must not be permanently deleted.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('riwayat operasional', $exception->errors()['schedule'][0]);
+        }
     }
 
     private function createItemMaster(string|int $id = 101): void

@@ -69,8 +69,8 @@
             <td>{{ $item->actual_meter ?? 0 }}</td>
             <td>{{ $item->keterangan }}</td>
             <td>{{ $item->status }}</td>
-            <td>{{ $stockIndicators[$item->id]['balance'] ?? '-' }}</td>
-            <td>{{ $stockIndicators[$item->id]['scrim_stock']['balance'] ?? '-' }}</td>
+            <td>{{ $stockIndicators[$item->id]['display'] ?? '-' }}</td>
+            <td>{{ $stockIndicators[$item->id]['scrim_stock']['display'] ?? '-' }}</td>
         </tr>
         @endforeach
     </tbody>

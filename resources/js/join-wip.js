@@ -14,6 +14,7 @@ const bootJoinWip = () => {
     const content = document.getElementById('join-wip-schedule-content');
     const scanInput = document.getElementById('join-wip-schedule-code');
     const submitButton = document.getElementById('join-wip-schedule-submit');
+    const savedScheduleKey = `join-wip-schedule:${config.userId}`;
     const table = document.getElementById('join-wip-table');
     const tbody = table.querySelector('tbody');
     const actualModal = document.getElementById('join-wip-actual-modal');
@@ -33,6 +34,7 @@ const bootJoinWip = () => {
     let dataTable = null;
     let defectHistory = [];
     let activeHistoryRow = null;
+    let activeDefectRow = null;
     let notificationAudioContext = null;
 
     const prepareNotificationAudio = () => {
@@ -288,11 +290,13 @@ const bootJoinWip = () => {
             },
         });
     };
-    const loadSchedule = async (code, notify = true) => {
+    const loadSchedule = async (code, { notify = true, restoring = false } = {}) => {
         submitButton.disabled = true;
         try {
             const result = await request(config.scheduleUrl, 'POST', { schedule_code: code });
             schedule = result;
+            scanInput.value = result.schedule.code;
+            window.localStorage.setItem(savedScheduleKey, result.schedule.code);
             permissions = result.permissions || {};
             document.getElementById('join-wip-schedule-heading').textContent = `${result.schedule.date} · ${result.schedule.shift} · Revisi ${result.schedule.revision}`;
             document.getElementById('join-wip-schedule-code-label').textContent = `${result.schedule.code} · ${result.schedule.production_code}`;
@@ -318,13 +322,41 @@ const bootJoinWip = () => {
         } catch (error) {
             await showNotice(error.message);
             flashScanInput('error');
+            if (restoring) {
+                console.error('Gagal memulihkan schedule Join WIP tersimpan.', error);
+            }
         } finally {
             submitButton.disabled = false;
             scanInput.focus();
         }
     };
-    const reloadSchedule = () => schedule && loadSchedule(schedule.schedule.code, false);
     const findRow = (id) => schedule?.items.find((row) => String(row.entry_row_id) === String(id));
+    const applyProgress = (scheduleRowId, progress) => {
+        if (!schedule || !progress) {
+            return;
+        }
+
+        const rowIndex = schedule.items.findIndex((row) => {
+            const sourceIds = row.schedule_row_ids || [row.entry_row_id];
+            return sourceIds.some((id) => String(id) === String(scheduleRowId));
+        });
+        if (rowIndex < 0) {
+            return;
+        }
+
+        const row = schedule.items[rowIndex];
+        for (const key of ['actual_meter', 'defect_meter', 'good_meter']) {
+            schedule.summary[key] = Math.max(
+                0,
+                Number((Number(schedule.summary[key] || 0) - Number(row[key] || 0) + Number(progress[key] || 0)).toFixed(2)),
+            );
+        }
+        schedule.items[rowIndex] = { ...row, ...progress };
+        if (dataTable) {
+            dataTable.row(rowIndex).data(rowData(schedule.items[rowIndex], rowIndex)).draw(false);
+        }
+        updateSummary(schedule.summary);
+    };
     const updateDefectPreview = () => {
         const selected = defectHistory.find((entry) => String(entry.id) === defectEntry.value);
         const actual = Number(selected?.actual_meter || 0);
@@ -384,6 +416,7 @@ const bootJoinWip = () => {
         }
     };
     const openDefects = async (row) => {
+        activeDefectRow = row;
         document.getElementById('join-wip-defect-subtitle').textContent = `${row.wip_code} · actual ${formatMeter(row.actual_meter)}`;
         try {
             const result = await request(rowUrl(config.historyUrl, row.entry_row_id));
@@ -532,12 +565,17 @@ const bootJoinWip = () => {
             dataTable.clear().draw();
         }
         schedule = null;
+        window.localStorage.removeItem(savedScheduleKey);
         content.classList.add('hidden');
         scanSection.classList.remove('hidden');
         scanInput.value = '';
         notice.classList.add('hidden');
         scanInput.focus();
     });
+    const savedScheduleCode = window.localStorage.getItem(savedScheduleKey);
+    if (savedScheduleCode) {
+        loadSchedule(savedScheduleCode, { notify: false, restoring: true });
+    }
     document.querySelectorAll('[data-close-join-wip-modal]').forEach((button) => {
         button.addEventListener('click', () => {
             closeModal(button.closest('[role="dialog"]'));
@@ -615,9 +653,9 @@ const bootJoinWip = () => {
         };
         try {
             const result = await request(config.entryUrl, 'POST', body);
+            applyProgress(body.sch_join_wip_id, result.progress);
             closeModal(actualModal);
             await showNotice(result.message, 'success');
-            await reloadSchedule();
         } catch (error) {
             await showNotice(`Gagal menyimpan actual: ${error.message}`);
         }
@@ -664,12 +702,12 @@ const bootJoinWip = () => {
         const url = rowUrl(hasExistingDefects ? config.defectUpdateUrl : config.defectStoreUrl, entry.id);
         try {
             const result = await request(url, hasExistingDefects ? 'PUT' : 'POST', { defects });
+            applyProgress(activeDefectRow?.entry_row_id, result.progress);
             closeModal(defectModal);
             await showNotice(
                 result.warning ? `${result.message} Perhatian: defect lebih dari 10% actual.` : result.message,
                 result.warning ? 'warning' : 'success',
             );
-            await reloadSchedule();
         } catch (error) {
             await showNotice(`Gagal menyimpan defect: ${error.message}`);
         }
@@ -703,9 +741,9 @@ const bootJoinWip = () => {
         }
         try {
             const result = await request(rowUrl(config.cancelUrl, entryId), 'DELETE', {});
+            applyProgress(activeHistoryRow?.entry_row_id, result.progress);
             await showNotice(result.message, 'success');
             closeModal(historyModal);
-            await reloadSchedule();
         } catch (error) {
             await showNotice(`Pembatalan gagal: ${error.message}`);
         }

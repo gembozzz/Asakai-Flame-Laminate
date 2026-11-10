@@ -7,20 +7,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!app) return;
 
     const csrfToken = document.getElementById('warehouse-fabric-csrf').value;
-    const filterForm = document.getElementById('warehouse-fabric-filter');
-    const startDateInput = document.getElementById('warehouse-fabric-start-date');
-    const endDateInput = document.getElementById('warehouse-fabric-end-date');
-    const statusInput = document.getElementById('warehouse-fabric-status');
-    const fabricCodeInput = document.getElementById('warehouse-fabric-code');
-    const colorInput = document.getElementById('warehouse-fabric-color');
-    const lotProductionInput = document.getElementById('warehouse-fabric-lot-production');
-    const resetButton = document.getElementById('warehouse-fabric-reset');
     const notice = document.getElementById('warehouse-fabric-notice');
     const table = document.getElementById('warehouse-fabric-table');
     const availableCount = document.getElementById('warehouse-fabric-available-count');
     const availableQty = document.getElementById('warehouse-fabric-available-qty');
     const exhaustedCount = document.getElementById('warehouse-fabric-exhausted-count');
-    const exportLink = document.getElementById('warehouse-fabric-export');
     const movementsModal = document.getElementById('warehouse-fabric-movements-modal');
     const movementsSubtitle = document.getElementById('warehouse-fabric-movements-subtitle');
     const movementsRows = document.getElementById('warehouse-fabric-movements-rows');
@@ -107,25 +98,6 @@ document.addEventListener('DOMContentLoaded', () => {
         return Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
     }
 
-    function currentFilters() {
-        return {
-            start_date: startDateInput.value,
-            end_date: endDateInput.value,
-            status: statusInput.value,
-            fabric_code: fabricCodeInput.value.trim(),
-            color: colorInput.value.trim(),
-            lot_production: lotProductionInput.value.trim(),
-        };
-    }
-
-    function queryString(filters) {
-        const query = new URLSearchParams();
-        Object.entries(filters).forEach(([key, value]) => {
-            if (value) query.set(key, value);
-        });
-        return query.toString();
-    }
-
     async function requestJson(url, method = 'GET', payload = null) {
         const response = await fetch(url, {
             method,
@@ -156,18 +128,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function loadData() {
-        const query = queryString(currentFilters());
         try {
-            const data = await requestJson(query ? `${app.dataset.dataUrl}?${query}` : app.dataset.dataUrl);
+            const data = await requestJson(app.dataset.dataUrl);
             dataTable.clear().rows.add(data.items).draw();
             availableCount.textContent = formatNumber(data.summary.available_count);
             availableQty.textContent = formatNumber(data.summary.available_qty);
             exhaustedCount.textContent = formatNumber(data.summary.exhausted_count);
-            exportLink.href = query ? `${app.dataset.exportUrl}?${query}` : app.dataset.exportUrl;
-            const pdfLink = document.getElementById('warehouse-fabric-pdf');
-            if (pdfLink) {
-                pdfLink.href = query ? `${pdfLink.dataset.reportPdfUrl}?${query}` : pdfLink.dataset.reportPdfUrl;
-            }
             notice.classList.add('hidden');
         } catch (error) {
             showNotice(error.message);
@@ -246,21 +212,6 @@ document.addEventListener('DOMContentLoaded', () => {
         document.body.classList.remove('overflow-hidden');
     }
 
-    filterForm.addEventListener('submit', (event) => {
-        event.preventDefault();
-        void loadData();
-    });
-    resetButton.addEventListener('click', () => {
-        startDateInput._flatpickr?.clear();
-        endDateInput._flatpickr?.clear();
-        startDateInput.value = '';
-        endDateInput.value = '';
-        statusInput.value = '';
-        fabricCodeInput.value = '';
-        colorInput.value = '';
-        lotProductionInput.value = '';
-        void loadData();
-    });
     table.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;
         const locationButton = event.target.closest('[data-warehouse-fabric-location]');
