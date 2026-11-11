@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\QualityTrendRequest;
 use App\Models\Downtime;
+use App\Support\DefectTrendPeriod;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -372,6 +374,243 @@ class DashboardController extends Controller
         ]);
     }
 
+    public function qualityTrend(QualityTrendRequest $request)
+    {
+        $validated = $request->validated();
+        $types = array_values(array_unique(array_map(
+            fn (string $type): string => $this->normalizeDefectType($type),
+            $validated['types']
+        )));
+        $compare = $request->boolean('compare');
+        $today = Carbon::today('Asia/Jakarta');
+        $table = $validated['source'] === 'internal' ? 'internal_rejects' : 'outflow_defects';
+        $firstYear = null;
+        if ($validated['period'] === 'yearly' && !isset($validated['year_from'])) {
+            $firstDate = DB::table($table)->min('finding_date');
+            $firstYear = $firstDate ? Carbon::parse($firstDate, 'Asia/Jakarta')->year : $today->year;
+        }
+        $period = DefectTrendPeriod::make($validated['period'], $validated, $today, $firstYear);
+        $normalizedType = "COALESCE(NULLIF(LOWER(TRIM(defect_type)), ''), 'tidak diketahui')";
+        $cacheKey = 'dashboard_quality_trend:' . sha1(json_encode([
+            $validated['source'],
+            $types,
+            $validated['period'],
+            $validated['year'] ?? null,
+            $validated['month'] ?? null,
+            $period->yearFrom,
+            $period->yearTo,
+            $period->firstYear,
+            $compare,
+            $today->toDateString(),
+        ]));
+
+        $result = Cache::remember($cacheKey, 60, function () use (
+            $table,
+            $types,
+            $period,
+            $compare,
+            $normalizedType,
+            $today
+        ): array {
+            $currentIndexes = [];
+            $comparisonIndexes = [];
+            $allRanges = array_merge($period->buckets, $period->comparisonBuckets);
+            foreach ($period->buckets as $bucket) {
+                for ($date = Carbon::parse($bucket['start'], 'Asia/Jakarta');
+                    $date->lte(Carbon::parse($bucket['end'], 'Asia/Jakarta'));
+                    $date->addDay()) {
+                    $currentIndexes[$date->toDateString()] = $bucket['slot'];
+                }
+            }
+            foreach ($period->comparisonBuckets as $bucket) {
+                for ($date = Carbon::parse($bucket['start'], 'Asia/Jakarta');
+                    $date->lte(Carbon::parse($bucket['end'], 'Asia/Jakarta'));
+                    $date->addDay()) {
+                    $comparisonIndexes[$date->toDateString()] = $bucket['slot'];
+                }
+            }
+
+            $queryStart = collect($allRanges)->min('start');
+            $queryEnd = collect($allRanges)->max('end');
+            $queryEnd = min($queryEnd, $today->toDateString());
+            $rows = $queryEnd >= $queryStart
+                ? DB::table($table)
+                    ->selectRaw("DATE(finding_date) AS finding_date, {$normalizedType} AS defect_type, SUM(defect_qty) AS qty")
+                    ->whereBetween('finding_date', [$queryStart, $queryEnd])
+                    ->whereIn(DB::raw($normalizedType), $types)
+                    ->groupByRaw("DATE(finding_date), {$normalizedType}")
+                    ->get()
+                : collect();
+
+            $valuesByType = [];
+            foreach ($types as $type) {
+                $valuesByType[$type] = array_map(
+                    fn (array $bucket): float|int|null => $bucket['running'] ? 0.0 : null,
+                    $period->buckets
+                );
+            }
+            $previousByType = [];
+            foreach ($types as $type) {
+                $previousByType[$type] = array_fill(0, count($period->buckets), null);
+            }
+            foreach ($period->comparisonBuckets as $bucket) {
+                foreach ($types as $type) {
+                    if ($bucket['running']) {
+                        $previousByType[$type][$bucket['slot']] = 0.0;
+                    }
+                }
+            }
+
+            $hasData = false;
+            $compareAvailable = false;
+            foreach ($rows as $row) {
+                $type = (string) $row->defect_type;
+                if (!array_key_exists($type, $valuesByType)) {
+                    continue;
+                }
+                $date = (string) $row->finding_date;
+                if (array_key_exists($date, $currentIndexes)) {
+                    $slot = $currentIndexes[$date];
+                    if ($valuesByType[$type][$slot] !== null) {
+                        $valuesByType[$type][$slot] += (float) $row->qty;
+                        $hasData = true;
+                    }
+                } elseif (array_key_exists($date, $comparisonIndexes)) {
+                    $slot = $comparisonIndexes[$date];
+                    if ($previousByType[$type][$slot] !== null) {
+                        $previousByType[$type][$slot] += (float) $row->qty;
+                        $compareAvailable = true;
+                    }
+                }
+            }
+
+            $series = [];
+            foreach ($types as $type) {
+                $values = $valuesByType[$type];
+                $validValues = array_values(array_filter($values, fn ($value): bool => $value !== null));
+                $total = array_sum($validValues);
+                $peakValue = $validValues ? max($validValues) : null;
+                $peakIndex = $peakValue === null ? false : array_search($peakValue, $values, true);
+                $series[] = [
+                    'type' => $type,
+                    'values' => $values,
+                    'total' => $total,
+                    'average' => count($validValues) ? $total / count($validValues) : 0.0,
+                    'peak' => [
+                        'label' => $peakIndex === false ? '-' : $period->buckets[$peakIndex]['label'],
+                        'tooltip' => $peakIndex === false ? '-' : $period->buckets[$peakIndex]['tooltip'],
+                        'value' => $peakIndex === false ? null : $values[$peakIndex],
+                    ],
+                    'trend' => $this->qualityTrendChange($validValues),
+                ];
+            }
+
+            $allValues = array_fill(0, count($period->buckets), null);
+            foreach ($valuesByType as $values) {
+                foreach ($values as $index => $value) {
+                    if ($value !== null) {
+                        $allValues[$index] = ($allValues[$index] ?? 0) + $value;
+                    }
+                }
+            }
+            $validAllValues = array_values(array_filter($allValues, fn ($value): bool => $value !== null));
+            $runningBucketCount = count($validAllValues);
+            $total = array_sum($validAllValues);
+            $peakValue = $validAllValues ? max($validAllValues) : null;
+            $peakIndex = $peakValue === null ? false : array_search($peakValue, $allValues, true);
+
+            $response = [
+                'period' => $period->period,
+                'subtitle' => $period->subtitle,
+                'unit' => $period->unit,
+                'labels' => array_column($period->buckets, 'label'),
+                'tooltips' => array_column($period->buckets, 'tooltip'),
+                'keys' => array_column($period->buckets, 'start'),
+                'bucket_ranges' => array_map(fn (array $bucket): array => [$bucket['start'], $bucket['end']], $period->buckets),
+                'series' => $series,
+                'summary' => [
+                    'total' => $total,
+                    'average' => $runningBucketCount ? $total / $runningBucketCount : 0.0,
+                    'running_buckets' => $runningBucketCount,
+                    'peak' => [
+                        'label' => $peakIndex === false ? '-' : $period->buckets[$peakIndex]['label'],
+                        'tooltip' => $peakIndex === false ? '-' : $period->buckets[$peakIndex]['tooltip'],
+                        'value' => $peakIndex === false ? null : $allValues[$peakIndex],
+                    ],
+                    'trend' => $this->qualityTrendChange($validAllValues),
+                ],
+                'total_all' => $total,
+                'average_all' => $runningBucketCount ? $total / $runningBucketCount : 0.0,
+                'trend' => $this->qualityTrendChange($validAllValues),
+                'has_data' => $hasData,
+                'compare_available' => $compareAvailable,
+                'compare_label' => $period->compareLabel,
+            ];
+            if ($compare) {
+                $response['values_previous'] = $compareAvailable ? $previousByType[$types[0]] : [];
+            }
+            if ($period->period === 'yearly') {
+                $response['year_from'] = $period->yearFrom;
+                $response['year_to'] = $period->yearTo;
+                $response['first_year'] = $period->firstYear;
+            }
+
+            return $response;
+        });
+
+        return response()->json($result);
+    }
+
+    public function qualityTrendTypes(Request $request)
+    {
+        $validated = $request->validate([
+            'source' => ['required', Rule::in(['internal', 'outflow'])],
+            'start' => ['required', 'date_format:Y-m-d'],
+            'end' => ['required', 'date_format:Y-m-d', 'after_or_equal:start'],
+        ]);
+        $table = $validated['source'] === 'internal' ? 'internal_rejects' : 'outflow_defects';
+        $normalizedType = "COALESCE(NULLIF(LOWER(TRIM(defect_type)), ''), 'tidak diketahui')";
+        $rows = DB::table($table)
+            ->selectRaw("{$normalizedType} AS type, SUM(defect_qty) AS total")
+            ->whereBetween('finding_date', [$validated['start'], $validated['end']])
+            ->groupByRaw($normalizedType)
+            ->orderByDesc('total')
+            ->orderBy('type')
+            ->limit(50)
+            ->get();
+
+        return response()->json([
+            'types' => $rows->map(fn ($row): array => [
+                'type' => (string) $row->type,
+                'total' => (float) $row->total,
+            ])->values(),
+        ]);
+    }
+
+    private function normalizeDefectType(string $type): string
+    {
+        return trim(Str::lower($type)) ?: 'tidak diketahui';
+    }
+
+    private function qualityTrendChange(array $values): array
+    {
+        $half = intdiv(count($values), 2);
+        if ($half === 0) {
+            return ['percent' => null, 'direction' => null];
+        }
+        $previous = array_sum(array_slice($values, count($values) - ($half * 2), $half));
+        $current = array_sum(array_slice($values, -$half));
+        if ($previous === 0.0) {
+            return ['percent' => null, 'direction' => null];
+        }
+        $percent = (($current - $previous) / $previous) * 100;
+
+        return [
+            'percent' => round($percent, 1),
+            'direction' => $current > $previous ? 'up' : ($current < $previous ? 'down' : 'stable'),
+        ];
+    }
+
     public function productionAchievement(Request $request)
     {
         $validated = $request->validate([
@@ -710,16 +949,36 @@ class DashboardController extends Controller
 
     public function photos(Request $request)
     {
-        $range = $this->range($request, 'quality');
-        [$start, $end] = $range['between'];
+        $rangeRule = $request->exists('start') || $request->exists('end')
+            ? 'required'
+            : 'sometimes';
+        $validated = $request->validate([
+            'start' => [$rangeRule, 'date_format:Y-m-d'],
+            'end' => [$rangeRule, 'date_format:Y-m-d', 'after_or_equal:start'],
+            'types' => ['sometimes', 'array', 'min:1', 'max:6'],
+            'types.*' => ['required', 'string'],
+        ]);
+        if (isset($validated['start'], $validated['end'])) {
+            $start = $validated['start'];
+            $end = $validated['end'];
+        } else {
+            $range = $this->range($request, 'quality');
+            [$start, $end] = $range['between'];
+        }
 
         $source = in_array($request->input('source'), ['internal', 'outflow']) ? $request->input('source') : 'all';
         $type   = $request->input('type');
+        $types = isset($validated['types'])
+            ? array_values(array_unique(array_map(
+                fn (string $value): string => $this->normalizeDefectType($value),
+                $validated['types']
+            )))
+            : [];
         $limit  = max(1, min((int) $request->input('limit', 12), 48));
         $offset = max(0, (int) $request->input('offset', 0));
 
         // Paginate defect records so each record appears once, regardless of photo count.
-        $photoQuery = function (string $table, string $foreignKey, string $label) use ($start, $end, $type) {
+        $photoQuery = function (string $table, string $foreignKey, string $label) use ($start, $end, $type, $types) {
             return DB::table($table . ' as r')
                 ->join('defect_photos as p', 'p.' . $foreignKey, '=', 'r.id')
                 ->select(
@@ -732,7 +991,10 @@ class DashboardController extends Controller
                     'r.production_type'
                 )
                 ->whereBetween('r.finding_date', [$start, $end])
-                ->when($type, fn($q) => $q->where('r.defect_type', $type))
+                ->when($types, function ($query) use ($types) {
+                    $normalizedType = "COALESCE(NULLIF(LOWER(TRIM(r.defect_type)), ''), 'tidak diketahui')";
+                    $query->whereIn(DB::raw($normalizedType), $types);
+                }, fn ($query) => $query->when($type, fn ($q) => $q->where('r.defect_type', $type)))
                 ->groupBy('r.id', 'r.finding_date', 'r.defect_type', 'r.defect_qty', 'r.production_type');
         };
 

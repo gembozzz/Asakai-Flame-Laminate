@@ -68,6 +68,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard/quality/pareto', [DashboardController::class, 'qualityPareto'])
         ->middleware('permission:dashboard.view')
         ->name('dashboard.quality.pareto');
+    Route::get('/dashboard/quality/trend', [DashboardController::class, 'qualityTrend'])
+        ->middleware('permission:dashboard.view')
+        ->name('dashboard.quality.trend');
+    Route::get('/dashboard/quality/trend/types', [DashboardController::class, 'qualityTrendTypes'])
+        ->middleware('permission:dashboard.view')
+        ->name('dashboard.quality.trend.types');
     Route::get('/dashboard/absent', [DashboardController::class, 'absent'])
         ->name('dashboard.absent');
     Route::get('/dashboard/photos', [DashboardController::class, 'photos'])->name('dashboard.photos');

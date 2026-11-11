@@ -191,20 +191,6 @@ class RoleController extends Controller
                 'prod-achiev.delete',
             ],
 
-            'Shcedule Production' => [
-                'sch-prod.view',
-                'sch-prod.create',
-                'sch-prod.edit',
-                'sch-prod.delete',
-            ],
-
-            'Shcedule WIP' => [
-                'sch-wip.view',
-                'sch-wip.create',
-                'sch-wip.edit',
-                'sch-wip.delete',
-            ],
-
             'Kecelakaan Kerja' => [
                 'work-accident.view',
                 'work-accident.create',
@@ -230,16 +216,31 @@ class RoleController extends Controller
                 'version.view',
             ],
 
-            'Wip Schedule' => [
+            'WIP Schedule' => [
                 'sch-wip.view',
                 'sch-wip.create',
                 'sch-wip.edit',
                 'sch-wip.delete',
             ],
 
+            'Production Schedule' => [
+                'sch-prod.view',
+                'sch-prod.create',
+                'sch-prod.edit',
+                'sch-prod.delete',
+            ],
+
             'Schedule Join WIP' => [
                 'sch-join-wip.view',
                 'sch-join-wip.export',
+            ],
+
+            'Join Foam' => [
+                'join-foam.view',
+                'join-foam.scan',
+                'join-foam.scan-delete',
+                'join-foam.trial-input',
+                'join-foam.track',
             ],
 
             'Join WIP' => [
@@ -249,18 +250,13 @@ class RoleController extends Controller
                 'join-wip.delete',
             ],
 
-            'Production Schedule' => [
-                'sch-prod.view',
-                'sch-prod.create',
-                'sch-prod.edit',
-                'sch-prod.delete',
-            ],
-            'Join Foam' => [
-                'join-foam.view',
-                'join-foam.scan',
-                'join-foam.scan-delete',
-                'join-foam.trial-input',
-                'join-foam.track',
+            'Join Fabric' => [
+                'join-fabric.view',
+                'join-fabric.scan',
+                'join-fabric.scan-delete',
+                'join-fabric.delete',
+                'join-fabric.urgent',
+                'join-fabric.repair',
             ],
 
             'Foam Receiving' => [

@@ -236,7 +236,7 @@ document.addEventListener('DOMContentLoaded', () => {
             legend: {
                 position: 'top',
                 horizontalAlign: 'right',
-                fontSize: '16px',
+                fontSize: '18px',
                 labels: { colors: textColor() },
             },
         });
@@ -932,6 +932,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const productionDowntimeScrollBlocked = () =>
             activeSlide !== productionSlideIndex ||
             !modal.hidden ||
+            !trendModal.hidden ||
             !safetyAccidentModal.hidden ||
             Boolean(document.querySelector('.flatpickr-calendar.open')) ||
             window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1919,6 +1920,19 @@ document.addEventListener('DOMContentLoaded', () => {
                         type: 'line',
                         redrawOnParentResize: true,
                         redrawOnWindowResize: true,
+                        events: {
+                            dataPointSelection: (_event, _chart, config) => {
+                                if (config.seriesIndex !== 0 || config.dataPointIndex < 0) return;
+                                const defect = data.labels[config.dataPointIndex];
+                                if (defect) {
+                                    openTrend({
+                                        source,
+                                        type: defect,
+                                        month,
+                                    });
+                                }
+                            },
+                        },
                     },
                     series: [
                         { name: 'Qty', type: 'column', data: data.values },
@@ -2328,6 +2342,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const safetyAccidentsUrl = dashboardConfig.safetyAccidentsUrl;
         const safetyAccidentModal = document.getElementById('safetyAccidentModal');
+        const trendModal = document.getElementById('trendModal');
         const safetyAccidentPeriod = document.getElementById('safetyAccidentPeriod');
         const safetyAccidentLoading = document.getElementById('safetyAccidentLoading');
         const safetyAccidentError = document.getElementById('safetyAccidentError');
@@ -2700,7 +2715,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 startProductionDowntimeAutoScroll();
             }
         });
-        [modal, safetyAccidentModal].forEach(element => productionDowntimeModalObserver.observe(element, {
+        [modal, safetyAccidentModal, trendModal].forEach(element => productionDowntimeModalObserver.observe(element, {
             attributes: true,
             attributeFilter: ['hidden', 'class', 'aria-hidden'],
         }));
@@ -2829,11 +2844,852 @@ document.addEventListener('DOMContentLoaded', () => {
             photoNav.hidden = true;
             setPhotoZoom(1);
         };
+
+        /* ================== TREN DEFECT ================== */
+        const trendUrl = dashboardConfig.qualityTrendUrl;
+        const trendTypesUrl = dashboardConfig.qualityTrendTypesUrl;
+        const trendTitle = document.getElementById('trendTitle');
+        const trendSourceBadge = document.getElementById('trendSourceBadge');
+        const trendPeriodSubtitle = document.getElementById('trendPeriodSubtitle');
+        const trendPeriodSelects = {
+            monthYear: document.getElementById('trendMonthYearControls'),
+            monthlyYear: document.getElementById('trendMonthlyYearControls'),
+            yearRange: document.getElementById('trendYearRangeControls'),
+        };
+        const trendMonthSelect = document.getElementById('trendMonth');
+        const trendYearSelect = document.getElementById('trendYear');
+        const trendMonthlyYearSelect = document.getElementById('trendMonthlyYear');
+        const trendYearFromSelect = document.getElementById('trendYearFrom');
+        const trendYearToSelect = document.getElementById('trendYearTo');
+        const trendCompareNote = document.getElementById('trendCompareNote');
+        const trendChipList = document.getElementById('trendTypeChips');
+        const trendTypeMenu = document.getElementById('trendTypeMenu');
+        const trendTypeOptions = document.getElementById('trendTypeOptions');
+        const trendTypeSearch = document.getElementById('trendTypeSearch');
+        const trendLoading = document.getElementById('trendLoading');
+        const trendError = document.getElementById('trendError');
+        const trendEmpty = document.getElementById('trendEmpty');
+        const trendSummary = document.getElementById('trendSummary');
+        const trendSummaryCard = document.getElementById('trendSummaryCard');
+        const trendChartElement = document.getElementById('trendChart');
+        const trendContributions = document.getElementById('trendContributions');
+        const trendPhotos = document.getElementById('trendPhotos');
+        const trendPhotosTitle = document.getElementById('trendPhotosTitle');
+        const trendPhotosInfo = document.getElementById('trendPhotosInfo');
+        const trendPhotoGrid = document.getElementById('trendPhotoGrid');
+        const trendPhotosLoading = document.getElementById('trendPhotosLoading');
+        const trendPhotosError = document.getElementById('trendPhotosError');
+        const trendPhotosMore = document.getElementById('trendPhotosMore');
+        const trendCompare = document.getElementById('trendCompare');
+        const trendModeControl = document.getElementById('trendModeControl');
+        const trendStackedButton = document.getElementById('trendStacked');
+        const trendSeparatedButton = document.getElementById('trendSeparated');
+        const TREND_PHOTO_PAGE = 12;
+        let trendSource = 'internal';
+        let trendTypes = [];
+        let trendPeriod = 'daily';
+        let trendMode = 'separated';
+        let trendStart = '';
+        let trendEnd = '';
+        let trendFirstYear = null;
+        let trendYearRangeInitialized = false;
+        let trendData = null;
+        let trendChart;
+        let trendRequest;
+        let trendTypesRequest;
+        let trendPhotosRequest;
+        let trendPhotoOffset = 0;
+        let trendPhotoTotal = 0;
+        let trendSelectedPoint = null;
+        let trendSelectedTypes = [];
+        let trendSelectedRange = null;
+        let lastTrendPointEvent = null;
+
+        const normalizeTrendType = value => String(value ?? '').trim().toLowerCase() || 'tidak diketahui';
+        const trendTypeLabel = value => value ? value.charAt(0).toUpperCase() + value.slice(1) : '';
+        const trendFmtQty = value => {
+            const quantity = Number(value);
+            return Number.isFinite(quantity)
+                ? quantity.toLocaleString('id-ID', { maximumFractionDigits: 2 })
+                : '-';
+        };
+        const trendUtcDateString = date => [
+            date.getUTCFullYear(),
+            String(date.getUTCMonth() + 1).padStart(2, '0'),
+            String(date.getUTCDate()).padStart(2, '0'),
+        ].join('-');
+        const trendDateFromString = value => dateAtUtc(...value.split('-').map(Number));
+        const trendFormatDate = (value, options = { day: 'numeric', month: 'short', year: 'numeric' }) => {
+            const date = trendDateFromString(value);
+            return new Intl.DateTimeFormat('id-ID', { ...options, timeZone: 'UTC' }).format(date);
+        };
+        const trendMonthNames = [
+            'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+            'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+        ];
+        const trendCurrentDate = trendDateFromString(dashboardConfig.today);
+        const trendCurrentYear = trendCurrentDate.getUTCFullYear();
+        const trendCurrentMonth = trendCurrentDate.getUTCMonth() + 1;
+        const setTrendSelectOptions = (select, values, selected) => {
+            select.replaceChildren(...values.map(({ value, label }) => {
+                const option = document.createElement('option');
+                option.value = String(value);
+                option.textContent = label;
+                return option;
+            }));
+            select.value = String(selected);
+        };
+        const setTrendYearOptions = (select, minYear, maxYear, selectedYear) => {
+            const years = [];
+            for (let year = minYear; year <= maxYear; year++) {
+                years.push({ value: year, label: String(year) });
+            }
+            setTrendSelectOptions(select, years, selectedYear);
+        };
+        setTrendSelectOptions(trendMonthSelect, trendMonthNames.map((label, index) => ({
+            value: index + 1,
+            label,
+        })), trendCurrentMonth);
+        setTrendYearOptions(trendYearSelect, 1900, trendCurrentYear + 5, trendCurrentYear);
+        setTrendYearOptions(trendMonthlyYearSelect, 1900, trendCurrentYear + 5, trendCurrentYear);
+        const updateTrendDateRange = () => {
+            let first;
+            let last;
+            if (trendPeriod === 'yearly') {
+                const from = Number(trendYearFromSelect.value || trendCurrentYear);
+                const to = Number(trendYearToSelect.value || trendCurrentYear);
+                first = dateAtUtc(from, 1, 1);
+                last = dateAtUtc(to, 12, 31);
+            } else if (trendPeriod === 'monthly') {
+                const year = Number(trendMonthlyYearSelect.value || trendCurrentYear);
+                first = dateAtUtc(year, 1, 1);
+                last = dateAtUtc(year, 12, 31);
+            } else {
+                const year = Number(trendYearSelect.value || trendCurrentYear);
+                const month = Number(trendMonthSelect.value || trendCurrentMonth);
+                first = dateAtUtc(year, month, 1);
+                last = dateAtUtc(year, month + 1, 0);
+            }
+            trendStart = trendUtcDateString(first);
+            trendEnd = trendUtcDateString(last);
+        };
+        const updateTrendPeriodControls = () => {
+            trendPeriodSelects.monthYear.hidden = !['daily', 'weekly'].includes(trendPeriod);
+            trendPeriodSelects.monthlyYear.hidden = trendPeriod !== 'monthly';
+            trendPeriodSelects.yearRange.hidden = trendPeriod !== 'yearly';
+            document.querySelectorAll('[data-trend-period]').forEach(button => {
+                button.classList.toggle('on', button.dataset.trendPeriod === trendPeriod);
+            });
+            updateTrendDateRange();
+        };
+        const setTrendPeriod = period => {
+            trendPeriod = period;
+            if (period === 'yearly' && !trendYearRangeInitialized) {
+                setTrendYearOptions(trendYearFromSelect, 1900, trendCurrentYear + 5, trendCurrentYear);
+                setTrendYearOptions(trendYearToSelect, 1900, trendCurrentYear + 5, trendCurrentYear);
+            }
+            updateTrendPeriodControls();
+            if (!trendModal.hidden) void loadTrend();
+        };
+
+        const trendSetState = state => {
+            trendLoading.hidden = state !== 'loading';
+            trendError.hidden = state !== 'error';
+            trendEmpty.hidden = state !== 'empty';
+            trendSummary.hidden = state !== 'ready';
+            trendSummaryCard.hidden = state !== 'ready';
+            trendChartElement.hidden = state !== 'ready';
+            trendContributions.hidden = state !== 'ready' || trendTypes.length < 2;
+        };
+        const trendSetError = message => {
+            trendError.textContent = message || 'Gagal memuat tren defect.';
+            trendSetState('error');
+        };
+        const trendColors = () => trendTypes.map((_, index) =>
+            trendTypes.length === 1
+                ? (trendSource === 'internal' ? '#465fff' : '#f04438')
+                : flowPaletteFull[index] ?? `hsl(${(index * 47) % 360} 55% 50%)`
+        );
+        const renderTrendChips = () => {
+            trendChipList.replaceChildren();
+            trendTitle.textContent = trendTypes.length === 1
+                ? 'Tren ' + trendTypeLabel(trendTypes[0])
+                : 'Tren ' + trendTypes.length + ' defect';
+            trendTypes.forEach((type, index) => {
+                const chip = document.createElement('span');
+                chip.className = 'trend-chip';
+                chip.style.setProperty('--trend-series-color', trendColors()[index]);
+                const name = document.createElement('span');
+                name.textContent = trendTypeLabel(type);
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'trend-chip-remove';
+                remove.setAttribute('aria-label', 'Hapus ' + trendTypeLabel(type));
+                remove.textContent = '×';
+                remove.disabled = trendTypes.length === 1;
+                remove.addEventListener('click', () => {
+                    if (trendTypes.length === 1) return;
+                    trendTypes = trendTypes.filter(item => item !== type);
+                    renderTrendChips();
+                    syncTrendControls();
+                    void loadTrend();
+                });
+                chip.append(name, remove);
+                trendChipList.appendChild(chip);
+            });
+        };
+        const syncTrendControls = () => {
+            const multi = trendTypes.length > 1;
+            trendCompare.disabled = multi || trendData?.compare_available === false;
+            if (multi) trendCompare.checked = false;
+            trendModeControl.hidden = !multi;
+            trendStackedButton.classList.toggle('on', trendMode === 'stacked');
+            trendSeparatedButton.classList.toggle('on', trendMode === 'separated');
+            trendContributions.hidden = !trendData || !multi;
+        };
+        const renderTrendOptions = options => {
+            const query = trendTypeSearch.value.trim().toLowerCase();
+            trendTypeOptions.replaceChildren();
+            const available = options.filter(option =>
+                !trendTypes.includes(option.type) &&
+                (!query || option.type.includes(query))
+            );
+            if (!available.length) {
+                const empty = document.createElement('p');
+                empty.className = 'trend-type-empty';
+                empty.textContent = trendTypes.length >= 6
+                    ? 'Maksimal 6 defect telah dipilih.'
+                    : 'Tidak ada defect yang cocok.';
+                trendTypeOptions.appendChild(empty);
+                return;
+            }
+            available.forEach(option => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'trend-type-option';
+                button.disabled = trendTypes.length >= 6;
+                const label = document.createElement('span');
+                label.textContent = trendTypeLabel(option.type);
+                const qty = document.createElement('small');
+                qty.textContent = trendFmtQty(option.total) + ' m';
+                button.append(label, qty);
+                button.addEventListener('click', () => {
+                    if (trendTypes.length >= 6) return;
+                    trendTypes.push(option.type);
+                    trendTypeMenu.hidden = true;
+                    trendTypeSearch.value = '';
+                    renderTrendChips();
+                    syncTrendControls();
+                    void loadTrend();
+                });
+                trendTypeOptions.appendChild(button);
+            });
+        };
+        const loadTrendTypeOptions = async () => {
+            trendTypesRequest?.abort();
+            const controller = trendTypesRequest = new AbortController();
+            const url = new URL(trendTypesUrl, window.location.origin);
+            url.searchParams.set('source', trendSource);
+            url.searchParams.set('start', trendStart);
+            url.searchParams.set('end', trendEnd);
+            try {
+                const response = await fetch(url, {
+                    headers: { Accept: 'application/json' },
+                    signal: controller.signal,
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.message || 'Gagal memuat daftar defect.');
+                if (controller.signal.aborted) return;
+                renderTrendOptions(Array.isArray(result.types) ? result.types : []);
+            } catch (error) {
+                if (error.name === 'AbortError') return;
+                console.error('Gagal memuat daftar defect tren', error);
+                trendTypeOptions.textContent = error.message || 'Gagal memuat daftar defect.';
+            }
+        };
+        const trendStatistics = data => {
+            const summary = data.summary;
+            const activeCount = summary.running_buckets;
+            document.getElementById('trendPeriodSubtitle').textContent = data.subtitle;
+            document.getElementById('trendTotal').textContent = fmtParetoQty(summary.total) + ' m';
+            document.getElementById('trendAverage').textContent = fmtNum(summary.average || 0, 2) + ' m';
+            document.getElementById('trendTotalNote').textContent = `${activeCount} ${data.unit} berjalan`;
+            document.getElementById('trendAverageLabel').textContent = `Rata-rata per ${data.unit}`;
+            document.getElementById('trendAverageNote').textContent = `dari ${activeCount} ${data.unit} berjalan`;
+            document.getElementById('trendPeak').textContent = summary.peak.value === null
+                ? '-'
+                : trendFmtQty(summary.peak.value) + ' m';
+            document.getElementById('trendPeakNote').textContent = summary.peak.tooltip === '-'
+                ? 'Belum ada puncak'
+                : summary.peak.tooltip;
+            const change = summary.trend;
+            const changeElement = document.getElementById('trendChange');
+            changeElement.textContent = change.percent === null
+                ? '-'
+                : fmtNum(Math.abs(change.percent), 1) + '%';
+            changeElement.classList.toggle('trend-up', change.direction === 'up');
+            changeElement.classList.toggle('trend-down', change.direction === 'down');
+            changeElement.classList.toggle('trend-stable', change.direction === 'stable');
+            document.getElementById('trendTrendNote').textContent = 'vs paruh awal periode';
+            document.querySelector('#trendTrendCard .trend-stat-label').title =
+                'Persentase perubahan paruh akhir dibandingkan dengan paruh awal bucket yang sudah berjalan.';
+            const statusElement = document.getElementById('trendStatus');
+            statusElement.textContent = change.direction === 'down'
+                ? 'Turun (membaik)'
+                : change.direction === 'up'
+                    ? 'Naik (memburuk)'
+                    : change.direction === 'stable'
+                        ? 'Stabil'
+                        : '-';
+            statusElement.className = 'trend-stat-status' + (change.direction ? ' trend-' + change.direction : '');
+
+            trendContributions.replaceChildren();
+            data.series.forEach((series, index) => {
+                const row = document.createElement('div');
+                row.className = 'trend-contribution-chip';
+                const swatch = document.createElement('span');
+                swatch.className = 'trend-swatch';
+                swatch.style.backgroundColor = trendColors()[index];
+                const name = document.createElement('span');
+                name.className = 'trend-contribution-name';
+                name.textContent = trendTypeLabel(series.type);
+                const amount = document.createElement('span');
+                const share = data.total_all ? (series.total / data.total_all) * 100 : 0;
+                amount.textContent = trendFmtQty(series.total) + ' m · ' + fmtNum(share, 1) + '%';
+                row.append(swatch, name, amount);
+                trendContributions.appendChild(row);
+            });
+        };
+        const renderTrendChart = () => {
+            trendChart?.destroy();
+            trendChart = undefined;
+            if (!trendData || !trendData.labels?.length) return;
+
+            const trendXAxisLabels = trendData.labels;
+            const colors = trendColors();
+            const multi = trendTypes.length > 1;
+            const chartCategories = trendXAxisLabels;
+            const chartSeries = trendData.series.map(series => ({
+                name: trendTypeLabel(series.type),
+                data: series.values,
+            }));
+            if (trendCompare.checked && trendData.compare_available && trendData.values_previous?.length) {
+                chartSeries.push({
+                    name: trendData.compare_label,
+                    data: trendData.values_previous,
+                });
+                colors.push('#98a2b3');
+            }
+            const selectPoint = (event, options) => {
+                if (options.seriesIndex < 0 || options.dataPointIndex < 0) return;
+                if (trendCompare.checked && options.seriesIndex > 0) return;
+                if (trendData.series[options.seriesIndex]?.values[options.dataPointIndex] == null) return;
+                const eventTime = event?.timeStamp ?? Date.now();
+                if (
+                    lastTrendPointEvent &&
+                    lastTrendPointEvent.time === eventTime &&
+                    lastTrendPointEvent.bucket === options.dataPointIndex &&
+                    lastTrendPointEvent.series === options.seriesIndex
+                ) return;
+                lastTrendPointEvent = {
+                    time: eventTime,
+                    bucket: options.dataPointIndex,
+                    series: options.seriesIndex,
+                };
+                const types = trendMode === 'stacked'
+                    ? trendTypes.slice()
+                    : [trendData.series[options.seriesIndex]?.type].filter(Boolean);
+                showTrendPhotos(options.dataPointIndex, types);
+            };
+            const isSingle = trendTypes.length === 1;
+            const totalsByBucket = chartCategories.map((_, index) =>
+                trendData.series.reduce((sum, series) => sum + Number(series.values[index] || 0), 0)
+            );
+            const peakIndex = totalsByBucket.length
+                ? totalsByBucket.reduce((peak, value, index) => value > totalsByBucket[peak] ? index : peak, 0)
+                : -1;
+            const stacked = multi && trendMode === 'stacked';
+            const chartHeight = Math.max(80, Math.floor(trendChartElement.getBoundingClientRect().height));
+            const opacityFrom = trendCompare.checked ? [0.55, 0] : isSingle ? 0.55 : 0.45;
+            const opacityTo = trendCompare.checked ? [0.05, 0] : isSingle ? 0.05 : 0.03;
+            const options = {
+                ...base(),
+                chart: {
+                    ...base().chart,
+                    type: 'area',
+                    height: chartHeight,
+                    width: '100%',
+                    stacked,
+                    toolbar: { show: false },
+                    zoom: { enabled: false },
+                    events: {
+                        dataPointSelection: (event, _chart, config) => selectPoint(event, config),
+                    },
+                },
+                series: chartSeries,
+                colors,
+                stroke: {
+                    curve: 'smooth',
+                    width: trendCompare.checked ? [3, 2] : chartSeries.map(() => 3),
+                    dashArray: trendCompare.checked ? [0, 6] : chartSeries.map(() => 0),
+                    connectNullData: false,
+                },
+                fill: {
+                    type: 'gradient',
+                    gradient: {
+                        shadeIntensity: 1,
+                        opacityFrom,
+                        opacityTo,
+                        stops: [0, 90, 100],
+                    },
+                },
+                markers: {
+                    size: 4,
+                    strokeWidth: 0,
+                    hover: { size: 6 },
+                    discrete: peakIndex >= 0 && isSingle ? [{
+                        seriesIndex: 0,
+                        dataPointIndex: peakIndex,
+                        size: 7,
+                        fillColor: colors[0],
+                        strokeColor: '#fff',
+                        strokeWidth: 2,
+                    }] : [],
+                    onClick: (event, _chart, options) => selectPoint(event, options),
+                },
+                dataLabels: {
+                    enabled: true,
+                    enabledOnSeries: trendData.series.map((_, index) => index),
+                    formatter: value => {
+                        if (value == null || (trendData.period === 'daily' && Number(value) <= 0)) return '';
+                        return trendFmtQty(value) + ' m';
+                    },
+                    offsetY: -8,
+                    style: {
+                        fontSize: window.innerWidth <= 700 ? '13px' : '16px',
+                        fontWeight: 600,
+                        colors: colors.slice(0, trendData.series.length),
+                    },
+                    background: { enabled: false },
+                },
+                legend: {
+                    ...base().legend,
+                    show: multi,
+                    position: 'top',
+                    horizontalAlign: 'left',
+                    fontSize: '16px',
+                },
+                xaxis: {
+                    categories: chartCategories,
+                    axisBorder: { show: false },
+                    axisTicks: { show: false },
+                    labels: {
+                        ...axisLabel(),
+                        style: {
+                            ...axisLabel().style,
+                            fontSize: window.innerWidth <= 700 ? '12px' : '16px',
+                        },
+                        hideOverlappingLabels: false,
+                        showDuplicates: true,
+                    },
+                },
+                yaxis: {
+                    min: 0,
+                    forceNiceScale: true,
+                    title: {
+                        text: 'Meter',
+                        style: { color: textColor(), fontSize: '15px', fontWeight: 500 },
+                    },
+                    labels: {
+                        ...axisLabel(),
+                        style: { ...axisLabel().style, fontSize: '16px' },
+                        formatter: fmtQty,
+                    },
+                },
+                grid: {
+                    ...base().grid,
+                    borderColor: isDark() ? '#344054' : '#eaecf0',
+                    xaxis: { lines: { show: false } },
+                    yaxis: { lines: { show: true } },
+                    padding: { left: 8, right: 12 },
+                },
+                annotations: {
+                    yaxis: [],
+                    points: [],
+                },
+                tooltip: {
+                    shared: multi,
+                    intersect: false,
+                    y: { formatter: value => trendFmtQty(value) + ' m' },
+                    custom: ({ dataPointIndex }) => {
+                        const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
+                            '&': '&amp;',
+                            '<': '&lt;',
+                            '>': '&gt;',
+                            '"': '&quot;',
+                            "'": '&#039;',
+                        })[character]);
+                        const rows = chartSeries.map((series, index) => {
+                            const rawValue = series.data[dataPointIndex];
+                            if (rawValue === null || rawValue === undefined) return '';
+                            const value = Number(rawValue || 0);
+                            return `<span><i style="background:${colors[index]}"></i>${escape(series.name)}: ${trendFmtQty(value)} m</span>`;
+                        }).join('');
+                        const total = trendData.series.reduce((sum, series) =>
+                            sum + (series.values[dataPointIndex] === null ? 0 : Number(series.values[dataPointIndex] || 0)), 0);
+                        if (!rows) return '';
+                        const dateLabel = trendData.tooltips[dataPointIndex] || chartCategories[dataPointIndex];
+                        return `<div class="trend-tooltip"><strong>${escape(dateLabel)}</strong>${rows}${multi ? `<b>Total: ${trendFmtQty(total)} m</b>` : ''}</div>`;
+                    },
+                },
+                noData: { text: 'Tidak ada data defect pada rentang ini', style: { color: textColor() } },
+            };
+            trendChart = new ApexCharts(trendChartElement, options);
+            trendChart.render().catch(error => {
+                console.error('Gagal merender grafik tren defect', error);
+                trendSetError('Gagal menampilkan grafik tren defect.');
+            });
+        };
+        const loadTrend = async () => {
+            if (trendModal.hidden || !trendTypes.length || !trendStart || !trendEnd) return;
+            trendRequest?.abort();
+            trendPhotosRequest?.abort();
+            trendPhotos.hidden = true;
+            trendSelectedPoint = null;
+            trendData = null;
+            trendChart?.destroy();
+            trendChart = undefined;
+            const controller = trendRequest = new AbortController();
+            const url = new URL(trendUrl, window.location.origin);
+            url.searchParams.set('source', trendSource);
+            trendTypes.forEach(type => url.searchParams.append('types[]', type));
+            url.searchParams.set('period', trendPeriod);
+            if (trendPeriod === 'daily' || trendPeriod === 'weekly') {
+                url.searchParams.set('year', trendYearSelect.value);
+                url.searchParams.set('month', trendMonthSelect.value);
+            } else if (trendPeriod === 'monthly') {
+                url.searchParams.set('year', trendMonthlyYearSelect.value);
+            } else if (trendYearRangeInitialized) {
+                url.searchParams.set('year_from', trendYearFromSelect.value);
+                url.searchParams.set('year_to', trendYearToSelect.value);
+            }
+            url.searchParams.set('compare', trendCompare.checked ? '1' : '0');
+            trendSetState('loading');
+
+            try {
+                const response = await fetch(url, {
+                    headers: { Accept: 'application/json' },
+                    signal: controller.signal,
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.message || 'Gagal memuat tren defect.');
+                if (controller.signal.aborted) return;
+                trendData = result;
+                if (!Array.isArray(result.labels) || !Array.isArray(result.series) || !result.summary) {
+                    throw new Error('Format data tren defect tidak valid.');
+                }
+                trendPeriodSubtitle.textContent = result.subtitle;
+                if (trendPeriod === 'yearly') {
+                    const responseFirstYear = Number(result.first_year);
+                    if (Number.isInteger(responseFirstYear) && responseFirstYear >= 1900) {
+                        trendFirstYear = responseFirstYear;
+                        const maxYear = Math.max(trendCurrentYear + 5, Number(result.year_to));
+                        setTrendYearOptions(trendYearFromSelect, trendFirstYear, maxYear, result.year_from);
+                        setTrendYearOptions(trendYearToSelect, trendFirstYear, maxYear, result.year_to);
+                    }
+                    trendYearRangeInitialized = true;
+                }
+                updateTrendDateRange();
+                trendCompare.disabled = !result.compare_available || trendTypes.length > 1;
+                trendCompareNote.hidden = result.compare_available && trendTypes.length <= 1;
+                trendCompareNote.textContent = !result.compare_available
+                    ? 'Tidak ada data pada periode pembanding.'
+                    : trendTypes.length > 1
+                        ? 'Perbandingan hanya tersedia untuk satu defect.'
+                        : '';
+                if (!result.compare_available) trendCompare.checked = false;
+                if (!result.has_data) {
+                    trendSetState('empty');
+                    return;
+                }
+                trendStatistics(result);
+                syncTrendControls();
+                trendSetState('ready');
+                renderTrendChart();
+            } catch (error) {
+                if (error.name === 'AbortError') return;
+                console.error('Gagal memuat tren defect', error);
+                trendSetError(error.message);
+            }
+        };
+        const renderTrendPhotoPage = (result, append) => {
+            if (!append) {
+                trendPhotoGrid.replaceChildren();
+                trendPhotoOffset = 0;
+            }
+            result.items.forEach(item => {
+                const tile = document.createElement('button');
+                tile.type = 'button';
+                tile.className = 'photo-tile';
+                tile.addEventListener('click', () => openPhoto(item));
+                const image = document.createElement('img');
+                image.loading = 'lazy';
+                image.alt = item.defect_type;
+                image.src = item.photo_url || '';
+                image.onerror = () => { image.remove(); tile.classList.add('nophoto'); };
+                tile.appendChild(image);
+                if (item.photos?.length > 1) {
+                    const count = document.createElement('span');
+                    count.className = 'photo-count';
+                    count.textContent = item.photos.length + ' foto';
+                    tile.appendChild(count);
+                }
+                const badge = document.createElement('span');
+                badge.className = 'badge ' + (item.source === 'internal' ? 'b-int' : 'b-out');
+                badge.textContent = srcLabel(item.source);
+                tile.appendChild(badge);
+                const caption = document.createElement('div');
+                caption.className = 'photo-cap';
+                const type = document.createElement('b');
+                type.textContent = item.defect_type;
+                caption.append(type, document.createTextNode(trendFmtQty(item.defect_qty) + ' m · ' + item.finding_date));
+                tile.appendChild(caption);
+                trendPhotoGrid.appendChild(tile);
+            });
+            trendPhotoOffset += result.items.length;
+            trendPhotoTotal = result.total;
+            const bucketQty = trendSelectedTypes.reduce((sum, type) => {
+                const series = trendData.series.find(item => item.type === type);
+                return sum + Number(series?.values[trendSelectedPoint] || 0);
+            }, 0);
+            trendPhotosInfo.textContent = `${trendPhotoOffset} dari ${trendPhotoTotal} data defect` +
+                (bucketQty > 0 ? ` · Jumlah defect: ${trendFmtQty(bucketQty)} m` : '');
+            trendPhotosMore.hidden = trendPhotoOffset >= trendPhotoTotal;
+            if (!trendPhotoTotal) {
+                const empty = document.createElement('p');
+                empty.className = 'photo-empty';
+                empty.textContent = 'Tidak ada foto defect pada periode ini';
+                trendPhotoGrid.appendChild(empty);
+            }
+        };
+        const loadTrendPhotos = async (append = false) => {
+            if (!trendSelectedRange || !trendSelectedTypes.length) return;
+            if (!append) {
+                trendPhotosRequest?.abort();
+                trendPhotoGrid.replaceChildren();
+                trendPhotoOffset = 0;
+            }
+            const controller = trendPhotosRequest = new AbortController();
+            trendPhotosLoading.hidden = false;
+            trendPhotosError.hidden = true;
+            trendPhotosMore.disabled = true;
+            const params = new URLSearchParams({
+                source: trendSource,
+                start: trendSelectedRange[0],
+                end: trendSelectedRange[1],
+                offset: String(trendPhotoOffset),
+                limit: String(TREND_PHOTO_PAGE),
+            });
+            trendSelectedTypes.forEach(type => params.append('types[]', type));
+            try {
+                const response = await fetch(photosUrl + '?' + params, {
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    signal: controller.signal,
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.message || 'Gagal memuat foto defect.');
+                if (controller.signal.aborted) return;
+                renderTrendPhotoPage(result, append);
+            } catch (error) {
+                if (error.name === 'AbortError') return;
+                console.error('Gagal memuat foto tren defect', error);
+                trendPhotosError.textContent = error.message || 'Gagal memuat foto defect.';
+                trendPhotosError.hidden = false;
+            } finally {
+                if (controller === trendPhotosRequest) {
+                    trendPhotosLoading.hidden = true;
+                    trendPhotosMore.disabled = false;
+                }
+            }
+        };
+        const setTrendChartMarker = (bucketIndex, types) => {
+            if (!trendChart) return;
+            const values = trendData.series
+                .filter(series => types.includes(series.type))
+                .map(series => Number(series.values[bucketIndex] || 0));
+            const value = values[0] || 0;
+            trendChart.updateOptions({
+                annotations: {
+                    points: [{
+                        x: trendData.labels[bucketIndex],
+                        y: value,
+                        marker: { size: 8, fillColor: '#f79009', strokeColor: isDark() ? '#101828' : '#fff', strokeWidth: 3 },
+                        label: {
+                            text: 'Foto',
+                            borderColor: '#f79009',
+                            style: { background: '#f79009', color: '#fff', fontSize: '10px' },
+                        },
+                    }],
+                },
+            }).catch(error => console.error('Gagal menandai bucket tren defect', error));
+        };
+        const clearTrendChartMarker = () => {
+            if (!trendChart) return;
+            trendChart.updateOptions({ annotations: { points: [] } })
+                .catch(error => console.error('Gagal menghapus penanda tren defect', error));
+        };
+        const showTrendPhotos = (bucketIndex, types) => {
+            const range = trendData?.bucket_ranges?.[bucketIndex];
+            if (!range) return;
+            const key = bucketIndex + ':' + types.join('|');
+            if (trendSelectedPoint !== null && trendSelectedPoint.key === key) {
+                trendPhotos.hidden = true;
+                trendSelectedPoint = null;
+                trendSelectedRange = null;
+                trendPhotosRequest?.abort();
+                clearTrendChartMarker();
+                return;
+            }
+            trendSelectedPoint = { key };
+            trendSelectedRange = range;
+            trendSelectedTypes = types;
+            trendPhotosTitle.textContent = 'Foto Defect · ' + trendData.labels[bucketIndex];
+            trendPhotos.hidden = false;
+            trendPhotosLoading.hidden = true;
+            trendPhotosError.hidden = true;
+            trendPhotoGrid.replaceChildren();
+            trendPhotosInfo.textContent = '';
+            setTrendChartMarker(bucketIndex, types);
+            void loadTrendPhotos();
+            trendPhotos.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        };
+        const openTrend = ({ source, type }) => {
+            trendSource = source;
+            trendPeriod = 'daily';
+            trendMode = 'separated';
+            trendMonthSelect.value = String(trendCurrentMonth);
+            trendYearSelect.value = String(trendCurrentYear);
+            trendMonthlyYearSelect.value = String(trendCurrentYear);
+            trendFirstYear = null;
+            trendYearRangeInitialized = false;
+            setTrendYearOptions(trendYearFromSelect, 1900, trendCurrentYear + 5, trendCurrentYear);
+            setTrendYearOptions(trendYearToSelect, 1900, trendCurrentYear + 5, trendCurrentYear);
+            trendTypes = [normalizeTrendType(type)];
+            trendData = null;
+            trendTitle.textContent = 'Tren ' + trendTypeLabel(trendTypes[0]);
+            trendSourceBadge.className = 'badge ' + (source === 'internal' ? 'b-int' : 'b-out');
+            trendSourceBadge.textContent = srcLabel(source);
+            trendTypeMenu.hidden = true;
+            trendCompare.checked = false;
+            trendCompare.disabled = false;
+            trendCompareNote.hidden = true;
+            renderTrendChips();
+            syncTrendControls();
+            updateTrendPeriodControls();
+            trendModal.hidden = false;
+            void loadTrend();
+        };
+        const closeTrend = () => {
+            trendRequest?.abort();
+            trendTypesRequest?.abort();
+            trendPhotosRequest?.abort();
+            trendChart?.destroy();
+            trendChart = undefined;
+            trendData = null;
+            trendPhotos.hidden = true;
+            trendTypeMenu.hidden = true;
+            trendModal.hidden = true;
+        };
+
+        document.querySelectorAll('[data-trend-period]').forEach(button => {
+            button.addEventListener('click', () => {
+                setTrendPeriod(button.dataset.trendPeriod);
+            });
+        });
+        const reloadTrendForSelection = () => {
+            updateTrendDateRange();
+            if (!trendTypeMenu.hidden) void loadTrendTypeOptions();
+            if (!trendModal.hidden) void loadTrend();
+        };
+        [trendMonthSelect, trendYearSelect, trendMonthlyYearSelect].forEach(select => {
+            select.addEventListener('change', reloadTrendForSelection);
+        });
+        trendYearFromSelect.addEventListener('change', () => {
+            if (Number(trendYearFromSelect.value) > Number(trendYearToSelect.value)) {
+                trendYearToSelect.value = trendYearFromSelect.value;
+            }
+            trendYearRangeInitialized = true;
+            reloadTrendForSelection();
+        });
+        trendYearToSelect.addEventListener('change', () => {
+            if (Number(trendYearToSelect.value) < Number(trendYearFromSelect.value)) {
+                trendYearFromSelect.value = trendYearToSelect.value;
+            }
+            trendYearRangeInitialized = true;
+            reloadTrendForSelection();
+        });
+        document.getElementById('trendAddType').addEventListener('click', () => {
+            trendTypeMenu.hidden = !trendTypeMenu.hidden;
+            if (!trendTypeMenu.hidden) {
+                trendTypeSearch.value = '';
+                void loadTrendTypeOptions();
+                trendTypeSearch.focus();
+            } else {
+                trendTypesRequest?.abort();
+            }
+        });
+        trendTypeSearch.addEventListener('input', () => {
+            void loadTrendTypeOptions();
+        });
+        trendStackedButton.addEventListener('click', () => {
+            if (trendTypes.length < 2) return;
+            trendMode = 'stacked';
+            syncTrendControls();
+            renderTrendChart();
+        });
+        trendSeparatedButton.addEventListener('click', () => {
+            if (trendTypes.length < 2) return;
+            trendMode = 'separated';
+            syncTrendControls();
+            renderTrendChart();
+        });
+        trendCompare.addEventListener('change', () => void loadTrend());
+        document.getElementById('trendPhotosClose').addEventListener('click', () => {
+            trendPhotos.hidden = true;
+            trendSelectedPoint = null;
+            trendSelectedRange = null;
+            trendPhotosRequest?.abort();
+            clearTrendChartMarker();
+        });
+        trendPhotosMore.addEventListener('click', () => void loadTrendPhotos(true));
+        document.getElementById('trendClose').addEventListener('click', closeTrend);
+        let trendResizeTimer;
+        window.addEventListener('resize', () => {
+            clearTimeout(trendResizeTimer);
+            trendResizeTimer = setTimeout(() => {
+                if (!trendModal.hidden && trendData) renderTrendChart();
+            }, 120);
+        });
+        trendModal.addEventListener('click', event => {
+            if (event.target === trendModal) closeTrend();
+        });
+        document.addEventListener('keydown', event => {
+            if (event.key !== 'Escape') return;
+            if (!modal.hidden) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                closePhoto();
+            } else if (!trendModal.hidden) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                closeTrend();
+            }
+        }, true);
+
         document.getElementById('pmClose').addEventListener('click', closePhoto);
         modal.addEventListener('click', e => { if (e.target === modal) closePhoto(); });
         document.addEventListener('keydown', e => {
             if (modal.hidden) return;
-            if (e.key === 'Escape') closePhoto();
             if (e.key === 'ArrowLeft' && activePhotoIndex > 0) showPhotoSlide(activePhotoIndex - 1);
             if (e.key === 'ArrowRight' && activePhotoIndex < activePhotoSet.length - 1) showPhotoSlide(activePhotoIndex + 1);
         });
@@ -3152,6 +4008,7 @@ document.addEventListener('DOMContentLoaded', () => {
             syncPlayIcon();
             const blocked = !playing ||
                 !modal.hidden ||
+                !trendModal.hidden ||
                 !safetyAccidentModal.hidden ||
                 document.querySelector('.flatpickr-calendar.open');
             if (!blocked) {
@@ -3189,7 +4046,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Keyboard: panah kiri/kanan, spasi
         document.addEventListener('keydown', e => {
-            if (!modal.hidden || document.querySelector('.flatpickr-calendar.open')) return;
+            if (
+                !modal.hidden ||
+                !trendModal.hidden ||
+                !safetyAccidentModal.hidden ||
+                document.querySelector('.flatpickr-calendar.open')
+            ) return;
             const tag = (e.target.tagName || '').toLowerCase();
             if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
             if (e.key === 'ArrowRight') goTo(cur + 1);
@@ -3217,6 +4079,7 @@ document.addEventListener('DOMContentLoaded', () => {
         /* ================== DARK MODE ================== */
         const themeObserver = new MutationObserver(() => {
             registry.filter(c => c.slide === activeSlide).forEach(c => c.render());
+            if (!trendModal.hidden && trendData) renderTrendChart();
         });
         [document.body, document.documentElement].forEach(element => themeObserver.observe(element, {
             attributes: true,

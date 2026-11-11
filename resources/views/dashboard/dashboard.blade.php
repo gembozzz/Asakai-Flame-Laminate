@@ -304,8 +304,9 @@
                                                 <rect x="3" y="5" width="18" height="16" rx="3" />
                                                 <path d="M8 3v4M16 3v4M3 10h18" />
                                             </svg>
-                                            <input id="dashboard-quality-pareto-internal-month" type="text" readonly data-quality-pareto-month
-                                                aria-label="Pilih bulan Pareto internal" placeholder="Pilih bulan">
+                                            <input id="dashboard-quality-pareto-internal-month" type="text" readonly
+                                                data-quality-pareto-month aria-label="Pilih bulan Pareto internal"
+                                                placeholder="Pilih bulan">
                                         </div>
                                         <button type="button" data-quality-pareto-next
                                             aria-label="Bulan berikutnya">›</button>
@@ -421,8 +422,9 @@
                                                 <rect x="3" y="5" width="18" height="16" rx="3" />
                                                 <path d="M8 3v4M16 3v4M3 10h18" />
                                             </svg>
-                                            <input id="dashboard-quality-pareto-external-month" type="text" readonly data-quality-pareto-month
-                                                aria-label="Pilih bulan Pareto external" placeholder="Pilih bulan">
+                                            <input id="dashboard-quality-pareto-external-month" type="text" readonly
+                                                data-quality-pareto-month aria-label="Pilih bulan Pareto external"
+                                                placeholder="Pilih bulan">
                                         </div>
                                         <button type="button" data-quality-pareto-next
                                             aria-label="Bulan berikutnya">›</button>
@@ -532,7 +534,8 @@
                                             <rect x="3" y="5" width="18" height="16" rx="3" />
                                             <path d="M8 3v4M16 3v4M3 10h18" />
                                         </svg>
-                                        <input id="dashboard-production-achievement-date" type="text" readonly data-production-achievement-date-picker
+                                        <input id="dashboard-production-achievement-date" type="text" readonly
+                                            data-production-achievement-date-picker
                                             aria-label="Pilih tanggal pencapaian produksi" placeholder="Pilih tanggal">
                                     </div>
                                     <div class="production-achievement-percent" data-production-achievement-percent>0%
@@ -563,8 +566,9 @@
                                         <rect x="3" y="5" width="18" height="16" rx="3" />
                                         <path d="M8 3v4M16 3v4M3 10h18" />
                                     </svg>
-                                    <input id="dashboard-production-today-date" type="text" readonly data-production-today-date-picker
-                                        aria-label="Pilih tanggal schedule produksi" placeholder="Pilih tanggal">
+                                    <input id="dashboard-production-today-date" type="text" readonly
+                                        data-production-today-date-picker aria-label="Pilih tanggal schedule produksi"
+                                        placeholder="Pilih tanggal">
                                 </div>
                             </div>
                             <div class="dash-body production-chart-body">
@@ -595,8 +599,9 @@
                                             <rect x="3" y="5" width="18" height="16" rx="3" />
                                             <path d="M8 3v4M16 3v4M3 10h18" />
                                         </svg>
-                                        <input id="dashboard-production-downtime-date" type="text" readonly data-production-downtime-date-picker
-                                            aria-label="Pilih tanggal downtime" placeholder="Pilih tanggal">
+                                        <input id="dashboard-production-downtime-date" type="text" readonly
+                                            data-production-downtime-date-picker aria-label="Pilih tanggal downtime"
+                                            placeholder="Pilih tanggal">
                                     </div>
                                     <div class="production-downtime-total">
                                         <strong data-production-downtime-total>0 mnt</strong>
@@ -638,8 +643,10 @@
                                             <rect x="3" y="5" width="18" height="16" rx="3" />
                                             <path d="M8 3v4M16 3v4M3 10h18" />
                                         </svg>
-                                        <input id="dashboard-production-range" type="text" readonly data-production-range
-                                            aria-label="Rentang tanggal pencapaian produksi bulanan" placeholder="Pilih tanggal">
+                                        <input id="dashboard-production-range" type="text" readonly
+                                            data-production-range
+                                            aria-label="Rentang tanggal pencapaian produksi bulanan"
+                                            placeholder="Pilih tanggal">
                                     </div>
                                     <button type="button" data-production-month-next
                                         aria-label="Bulan berikutnya">›</button>
@@ -802,6 +809,149 @@
     </div>
 </div>
 
+<div class="trend-modal" id="trendModal" hidden role="dialog" aria-modal="true" aria-labelledby="trendTitle">
+    <div class="trend-panel">
+        <header class="trend-header">
+            <div class="trend-heading">
+                <h3 id="trendTitle">Tren Defect</h3>
+                <span class="badge" id="trendSourceBadge"></span>
+                <p class="trend-period-subtitle" id="trendPeriodSubtitle"></p>
+            </div>
+            <button type="button" class="acc-modal-close" id="trendClose" aria-label="Tutup">&times;</button>
+        </header>
+        <div class="trend-content">
+            <section class="trend-controls" aria-label="Filter tren defect">
+                <div class="trend-control-row trend-period-row">
+                    <span class="trend-control-label">Periode</span>
+                    <div class="trend-control-main">
+                        <div class="trend-segment" role="group" aria-label="Periode">
+                            <button type="button" data-trend-period="daily" class="on">Harian</button>
+                            <button type="button" data-trend-period="weekly">Mingguan</button>
+                            <button type="button" data-trend-period="monthly">Bulanan</button>
+                            <button type="button" data-trend-period="yearly">Tahunan</button>
+                        </div>
+                        <div class="trend-period-selectors" id="trendMonthYearControls">
+                            <label class="trend-select-wrap">
+                                <span class="sr-only">Bulan</span>
+                                <select id="trendMonth" aria-label="Bulan"></select>
+                            </label>
+                            <label class="trend-select-wrap">
+                                <span class="sr-only">Tahun</span>
+                                <select id="trendYear" aria-label="Tahun"></select>
+                            </label>
+                        </div>
+                        <div class="trend-period-selectors" id="trendMonthlyYearControls" hidden>
+                            <label class="trend-select-wrap">
+                                <span class="sr-only">Tahun</span>
+                                <select id="trendMonthlyYear" aria-label="Tahun"></select>
+                            </label>
+                        </div>
+                        <div class="trend-period-selectors" id="trendYearRangeControls" hidden>
+                            <label class="trend-select-wrap">
+                                <span>Dari</span>
+                                <select id="trendYearFrom" aria-label="Dari tahun"></select>
+                            </label>
+                            <label class="trend-select-wrap">
+                                <span>Sampai</span>
+                                <select id="trendYearTo" aria-label="Sampai tahun"></select>
+                            </label>
+                        </div>
+                        <label class="trend-compare" title="Bandingkan dengan periode sebelumnya">
+                            <input type="checkbox" id="trendCompare">
+                            <span>Bandingkan periode sebelumnya</span>
+                        </label>
+                        <span class="trend-compare-note" id="trendCompareNote" hidden></span>
+                    </div>
+                </div>
+                <div class="trend-control-row trend-type-controls">
+                    <span class="trend-control-label">Defect</span>
+                    <div class="trend-control-main trend-type-controls-main">
+                        <div class="trend-type-selection-row">
+                            <div id="trendTypeChips" class="trend-chips" aria-live="polite"></div>
+                            <div class="trend-type-picker">
+                                <button type="button" class="trend-add-button" id="trendAddType"><span
+                                        aria-hidden="true">+</span> Tambah defect</button>
+                                <div class="trend-type-menu" id="trendTypeMenu" hidden>
+                                    <input type="search" id="trendTypeSearch" placeholder="Cari defect..."
+                                        aria-label="Cari defect">
+                                    <div id="trendTypeOptions" class="trend-type-options"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="trend-segment trend-mode-control" id="trendModeControl" role="group"
+                            aria-label="Mode grafik" hidden>
+                            <button type="button" id="trendStacked">Gabungan</button>
+                            <button type="button" id="trendSeparated" class="on">Terpisah</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="trend-summary-card" id="trendSummaryCard" hidden aria-label="Angka kunci tren">
+                <div class="trend-summary" id="trendSummary" hidden>
+                    <article class="trend-stat">
+                        <div class="trend-stat-heading">
+                            <p class="trend-stat-label">Total qty</p>
+                        </div>
+                        <p class="trend-stat-value" id="trendTotal">0 m</p>
+                        <p class="trend-stat-note" id="trendTotalNote"></p>
+                    </article>
+                    <article class="trend-stat">
+                        <div class="trend-stat-heading">
+                            <p class="trend-stat-label" id="trendAverageLabel">Rata-rata per hari</p>
+                        </div>
+                        <p class="trend-stat-value" id="trendAverage">0 m</p>
+                        <p class="trend-stat-note" id="trendAverageNote"></p>
+                    </article>
+                    <article class="trend-stat">
+                        <div class="trend-stat-heading">
+                            <p class="trend-stat-label">Puncak</p>
+                        </div>
+                        <p class="trend-stat-value" id="trendPeak">-</p>
+                        <p class="trend-stat-note" id="trendPeakNote"></p>
+                    </article>
+                    <article class="trend-stat" id="trendTrendCard">
+                        <div class="trend-stat-heading">
+                            <p class="trend-stat-label"
+                                title="Dibandingkan antara paruh kedua dan paruh pertama periode yang ditampilkan.">Tren
+                            </p>
+                        </div>
+                        <p class="trend-stat-value" id="trendChange">—</p>
+                        <p class="trend-stat-note" id="trendTrendNote"></p>
+                        <p class="trend-stat-status" id="trendStatus"></p>
+                    </article>
+                </div>
+                <div class="trend-contributions" id="trendContributions" hidden></div>
+            </section>
+
+            <p class="trend-message" id="trendLoading" hidden>Memuat tren defect...</p>
+            <p class="trend-message trend-error" id="trendError" hidden>Gagal memuat tren defect.</p>
+            <div class="trend-empty-state trend-message" id="trendEmpty" hidden>
+                <span class="trend-empty-icon" aria-hidden="true">⌁</span>
+                <strong>Tidak ada data defect pada rentang ini</strong>
+                <span>Coba pilih rentang tanggal lain atau defect yang berbeda.</span>
+            </div>
+            <div class="trend-chart" id="trendChart" aria-label="Grafik tren defect"></div>
+
+            <section class="trend-photos" id="trendPhotos" hidden aria-label="Foto defect pada bucket terpilih">
+                <header class="trend-photos-header">
+                    <div>
+                        <h4 id="trendPhotosTitle">Foto Defect</h4>
+                        <p id="trendPhotosInfo" class="photo-info"></p>
+                    </div>
+                    <button type="button" class="trend-secondary-button" id="trendPhotosClose">Tutup panel</button>
+                </header>
+                <p class="trend-message" id="trendPhotosLoading" hidden>Memuat foto defect...</p>
+                <p class="trend-message trend-error" id="trendPhotosError" hidden>Gagal memuat foto defect.</p>
+                <div class="photo-grid trend-photo-grid" id="trendPhotoGrid"></div>
+                <button type="button" class="trend-secondary-button trend-more-button" id="trendPhotosMore" hidden>
+                    Muat lebih banyak
+                </button>
+            </section>
+        </div>
+    </div>
+</div>
+
 @php
 $dashboardConfig = [
 'prod' => $prod,
@@ -828,6 +978,8 @@ $dashboardConfig = [
 'photosUrl' => route('dashboard.photos'),
 'chartUrl' => route('dashboard.chart', ['chart' => '__NAME__']),
 'qualityParetoUrl' => route('dashboard.quality.pareto'),
+'qualityTrendUrl' => route('dashboard.quality.trend'),
+'qualityTrendTypesUrl' => route('dashboard.quality.trend.types'),
 'productionAchievementUrl' => route('dashboard.production.achievement'),
 'productionTodayUrl' => route('dashboard.production.today'),
 'productionDowntimeUrl' => route('dashboard.production.downtime'),
