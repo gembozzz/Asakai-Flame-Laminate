@@ -38,7 +38,7 @@
             },
             {
                 "start_time": "08:55",
-                "finish_time": "10:40",
+                "finish_time": "10:15",
                 "time_status": "scheduled",
                 "process_minutes": 80,
                 "preparation_minutes": 0,
@@ -48,23 +48,12 @@
                         "seq": 1,
                         "segment_type": "process",
                         "start_time": "08:55",
-                        "finish_time": "10:00",
-                        "meter": 1463,
-                        "roll": 27,
+                        "finish_time": "10:15",
+                        "meter": 1800,
+                        "roll": 33,
                         "preparation_minutes": 0,
-                        "process_minutes": 65,
-                        "duration_minutes": 65
-                    },
-                    {
-                        "seq": 2,
-                        "segment_type": "process",
-                        "start_time": "10:25",
-                        "finish_time": "10:40",
-                        "meter": 337,
-                        "roll": 6,
-                        "preparation_minutes": 0,
-                        "process_minutes": 15,
-                        "duration_minutes": 15
+                        "process_minutes": 80,
+                        "duration_minutes": 80
                     }
                 ]
             }
@@ -81,21 +70,9 @@
                 "finish_time": "07:30",
                 "label": "JSU",
                 "class": "text-brand-600 dark:text-brand-400"
-            },
-            {
-                "start_time": "10:00",
-                "finish_time": "10:10",
-                "label": "Break",
-                "class": "text-warning-600 dark:text-warning-400"
-            },
-            {
-                "start_time": "10:10",
-                "finish_time": "10:25",
-                "label": "JSU",
-                "class": "text-brand-600 dark:text-brand-400"
             }
         ],
-        "finish_time": "10:40",
+        "finish_time": "10:15",
         "overtime": false
     }
 }

@@ -29,12 +29,15 @@
 
 <div class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
     <form method="POST" action="{{ $isRevision ? route('sch-prod.update', $rowId) : route('sch-prod.store') }}"
-        id="sch-prod-form">
+        id="sch-prod-form" data-stock-impact-url="{{ route('sch-prod.stock-impact-preview') }}"
+        data-source-prod-id="{{ $isRevision ? $header->prod_id : '' }}">
         @csrf
+        <input type="hidden" name="_items_payload" value="">
         @if ($isRevision)
         @method('PUT')
         <input type="hidden" name="base_revision" value="{{ old('base_revision', $header->revisi) }}">
-        <input type="hidden" name="base_schedule_version" value="{{ old('base_schedule_version', $header->schedule_version) }}">
+        <input type="hidden" name="base_schedule_version"
+            value="{{ old('base_schedule_version', $header->schedule_version) }}">
         @endif
         <div class="space-y-5 p-5 sm:p-6">
             <section
@@ -81,7 +84,8 @@
                     </div>
                     <div class="min-w-0 flex-1 basis-full">
                         <label for="revision_reason"
-                            class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Alasan revisi</label>
+                            class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Alasan
+                            revisi</label>
                         <input id="revision_reason" name="revision_reason" type="text" maxlength="1000"
                             value="{{ old('revision_reason', $header->revision_reason ?? '') }}"
                             placeholder="Jelaskan alasan perubahan schedule"
@@ -99,27 +103,31 @@
             </section>
 
             <div class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
-                <table class="w-full min-w-[2900px] text-left">
+                <table class="w-full min-w-[2200px] text-left">
                     <thead class="bg-gray-50 dark:bg-gray-800/50">
                         <tr class="border-b border-gray-100 dark:border-gray-800">
-                            <th class="px-3 py-3 text-center text-xs font-medium text-gray-500">Urut</th>
+                            <th
+                                class="sticky left-0 z-30 w-[128px] min-w-[128px] border-r border-gray-200 bg-gray-50 px-2 py-3 text-center text-xs font-medium text-gray-500 dark:border-gray-700 dark:bg-gray-800/50">
+                                Urut</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Start</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Finish</th>
+                            <th class="w-[136px] min-w-[136px] px-3 py-3 text-center text-xs font-medium text-gray-500">
+                                Prod Tipe</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">No. ID</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">No. Set</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Customer</th>
-                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Model</th>
-                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Fabric Code</th>
+                            <th class="hidden px-3 py-3 text-xs font-medium text-gray-500">Model</th>
+                            <th class="hidden px-3 py-3 text-xs font-medium text-gray-500">Fabric Code</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Fabric</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Color</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">FT</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Foam</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Size Foam</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Tricot</th>
-                            <th class="px-3 py-3 text-xs font-medium text-gray-500">WIP Code</th>
-                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Foam Code</th>
-                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Foam Alt</th>
-                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Scrim Code</th>
+                            <th class="hidden px-3 py-3 text-xs font-medium text-gray-500">WIP Code</th>
+                            <th class="hidden px-3 py-3 text-xs font-medium text-gray-500">Foam Code</th>
+                            <th class="hidden px-3 py-3 text-xs font-medium text-gray-500">Foam Alt</th>
+                            <th class="hidden px-3 py-3 text-xs font-medium text-gray-500">Scrim Code</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Qty/Roll</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Speed</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Meter</th>
@@ -137,26 +145,32 @@
                     </tbody>
                 </table>
             </div>
+            <style>
+                #sch-prod-rows>tr>td {
+                    vertical-align: middle;
+                }
+            </style>
             <p id="item-master-error" class="hidden text-sm text-error-500" role="alert"></p>
-            <p class="text-xs text-gray-500 dark:text-gray-400">Durasi = ceil(Meter ÷ Speed (m/menit)) + Preparation
-                (menit).</p>
+            <p class="text-xs text-gray-500 dark:text-gray-400">Preparation dapat diisi manual untuk semua tipe.
+                Proses reguler dapat diisi manual jika No. Sett kosong atau data Qty/Roll, Meter, dan Speed belum lengkap.</p>
             <p id="sch-prod-time-warning"
                 class="hidden rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-400"
                 role="status"></p>
+            <p id="sch-prod-move-announcement" class="sr-only" aria-live="polite" aria-atomic="true"></p>
             <section
                 class="grid gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-4 text-sm dark:border-gray-800 dark:bg-gray-900/40 sm:grid-cols-2 xl:grid-cols-4"
                 aria-label="Ringkasan schedule">
-                <p class="text-gray-600 dark:text-gray-300">Total meter: <strong id="sch-prod-summary-meter"
-                        class="font-semibold text-gray-800 dark:text-white/90">0 m</strong></p>
-                <p class="text-gray-600 dark:text-gray-300">Total roll: <strong id="sch-prod-summary-roll"
-                        class="font-semibold text-gray-800 dark:text-white/90">0 roll</strong></p>
+                <p class="text-gray-600 dark:text-gray-300">Regular: <strong id="sch-prod-summary-regular"
+                        class="font-semibold text-gray-800 dark:text-white/90">0 m · 0 roll</strong></p>
+                <p class="text-gray-600 dark:text-gray-300">Trial: <strong id="sch-prod-summary-trial"
+                        class="font-semibold text-gray-800 dark:text-white/90">0 m · 0 roll</strong></p>
                 <p class="text-gray-600 dark:text-gray-300">Jam selesai: <strong id="sch-prod-summary-finish"
                         class="font-semibold text-gray-800 dark:text-white/90">—</strong></p>
                 <p class="text-gray-600 dark:text-gray-300">Peringatan lembur: <strong id="sch-prod-summary-overtime"
                         class="font-semibold text-gray-800 dark:text-white/90">Tidak</strong></p>
             </section>
-            <p class="text-xs text-gray-500 dark:text-gray-400">WIP Code boleh dikosongkan. Baris tanpa WIP Code tidak
-                dibuat pada Schedule Join WIP.</p>
+            <p class="text-xs text-gray-500 dark:text-gray-400">WIP Code tetap diproses otomatis dari data item. Baris
+                tanpa WIP Code tidak dibuat pada Schedule Join WIP.</p>
             <div class="flex justify-end">
                 <button type="submit"
                     class="inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-600">
@@ -168,37 +182,58 @@
 </div>
 
 <template id="sch-prod-table-row-template">
-    <tr class="sch-prod-row">
-        <td class="px-2 py-2 align-top">
-            <div class="flex flex-col items-center gap-1">
+    <tr class="sch-prod-row h-14">
+        <td
+            class="sticky left-0 z-20 w-[128px] min-w-[128px] border-r border-gray-200 bg-white px-3 py-0 dark:border-gray-700 dark:bg-gray-900">
+            <div class="flex h-14 items-center justify-center gap-2">
+                <span data-row-number
+                    class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-gray-100 text-xs font-semibold tabular-nums text-gray-700 dark:bg-white/5 dark:text-gray-300"></span>
                 <button type="button"
-                    class="move-sch-prod-item-up inline-flex h-8 w-8 items-center justify-center rounded border border-gray-300 text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                    aria-label="Pindahkan item ke atas" title="Pindahkan item ke atas">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <path d="m6 14 6-6 6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                    class="move-sch-prod-item-up inline-flex h-7 w-7 items-center justify-center rounded-l-lg border border-gray-200 text-gray-600 transition hover:bg-gray-50 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 aria-disabled:text-gray-300 aria-disabled:cursor-not-allowed dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5 dark:aria-disabled:text-gray-600"
+                    aria-label="Pindahkan item ke atas" aria-disabled="false" title="Pindahkan item ke atas">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="m8 14 4-4 4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                            stroke-linejoin="round" />
                     </svg>
                 </button>
                 <button type="button"
-                    class="move-sch-prod-item-down inline-flex h-8 w-8 items-center justify-center rounded border border-gray-300 text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                    aria-label="Pindahkan item ke bawah" title="Pindahkan item ke bawah">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <path d="m6 10 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                    class="move-sch-prod-item-down -ml-1 inline-flex h-7 w-7 items-center justify-center rounded-r-lg border border-gray-200 text-gray-600 transition hover:bg-gray-50 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 aria-disabled:text-gray-300 aria-disabled:cursor-not-allowed dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5 dark:aria-disabled:text-gray-600"
+                    aria-label="Pindahkan item ke bawah" aria-disabled="false" title="Pindahkan item ke bawah">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="m8 10 4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                            stroke-linejoin="round" />
                     </svg>
                 </button>
             </div>
         </td>
-        <td class="px-2 py-2 align-top">
+        <td class="px-2 py-2 align-middle">
             <input data-field="start_time" type="time" readonly
                 class="h-9 w-20 rounded border border-gray-300 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
             <span data-segment-note
                 class="hidden whitespace-nowrap text-[10px] text-indigo-600 dark:text-indigo-400"></span>
             <p data-error-for="start_time" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
-        <td class="px-2 py-2 align-top">
+        <td class="px-2 py-2 align-middle">
             <input data-field="finish_time" type="time" readonly
                 class="h-9 w-20 rounded border border-gray-300 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
             <span data-time-status class="block text-[10px] text-warning-600 dark:text-warning-400"></span>
             <p data-error-for="finish_time" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
+        </td>
+        <td class="px-2 py-2 text-center align-middle">
+            <input data-field="production_type" type="hidden" value="regular">
+            <div class="inline-flex h-9 items-center rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-gray-700 dark:bg-gray-800"
+                role="radiogroup" aria-label="Tipe produksi">
+                <button type="button" data-production-type="regular" role="radio" aria-checked="true"
+                    title="Produksi reguler: pilih dari Item Master"
+                    class="inline-flex h-8 items-center justify-center rounded-md px-2 text-xs font-medium text-gray-500 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-gray-400 dark:hover:bg-white/5">
+                    Reguler
+                </button>
+                <button type="button" data-production-type="trial" role="radio" aria-checked="false"
+                    title="Produksi trial: tanpa Item Master"
+                    class="inline-flex h-8 items-center justify-center rounded-md px-2 text-xs font-medium text-gray-500 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-warning-500 dark:text-gray-400 dark:hover:bg-white/5">
+                    Trial
+                </button>
+            </div>
         </td>
         <td class="px-2 py-2 align-top">
             <div class="flex items-center gap-1">
@@ -228,13 +263,13 @@
                 placeholder="Customer">
             <p data-error-for="customer" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
-        <td class="px-2 py-2 align-top">
+        <td class="hidden px-2 py-2 align-top">
             <input data-field="model"
                 class="h-9 w-28 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Model">
             <p data-error-for="model" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
-        <td class="px-2 py-2 align-top">
+        <td class="hidden px-2 py-2 align-top">
             <input data-field="fabric_code" maxlength="255"
                 class="h-9 w-28 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Fabric Code">
@@ -276,25 +311,25 @@
                 placeholder="Tricot">
             <p data-error-for="tricot" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
-        <td class="px-2 py-2 align-top">
+        <td class="hidden px-2 py-2 align-top">
             <input data-field="wip_code" maxlength="255"
                 class="h-9 w-16 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="WIP Code">
             <p data-error-for="wip_code" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
-        <td class="px-2 py-2 align-top">
+        <td class="hidden px-2 py-2 align-top">
             <input data-field="foam_code"
                 class="h-9 w-32 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Foam Code">
             <p data-error-for="foam_code" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
-        <td class="px-2 py-2 align-top">
+        <td class="hidden px-2 py-2 align-top">
             <input data-field="foam_alt"
                 class="h-9 w-28 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Foam Alt">
             <p data-error-for="foam_alt" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
-        <td class="px-2 py-2 align-top">
+        <td class="hidden px-2 py-2 align-top">
             <input data-field="scrim_code"
                 class="h-9 w-20 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Scrim Code">
@@ -323,12 +358,13 @@
                 placeholder="R">
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="preparation_menit" type="number" min="0" step="1" value="0"
+            <input data-field="preparation_menit" type="number" min="0" step="1" value="0" placeholder="Menit"
+                title="Preparation dapat diisi manual untuk semua tipe produksi"
                 class="h-9 w-16 rounded border border-gray-300 bg-transparent px-2 text-xs dark:border-gray-700 dark:text-white/90">
             <p data-error-for="preparation_menit" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="process_minutes" type="number" readonly
+            <input data-field="process_minutes" type="number" min="0" step="1" readonly
                 class="h-9 w-16 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
         </td>
         <td class="px-2 py-2 align-top">
@@ -341,7 +377,7 @@
             <p data-error-for="remark" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="sticky right-0 bg-white px-2 py-2 dark:bg-gray-900">
-            <div class="flex min-w-20 flex-col items-center gap-2">
+            <div class="flex min-w-12 items-center justify-center">
                 <input data-total-field="meter" type="hidden">
                 <input data-total-field="roll" type="hidden">
                 <input data-total-field="preparation" type="hidden">
@@ -358,7 +394,8 @@
                         class="mt-1 h-8 w-full rounded border border-gray-300 bg-white px-1 text-[10px] dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"></select>
                 </label>
                 <button type="button"
-                    class="remove-sch-prod-row bg-error-500 shadow-theme-xs hover:bg-error-600 inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-40">
+                    class="remove-sch-prod-row bg-error-500 shadow-theme-xs hover:bg-error-600 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg p-0 text-sm font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-40"
+                    aria-label="Hapus baris schedule">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path
                             d="M14.7223 12.7585C14.7426 12.3448 14.4237 11.9929 14.01 11.9726C13.5963 11.9522 13.2444 12.2711 13.2241 12.6848L12.9999 17.2415C12.9796 17.6552 13.2985 18.0071 13.7122 18.0274C14.1259 18.0478 14.4778 17.7289 14.4981 17.3152L14.7223 12.7585Z"
@@ -376,22 +413,48 @@
     </tr>
 </template>
 
+<template id="sch-prod-readonly-row-template">
+    <tr class="sch-prod-readonly-row h-11 bg-gray-50 dark:bg-white/[0.03]">
+        <td
+            class="sticky left-0 z-20 w-[128px] min-w-[128px] border-r border-gray-200 bg-gray-50 px-3 py-1 text-center dark:border-gray-700 dark:bg-gray-800">
+            <span data-readonly-kind
+                class="inline-flex items-center gap-1 text-[10px] font-medium text-gray-500 dark:text-gray-400">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.7" />
+                    <path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                </svg>
+                <span data-readonly-kind-label class="sr-only"></span>
+            </span>
+        </td>
+        <td class="px-2 py-1 text-center text-xs text-gray-500 dark:text-gray-400"><span data-readonly-start></span>
+        </td>
+        <td class="px-2 py-1 text-center text-xs text-gray-500 dark:text-gray-400"><span data-readonly-finish></span>
+        </td>
+        <td colspan="19" class="px-3 py-1 text-xs text-gray-500 dark:text-gray-400">
+            <span data-readonly-label></span>
+            <input data-readonly-preparation type="hidden">
+        </td>
+    </tr>
+</template>
+
 <x-schedule-picker-modal modal-id="item-master-picker-modal" title-id="item-master-picker-title"
     title="Daftar Item Master" subtitle="Pilih No. ID untuk baris jadwal ini." error-id="item-master-picker-error"
     error-message="" close-button-class="btn-close-item-master-picker" panel-class="max-w-7xl">
     <div class="overflow-x-auto">
         <table id="item-master-picker-table" class="display w-full text-left"
-            data-item-master-list-url="{{ route('sch-prod.item-masters') }}">
+            data-datatable-ajax="{{ route('sch-prod.item-masters') }}" data-datatable-filterable
+            data-datatable-filter-options="{{ route('sch-prod.item-masters.filter-options') }}"
+            data-datatable-page-length="10">
             <thead>
                 <tr>
-                    <th>No. ID</th>
-                    <th>Customer</th>
-                    <th>Model</th>
-                    <th>Fabric Code</th>
-                    <th>Fabric</th>
-                    <th>Color</th>
-                    <th>WIP Code</th>
-                    <th>Aksi</th>
+                    <th data-datatable-column="id_barang" data-filterable>No. ID</th>
+                    <th data-datatable-column="customer" data-filterable>Customer</th>
+                    <th data-datatable-column="model" data-filterable>Model</th>
+                    <th data-datatable-column="fabric_code" data-filterable>Fabric Code</th>
+                    <th data-datatable-column="fabric" data-filterable>Fabric</th>
+                    <th data-datatable-column="color" data-filterable>Color</th>
+                    <th data-datatable-column="wip_code" data-filterable>WIP Code</th>
+                    <th data-datatable-column="action">Aksi</th>
                 </tr>
             </thead>
             <tbody></tbody>
@@ -403,6 +466,9 @@
     document.addEventListener('DOMContentLoaded', () => {
     const rows = document.getElementById('sch-prod-rows');
     const template = document.getElementById('sch-prod-table-row-template');
+    const readonlyRowTemplate = document.getElementById('sch-prod-readonly-row-template');
+    const form = document.getElementById('sch-prod-form');
+    const moveAnnouncement = document.getElementById('sch-prod-move-announcement');
     const itemMasterUrl = @json(route('sch-prod.item-master', ['idBarang' => '__ID__']));
     const initialItems = @json(old('items', $initialItems));
     const initialItemErrorIndexes = @json(array_keys(old('items', $initialItems)));
@@ -410,13 +476,13 @@
     const error = document.getElementById('item-master-error');
     const itemMasterPicker = document.getElementById('item-master-picker-modal');
     const timeWarning = document.getElementById('sch-prod-time-warning');
-    const summaryMeter = document.getElementById('sch-prod-summary-meter');
-    const summaryRoll = document.getElementById('sch-prod-summary-roll');
+    const summaryRegular = document.getElementById('sch-prod-summary-regular');
+    const summaryTrial = document.getElementById('sch-prod-summary-trial');
     const summaryFinish = document.getElementById('sch-prod-summary-finish');
     const summaryOvertime = document.getElementById('sch-prod-summary-overtime');
     const scheduleConfiguration = @json($scheduleConfiguration);
     const canManageUrgent = @json(auth()->user()->can('join-fabric.urgent'));
-    const snapshotFields = ['id_barang', 'no_setting', 'customer', 'model', 'fabric_code', 'fabric', 'color', 'ft', 'foam', 'size_foam', 'tricot', 'wip_code', 'foam_code', 'foam_alt', 'scrim_code', 'qty_roll', 'speed'];
+    const snapshotFields = ['production_type', 'id_barang', 'no_setting', 'customer', 'model', 'fabric_code', 'fabric', 'color', 'ft', 'foam', 'size_foam', 'tricot', 'wip_code', 'foam_code', 'foam_alt', 'scrim_code', 'qty_roll', 'speed'];
     let nextIndex = 0;
 
     function snapshotFrom(item) {
@@ -456,9 +522,136 @@
         });
     }
 
+    function configureProductionType(row, productionType) {
+        const isTrial = productionType === 'trial';
+        row.dataset.productionType = isTrial ? 'trial' : 'regular';
+        row.querySelector('[data-field="production_type"]').value = row.dataset.productionType;
+        const orderCell = row.querySelector('td:first-child');
+        orderCell.classList.toggle('border-l-[3px]', isTrial);
+        orderCell.classList.toggle('border-warning-400', isTrial);
+        const rowNumber = row.querySelector('[data-row-number]');
+        rowNumber.classList.toggle('bg-warning-50', isTrial);
+        rowNumber.classList.toggle('text-warning-700', isTrial);
+        rowNumber.classList.toggle('dark:bg-warning-500/15', isTrial);
+        rowNumber.classList.toggle('dark:text-warning-400', isTrial);
+        rowNumber.classList.toggle('bg-gray-100', !isTrial);
+        rowNumber.classList.toggle('text-gray-700', !isTrial);
+        rowNumber.classList.toggle('dark:bg-white/5', !isTrial);
+        rowNumber.classList.toggle('dark:text-gray-300', !isTrial);
+
+        row.querySelectorAll('[data-production-type]').forEach((button) => {
+            const active = button.dataset.productionType === row.dataset.productionType;
+            button.setAttribute('aria-checked', String(active));
+            button.tabIndex = active ? 0 : -1;
+            button.disabled = row.dataset.hasHistory === 'true';
+            button.classList.toggle('text-gray-500', !active);
+            button.classList.toggle('dark:text-gray-400', !active);
+            button.classList.toggle('bg-brand-50', active && !isTrial);
+            button.classList.toggle('text-brand-600', active && !isTrial);
+            button.classList.toggle('dark:bg-brand-500/15', active && !isTrial);
+            button.classList.toggle('dark:text-brand-400', active && !isTrial);
+            button.classList.toggle('bg-warning-50', active && isTrial);
+            button.classList.toggle('text-warning-700', active && isTrial);
+            button.classList.toggle('dark:bg-warning-500/15', active && isTrial);
+            button.classList.toggle('dark:text-warning-400', active && isTrial);
+            button.classList.toggle('cursor-not-allowed', row.dataset.hasHistory === 'true');
+            button.title = row.dataset.hasHistory === 'true'
+                ? 'Tipe tidak dapat diubah karena item memiliki aktivitas'
+                : button.dataset.productionType === 'trial'
+                    ? 'Produksi trial: tanpa Item Master'
+                    : 'Produksi reguler: pilih dari Item Master';
+        });
+
+        const idInput = row.querySelector('[data-field="id_barang"]');
+        const noSettingInput = row.querySelector('[data-field="no_setting"]');
+        const picker = row.querySelector('.btn-item-master-picker');
+        const wasManualTime = row.dataset.manualTime === 'true';
+        const isManualTime = window.requiresManualSchProdProcess({
+            production_type: row.dataset.productionType,
+            no_setting: noSettingInput.value,
+            qty_roll: row.querySelector('[data-field="qty_roll"]').value,
+            meter: row.dataset.totalMeter,
+            speed: row.querySelector('[data-field="speed"]').value,
+        });
+        if (row.dataset.manualTime !== undefined && wasManualTime !== isManualTime) {
+            row.querySelector('[data-field="process_minutes"]').value = '';
+        }
+        row.dataset.manualTime = String(isManualTime);
+        idInput.readOnly = isTrial;
+        idInput.required = !isTrial;
+        idInput.value = isTrial ? 'TRIAL' : (idInput.value === 'TRIAL' ? '' : idInput.value);
+        noSettingInput.readOnly = isTrial;
+        [idInput, noSettingInput].forEach((input) => {
+            input.classList.toggle('bg-amber-100/70', isTrial);
+            input.classList.toggle('dark:bg-amber-500/10', isTrial);
+            input.classList.toggle('bg-gray-50', !isTrial);
+            input.classList.toggle('dark:bg-gray-800', !isTrial);
+        });
+        picker.classList.toggle('hidden', isTrial);
+        picker.disabled = isTrial;
+        row.querySelector('[data-field="start_time"]').readOnly = !isTrial;
+        row.querySelector('[data-field="finish_time"]').readOnly = true;
+
+        ['qty_roll', 'speed'].forEach((field) => {
+            row.querySelector(`[data-field="${field}"]`).readOnly = isTrial;
+        });
+        row.querySelector('[data-field="preparation_menit"]').readOnly = false;
+        const process = row.querySelector('[data-field="process_minutes"]');
+        process.readOnly = !isManualTime;
+        process.placeholder = isManualTime ? 'Manual' : '';
+        process.title = isManualTime
+            ? 'Isi durasi proses manual karena No. Sett atau data Qty/Roll dan Speed belum lengkap.'
+            : 'Durasi proses dihitung dari Meter ÷ Speed.';
+        process.classList.toggle('bg-gray-50', !isManualTime);
+        process.classList.toggle('dark:bg-gray-800', !isManualTime);
+        process.name = isManualTime
+            ? row.querySelector('[data-field="production_type"]').name.replace('[production_type]', '[process_minutes]')
+            : '';
+        row.querySelector('[data-field="duration_minutes"]').readOnly = true;
+        row.querySelector('[data-total-field="is_urgent"]').value = isTrial
+            ? '0'
+            : row.dataset.isUrgent === 'true' ? '1' : '0';
+        row.querySelector('[data-urgent-position-container]').classList.toggle(
+            'hidden',
+            isTrial || row.dataset.isUrgent !== 'true' || !canManageUrgent,
+        );
+    }
+
+    function updateItemInputNames() {
+        rows.querySelectorAll('.sch-prod-row').forEach((row, index) => {
+            row.querySelectorAll('[data-field]').forEach((input) => {
+                const field = input.dataset.field;
+                if (!['meter', 'roll', 'preparation_menit', 'process_minutes', 'duration_minutes'].includes(field)) {
+                    input.name = `items[${index}][${field}]`;
+                }
+            });
+            row.querySelector('[data-total-field="meter"]').name = `items[${index}][total_meter]`;
+            row.querySelector('[data-total-field="roll"]').name = `items[${index}][total_roll]`;
+            row.querySelector('[data-total-field="preparation"]').name = `items[${index}][preparation_menit]`;
+            row.querySelector('[data-field="preparation_menit"]').name = `items[${index}][preparation_segments][0]`;
+            row.querySelector('[data-total-field="product_group"]').name = `items[${index}][product_group]`;
+            row.querySelector('[data-total-field="product_uid"]').name = `items[${index}][product_uid]`;
+            row.querySelector('[data-total-field="is_urgent"]').name = `items[${index}][is_urgent]`;
+            row.querySelector('[data-total-field="urgent_note"]').name = `items[${index}][urgent_note]`;
+            row.querySelector('[data-total-field="anchor_product_uid"]').name = `items[${index}][anchor_product_uid]`;
+            row.querySelector('[data-total-field="anchor_slot_no"]').name = `items[${index}][anchor_slot_no]`;
+            row.querySelector('[data-total-field="confirm_history_change"]').name =
+                `items[${index}][confirm_history_change]`;
+            row.querySelector('[data-field="process_minutes"]').name = row.dataset.manualTime === 'true'
+                ? `items[${index}][process_minutes]`
+                : '';
+            (row._schProdContinuationRows ?? []).forEach((continuation, continuationIndex) => {
+                continuation.querySelector('[data-readonly-preparation]').name =
+                    `items[${index}][preparation_segments][${continuationIndex + 1}]`;
+            });
+        });
+    }
+
     function addRow(item = {}, errorIndex = nextIndex) {
         const row = template.content.firstElementChild.cloneNode(true);
         const index = nextIndex++;
+        const productionType = item.production_type === 'trial' ? 'trial' : 'regular';
+        row.dataset.trialStartManual = productionType === 'trial' && Boolean(item.start_time) ? 'true' : 'false';
         const preparationSegments = item.preparation_segments?.length
             ? item.preparation_segments.map((minutes) => Math.max(0, Math.trunc(Number(minutes) || 0)))
             : [Math.max(0, Math.trunc(Number(item.preparation_menit) || 0))];
@@ -467,6 +660,7 @@
         row.dataset.totalMeter = initialMeter === '' ? '' : String(Math.round(Number(initialMeter)));
         row.dataset.totalRoll = item.total_roll ?? item.roll ?? '';
         row.dataset.productGroup = item.product_group ?? `product-${index}`;
+        row.dataset.stockPreviewKey = item.product_uid || `draft-${index}`;
         row.dataset.isUrgent = item.is_urgent ? 'true' : 'false';
         row.dataset.baseNoUrut = item.base_no_urut ?? '';
         row.dataset.hasHistory = item.has_history ? 'true' : 'false';
@@ -476,7 +670,11 @@
             if (!['meter', 'roll', 'preparation_menit', 'process_minutes', 'duration_minutes'].includes(field)) {
                 input.name = `items[${index}][${field}]`;
             }
-            input.value = field === 'meter' && row.dataset.totalMeter !== ''
+            input.value = field === 'production_type'
+                ? productionType
+                : field === 'no_setting' && productionType === 'trial' && !item.no_setting
+                    ? 'TRIAL'
+                : field === 'meter' && row.dataset.totalMeter !== ''
                 ? row.dataset.totalMeter
                 : field === 'preparation_menit'
                     ? preparationSegments[0] ?? 0
@@ -520,7 +718,16 @@
         confirmInput.name = `items[${index}][confirm_history_change]`;
         confirmInput.value = item.confirm_history_change ? '1' : '0';
         const originalSnapshot = item.history_original_snapshot ?? snapshotFrom(item);
-        const currentSnapshot = snapshotFrom(item);
+        const currentSnapshot = snapshotFrom({
+            ...item,
+            production_type: productionType,
+            id_barang: productionType === 'trial' ? 'TRIAL' : item.id_barang,
+            no_setting: item.no_setting ?? (productionType === 'trial' ? 'TRIAL' : ''),
+        });
+        configureProductionType(row, productionType);
+        if (productionType === 'trial') {
+            row.querySelector('[data-field="finish_time"]').value = '';
+        }
         row.dataset.originalSnapshot = JSON.stringify(originalSnapshot);
         row.dataset.currentSnapshot = JSON.stringify(currentSnapshot);
         rows.appendChild(row);
@@ -536,6 +743,69 @@
         }
         updateRowActions();
         return row;
+    }
+
+    async function confirmProductionTypeChange(row, productionType) {
+        const hasValues = [...row.querySelectorAll('[data-field]')].some((input) => (
+            !['production_type', 'process_minutes'].includes(input.dataset.field)
+            && input.value.trim() !== ''
+            && !(input.dataset.field === 'id_barang' && input.value === 'TRIAL')
+        ));
+        if (!hasValues) return true;
+
+        if (window.Swal?.fire) {
+            const result = await window.Swal.fire({
+                icon: 'warning',
+                title: productionType === 'trial' ? 'Ubah ke Trial?' : 'Ubah ke Reguler?',
+                text: productionType === 'trial'
+                    ? 'Data Item Master pada baris ini akan dikosongkan.'
+                    : 'Data pada baris ini akan dikosongkan.',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, ganti tipe',
+                cancelButtonText: 'Batal',
+                reverseButtons: true,
+                focusCancel: true,
+            });
+            return result.isConfirmed;
+        }
+
+        return window.confirm(productionType === 'trial'
+            ? 'Ubah ke Trial? Data Item Master pada baris ini akan dikosongkan.'
+            : 'Ubah ke Reguler dan kosongkan detail baris?');
+    }
+
+    async function changeProductionType(row, productionType) {
+        if (row.dataset.productionType === productionType) return true;
+        if (row.dataset.hasHistory === 'true') return false;
+        const button = row.querySelector(`[data-production-type="${productionType}"]`);
+        button.disabled = true;
+        try {
+            if (!await confirmProductionTypeChange(row, productionType)) return false;
+
+            const snapshot = Object.fromEntries(snapshotFields.map((field) => [field, '']));
+            snapshot.production_type = productionType;
+            snapshot.id_barang = productionType === 'trial' ? 'TRIAL' : '';
+            snapshot.no_setting = productionType === 'trial' ? 'TRIAL' : '';
+            setCurrentSnapshot(row, snapshot);
+            row.dataset.trialStartManual = 'false';
+            row.querySelector('[data-field="start_time"]').value = '';
+            row.querySelector('[data-field="finish_time"]').value = '';
+            row.querySelector('[data-field="duration_minutes"]').value = '';
+            row.querySelector('[data-field="preparation_menit"]').value = '0';
+            row.querySelector('[data-field="process_minutes"]').value = '';
+            row._schProdContinuationRows?.forEach((continuation) => continuation.remove());
+            row._schProdContinuationRows = [];
+            setProductTotals(row, '', '');
+            if (row.dataset.hasHistory === 'true') {
+                row.querySelector('[data-total-field="confirm_history_change"]').value = '1';
+            }
+            configureProductionType(row, productionType);
+            updateUrgentPositionOptions();
+            recalculateSchedule();
+            return true;
+        } finally {
+            button.disabled = row.dataset.hasHistory === 'true';
+        }
     }
 
     function updateUrgentPositionOptions() {
@@ -586,17 +856,118 @@
         row.querySelector('[data-total-field="anchor_slot_no"]').value = anchorSlot;
     });
 
+    rows.addEventListener('click', async (event) => {
+        const button = event.target.closest('[data-production-type]');
+        if (!button || button.disabled) return;
+        await changeProductionType(button.closest('.sch-prod-row'), button.dataset.productionType);
+    });
+    rows.addEventListener('keydown', async (event) => {
+        const button = event.target.closest('button[data-production-type]');
+        if (!button || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+        event.preventDefault();
+        const options = [...button.closest('[role="radiogroup"]').querySelectorAll('button[data-production-type]')];
+        const currentIndex = options.indexOf(button);
+        const nextIndex = (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + options.length) % options.length;
+        const nextButton = options[nextIndex];
+        if (await changeProductionType(button.closest('.sch-prod-row'), nextButton.dataset.productionType)) {
+            nextButton.focus();
+        }
+    });
+
     function updateRowActions() {
         const cards = [...rows.querySelectorAll('.sch-prod-row')];
         cards.forEach((row, index) => {
+            row.querySelector('[data-row-number]').textContent = String(index + 1);
             const removeButton = row.querySelector('.remove-sch-prod-row');
             removeButton.disabled = cards.length <= 1 || row.dataset.hasHistory === 'true';
             removeButton.title = row.dataset.hasHistory === 'true'
                 ? 'Item sudah punya riwayat, tidak dapat dihapus'
                 : '';
-            row.querySelector('.move-sch-prod-item-up').disabled = index === 0;
-            row.querySelector('.move-sch-prod-item-down').disabled = index === cards.length - 1;
+            const upButton = row.querySelector('.move-sch-prod-item-up');
+            const downButton = row.querySelector('.move-sch-prod-item-down');
+            upButton.disabled = index === 0;
+            downButton.disabled = index === cards.length - 1;
+            upButton.setAttribute('aria-disabled', String(index === 0));
+            downButton.setAttribute('aria-disabled', String(index === cards.length - 1));
+            upButton.title = index === 0 ? 'Item pertama' : 'Pindahkan item ke atas';
+            downButton.title = index === cards.length - 1 ? 'Item terakhir' : 'Pindahkan item ke bawah';
         });
+    }
+
+    function stockRowsSnapshot() {
+        return [...rows.querySelectorAll('.sch-prod-row')].map((row) => ({
+            key: row.dataset.stockPreviewKey,
+            product_uid: row.querySelector('[data-total-field="product_uid"]').value || null,
+            production_type: row.dataset.productionType,
+            wip_code: row.querySelector('[data-field="wip_code"]').value,
+            meter: row.dataset.totalMeter === '' ? null : Number(row.dataset.totalMeter),
+        }));
+    }
+
+    let stockPreviewRequest = 0;
+    async function previewStockImpact(previousRowsSnapshot, nextRowsSnapshot) {
+        const url = form.dataset.stockImpactUrl;
+        if (!url || JSON.stringify(previousRowsSnapshot) === JSON.stringify(nextRowsSnapshot)) return;
+
+        const requestId = ++stockPreviewRequest;
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': form.querySelector('[name="_token"]').value,
+                },
+                body: JSON.stringify({
+                    source_prod_id: form.dataset.sourceProdId,
+                    schedule_date: form.querySelector('[name="schedule_date"]').value,
+                    shift: form.querySelector('[name="shift"]').value,
+                    previous_rows: previousRowsSnapshot,
+                    rows: nextRowsSnapshot,
+                }),
+            });
+            if (!response.ok) throw new Error('Pratinjau dampak stok WIP gagal dimuat.');
+            const result = await response.json();
+            if (requestId !== stockPreviewRequest || !result.impacts?.length) return;
+            if (!window.Swal?.fire) throw new Error('SweetAlert2 tidak tersedia untuk menampilkan dampak stok WIP.');
+
+            const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;',
+            })[character]);
+            const rowsHtml = result.impacts.map((impact) => `
+                <tr>
+                    <td class="px-2 py-1 text-left">${escapeHtml(impact.row)} → ${escapeHtml(impact.new_row)}</td>
+                    <td class="px-2 py-1 text-left">${escapeHtml(impact.wip_code)}</td>
+                    <td class="px-2 py-1 text-left">${escapeHtml(impact.before)}</td>
+                    <td class="px-2 py-1 text-left">${escapeHtml(impact.after)}</td>
+                </tr>`).join('');
+            await window.Swal.fire({
+                toast: true,
+                position: 'top-end',
+                title: 'Dampak perubahan prioritas stok WIP',
+                html: `<div class="max-h-60 overflow-auto"><table class="w-full text-xs"><thead><tr><th class="px-2 py-1 text-left">Baris</th><th class="px-2 py-1 text-left">WIP Code</th><th class="px-2 py-1 text-left">Sebelum</th><th class="px-2 py-1 text-left">Sesudah</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`,
+                showConfirmButton: false,
+                timer: 9000,
+                timerProgressBar: true,
+                width: 'min(38rem, calc(100vw - 2rem))',
+            });
+        } catch (previewError) {
+            console.error(previewError);
+            if (window.Swal?.fire) {
+                await window.Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon: 'error',
+                    title: previewError.message || 'Pratinjau dampak stok WIP gagal dimuat.',
+                    showConfirmButton: false,
+                    timer: 5000,
+                });
+            }
+        }
     }
 
     function setProductTotals(row, meter, roll) {
@@ -653,85 +1024,47 @@
         recalculateSchedule();
     }
 
-    function configureSegmentRow(parentRow, segment, row, note) {
+    function configureSegmentRow(parentRow, segment, row) {
         if (!row) {
-            row = parentRow.cloneNode(true);
-            row.classList.remove('sch-prod-row');
-            row.classList.add('sch-prod-continuation-row', 'bg-gray-50/70', 'dark:bg-gray-900/40');
-            row.dataset.segmentInitialized = 'false';
+            row = readonlyRowTemplate.content.firstElementChild.cloneNode(true);
+            row.classList.add('sch-prod-continuation-row');
         }
 
-        const segmentInitialized = row.dataset.segmentInitialized === 'true';
-        row.querySelectorAll('[data-field]').forEach((input) => {
-            const field = input.dataset.field;
-            const parentInput = parentRow.querySelector(`[data-field="${field}"]`);
-            input.value = field === 'start_time'
-                ? segment.start_time
-                : field === 'finish_time'
-                    ? segment.finish_time
-                    : field === 'meter'
-                        ? segment.meter ?? ''
-                        : field === 'roll'
-                            ? segment.roll ?? ''
-                                : field === 'preparation_menit'
-                                    ? segmentInitialized
-                                        ? input.value
-                                        : segment.preparation_minutes ?? 0
-                                    : field === 'process_minutes'
-                                        ? segment.process_minutes ?? 0
-                                        : field === 'duration_minutes'
-                                            ? segment.duration_minutes ?? 0
-                                    : parentInput?.value ?? '';
-            input.removeAttribute('name');
-            input.removeAttribute('placeholder');
-            if (field === 'preparation_menit') {
-                input.readOnly = false;
-                input.disabled = false;
-                input.tabIndex = 0;
-                input.classList.remove('bg-gray-50', 'border-gray-200', 'dark:bg-gray-800', 'dark:border-gray-700');
-                input.classList.add('bg-transparent', 'border-gray-300');
-            } else {
-                input.readOnly = true;
-                input.disabled = true;
-                input.tabIndex = -1;
-                input.classList.remove('bg-transparent', 'border-gray-300', 'dark:text-white/90');
-                input.classList.add('bg-gray-50', 'border-gray-200', 'dark:bg-gray-800', 'dark:border-gray-700', 'dark:text-white/90');
-            }
-            if (parentInput && ['start_time', 'finish_time', 'meter', 'roll'].includes(field)) {
-                input.title = parentInput.title;
-            }
-        });
-        row.dataset.segmentInitialized = 'true';
-        row.querySelectorAll('input:not([data-field])').forEach((input) => {
-            input.removeAttribute('name');
-            input.disabled = true;
-            input.tabIndex = -1;
-        });
-        const noteElement = row.querySelector('[data-segment-note]');
-        noteElement.textContent = note;
-        noteElement.classList.toggle('hidden', !note);
-        row.querySelectorAll('[data-error-for], [data-time-status], .btn-item-master-picker, .remove-sch-prod-row, .move-sch-prod-item-up, .move-sch-prod-item-down').forEach((element) => {
-            element.classList.add('hidden');
-            element.setAttribute('tabindex', '-1');
-            if (element instanceof HTMLButtonElement) {
-                element.disabled = true;
-            }
-        });
-        row.querySelector('[data-field="preparation_menit"]').name = parentRow
-            .querySelector('[data-field="preparation_menit"]').name
+        row.querySelector('[data-readonly-kind-label]').textContent = 'Lanjutan';
+        row.querySelector('[data-readonly-start]').textContent = segment.start_time || '—';
+        row.querySelector('[data-readonly-finish]').textContent = segment.finish_time || '—';
+        const model = parentRow.querySelector('[data-field="model"]').value.trim();
+        const detail = [
+            `Segmen ${segment.seq}`,
+            model ? `Model ${model}` : '',
+            segment.meter === null || segment.meter === undefined ? '' : `${Number(segment.meter).toLocaleString('id-ID')} m`,
+            segment.roll === null || segment.roll === undefined ? '' : `${Number(segment.roll).toLocaleString('id-ID')} roll`,
+        ].filter(Boolean).join(' · ');
+        row.querySelector('[data-readonly-label]').textContent = detail;
+        row.dataset.preparationMinutes = String(segment.preparation_minutes ?? 0);
+        const preparationInput = row.querySelector('[data-readonly-preparation]');
+        preparationInput.name = parentRow.querySelector('[data-field="preparation_menit"]').name
             .replace(/\[\d+\]$/, `[${segment.seq - 1}]`);
+        preparationInput.value = row.dataset.preparationMinutes;
 
         return row;
     }
 
     function recalculateSchedule() {
         const productRows = [...rows.querySelectorAll('.sch-prod-row')];
+        productRows.forEach((row) => configureProductionType(row, row.dataset.productionType));
+        const activeScheduleConfiguration = window.getSchProdConfigurationForDate(
+            scheduleConfiguration,
+            form.querySelector('[name="schedule_date"]').value,
+        );
         const focusedElement = rows.contains(document.activeElement) ? document.activeElement : null;
         const activeRows = productRows.filter((row) => row.querySelector('[data-field="id_barang"]').value.trim() !== '');
         const items = activeRows.map((row) => {
             const continuationRows = row._schProdContinuationRows ?? [];
-            const preparationSegments = [row, ...continuationRows].map((segmentRow) => (
-                Math.max(0, Math.trunc(Number(segmentRow.querySelector('[data-field="preparation_menit"]').value) || 0))
+            const preparationSegments = [row, ...continuationRows].map((segmentRow, index) => (
+                Math.max(0, Math.trunc(Number(index === 0
+                    ? segmentRow.querySelector('[data-field="preparation_menit"]').value
+                    : segmentRow.dataset.preparationMinutes) || 0))
             ));
             if (continuationRows.length === 0 && row._schProdInitialPreparationSegments?.length > 1) {
                 preparationSegments.splice(0, preparationSegments.length, ...row._schProdInitialPreparationSegments);
@@ -739,7 +1072,14 @@
             const preparationTotal = preparationSegments.reduce((sum, minutes) => sum + minutes, 0);
             row.querySelector('[data-total-field="preparation"]').value = preparationTotal;
 
+            const isTrial = row.dataset.productionType === 'trial';
             return {
+                production_type: isTrial ? 'trial' : 'regular',
+                no_setting: row.querySelector('[data-field="no_setting"]').value,
+                start_time: isTrial && row.dataset.trialStartManual === 'true'
+                    ? row.querySelector('[data-field="start_time"]').value
+                    : '',
+                process_minutes: row.querySelector('[data-field="process_minutes"]').value,
                 roll: row.dataset.totalRoll,
                 speed: row.querySelector('[data-field="speed"]').value,
                 meter: row.dataset.totalMeter,
@@ -748,9 +1088,10 @@
                 preparation_segments: preparationSegments,
             };
         });
-        const schedule = window.calculateSchProdSchedule(items, scheduleConfiguration);
+        const schedule = window.calculateSchProdSchedule(items, activeScheduleConfiguration);
         const resultsByRow = new Map(activeRows.map((row, index) => [row, schedule.products[index]]));
-        const events = [];
+        const productEvents = [];
+        const pauseEvents = [];
         let rescheduleRows = 0;
 
         productRows.forEach((row, index) => {
@@ -761,7 +1102,7 @@
             const segments = result?.segments ?? [];
             const firstSegment = segments[0];
             startInput.value = result?.start_time || '';
-            finishInput.value = firstSegment?.finish_time || result?.finish_time || '';
+            finishInput.value = result?.finish_time || '';
             const totalMeter = Number(row.dataset.totalMeter);
             const totalRoll = Number(row.dataset.totalRoll);
             const meterInput = row.querySelector('[data-field="meter"]');
@@ -775,10 +1116,20 @@
             }
             meterInput.value = firstSegment ? firstSegment.meter ?? '' : row.dataset.totalMeter;
             rollInput.value = firstSegment ? firstSegment.roll ?? '' : row.dataset.totalRoll;
-            row.querySelector('[data-field="preparation_menit"]').value = firstSegment?.preparation_minutes ?? 0;
+            if (row.dataset.manualTime !== 'true') {
+                row.querySelector('[data-field="preparation_menit"]').value = firstSegment?.preparation_minutes ?? 0;
+            }
             validateHistoryRollMinimum(row);
-            row.querySelector('[data-field="process_minutes"]').value = firstSegment?.process_minutes ?? 0;
-            row.querySelector('[data-field="duration_minutes"]').value = firstSegment?.duration_minutes ?? 0;
+            if (row.dataset.manualTime !== 'true') {
+                row.querySelector('[data-field="process_minutes"]').value = firstSegment?.process_minutes ?? 0;
+            }
+            const manualDuration = Math.max(0, Math.trunc(Number(
+                row.querySelector('[data-total-field="preparation"]').value,
+            ) || 0))
+                + Math.max(0, Math.trunc(Number(row.querySelector('[data-field="process_minutes"]').value) || 0));
+            row.querySelector('[data-field="duration_minutes"]').value = row.dataset.manualTime === 'true'
+                ? (manualDuration || '')
+                : (result?.duration_minutes ?? '');
             const totalLabel = segments.length > 1
                 ? `Total produk: ${totalMeter.toLocaleString('id-ID', { maximumFractionDigits: 0 })} m / ${totalRoll.toLocaleString('id-ID')} roll`
                 : '';
@@ -789,9 +1140,11 @@
             if (result?.time_status === 'needs_reschedule') {
                 status.textContent = 'Perlu penjadwalan ulang';
                 rescheduleRows += 1;
+            } else if (result?.time_status === 'overlap') {
+                status.textContent = 'Waktu bertumpang tindih';
             }
 
-            events.push({ start: startInput.value || '99:99', node: row });
+            productEvents.push({ start: startInput.value || '99:99', node: row });
 
             const continuationRows = row._schProdContinuationRows ?? [];
             segments.slice(1).forEach((segment, segmentIndex) => {
@@ -799,10 +1152,8 @@
                     row,
                     segment,
                     continuationRows[segmentIndex],
-                    '',
                 );
-                continuationRows[segmentIndex].querySelector('[data-field="preparation_menit"]').value = segment.preparation_minutes ?? 0;
-                events.push({ start: segment.start_time, node: continuationRows[segmentIndex] });
+                productEvents.push({ start: segment.start_time, node: continuationRows[segmentIndex] });
             });
             const continuationCount = Math.max(segments.length - 1, 0);
             continuationRows.slice(continuationCount).forEach((continuationRow) => continuationRow.remove());
@@ -810,40 +1161,19 @@
             row._schProdInitialPreparationSegments = null;
         });
 
-        window.getVisibleSchProdPauses(schedule, scheduleConfiguration).forEach((pause) => {
-            const pauseRow = template.content.firstElementChild.cloneNode(true);
-            pauseRow.classList.remove('sch-prod-row');
-            pauseRow.classList.add('sch-prod-break-row', 'bg-gray-50/70', 'dark:bg-gray-900/40');
-            pauseRow.querySelector('[data-field="start_time"]').value = pause.start;
-            pauseRow.querySelector('[data-field="finish_time"]').value = pause.end;
-            pauseRow.querySelectorAll('[data-field]').forEach((input) => {
-                const field = input.dataset.field;
-                input.value = field === 'start_time'
-                    ? pause.start
-                    : field === 'finish_time'
-                        ? pause.end
-                        : field === 'remark'
-                            ? pause.label
-                            : '';
-                input.removeAttribute('name');
-                input.removeAttribute('placeholder');
-                input.readOnly = true;
-                input.disabled = true;
-                input.tabIndex = -1;
-                input.classList.remove('bg-transparent', 'border-gray-300', 'dark:text-white/90');
-                input.classList.add('bg-gray-50', 'border-gray-200', 'dark:bg-gray-800', 'dark:border-gray-700', 'dark:text-white/90');
-            });
-            pauseRow.querySelectorAll('[data-error-for], [data-time-status], .btn-item-master-picker, .remove-sch-prod-row, .move-sch-prod-item-up, .move-sch-prod-item-down').forEach((element) => {
-                element.classList.add('hidden');
-                element.setAttribute('tabindex', '-1');
-                if (element instanceof HTMLButtonElement) {
-                    element.disabled = true;
-                }
-            });
-            events.push({ start: pause.start, node: pauseRow });
+        window.getVisibleSchProdPauses(schedule, activeScheduleConfiguration).forEach((pause) => {
+            const pauseRow = readonlyRowTemplate.content.firstElementChild.cloneNode(true);
+            pauseRow.classList.add('sch-prod-break-row');
+            pauseRow.querySelector('[data-readonly-kind-label]').textContent = 'Jeda';
+            pauseRow.querySelector('[data-readonly-start]').textContent = pause.start;
+            pauseRow.querySelector('[data-readonly-finish]').textContent = pause.end;
+            const duration = Math.max(0, Number(pause.end.split(':')[0]) * 60 + Number(pause.end.split(':')[1])
+                - Number(pause.start.split(':')[0]) * 60 - Number(pause.start.split(':')[1]));
+            pauseRow.querySelector('[data-readonly-label]').textContent = `${pause.label} · ${duration} menit`;
+            pauseEvents.push({ start: pause.start, end: pause.end, node: pauseRow });
         });
 
-        events.sort((left, right) => left.start.localeCompare(right.start));
+        const events = window.orderSchProdEvents(productEvents, pauseEvents);
         const desiredNodes = new Set(events.map((event) => event.node));
         [...rows.children].forEach((row) => {
             if (!desiredNodes.has(row)) {
@@ -869,10 +1199,16 @@
         }
         timeWarning.textContent = warnings.join(' ');
         timeWarning.classList.toggle('hidden', warnings.length === 0);
-        const totalMeter = activeRows.reduce((total, row) => total + (Number(row.dataset.totalMeter) || 0), 0);
-        const totalRoll = activeRows.reduce((total, row) => total + (Number(row.dataset.totalRoll) || 0), 0);
-        summaryMeter.textContent = `${totalMeter.toLocaleString('id-ID', { maximumFractionDigits: 0 })} m`;
-        summaryRoll.textContent = `${totalRoll.toLocaleString('id-ID')} roll`;
+        const totals = (productionType) => activeRows
+            .filter((row) => row.dataset.productionType === productionType)
+            .reduce((sum, row) => ({
+                meter: sum.meter + (Number(row.dataset.totalMeter) || 0),
+                roll: sum.roll + (Number(row.dataset.totalRoll) || 0),
+            }), { meter: 0, roll: 0 });
+        const regularTotals = totals('regular');
+        const trialTotals = totals('trial');
+        summaryRegular.textContent = `${regularTotals.meter.toLocaleString('id-ID', { maximumFractionDigits: 0 })} m · ${regularTotals.roll.toLocaleString('id-ID')} roll`;
+        summaryTrial.textContent = `${trialTotals.meter.toLocaleString('id-ID', { maximumFractionDigits: 0 })} m · ${trialTotals.roll.toLocaleString('id-ID')} roll`;
         summaryFinish.textContent = schedule.finish_time || '—';
         summaryOvertime.textContent = schedule.overtime ? 'Perlu penjadwalan ulang' : 'Tidak';
         updateRowActions();
@@ -908,6 +1244,7 @@
                 confirmInput.value = '1';
             }
             setCurrentSnapshot(row, nextSnapshot);
+            configureProductionType(row, row.dataset.productionType);
             recalculateRoll(row);
             recalculateSchedule();
         } catch (exception) {
@@ -970,12 +1307,22 @@
         addRow();
         recalculateSchedule();
     });
+    form.querySelector('[name="schedule_date"]').addEventListener('change', recalculateSchedule);
     rows.addEventListener('change', (event) => {
         if (event.target.matches('[data-field="id_barang"]')) {
             loadItem(event.target.closest('.sch-prod-row'));
+        } else if (event.target.matches('[data-field="production_type"]')) {
+            configureProductionType(event.target.closest('.sch-prod-row'), event.target.value);
         } else if (event.target.matches('[data-field="meter"], [data-field="roll"]')) {
             commitTotalInput(event.target);
-        } else if (event.target.matches('[data-field="preparation_menit"]')) {
+        } else if (event.target.matches('[data-field="start_time"]')) {
+            const input = event.target;
+            const row = input.closest('.sch-prod-row');
+            if (row.dataset.productionType === 'trial') {
+                row.dataset.trialStartManual = input.value ? 'true' : 'false';
+                recalculateSchedule();
+            }
+        } else if (event.target.matches('[data-field="preparation_menit"], [data-field="process_minutes"]')) {
             recalculateSchedule();
         } else if (snapshotFields.includes(event.target.dataset.field)) {
             const input = event.target;
@@ -995,20 +1342,40 @@
                     confirmInput.value = '1';
                     row.dataset.currentSnapshot = JSON.stringify(nextSnapshot);
                     input.value = proposedValue;
+                    configureProductionType(row, row.dataset.productionType);
                     recalculateRoll(row);
                     recalculateSchedule();
                 });
                 return;
             }
             row.dataset.currentSnapshot = JSON.stringify(nextSnapshot);
+            if (input.dataset.field === 'no_setting') {
+                configureProductionType(row, row.dataset.productionType);
+            }
             recalculateRoll(row);
             recalculateSchedule();
         }
     });
     rows.addEventListener('input', (event) => {
-        if (event.target.matches('[data-field="meter"], [data-field="roll"]')) {
+        if (event.target.matches('[data-field="no_setting"]')) {
+            const row = event.target.closest('.sch-prod-row');
+            const previousManualTime = row.dataset.manualTime;
+            configureProductionType(row, row.dataset.productionType);
+            if (previousManualTime !== row.dataset.manualTime) {
+                recalculateSchedule();
+            }
+        } else if (event.target.matches('[data-field="qty_roll"], [data-field="speed"]')) {
+            const row = event.target.closest('.sch-prod-row');
+            const previousManualTime = row.dataset.manualTime;
+            configureProductionType(row, row.dataset.productionType);
+            if (previousManualTime !== row.dataset.manualTime) {
+                recalculateSchedule();
+            }
+        } else if (event.target.matches('[data-field="meter"], [data-field="roll"]')) {
             event.target.dataset.pendingTotal = 'true';
             updateUrgentPositionOptions();
+        } else if (event.target.matches('[data-field="preparation_menit"], [data-field="process_minutes"]')) {
+            recalculateSchedule();
         }
     });
     document.getElementById('sch-prod-form').addEventListener('submit', () => {
@@ -1018,6 +1385,24 @@
             && activeInput.dataset.pendingTotal === 'true') {
             commitTotalInput(activeInput);
         }
+        rows.querySelectorAll('.sch-prod-row[data-production-type="trial"]').forEach((row) => {
+            if (row.dataset.trialStartManual !== 'true') {
+                row.querySelector('[data-field="start_time"]').value = '';
+            }
+        });
+
+        updateItemInputNames();
+        const itemsPayload = form.querySelector('[name="_items_payload"]');
+        const items = window.serializeSchProdItems(new FormData(form));
+        if (items.length === 0) {
+            event.preventDefault();
+            const error = document.getElementById('item-master-error');
+            error.textContent = 'Baris schedule tidak dapat disiapkan. Muat ulang halaman lalu coba kembali.';
+            error.classList.remove('hidden');
+            return;
+        }
+        itemsPayload.value = JSON.stringify(items);
+        form.querySelectorAll('[name^="items["]').forEach((input) => input.removeAttribute('name'));
     });
 
     async function confirmRowRemoval() {
@@ -1048,20 +1433,31 @@
     }
 
     rows.addEventListener('click', async (event) => {
+        const typeButton = event.target.closest('button[data-production-type]');
+        if (typeButton) {
+            return;
+        }
         const moveButton = event.target.closest('.move-sch-prod-item-up, .move-sch-prod-item-down');
         if (moveButton && !moveButton.disabled) {
             const card = moveButton.closest('.sch-prod-row');
-            const sibling = moveButton.classList.contains('move-sch-prod-item-up')
-                ? card.previousElementSibling
-                : card.nextElementSibling;
-            if (sibling?.classList.contains('sch-prod-row')) {
-                if (moveButton.classList.contains('move-sch-prod-item-up')) {
-                    rows.insertBefore(card, sibling);
-                } else {
-                    rows.insertBefore(sibling, card);
-                }
+            const productRows = [...rows.querySelectorAll('.sch-prod-row')];
+            const previousRows = stockRowsSnapshot();
+            const previousPosition = productRows.indexOf(card) + 1;
+            const direction = moveButton.classList.contains('move-sch-prod-item-up') ? 'up' : 'down';
+            if (window.moveSchProdRow(productRows, card, direction)) {
+                window.reanchorSchProdTrial(card);
                 updateUrgentPositionOptions();
                 recalculateSchedule();
+                const newPosition = [...rows.querySelectorAll('.sch-prod-row')].indexOf(card) + 1;
+                moveAnnouncement.textContent = `Baris ${previousPosition} dipindah ke urutan ${newPosition}`;
+                card.classList.add('bg-brand-50', 'dark:bg-brand-500/10', 'transition-colors');
+                card.style.transitionDuration = '600ms';
+                window.setTimeout(() => {
+                    card.classList.remove('bg-brand-50', 'dark:bg-brand-500/10');
+                    card.style.transitionDuration = '';
+                }, 600);
+                moveButton.focus({ preventScroll: true });
+                void previewStockImpact(previousRows, stockRowsSnapshot());
             }
             return;
         }

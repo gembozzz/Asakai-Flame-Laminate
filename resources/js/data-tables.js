@@ -2,6 +2,22 @@ import DataTable from 'datatables.net';
 import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
 
+const scrollDataTables = new Set();
+let scrollAdjustTimer;
+
+window.addEventListener('resize', () => {
+    window.clearTimeout(scrollAdjustTimer);
+    scrollAdjustTimer = window.setTimeout(() => {
+        scrollDataTables.forEach((dataTable) => {
+            if (dataTable.table().node().isConnected) {
+                dataTable.columns.adjust().draw(false);
+            } else {
+                scrollDataTables.delete(dataTable);
+            }
+        });
+    }, 100);
+});
+
 window.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) {
         return;
@@ -154,6 +170,10 @@ const initializeDataTables = () => {
             },
             ...configEvent.detail.options,
         });
+        if (table.hasAttribute('data-datatable-scroll')) {
+            scrollDataTables.add(dataTable);
+            requestAnimationFrame(() => dataTable.columns.adjust());
+        }
         table.dispatchEvent(new CustomEvent('datatable:initialized', {
             detail: { dataTable },
         }));
@@ -173,10 +193,10 @@ const initializeItemMasterPicker = () => {
         return;
     }
 
-    itemMasterPickerInstance = new DataTable(table, {
+    const options = {
         autoWidth: false,
         ajax: {
-            url: table.dataset.itemMasterListUrl,
+            url: table.dataset.datatableAjax,
             dataSrc: 'data',
             error() {
                 errorMessage.textContent = 'Daftar Item Master gagal dimuat.';
@@ -226,7 +246,10 @@ const initializeItemMasterPicker = () => {
                 previous: 'Sebelumnya',
             },
         },
-    });
+    };
+    configureColumnFilters(table, options);
+    itemMasterPickerInstance = new DataTable(table, options);
+    initializeColumnFilters(table, itemMasterPickerInstance);
 
     table.tBodies[0].addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) {

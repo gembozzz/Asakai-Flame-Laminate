@@ -5,11 +5,37 @@ namespace App\Http\Requests;
 use App\Support\ScheduleShift;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class SchProdScheduleRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
+        $serializedItems = $this->input('_items_payload');
+        if (is_string($serializedItems) && $serializedItems !== '') {
+            try {
+                $items = json_decode($serializedItems, true, 512, JSON_THROW_ON_ERROR);
+            } catch (\JsonException) {
+                throw ValidationException::withMessages([
+                    'items' => 'Data item schedule tidak valid. Muat ulang halaman lalu coba simpan kembali.',
+                ]);
+            }
+
+            if (! is_array($items)) {
+                throw ValidationException::withMessages([
+                    'items' => 'Data item schedule tidak valid. Muat ulang halaman lalu coba simpan kembali.',
+                ]);
+            }
+
+            array_walk_recursive($items, static function (&$value): void {
+                if ($value === '') {
+                    $value = null;
+                }
+            });
+
+            $this->merge(['items' => $items]);
+        }
+
         $items = $this->input('items');
         if (! is_array($items)) {
             return;
@@ -45,6 +71,8 @@ class SchProdScheduleRequest extends FormRequest
                 $fabricCode = trim($item['fabric_code']);
                 $items[$index]['fabric_code'] = $fabricCode === '' ? null : $fabricCode;
             }
+
+            $items[$index]['production_type'] ??= 'regular';
         }
 
         $this->merge(['items' => $items]);
@@ -57,7 +85,7 @@ class SchProdScheduleRequest extends FormRequest
 
     public function rules(): array
     {
-        return [
+        $rules = [
             'schedule_date' => ['required', 'date_format:Y-m-d'],
             'shift' => ['required', 'string', Rule::in(ScheduleShift::OPTIONS)],
             'base_revision' => [Rule::requiredIf($this->isMethod('put')), 'nullable', 'integer', 'min:0'],
@@ -75,7 +103,8 @@ class SchProdScheduleRequest extends FormRequest
             'items.*.segments' => ['prohibited'],
             'items.*.total_meter' => ['nullable', 'numeric', 'min:0'],
             'items.*.total_roll' => ['nullable', 'integer', 'min:0'],
-            'items.*.id_barang' => ['required', 'string', 'exists:item_masters,id_barang'],
+            'items.*.production_type' => ['required', 'string', Rule::in(['regular', 'trial'])],
+            'items.*.duration_minutes' => ['nullable', 'integer', 'min:1', 'max:1440'],
             'items.*.start_time' => ['nullable', 'date_format:H:i'],
             'items.*.finish_time' => ['nullable', 'date_format:H:i'],
             'items.*.no_setting' => ['nullable', 'string', 'max:255'],
@@ -94,13 +123,33 @@ class SchProdScheduleRequest extends FormRequest
             'items.*.scrim_code' => ['nullable', 'string', 'max:255'],
             'items.*.qty_roll' => ['nullable', 'numeric', 'min:0'],
             'items.*.speed' => ['nullable', 'numeric', 'min:0'],
+            'items.*.process_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
             'items.*.preparation_menit' => ['nullable', 'integer', 'min:0', 'max:1440'],
             'items.*.preparation_segments' => ['nullable', 'array', 'max:50'],
-            'items.*.preparation_segments.*' => ['required', 'integer', 'min:0', 'max:1440'],
+            'items.*.preparation_segments.*' => ['nullable', 'integer', 'min:0', 'max:1440'],
             'items.*.meter' => ['nullable', 'numeric', 'min:0'],
             'items.*.roll' => ['nullable', 'integer', 'min:0'],
             'items.*.remark' => ['nullable', 'string', 'max:5000'],
         ];
+
+        foreach ((array) $this->input('items', []) as $index => $item) {
+            $item = is_array($item) ? $item : [];
+            $rules["items.$index.id_barang"] = ($this->input("items.$index.production_type", 'regular') === 'trial')
+                ? ['nullable', 'string', 'max:255']
+                : ['required', 'string', 'exists:item_masters,id_barang'];
+            $hasPositiveValue = static fn ($value): bool => is_numeric($value) && (float) $value > 0;
+            $missingAutomaticInput = (array_key_exists('qty_roll', $item) && ! $hasPositiveValue($item['qty_roll']))
+                || ! $hasPositiveValue($item['meter'] ?? $item['total_meter'] ?? null)
+                || ! $hasPositiveValue($item['speed'] ?? null);
+            $isManualTime = ($item['production_type'] ?? 'regular') === 'trial'
+                || (array_key_exists('no_setting', $item) && blank($item['no_setting']))
+                || $missingAutomaticInput;
+            if ($isManualTime) {
+                $rules["items.$index.process_minutes"] = ['required', 'integer', 'min:1', 'max:1440'];
+            }
+        }
+
+        return $rules;
     }
 
     public function messages(): array
@@ -112,7 +161,7 @@ class SchProdScheduleRequest extends FormRequest
             'shift.in' => 'Shift harus Shift 1 atau Shift 2.',
             'items.required' => 'Tambahkan minimal satu baris schedule.',
             'items.min' => 'Tambahkan minimal satu baris schedule.',
-            'items.*.id_barang.required' => 'Pilih Item Master untuk setiap baris.',
+            'items.*.id_barang.required' => 'Pilih Item Master untuk setiap baris regular.',
             'items.*.id_barang.exists' => 'Item Master yang dipilih tidak ditemukan.',
             'items.*.wip_code.max' => 'WIP Code maksimal 255 karakter.',
         ];

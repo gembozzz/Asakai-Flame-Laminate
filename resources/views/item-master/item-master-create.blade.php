@@ -12,6 +12,7 @@
     foam: @js(old('foam', '')),
     ft: @js(old('ft', '')),
     backing: @js(old('backing', '')),
+    tricotLabel: @js(old('tricot_label', '')),
     wipCode: @js(old('wip_code', '')),
     foamCode: @js(old('foam_code', '')),
     foamAlt: @js(old('foam_alt', '')),
@@ -32,6 +33,7 @@
         this.foam = '';
         this.ft = '';
         this.backing = '';
+        this.tricotLabel = '';
         this.wipCode = '';
         this.foamCode = '';
         this.foamAlt = '';
@@ -286,6 +288,23 @@
                                     <p class="mt-1.5 text-xs text-error-500">
                                         {{ $message }}
                                     </p>
+                                    @enderror
+                                </div>
+
+                                {{-- TRICOT LABEL --}}
+                                <div>
+                                    <label for="create-item-master-tricot-label"
+                                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                        Tricot Label
+                                    </label>
+
+                                    <input id="create-item-master-tricot-label" name="tricot_label" type="text"
+                                        maxlength="255" x-model="tricotLabel" autocomplete="off"
+                                        placeholder="Label khusus Tricot untuk cetak"
+                                        class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
+
+                                    @error('tricot_label')
+                                    <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
                                     @enderror
                                 </div>
 

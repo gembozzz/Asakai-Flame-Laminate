@@ -18,55 +18,57 @@
 </div>
 
 <div class="space-y-5">
-    <form method="GET" action="{{ route('sch-prod') }}"
-        class="grid gap-3 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] sm:grid-cols-2 lg:grid-cols-6">
-        <div>
-            <label for="start_date" class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Dari
-                tanggal</label>
+    <x-filter-bar :action="route('sch-prod')">
+        <div class="filter-bar__field filter-bar__field--date">
+            <label for="start_date" class="mb-1 block text-xs leading-3 font-medium text-gray-600 dark:text-gray-400">Dari tanggal</label>
             <input id="start_date" type="text" name="start_date" value="{{ $filters['start_date'] ?? '' }}"
                 autocomplete="off" placeholder="YYYY-MM-DD" data-date-filter="start_date"
-                class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+                class="h-9 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
         </div>
-        <div>
-            <label for="end_date" class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Sampai
-                tanggal</label>
+        <div class="filter-bar__field filter-bar__field--date">
+            <label for="end_date" class="mb-1 block text-xs leading-3 font-medium text-gray-600 dark:text-gray-400">Sampai tanggal</label>
             <input id="end_date" type="text" name="end_date" value="{{ $filters['end_date'] ?? '' }}" autocomplete="off"
                 placeholder="YYYY-MM-DD" data-date-filter="end_date"
-                class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+                class="h-9 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
         </div>
-        <div>
-            <label for="show_archived" class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Status jadwal</label>
+        <div class="filter-bar__field filter-bar__field--fixed">
+            <label for="show_archived" class="mb-1 block text-xs leading-3 font-medium text-gray-600 dark:text-gray-400">Status jadwal</label>
             <select id="show_archived" name="show_archived"
-                class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+                class="h-9 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
                 <option value="0" @selected(! request()->boolean('show_archived'))>Jadwal aktif</option>
                 <option value="1" @selected(request()->boolean('show_archived'))>Arsip</option>
             </select>
         </div>
-        <div class="lg:col-span-2">
-            <label for="search" class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Cari</label>
+        <div class="filter-bar__field filter-bar__field--search">
+            <label for="search" class="mb-1 block text-xs leading-3 font-medium text-gray-600 dark:text-gray-400">Cari</label>
             <input id="search" type="search" name="search" value="{{ $filters['search'] ?? '' }}"
                 placeholder="WIP Code, Foam Code, Customer, Model"
-                class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+                class="h-9 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
         </div>
-        <div class="flex items-end gap-2">
-            <button type="submit"
-                class="h-10 rounded-lg bg-brand-500 px-4 text-sm font-medium text-white hover:bg-brand-600">Cari</button>
-            <a href="{{ route('sch-prod') }}"
-                class="inline-flex h-10 items-center rounded-lg border border-gray-300 px-4 text-sm text-gray-700 dark:border-gray-700 dark:text-gray-300">Reset</a>
+        <div class="filter-bar__actions">
+            <button type="submit" class="inline-flex h-9 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">Cari</button>
+            <a href="{{ route('sch-prod') }}" aria-label="Reset" title="Reset"
+                class="inline-flex h-9 items-center justify-center rounded-lg border border-gray-300 text-gray-700 transition hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-500/20 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">
+                <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M16.5 6.5V3.75m0 2.75h-2.75M16.3 6.5A6.5 6.5 0 1 0 17 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+            </a>
         </div>
-    </form>
+    </x-filter-bar>
 
     @forelse ($headers as $header)
     <section
         class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
         <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-            <div>
+            <div class="sch-prod-header-info">
                 <h3 class="font-medium text-gray-800 dark:text-white/90">{{ $header->schedule_date->translatedFormat('l,
                     d F Y') }} · {{ $header->shift }}</h3>
                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $header->prod_id }} · Revisi {{
-                    $header->revisi }} · {{ $header->products->count() }} produk · Total {{
-                    number_format((float) $header->displayRows->where('row_type', 'product')->sum('meter'), 0, ',', '.') }} m · {{
-                    (int) $header->displayRows->where('row_type', 'product')->sum('roll') }} roll</p>
+                    $header->revisi }} · {{ $header->products->count() }} produk · Regular {{
+                    number_format((float) $header->displayRows->where('row_type', 'product')->where('production_type', 'regular')->sum('meter'), 0, ',', '.') }} m / {{
+                    (int) $header->displayRows->where('row_type', 'product')->where('production_type', 'regular')->sum('roll') }} roll · Trial {{
+                    number_format((float) $header->displayRows->where('row_type', 'product')->where('production_type', 'trial')->sum('meter'), 0, ',', '.') }} m / {{
+                    (int) $header->displayRows->where('row_type', 'product')->where('production_type', 'trial')->sum('roll') }} roll</p>
                 @if ($header->archived_at)
                 <span class="mt-2 inline-flex rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">
                     Diarsipkan
@@ -81,7 +83,7 @@
                 </button>
                 @endif
             </div>
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="sch-prod-actions flex flex-wrap items-center gap-2">
                 @can('sch-prod.view')
                 <a href="{{ route('sch-prod.schedule.export', $header->prod_id) }}"
                     class="inline-flex items-center gap-2 rounded-lg bg-success-500 px-4 py-2 text-sm font-medium text-white shadow-theme-xs transition hover:bg-success-600">
@@ -167,31 +169,35 @@
         </div>
         <div class="px-5 pb-5 sm:px-6 sm:pb-6">
             <div
-                class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
-                <div class="custom-scrollbar data-table-scroll-wrapper">
-                    <table class="w-full whitespace-nowrap" data-datatable data-datatable-compact
-                        data-datatable-wip-style data-datatable-scroll data-datatable-page-length="auto">
+                class="sch-prod-table-card overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
+                <p class="sch-prod-scroll-hint px-3 pt-3 text-xs text-gray-500 dark:text-gray-400">Geser untuk melihat kolom lain</p>
+                <div class="custom-scrollbar data-table-scroll-wrapper sch-prod-native-scroll">
+                    <table class="w-full sch-prod-list-table" data-datatable data-datatable-compact
+                        data-datatable-wip-style
+                        data-datatable-page-length="auto">
                         <thead>
                             <tr class="border-b border-gray-100 dark:border-gray-800">
                                 <th class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     No.</th>
-                                <th class="px-3 py-3 text-xs font-medium text-gray-500">Jadwal waktu</th>
-                                <th class="px-3 py-3 text-xs font-medium text-gray-500">No. Id</th>
-                                <th class="px-3 py-3 text-xs font-medium text-gray-500">No. Set</th>
+                                <th class="px-3 py-3 text-xs font-medium text-gray-500">Start</th>
+                                <th class="px-3 py-3 text-xs font-medium text-gray-500">Finish</th>
+                                <th class="hidden px-3 py-3 text-xs font-medium text-gray-500">Tipe</th>
+                                <th class="px-3 py-3 text-xs font-medium text-gray-500">No. ID</th>
+                                <th class="px-3 py-3 text-xs font-medium text-gray-500">No. Sett</th>
                                 <th class="px-3 py-3 text-xs font-medium text-gray-500">Customer</th>
-                                <th class="px-3 py-3 text-xs font-medium text-gray-500">Fabric Code</th>
+                                <th class="hidden px-3 py-3 text-xs font-medium text-gray-500">Fabric Code</th>
                                 <th class="px-3 py-3 text-xs font-medium text-gray-500">Fabric</th>
                                 <th class="px-3 py-3 text-xs font-medium text-gray-500">Color</th>
                                 <th class="px-3 py-3 text-xs font-medium text-gray-500">FT</th>
                                 <th class="px-3 py-3 text-xs font-medium text-gray-500">Foam</th>
-                                <th class="px-3 py-3 text-xs font-medium text-gray-500">WIP Code</th>
-                                <th class="px-3 py-3 text-xs font-medium text-gray-500">Stok WIP (m)</th>
+                                <th class="hidden px-3 py-3 text-xs font-medium text-gray-500">WIP Code</th>
+                                <th class="hidden px-3 py-3 text-xs font-medium text-gray-500">Stok WIP (m)</th>
                                 <th class="px-3 py-3 text-xs font-medium text-gray-500">Size Foam</th>
-                                <th class="px-3 py-3 text-xs font-medium text-gray-500">Tricot</th>
+                                <th class="hidden px-3 py-3 text-xs font-medium text-gray-500">Tricot</th>
                                 <th class="px-3 py-3 text-xs font-medium text-gray-500">Meter</th>
                                 <th class="px-3 py-3 text-xs font-medium text-gray-500">Roll</th>
-                                <th class="px-3 py-3 text-xs font-medium text-gray-500">Act Mtr</th>
-                                <th class="px-3 py-3 text-xs font-medium text-gray-500">Act R</th>
+                                <th class="px-3 py-3 text-xs font-medium text-gray-500">Aktual</th>
+                                <th class="hidden px-3 py-3 text-xs font-medium text-gray-500">Act R</th>
                                 <th class="px-3 py-3 text-xs font-medium text-gray-500">Remark</th>
                             </tr>
                         </thead>
@@ -202,51 +208,66 @@
                                         $finishTime = $item->finish_time ? substr((string) $item->finish_time, 0, 5) : null;
                                         $isBreak = $item->row_type === 'break';
                                         $startMinute = $startTime ? ((int) substr($startTime, 0, 2) * 60) + (int) substr($startTime, 3, 2) : null;
+                                        $finishMinute = $finishTime ? ((int) substr($finishTime, 0, 2) * 60) + (int) substr($finishTime, 3, 2) : null;
                                         $pauseClass = $item->break_label === 'JSU' ? 'text-brand-600 dark:text-brand-400' : 'text-warning-600 dark:text-warning-400';
                                         @endphp
-                                                    <tr class="border-b border-gray-100 dark:border-gray-800">
+                                                    <tr class="border-b border-gray-100 dark:border-gray-800 {{ $item->production_type === 'trial' ? 'bg-warning-50/70 dark:bg-warning-500/5' : '' }}">
                                                         <td class="px-5 py-3 sm:px-6 rtl:text-right">{{ $item->getAttribute('display_no_urut') ?? $item->no_urut }}</td>
                                                         <td class="px-3 py-3 text-sm" data-order="{{ $startMinute ?? '' }}">
-                                                @if ($isBreak && $startTime && $finishTime)
-                                                <span class="whitespace-nowrap text-xs {{ $pauseClass }}">{{ $startTime }} – {{ $finishTime }}</span>
-                                                @elseif (! $isBreak && $startTime && $finishTime)
-                                                <span class="whitespace-nowrap text-xs text-gray-700 dark:text-gray-300">{{ $startTime }} – {{ $finishTime }}</span>
+                                                @if ($startTime)
+                                                <span class="whitespace-nowrap text-xs {{ $isBreak ? $pauseClass : 'text-gray-700 dark:text-gray-300' }}">{{ $startTime }}</span>
                                                 @elseif (! $isBreak && $item->time_status === 'needs_reschedule')
                                                 <span class="font-medium text-error-600 dark:text-error-400">Perlu
                                                     penjadwalan ulang</span>
-                                                @else
+                                                @elseif (! $isBreak)
                                                 <span class="text-warning-600 dark:text-warning-400">Jam belum dapat
                                                     dihitung</span>
                                                 @endif
                                             </td>
+                                                        <td class="px-3 py-3 text-sm" data-order="{{ $finishMinute ?? '' }}">
+                                                @if ($finishTime)
+                                                <span class="whitespace-nowrap text-xs {{ $isBreak ? $pauseClass : 'text-gray-700 dark:text-gray-300' }}">{{ $finishTime }}</span>
+                                                @endif
+                                            </td>
                                             @if (! $isBreak)
+                                            <td class="hidden px-3 py-3 text-sm text-gray-700 dark:text-gray-300">
+                                                @if ($item->production_type === 'trial')
+                                                <span class="rounded-full bg-warning-100 px-2 py-1 text-[10px] font-semibold text-warning-800 dark:bg-warning-500/15 dark:text-warning-300">Trial</span>
+                                                @else
+                                                Regular
+                                                @endif
+                                            </td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
-                                                $item->id_barang }}
+                                                $item->production_type === 'trial' ? 'TRIAL' : ($item->id_barang ?: '-') }}
                                                 @if ($item->is_urgent)
                                                 <span title="Urgent oleh {{ $item->urgentCreator?->name ?? 'pengguna tidak diketahui' }} · {{ $item->urgent_created_at?->format('d/m/Y H:i') ?? 'waktu tidak diketahui' }}{{ $item->urgent_note ? ' · '.$item->urgent_note : '' }}"
                                                     class="ml-1 rounded-full bg-error-50 px-2 py-0.5 text-[10px] font-semibold text-error-700 dark:bg-error-500/10 dark:text-error-300">URGENT</span>
                                                 @endif
                                             </td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
-                                                $item->no_setting }}</td>
+                                                $item->production_type === 'trial' ? ($item->no_setting ?: '-') : $item->no_setting }}</td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
-                                                $item->customer }}</td>
+                                                $item->production_type === 'trial' ? ($item->customer ?: '-') : $item->customer }}</td>
+                                            <td class="hidden px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
+                                                $item->production_type === 'trial' ? ($item->fabric_code ?: '-') : $item->fabric_code }}</td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
-                                                $item->fabric_code }}</td>
+                                                $item->production_type === 'trial' ? ($item->fabric ?: '-') : $item->fabric }}</td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
-                                                $item->fabric }}</td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
-                                                $item->color }}</td>
+                                                $item->production_type === 'trial' ? ($item->color ?: '-') : $item->color }}</td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{ $item->ft
-                                                }}</td>
+                                                ?: ($item->production_type === 'trial' ? '-' : '') }}</td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
-                                                $item->foam }}</td>
-                                            <td class="px-3 py-3 text-sm font-medium text-gray-800 dark:text-white/90">
+                                                $item->production_type === 'trial' ? ($item->foam ?: '-') : $item->foam }}</td>
+                                            <td class="hidden px-3 py-3 text-sm font-medium text-gray-800 dark:text-white/90">
+                                                @if ($item->production_type === 'trial')
+                                                Trial, tanpa stok
+                                                @else
                                                 {{ $item->wip_code ?: '—' }}
                                                 @if (! $item->wip_code)
                                                 <span class="block text-xs text-warning-600 dark:text-warning-400">WIP
                                                     Code belum
                                                     diisi</span>
+                                                @endif
                                                 @endif
                                             </td>
                                             @php
@@ -274,7 +295,7 @@
                                                         ? 'bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400'
                                                         : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300');
                                             @endphp
-                                            <td class="px-3 py-3 text-sm"
+                                            <td class="hidden px-3 py-3 text-sm"
                                                 data-order="{{ $wipStockOrder === null ? '' : $wipStockOrder }}"
                                                 data-search="{{ $wipStockDisplay ?? '-' }}"
                                                 title="{{ $item->joinWip ? ($wipStockIndicator['tooltip'] ?? '') : '' }}">
@@ -283,46 +304,49 @@
                                                 </span>
                                             </td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
-                                                $item->size_foam }}</td>
+                                                $item->production_type === 'trial' ? ($item->size_foam ?: '-') : $item->size_foam }}</td>
+                                            <td class="hidden px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
+                                                $item->production_type === 'trial' ? ($item->tricot ?: '-') : $item->tricot }}</td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
-                                                $item->tricot }}</td>
+                                                $item->meter === null && $item->production_type === 'trial' ? '-' : number_format((float) $item->meter, 0, ',', '.') }}</td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
-                                                number_format((float) $item->meter, 0, ',', '.') }}</td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
-                                                $item->roll }}</td>
+                                                $item->roll === null && $item->production_type === 'trial' ? '-' : $item->roll }}</td>
                                             <td class="px-3 py-3 text-sm">
                                                 @if ($item->actual_meter !== null)
                                                 <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium {{ $actualBadgeClass }}">
-                                                    {{ $item->actual_meter }}
+                                                    {{ rtrim(rtrim(number_format((float) $item->actual_meter, 1, '.', ''), '0'), '.') }}
                                                 </span>
                                                 @endif
                                             </td>
-                                            <td class="px-3 py-3 text-sm">
+                                            <td class="hidden px-3 py-3 text-sm">
                                                 @if ($item->actual_roll !== null)
                                                 <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium {{ $actualBadgeClass }}">
                                                     {{ $item->actual_roll }}
                                                 </span>
+                                                @elseif ($item->production_type === 'trial')
+                                                -
                                                 @endif
                                             </td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
-                                                $item->remark }}</td>
+                                                $item->production_type === 'trial' ? ($item->remark ?: '-') : $item->remark }}</td>
                                             @else
+                                                <td class="hidden px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-sm"></td>
+                                                <td class="px-3 py-1 text-sm"></td>
+                                                <td class="hidden px-3 py-1 text-sm"></td>
                                             <td class="px-3 py-1 text-sm"></td>
                                             <td class="px-3 py-1 text-sm"></td>
                                             <td class="px-3 py-1 text-sm"></td>
                                             <td class="px-3 py-1 text-sm"></td>
+                                                    <td class="hidden px-3 py-1 text-sm"></td>
+                                                <td class="hidden px-3 py-1 text-sm"></td>
+                                            <td class="px-3 py-1 text-sm"></td>
+                                                <td class="hidden px-3 py-1 text-sm"></td>
                                             <td class="px-3 py-1 text-sm"></td>
                                             <td class="px-3 py-1 text-sm"></td>
-                                            <td class="px-3 py-1 text-sm"></td>
-                                            <td class="px-3 py-1 text-sm"></td>
-                                            <td class="px-3 py-1 text-sm"></td>
-                                            <td class="px-3 py-1 text-sm"></td>
-                                            <td class="px-3 py-1 text-sm"></td>
-                                            <td class="px-3 py-1 text-sm"></td>
-                                            <td class="px-3 py-1 text-sm"></td>
-                                            <td class="px-3 py-1 text-sm"></td>
-                                            <td class="px-3 py-1 text-sm"></td>
-                                            <td class="px-3 py-1 text-sm"></td>
+                                                    <td class="px-3 py-1 text-sm"></td>
+                                                <td class="hidden px-3 py-1 text-sm"></td>
                                             <td class="px-3 py-1 text-xs font-medium {{ $pauseClass }}">{{ $item->break_label }}</td>
                                             @endif
                                         </tr>

@@ -1,81 +1,154 @@
 @extends('pdf.layouts.report')
 
-@php
-$singleHeader = $headers->count() === 1 ? $headers->first() : null;
-@endphp
-
-@section('report-header-aside')
-@if ($singleHeader)
-<strong>Shift {{ $singleHeader->shift }} · Revisi {{ $singleHeader->revisi }}</strong>
-<br>
-<img class="report-header-qr" src="{{ $qrCodes[$singleHeader->prod_id] }}" alt="QR {{ $singleHeader->prod_id }}">
-@endif
-@endsection
-
 @section('report-content')
-<table class="report-table">
-    <thead>
+@if ($schedule)
+<div class="schedule-print-top">
+    <table class="schedule-print-header">
         <tr>
-            <th>No.</th>
-            <th>Start</th>
-            <th>Finish</th>
-            <th>NO. ID</th>
-            <th>No. Setting</th>
-            <th>Customer</th>
-            <th>Fabric Code</th>
-            <th>Fabric</th>
-            <th>Color</th>
-            <th>FT</th>
-            <th>Foam</th>
-            <th>WIP Code</th>
-            <th class="number">Stok WIP (m)</th>
-            <th>Size Foam</th>
-            <th>Tricot</th>
-            <th>Meter</th>
-            <th>Roll</th>
-            <th>Act Mtr</th>
-            <th>Act R</th>
-            <th>Remark</th>
+            <td class="schedule-company" style="width: 57%">
+                PT. INOAC POLYTECHNO INDONESIA<br>
+                FLAME LAMINATE - KARAWANG PLANT
+            </td>
+            <td class="schedule-meta" style="width: 35%">
+                {{ $schedule['shift'] }}<br>
+                {!! $schedule['revision_html'] !!}
+            </td>
+        </tr>
+    </table>
+    @if ($qrCode)
+    <img class="schedule-print-qr" src="{{ $qrCode }}" alt="QR {{ $schedule['header']->prod_id }}">
+    @endif
+</div>
+<div class="schedule-print-title">SCHEDULE PRODUCTION</div>
+<div class="schedule-print-date">{{ mb_strtoupper($schedule['date_label'], 'UTF-8') }}</div>
+
+<table class="schedule-print-table">
+    <colgroup>
+        <col width="{{ config('sch_prod_print.column_percentages.A') }}%" style="width: {{ config('sch_prod_print.column_percentages.A') }}%">
+        <col width="{{ config('sch_prod_print.column_percentages.B') }}%" style="width: {{ config('sch_prod_print.column_percentages.B') }}%">
+        <col width="{{ config('sch_prod_print.column_percentages.C') }}%" style="width: {{ config('sch_prod_print.column_percentages.C') }}%">
+        <col width="{{ config('sch_prod_print.column_percentages.D') }}%" style="width: {{ config('sch_prod_print.column_percentages.D') }}%">
+        <col width="{{ config('sch_prod_print.column_percentages.E') }}%" style="width: {{ config('sch_prod_print.column_percentages.E') }}%">
+        <col width="{{ config('sch_prod_print.column_percentages.F') }}%" style="width: {{ config('sch_prod_print.column_percentages.F') }}%">
+        <col width="{{ config('sch_prod_print.column_percentages.G') }}%" style="width: {{ config('sch_prod_print.column_percentages.G') }}%">
+        <col width="{{ config('sch_prod_print.column_percentages.H') }}%" style="width: {{ config('sch_prod_print.column_percentages.H') }}%">
+        <col width="{{ config('sch_prod_print.column_percentages.I') }}%" style="width: {{ config('sch_prod_print.column_percentages.I') }}%">
+        <col width="{{ config('sch_prod_print.column_percentages.J') }}%" style="width: {{ config('sch_prod_print.column_percentages.J') }}%">
+        <col width="{{ config('sch_prod_print.column_percentages.K') }}%" style="width: {{ config('sch_prod_print.column_percentages.K') }}%">
+        <col width="{{ config('sch_prod_print.column_percentages.L') }}%" style="width: {{ config('sch_prod_print.column_percentages.L') }}%">
+        <col width="{{ config('sch_prod_print.column_percentages.M') }}%" style="width: {{ config('sch_prod_print.column_percentages.M') }}%">
+        <col width="{{ config('sch_prod_print.column_percentages.N') }}%" style="width: {{ config('sch_prod_print.column_percentages.N') }}%">
+        <col width="{{ config('sch_prod_print.column_percentages.O') }}%" style="width: {{ config('sch_prod_print.column_percentages.O') }}%">
+        <col width="{{ config('sch_prod_print.column_percentages.P') }}%" style="width: {{ config('sch_prod_print.column_percentages.P') }}%">
+    </colgroup>
+    <thead>
+        <tr class="schedule-column-widths">
+            <th style="width: {{ config('sch_prod_print.column_percentages.A') }}%"></th>
+            <th style="width: {{ config('sch_prod_print.column_percentages.B') }}%"></th>
+            <th style="width: {{ config('sch_prod_print.column_percentages.C') }}%"></th>
+            <th style="width: {{ config('sch_prod_print.column_percentages.D') }}%"></th>
+            <th style="width: {{ config('sch_prod_print.column_percentages.E') }}%"></th>
+            <th style="width: {{ config('sch_prod_print.column_percentages.F') }}%"></th>
+            <th style="width: {{ config('sch_prod_print.column_percentages.G') }}%"></th>
+            <th style="width: {{ config('sch_prod_print.column_percentages.H') }}%"></th>
+            <th style="width: {{ config('sch_prod_print.column_percentages.I') }}%"></th>
+            <th style="width: {{ config('sch_prod_print.column_percentages.J') }}%"></th>
+            <th style="width: {{ config('sch_prod_print.column_percentages.K') }}%"></th>
+            <th style="width: {{ config('sch_prod_print.column_percentages.L') }}%"></th>
+            <th style="width: {{ config('sch_prod_print.column_percentages.M') }}%"></th>
+            <th style="width: {{ config('sch_prod_print.column_percentages.N') }}%"></th>
+            <th style="width: {{ config('sch_prod_print.column_percentages.O') }}%"></th>
+            <th style="width: {{ config('sch_prod_print.column_percentages.P') }}%"></th>
+        </tr>
+        <tr>
+            <th rowspan="2" style="width: {{ config('sch_prod_print.column_widths_mm.A') }}mm">NO</th>
+            <th colspan="2" style="width: {{ config('sch_prod_print.column_widths_mm.B') + config('sch_prod_print.column_widths_mm.C') }}mm">PRODUCTION</th>
+            <th rowspan="2" class="no-id-heading" style="width: {{ config('sch_prod_print.column_widths_mm.D') }}mm">NO.ID</th>
+            <th rowspan="2" style="width: {{ config('sch_prod_print.column_widths_mm.E') }}mm">NO. SETTING</th>
+            <th rowspan="2" style="width: {{ config('sch_prod_print.column_widths_mm.F') }}mm">CUSTOMER</th>
+            <th rowspan="2" style="width: {{ config('sch_prod_print.column_widths_mm.G') }}mm">FABRIC</th>
+            <th rowspan="2" style="width: {{ config('sch_prod_print.column_widths_mm.H') }}mm">COLOR</th>
+            <th rowspan="2" style="width: {{ config('sch_prod_print.column_widths_mm.I') }}mm">FT</th>
+            <th rowspan="2" style="width: {{ config('sch_prod_print.column_widths_mm.J') }}mm">FOAM</th>
+            <th rowspan="2" style="width: {{ config('sch_prod_print.column_widths_mm.K') }}mm">SIZE FOAM</th>
+            <th rowspan="2" style="width: {{ config('sch_prod_print.column_widths_mm.L') }}mm">TRICOT</th>
+            <th colspan="2" class="schedule-heading" style="width: {{ config('sch_prod_print.column_widths_mm.M') + config('sch_prod_print.column_widths_mm.N') }}mm">SCHEDULE</th>
+            <th rowspan="2" class="act-column" style="width: {{ config('sch_prod_print.column_widths_mm.O') }}mm">ACT</th>
+            <th rowspan="2" style="width: {{ config('sch_prod_print.column_widths_mm.P') }}mm">REMARK</th>
+        </tr>
+        <tr>
+            <th style="width: {{ config('sch_prod_print.column_widths_mm.B') }}mm">START</th>
+            <th style="width: {{ config('sch_prod_print.column_widths_mm.C') }}mm">FINISH</th>
+            <th class="schedule-subheading" style="width: {{ config('sch_prod_print.column_widths_mm.M') }}mm">M</th>
+            <th class="schedule-subheading" style="width: {{ config('sch_prod_print.column_widths_mm.N') }}mm">ROLL</th>
         </tr>
     </thead>
     <tbody>
-        @forelse ($headers as $header)
-        @if (! $singleHeader) · {{ $header->shift }} · Revisi
-        {{ $header->revisi }}@endif
-        @unless ($singleHeader)
-        <img src="{{ $qrCodes[$header->prod_id] }}" alt="QR {{ $header->prod_id }}"
-            style="width: 45px; height: 45px; vertical-align: middle;">
-        @endunless
-        @foreach ($header->displayRows as $item)
-        @php($isBreak = $item->row_type === 'break')
-        <tr>
-            <td>{{ $item->getAttribute('display_no_urut') ?? $item->no_urut }}</td>
-            <td>{{ substr((string) $item->start_time, 0, 5) }}</td>
-            <td>{{ $isBreak ? substr((string) $item->finish_time, 0, 5) : ($item->time_status === 'needs_reschedule' ? 'Perlu penjadwalan ulang' : substr((string) $item->finish_time, 0, 5)) }}</td>
-            <td>{{ $isBreak ? '' : $item->id_barang.($item->is_urgent ? ' [URGENT]' : '') }}</td>
-            <td>{{ $isBreak ? '' : $item->no_setting }}</td>
-            <td>{{ $isBreak ? '' : $item->customer }}</td>
-            <td>{{ $isBreak ? '' : $item->fabric_code }}</td>
-            <td>{{ $isBreak ? '' : $item->fabric }}</td>
-            <td>{{ $isBreak ? '' : $item->color }}</td>
-            <td>{{ $isBreak ? '' : $item->ft }}</td>
-            <td>{{ $isBreak ? '' : $item->foam }}</td>
-            <td>{{ $isBreak ? '' : ($item->wip_code ?: '-') }}</td>
-            <td class="number">{{ $isBreak ? '' : ($item->getAttribute('display_continuation') ? '-' : ($item->joinWip ? ($stockIndicators[$item->joinWip->id]['display'] ?? '-') : '-')) }}</td>
-            <td>{{ $isBreak ? '' : $item->size_foam }}</td>
-            <td>{{ $isBreak ? '' : $item->tricot }}</td>
-            <td>{{ $isBreak ? '' : $item->meter }}</td>
-            <td>{{ $isBreak ? '' : $item->roll }}</td>
-            <td>{{ $isBreak ? '' : $item->actual_meter }}</td>
-            <td>{{ $isBreak ? '' : $item->actual_roll }}</td>
-            <td>{{ $isBreak ? $item->break_label : $item->remark }}</td>
+        @foreach ($schedule['rows'] as $row)
+        <tr class="{{ $row['is_break'] ? 'schedule-break' : '' }}">
+            <td style="width: {{ config('sch_prod_print.column_widths_mm.A') }}mm">{{ $row['no'] }}</td>
+            <td style="width: {{ config('sch_prod_print.column_widths_mm.B') }}mm">{{ $row['start'] }}</td>
+            <td style="width: {{ config('sch_prod_print.column_widths_mm.C') }}mm">{{ $row['finish'] }}</td>
+            <td class="{{ $row['is_trial'] ? 'trial-cell' : '' }}" style="width: {{ config('sch_prod_print.column_widths_mm.D') }}mm">{{ $row['id'] }}</td>
+            <td class="{{ $row['is_trial'] ? 'trial-cell' : '' }}" style="width: {{ config('sch_prod_print.column_widths_mm.E') }}mm">{{ $row['setting'] }}</td>
+            <td style="width: {{ config('sch_prod_print.column_widths_mm.F') }}mm">{{ $row['customer'] }}</td>
+            <td style="width: {{ config('sch_prod_print.column_widths_mm.G') }}mm">{{ $row['fabric'] }}</td>
+            <td style="width: {{ config('sch_prod_print.column_widths_mm.H') }}mm">{{ $row['color'] }}</td>
+            <td style="width: {{ config('sch_prod_print.column_widths_mm.I') }}mm">{{ $row['ft'] }}</td>
+            <td style="width: {{ config('sch_prod_print.column_widths_mm.J') }}mm">{{ $row['foam'] }}</td>
+            <td style="width: {{ config('sch_prod_print.column_widths_mm.K') }}mm">{{ $row['size_foam'] }}</td>
+            <td style="width: {{ config('sch_prod_print.column_widths_mm.L') }}mm">{{ $row['tricot'] }}</td>
+            <td class="schedule-cell" style="width: {{ config('sch_prod_print.column_widths_mm.M') }}mm">{{ $row['meter'] }}</td>
+            <td class="schedule-cell" style="width: {{ config('sch_prod_print.column_widths_mm.N') }}mm">{{ $row['roll'] }}</td>
+            <td class="act-column" style="width: {{ config('sch_prod_print.column_widths_mm.O') }}mm">{{ $row['act'] }}</td>
+            <td style="width: {{ config('sch_prod_print.column_widths_mm.P') }}mm">{{ $row['remark'] }}</td>
         </tr>
         @endforeach
-        @empty
-        <tr>
-            <td class="empty-state" colspan="20">Tidak ada data pada filter ini.</td>
+        <tr class="schedule-total-values">
+            <td colspan="12" style="width: {{ config('sch_prod_print.column_widths_mm.A_to_L') }}mm"></td>
+            <td class="schedule-total" style="width: {{ config('sch_prod_print.column_widths_mm.M') }}mm">{{ number_format($schedule['total_meter'], 0, '.', '') }}</td>
+            <td class="schedule-total" style="width: {{ config('sch_prod_print.column_widths_mm.N') }}mm">{{ $schedule['total_roll'] }}</td>
+            <td class="act-column" style="width: {{ config('sch_prod_print.column_widths_mm.O') }}mm"></td>
+            <td style="width: {{ config('sch_prod_print.column_widths_mm.P') }}mm"></td>
         </tr>
-        @endforelse
+        <tr class="schedule-total-labels">
+            <td colspan="12" style="width: {{ config('sch_prod_print.column_widths_mm.A_to_L') }}mm"></td>
+            <td style="width: {{ config('sch_prod_print.column_widths_mm.M') }}mm">Meter</td>
+            <td style="width: {{ config('sch_prod_print.column_widths_mm.N') }}mm">Roll</td>
+            <td class="act-column" style="width: {{ config('sch_prod_print.column_widths_mm.O') }}mm">H</td>
+            <td style="width: {{ config('sch_prod_print.column_widths_mm.P') }}mm"></td>
+        </tr>
     </tbody>
 </table>
+
+<table class="schedule-signatures">
+    <tr>
+        <td colspan="2" class="schedule-signature-title">PRODUCTION</td>
+        <td colspan="3" class="schedule-signature-title">PPIC</td>
+    </tr>
+    <tr class="schedule-signature-label">
+        <td>APPROVED</td>
+        <td>CHECKED</td>
+        <td>APPROVED</td>
+        <td>CHECKED</td>
+        <td>PREPARED</td>
+    </tr>
+    <tr>
+        <td class="schedule-signature-box"></td>
+        <td class="schedule-signature-box"></td>
+        <td class="schedule-signature-box"></td>
+        <td class="schedule-signature-box"></td>
+        <td class="schedule-signature-box"></td>
+    </tr>
+    <tr>
+        <td></td>
+        <td></td>
+        <td></td>
+        <td></td>
+        <td></td>
+    </tr>
+</table>
+@else
+<div class="empty-state">Tidak ada jadwal produksi pada filter ini.</div>
+@endif
 @endsection

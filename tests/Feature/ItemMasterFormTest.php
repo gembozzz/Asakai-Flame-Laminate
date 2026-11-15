@@ -32,6 +32,7 @@ class ItemMasterFormTest extends TestCase
             $table->string('foam')->nullable();
             $table->string('ft')->nullable();
             $table->string('backing')->nullable();
+            $table->string('tricot_label')->nullable();
             $table->string('wip_code')->nullable();
             $table->string('foam_code')->nullable();
             $table->string('foam_alt')->nullable()->index();
@@ -66,6 +67,7 @@ class ItemMasterFormTest extends TestCase
             'id_setting' => '184',
             'qty_roll' => '30',
             'speed' => '35',
+            'tricot_label' => 'TRICOT CUSTOM 60"',
         ];
 
         app(ItemMasterController::class)->store(Request::create('/item-master', 'POST', $fields));
@@ -82,6 +84,7 @@ class ItemMasterFormTest extends TestCase
             'id_setting' => '184',
             'qty_roll' => 30,
             'speed' => 35,
+            'tricot_label' => 'TRICOT CUSTOM 60"',
         ]);
         $savedItem = ItemMaster::query()->findOrFail('123456');
         $this->assertSame('1450.5', (string) $savedItem->foam_width);
@@ -106,6 +109,7 @@ class ItemMasterFormTest extends TestCase
             'foam' => 'Foam',
             'ft' => 'FT',
             'backing' => 'Backing',
+            'tricot_label' => 'CUSTOM TRICOT',
             'wip_code' => 'WIP-123',
             'foam_code' => 'GRULGHGR24014503.1',
             'foam_alt' => 'GRULGHGR24014503.2',
@@ -128,6 +132,7 @@ class ItemMasterFormTest extends TestCase
             'id_setting' => '193',
             'qty_roll' => 30,
             'speed' => 35,
+            'tricot_label' => 'CUSTOM TRICOT',
         ]);
     }
 
@@ -145,6 +150,7 @@ class ItemMasterFormTest extends TestCase
             'foam_alt' => null,
             'scrim_code' => null,
             'id_setting' => null,
+            'tricot_label' => null,
         ]);
     }
 
@@ -171,6 +177,7 @@ class ItemMasterFormTest extends TestCase
                 'foam' => null,
                 'ft' => null,
                 'backing' => null,
+                'tricot_label' => null,
                 'wip_code' => null,
                 'foam_code' => null,
                 'foam_alt' => null,

@@ -11,16 +11,17 @@ use App\Models\SchProdHeader;
 use App\Services\SchJoinWipStockAvailabilityService;
 use App\Services\SchJoinWipSyncService;
 use App\Services\SchProdDisplayService;
+use App\Services\SchProdPrintFormatter;
 use App\Services\SchProdHistoryService;
 use App\Services\SchProdRevisionHistoryService;
 use App\Services\SchProdScheduleService;
 use App\Services\JoinFabricUrgentScheduleService;
+use App\Services\ItemMasterColumnFilter;
 use App\Support\PdfReport;
 use App\Support\ScheduleQrCode;
 use App\Support\SchProdSliceType;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Maatwebsite\Excel\Facades\Excel;
 use Yajra\DataTables\Facades\DataTables;
 
 class SchProdController extends Controller
@@ -94,6 +95,93 @@ class SchProdController extends Controller
         return redirect()->route('sch-prod')->with('success', 'Schedule produksi '.$header->prod_id.' berhasil dibuat.');
     }
 
+    public function stockImpactPreview(
+        Request $request,
+        SchJoinWipStockAvailabilityService $availabilityService,
+    ) {
+        $validated = $request->validate([
+            'source_prod_id' => ['nullable', 'string', 'max:100'],
+            'schedule_date' => ['nullable', 'date'],
+            'shift' => ['nullable', 'string', 'max:100'],
+            'previous_rows' => ['required', 'array'],
+            'previous_rows.*.key' => ['required', 'string', 'max:100', 'distinct'],
+            'previous_rows.*.product_uid' => ['nullable', 'uuid'],
+            'previous_rows.*.production_type' => ['required', 'in:regular,trial'],
+            'previous_rows.*.wip_code' => ['nullable', 'string', 'max:255'],
+            'previous_rows.*.meter' => ['nullable', 'numeric', 'min:0'],
+            'rows' => ['required', 'array'],
+            'rows.*.key' => ['required', 'string', 'max:100', 'distinct'],
+            'rows.*.product_uid' => ['nullable', 'uuid'],
+            'rows.*.production_type' => ['required', 'in:regular,trial'],
+            'rows.*.wip_code' => ['nullable', 'string', 'max:255'],
+            'rows.*.meter' => ['nullable', 'numeric', 'min:0'],
+        ]);
+        if (collect($validated['previous_rows'])->pluck('key')->all() === collect($validated['rows'])->pluck('key')->all()) {
+            return response()->json(['impacts' => []]);
+        }
+
+        if (filled($validated['source_prod_id'] ?? null)
+            && $request->user()
+            && ! $request->user()->can('sch-prod.edit')) {
+            abort(403);
+        }
+
+        $sourceHeader = filled($validated['source_prod_id'] ?? null)
+            ? $this->scheduleListHeadersQuery(false)->where('prod_id', $validated['source_prod_id'])->firstOrFail()
+            : null;
+        $scheduleDate = $sourceHeader?->schedule_date->toDateString() ?? ($validated['schedule_date'] ?? null);
+        $shift = $sourceHeader?->shift ?? ($validated['shift'] ?? null);
+        if (! $scheduleDate || ! $shift) {
+            return response()->json(['impacts' => []]);
+        }
+
+        $otherRows = $sourceHeader
+            ? SchJoinWip::query()
+                ->whereIn('sch_prod_id', $this->latestProductionRowsQuery()
+                    ->where('sch_prods.schprod_id', '!=', $sourceHeader->prod_id)
+                    ->select('sch_prods.id'))
+                ->get()
+            : SchJoinWip::query()
+                ->whereIn('sch_prod_id', $this->latestProductionRowsQuery()
+                    ->whereNotIn('sch_prods.schprod_id', SchProdHeader::query()
+                        ->whereDate('schedule_date', $scheduleDate)
+                        ->where('shift', $shift)
+                        ->select('prod_id'))
+                    ->select('sch_prods.id'))
+                ->get();
+        $before = $this->makeStockPreviewRows($validated['previous_rows'], $scheduleDate, $shift, 'before');
+        $after = $this->makeStockPreviewRows($validated['rows'], $scheduleDate, $shift, 'after');
+        $beforeRows = $otherRows->map(fn (SchJoinWip $row): SchJoinWip => clone $row)->concat($before['rows']);
+        $afterRows = $otherRows->map(fn (SchJoinWip $row): SchJoinWip => clone $row)->concat($after['rows']);
+        $beforeIndicators = $availabilityService->calculate($beforeRows);
+        $afterIndicators = $availabilityService->calculate($afterRows);
+        $impacts = [];
+
+        $beforeItems = collect($validated['previous_rows'])->keyBy('key');
+        $afterItems = collect($validated['rows'])->keyBy('key');
+        foreach ($afterItems as $key => $item) {
+            $beforeRowId = $before['ids'][$key] ?? null;
+            $afterRowId = $after['ids'][$key] ?? null;
+            $beforeIndicator = $beforeRowId === null ? null : ($beforeIndicators[$beforeRowId] ?? null);
+            $afterIndicator = $afterRowId === null ? null : ($afterIndicators[$afterRowId] ?? null);
+            if (! isset($beforeItems[$key]) || ! $beforeIndicator || ! $afterIndicator
+                || $beforeIndicator['state'] === $afterIndicator['state']
+                    && $beforeIndicator['balance'] === $afterIndicator['balance']) {
+                continue;
+            }
+
+            $impacts[] = [
+                'row' => $beforeItems->keys()->search($key) + 1,
+                'new_row' => $afterItems->keys()->search($key) + 1,
+                'wip_code' => $item['wip_code'] ?: '-',
+                'before' => $this->stockBalanceLabel($beforeIndicator),
+                'after' => $this->stockBalanceLabel($afterIndicator),
+            ];
+        }
+
+        return response()->json(['impacts' => $impacts]);
+    }
+
     public function edit(
         Request $request,
         SchJoinWipSyncService $joinWipSync,
@@ -113,8 +201,14 @@ class SchProdController extends Controller
             $history = $historyService->summary($item);
             $urgentSlice = $rows->flatMap(fn (SchProd $product): \Illuminate\Support\Collection => $product->slices)
                 ->first(fn ($slice): bool => $slice->slice_type === SchProdSliceType::URGENT);
+            $preparationTotal = $rows->sum('preparation_menit');
+            $processTotal = $item->duration_minutes !== null
+                ? max(0, $item->duration_minutes - $preparationTotal)
+                : $rows->flatMap(fn (SchProd $product): \Illuminate\Support\Collection => $product->segments)
+                    ->sum('process_minutes');
 
             return [
+            'production_type' => $item->production_type ?: 'regular',
             'id_barang' => $item->id_barang,
             'start_time' => $item->start_time ? substr((string) $item->start_time, 0, 5) : '',
             'finish_time' => $item->finish_time ? substr((string) $item->finish_time, 0, 5) : '',
@@ -134,7 +228,8 @@ class SchProdController extends Controller
             'scrim_code' => $item->scrim_code,
             'qty_roll' => $item->qty_roll,
             'speed' => $item->speed,
-            'preparation_menit' => $rows->sum('preparation_menit'),
+            'preparation_menit' => $preparationTotal,
+            'process_minutes' => $processTotal,
             'preparation_segments' => $rows
                 ->flatMap(fn (SchProd $product): \Illuminate\Support\Collection => $product->segments)
                 ->sortBy('seq')
@@ -143,6 +238,7 @@ class SchProdController extends Controller
                 ->all(),
             'meter' => $rows->sum('meter'),
             'roll' => $rows->sum('roll'),
+            'duration_minutes' => $item->duration_minutes,
             'total_meter' => $rows->sum('meter'),
             'total_roll' => $rows->sum('roll'),
             'product_group' => (string) $item->getKey(),
@@ -286,7 +382,7 @@ class SchProdController extends Controller
             ->with('success', 'Schedule '.$prodId.' dan seluruh revisinya berhasil dihapus permanen.');
     }
 
-    public function itemMasterList()
+    public function itemMasterList(Request $request, ItemMasterColumnFilter $columnFilter)
     {
         $query = ItemMaster::query()->select([
             'id_barang',
@@ -297,6 +393,12 @@ class SchProdController extends Controller
             'color',
             'wip_code',
         ]);
+        $validated = $request->validate([
+            'filters' => ['sometimes', 'array'],
+            'filters.*' => ['array', 'max:500'],
+            'filters.*.*' => ['string', 'max:255'],
+        ]);
+        $columnFilter->applyFilters($query, $validated['filters'] ?? []);
 
         return DataTables::eloquent($query)
             ->orderColumn('id_barang', function ($query, string $order): void {
@@ -305,6 +407,26 @@ class SchProdController extends Controller
                     ->orderBy('id_barang', $direction);
             })
             ->toJson();
+    }
+
+    public function itemMasterFilterOptions(Request $request, ItemMasterColumnFilter $columnFilter)
+    {
+        $validated = $request->validate([
+            'column' => ['required', 'string', \Illuminate\Validation\Rule::in(ItemMasterColumnFilter::FILTERABLE_COLUMNS)],
+            'filters' => ['sometimes', 'array'],
+            'filters.*' => ['array', 'max:500'],
+            'filters.*.*' => ['string', 'max:255'],
+            'option_search' => ['nullable', 'string', 'max:255'],
+            'global_search' => ['nullable', 'string', 'max:255'],
+        ]);
+        $query = ItemMaster::query();
+        $columnFilter->applyFilters($query, $validated['filters'] ?? [], $validated['column']);
+        $columnFilter->applyGlobalSearch($query, $validated['global_search'] ?? '');
+
+        return response()->json([
+            'column' => $validated['column'],
+            ...$columnFilter->options($query, $validated['column'], $validated['option_search'] ?? ''),
+        ]);
     }
 
     public function itemMaster(string $idBarang)
@@ -341,14 +463,15 @@ class SchProdController extends Controller
                 ->orderBy('no_urut')])
             ->get();
         app(SchProdDisplayService::class)->prepare($headers);
+        $schedules = app(SchProdPrintFormatter::class)->prepare($headers);
         $stockRows = SchJoinWip::query()
             ->whereIn('sch_prod_id', $this->latestProductionRowsQuery()->select('sch_prods.id'))
             ->get();
         $stockIndicators = app(SchJoinWipStockAvailabilityService::class)->calculate($stockRows);
+        $firstSchedule = $schedules->first();
 
-        return Excel::download(
-            new SchProdExport($headers, $stockIndicators),
-            'schedule-produksi.xlsx',
+        return (new SchProdExport($schedules, $stockIndicators))->download(
+            $this->scheduleExportFilename($firstSchedule),
         );
     }
 
@@ -359,13 +482,13 @@ class SchProdController extends Controller
             ->where('prod_id', $prodId)
             ->firstOrFail();
         app(SchProdDisplayService::class)->prepare(collect([$header]));
+        $schedules = app(SchProdPrintFormatter::class)->prepare(collect([$header]));
         $stockIndicators = app(SchJoinWipStockAvailabilityService::class)->calculate(
             $this->currentScheduleJoinWips(),
         );
 
-        return Excel::download(
-            new SchProdExport(collect([$header]), $stockIndicators),
-            'schedule-produksi-'.$header->prod_id.'.xlsx',
+        return (new SchProdExport($schedules, $stockIndicators))->download(
+            $this->scheduleExportFilename($schedules->first()),
         );
     }
 
@@ -381,25 +504,31 @@ class SchProdController extends Controller
         app(SchProdDisplayService::class)->prepare($headers);
         $items = $headers->flatMap(fn (SchProdHeader $header) => $header->displayRows);
         $pdf->assertRowCount($items->count());
-        $stockRows = SchJoinWip::query()
-            ->whereIn('sch_prod_id', $this->latestProductionRowsQuery()->select('sch_prods.id'))
-            ->get();
-        $stockIndicators = app(SchJoinWipStockAvailabilityService::class)->calculate($stockRows);
+        $schedules = app(SchProdPrintFormatter::class)->prepare($headers);
+        $schedule = $schedules->first();
+        if ($schedule !== null) {
+            $schedule['rows'] = $schedules->flatMap(fn (array $entry) => $entry['rows'])->values();
+            if ($schedules->count() > 1) {
+                $schedule['date_label'] = 'HARI / TANGGAL : BEBERAPA JADWAL';
+                $schedule['shift'] = 'SHIFT MULTI';
+                $schedule['multi'] = true;
+                $schedule['regular_meter'] = (float) $schedules->sum('regular_meter');
+                $schedule['regular_roll'] = (int) $schedules->sum('regular_roll');
+                $schedule['trial_meter'] = (float) $schedules->sum('trial_meter');
+                $schedule['trial_roll'] = (int) $schedules->sum('trial_roll');
+                $schedule['total_meter'] = (float) $schedules->sum('total_meter');
+                $schedule['total_roll'] = (int) $schedules->sum('total_roll');
+            }
+        }
 
         return $pdf->stream('pdf.reports.sch-prod', [
-            'headers' => $headers,
-            'items' => $items,
-            'qrCodes' => $headers->mapWithKeys(fn (SchProdHeader $header) => [
-                $header->prod_id => ScheduleQrCode::dataUri((string) $header->prod_id),
-            ])->all(),
-            'stockIndicators' => $stockIndicators,
+            'schedule' => $schedule,
+            'qrCode' => $headers->first()
+                ? ScheduleQrCode::dataUri((string) $headers->first()->prod_id)
+                : null,
+            'schedulePrint' => true,
             'filters' => $request->only(['start_date', 'end_date', 'search']),
-            'summary' => [
-                'Jumlah baris' => $items->where('row_type', 'product')->count(),
-                'Total roll' => (int) $items->where('row_type', 'product')->sum('roll'),
-                'Total meter' => (float) $items->where('row_type', 'product')->sum('meter'),
-            ],
-        ], 'Schedule Produksi');
+        ], 'Schedule Produksi', 'landscape', null, true);
     }
 
     public function exportSchedulePdf(string $prodId, PdfReport $pdf)
@@ -409,24 +538,24 @@ class SchProdController extends Controller
             ->where('prod_id', $prodId)
             ->firstOrFail();
         app(SchProdDisplayService::class)->prepare(collect([$header]));
-        $products = $header->displayRows->where('row_type', 'product');
+        $schedule = app(SchProdPrintFormatter::class)->prepare(collect([$header]))->first();
         $pdf->assertRowCount($header->displayRows->count());
-        $stockIndicators = app(SchJoinWipStockAvailabilityService::class)->calculate(
-            $this->currentScheduleJoinWips(),
-        );
 
         return $pdf->stream('pdf.reports.sch-prod', [
-            'headers' => collect([$header]),
-            'items' => $header->displayRows,
-            'qrCodes' => [$header->prod_id => ScheduleQrCode::dataUri((string) $header->prod_id)],
-            'stockIndicators' => $stockIndicators,
-            'filters' => ['date' => $header->schedule_date->toDateString()],
-            'summary' => [
-                'Jumlah baris' => $products->count(),
-                'Total roll' => (int) $products->sum('roll'),
-                'Total meter' => (float) $products->sum('meter'),
-            ],
-        ], 'Schedule Produksi '.$header->prod_id);
+            'schedule' => $schedule,
+            'qrCode' => ScheduleQrCode::dataUri((string) $header->prod_id),
+            'schedulePrint' => true,
+        ], 'Schedule Produksi '.$header->prod_id, 'landscape', null, true);
+    }
+
+    private function scheduleExportFilename(?array $schedule): string
+    {
+        $header = $schedule['header'] ?? null;
+        $date = $header?->schedule_date?->format('Ymd') ?? now()->format('Ymd');
+        $shift = preg_replace('/[^A-Za-z0-9]/', '', preg_replace('/^\s*shift\s*/i', '', (string) ($header?->shift ?? '0'))) ?: '0';
+        $revision = (int) ($header?->revisi ?? 0);
+
+        return "SCHEDULE_PRODUCTION_{$date}_SHIFT{$shift}_REV{$revision}.xlsx";
     }
 
     private function filteredHeadersQuery(Request $request)
@@ -477,7 +606,8 @@ class SchProdController extends Controller
 
     private function latestProductionRowsQuery()
     {
-        return SchProd::query()->products()->whereIn('schprod_id', $this->latestHeadersQuery()->select('prod_id'));
+        return SchProd::query()->products()->where('production_type', 'regular')
+            ->whereIn('schprod_id', $this->latestHeadersQuery()->select('prod_id'));
     }
 
     private function currentScheduleJoinWips()
@@ -485,5 +615,50 @@ class SchProdController extends Controller
         return SchJoinWip::query()
             ->whereIn('sch_prod_id', $this->latestProductionRowsQuery()->select('sch_prods.id'))
             ->get();
+    }
+
+    private function stockBalanceLabel(array $indicator): string
+    {
+        if ($indicator['state'] === 'complete') {
+            return 'Selesai';
+        }
+
+        $balance = $indicator['balance'];
+        if ($balance === null) {
+            return '—';
+        }
+
+        return $balance < 0
+            ? 'Kurang '.\App\Support\ScheduleNumberFormatter::format(abs($balance)).' m'
+            : 'Cukup '.\App\Support\ScheduleNumberFormatter::format($balance).' m';
+    }
+
+    private function makeStockPreviewRows(array $items, string $scheduleDate, string $shift, string $idPrefix): array
+    {
+        $rows = collect();
+        $ids = [];
+
+        foreach ($items as $index => $item) {
+            $wipCode = trim((string) ($item['wip_code'] ?? ''));
+            $meter = (float) ($item['meter'] ?? 0);
+            if ($item['production_type'] !== 'regular' || $wipCode === '' || $meter <= 0) {
+                continue;
+            }
+
+            $id = -((($idPrefix === 'before' ? 1 : 2) * 1000000) + $index + 1);
+            $row = new SchJoinWip;
+            $row->setAttribute('id', $id);
+            $row->setAttribute('product_uid', $item['product_uid'] ?? null);
+            $row->setAttribute('tanggal', $scheduleDate);
+            $row->setAttribute('shift', $shift);
+            $row->setAttribute('no_urut', $index + 1);
+            $row->setAttribute('wip_code', $wipCode);
+            $row->setAttribute('meter', $meter);
+            $row->setAttribute('actual_meter', 0);
+            $rows->push($row);
+            $ids[$item['key']] = $id;
+        }
+
+        return ['rows' => $rows, 'ids' => $ids];
     }
 }

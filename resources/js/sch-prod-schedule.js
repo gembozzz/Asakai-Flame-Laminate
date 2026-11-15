@@ -1,3 +1,21 @@
+export function requiresManualSchProdProcess(item) {
+    const hasPositiveValue = (value) => value !== ''
+        && value !== null
+        && value !== undefined
+        && Number.isFinite(Number(value))
+        && Number(value) > 0;
+    const hasNoSetting = Object.prototype.hasOwnProperty.call(item, 'no_setting')
+        && !String(item.no_setting ?? '').trim();
+    const missingQuantity = Object.prototype.hasOwnProperty.call(item, 'qty_roll')
+        && !hasPositiveValue(item.qty_roll);
+
+    return item.production_type === 'trial'
+        || hasNoSetting
+        || missingQuantity
+        || !hasPositiveValue(item.meter)
+        || !hasPositiveValue(item.speed);
+}
+
 export function calculateSchProdSchedule(items, configuration) {
     const toMinute = (time) => {
         const [hour, minute] = time.split(':').map(Number);
@@ -33,10 +51,10 @@ export function calculateSchProdSchedule(items, configuration) {
             }
         });
     };
-    const skipShortIntervalBeforePause = (nextPause) => {
+    const skipShortIntervalBeforePause = (nextPause, remainingWork) => {
         if (!nextPause) return false;
         const minutesUntilPause = nextPause.startMinute - cursor;
-        if (minutesUntilPause < 1 || minutesUntilPause > 3) return false;
+        if (minutesUntilPause < 1 || minutesUntilPause > 3 || remainingWork <= minutesUntilPause) return false;
 
         pauseRows.push({
             start_time: nextPause.start,
@@ -62,11 +80,65 @@ export function calculateSchProdSchedule(items, configuration) {
 
     const safeCeil = (value) => Math.ceil(Math.max(1, value - 1e-9));
     const products = items.map((item) => {
+        if (item.production_type === 'trial') {
+            const previousFinish = cursor;
+            const startMinute = item.start_time ? toMinute(item.start_time) : cursor;
+            const preparation = Math.max(0, Math.trunc(Number(item.preparation_menit) || 0));
+            const process = Number(item.process_minutes);
+            if (!Number.isFinite(process) || process <= 0) {
+                return emptyResult('incomplete');
+            }
+
+            const duration = preparation + Math.trunc(process);
+            const finishMinute = startMinute + duration;
+            const start = formatTime(startMinute);
+            const finish = formatTime(finishMinute);
+            pauses.forEach((pause) => {
+                if (startMinute < pause.endMinute && finishMinute > pause.startMinute) {
+                    pauseRows.push({
+                        start_time: pause.start,
+                        finish_time: pause.end,
+                        label: pause.label,
+                        class: pause.class,
+                    });
+                }
+            });
+            cursor = Math.max(previousFinish, finishMinute);
+            blockedStatus = '';
+            overtime = overtime || finishMinute > overtimeEnd;
+
+            return {
+                start_time: start,
+                finish_time: finish,
+                time_status: startMinute < previousFinish ? 'overlap' : 'scheduled',
+                process_minutes: Math.trunc(process),
+                preparation_minutes: preparation,
+                duration_minutes: duration,
+                segments: [{
+                    seq: 1,
+                    segment_type: 'process',
+                    start_time: start,
+                    finish_time: finish,
+                    meter: item.meter === '' ? null : Number(item.meter),
+                    roll: item.roll === '' ? null : Number(item.roll),
+                    preparation_minutes: preparation,
+                    process_minutes: Math.trunc(process),
+                    duration_minutes: duration,
+                }],
+            };
+        }
+
         if (blockedStatus) return emptyResult(blockedStatus);
 
-        const meter = Math.round(Number(item.meter));
+        const manualProcess = requiresManualSchProdProcess(item);
+        const meter = item.meter === '' || item.meter === null || item.meter === undefined
+            ? null
+            : Math.round(Number(item.meter));
         const speed = Number(item.speed);
-        if (item.meter === '' || !Number.isFinite(meter) || meter <= 0 || !Number.isFinite(speed) || speed <= 0) {
+        const manualProcessDuration = manualProcess ? Number(item.process_minutes) : null;
+        if (manualProcess
+            ? !Number.isFinite(manualProcessDuration) || manualProcessDuration <= 0
+            : meter === null || !Number.isFinite(meter) || meter <= 0 || !Number.isFinite(speed) || speed <= 0) {
             blockedStatus = 'blocked';
             return emptyResult('incomplete');
         }
@@ -78,7 +150,9 @@ export function calculateSchProdSchedule(items, configuration) {
             return emptyResult(blockedStatus);
         }
 
-        const processDuration = safeCeil(meter / speed);
+        const processDuration = manualProcess
+            ? Math.trunc(manualProcessDuration)
+            : safeCeil(meter / speed);
         const preparationDuration = Number.isFinite(Number(item.preparation_menit))
             ? Math.max(0, Math.trunc(Number(item.preparation_menit)))
             : 0;
@@ -103,7 +177,7 @@ export function calculateSchProdSchedule(items, configuration) {
             const nextPause = pauses.find((pause) => pause.startMinute > cursor);
             const plannedPreparation = preparationPlan[windowIndex] ?? 0;
             preparationPlan[windowIndex] = 0;
-            if (skipShortIntervalBeforePause(nextPause)) {
+            if (skipShortIntervalBeforePause(nextPause, remaining)) {
                 carriedPreparation += plannedPreparation;
                 windowIndex += 1;
                 continue;
@@ -207,18 +281,95 @@ export function calculateSchProdSchedule(items, configuration) {
     };
 }
 
+export function getSchProdConfigurationForDate(configuration, scheduleDate) {
+    const isFriday = scheduleDate
+        && new Date(`${scheduleDate}T00:00:00`).getDay() === 5;
+
+    return {
+        ...configuration,
+        pauses: configuration.pauses.map((pause) => {
+            const { friday, ...standardPause } = pause;
+            return isFriday ? { ...standardPause, ...friday } : standardPause;
+        }),
+    };
+}
+
 export function getVisibleSchProdPauses(schedule, configuration) {
     const toMinute = (time) => {
         const [hour, minute] = time.split(':').map(Number);
         return hour * 60 + minute;
     };
+    const pauses = [...configuration.pauses].sort((left, right) => toMinute(left.start) - toMinute(right.start));
     const reachedMinutes = schedule.products.flatMap((product) => [
         product.finish_time,
         ...(product.segments ?? []).map((segment) => segment.finish_time),
     ]).filter(Boolean).map(toMinute);
     const latestReachedMinute = reachedMinutes.length ? Math.max(...reachedMinutes) : null;
 
-    return configuration.pauses.filter((pause) => (
-        pause.always || (latestReachedMinute !== null && latestReachedMinute >= toMinute(pause.start))
-    ));
+    return pauses.filter((pause, index) => {
+        if (pause.always || (latestReachedMinute !== null && latestReachedMinute >= toMinute(pause.start) - 1)) {
+            return true;
+        }
+
+        const previousPause = pauses[index - 1];
+        return pause.show_with_previous
+            && previousPause
+            && latestReachedMinute !== null
+            && latestReachedMinute >= toMinute(previousPause.start) - 1;
+    });
+}
+
+export function orderSchProdEvents(productEvents, pauseEvents) {
+    const orderedPauses = [...pauseEvents].sort((left, right) => left.start.localeCompare(right.start));
+    const events = [];
+    let pauseIndex = 0;
+
+    productEvents.forEach((event) => {
+        while (pauseIndex < orderedPauses.length && orderedPauses[pauseIndex].end <= event.start) {
+            events.push(orderedPauses[pauseIndex]);
+            pauseIndex += 1;
+        }
+        events.push(event);
+    });
+
+    events.push(...orderedPauses.slice(pauseIndex));
+
+    return events;
+}
+
+export function moveSchProdRow(productRows, row, direction) {
+    const index = productRows.indexOf(row);
+    const siblingIndex = direction === 'up' ? index - 1 : index + 1;
+    const sibling = productRows[siblingIndex];
+    const parent = row?.parentNode;
+
+    if (!parent || !sibling || sibling.parentNode !== parent) {
+        return false;
+    }
+
+    if (direction === 'up') {
+        parent.insertBefore(row, sibling);
+    } else {
+        parent.insertBefore(sibling, row);
+    }
+
+    return true;
+}
+
+export function reanchorSchProdTrial(row) {
+    if (row?.dataset?.productionType !== 'trial') {
+        return false;
+    }
+
+    const startInput = row.querySelector('[data-field="start_time"]');
+    const finishInput = row.querySelector('[data-field="finish_time"]');
+    if (!startInput.value) {
+        return false;
+    }
+
+    startInput.value = '';
+    finishInput.value = '';
+    row.dataset.trialStartManual = 'false';
+
+    return true;
 }

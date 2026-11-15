@@ -18,6 +18,7 @@ class SchProdScheduleService
     private readonly SchProdHistoryService $historyService;
 
     private const SNAPSHOT_FIELDS = [
+        'production_type',
         'id_barang',
         'no_setting',
         'customer',
@@ -40,6 +41,7 @@ class SchProdScheduleService
     private const AUDIT_FIELDS = [
         ...self::SNAPSHOT_FIELDS,
         'preparation_menit',
+        'duration_minutes',
         'meter',
         'roll',
         'remark',
@@ -101,7 +103,8 @@ class SchProdScheduleService
                     'base_schedule_version' => 'Jadwal berubah saat form revisi dibuka. Muat ulang untuk melihat perubahan.',
                 ]);
             }
-            $sourceProducts = $lockedSource->products
+            $orderedSourceProducts = $lockedSource->products->sortBy('no_urut')->values();
+            $sourceProducts = $orderedSourceProducts
                 ->groupBy(fn (SchProd $product): string => (string) ($product->product_uid ?: 'row-'.$product->getKey()))
                 ->map(function (Collection $rows): SchProd {
                     $product = clone $rows->first();
@@ -110,9 +113,23 @@ class SchProdScheduleService
 
                     return $product;
                 });
-            $preserveRegularNumbers = $allowUrgent || $sourceProducts->contains(
+            $sourceOrder = $sourceProducts->keys()->values()->all();
+            $submittedOrder = collect($validated['items'])
+                ->map(fn (array $item): string => (string) ($item['product_uid'] ?? ''))
+                ->filter()
+                ->values()
+                ->all();
+            $submittedPositions = collect($validated['items'])
+                ->mapWithKeys(fn (array $item, int $index): array => filled($item['product_uid'] ?? null)
+                    ? [(string) $item['product_uid'] => $index]
+                    : []);
+            $orderChanged = $sourceOrder !== $submittedOrder
+                || collect($sourceOrder)->contains(
+                    fn (string $uid, int $index): bool => $submittedPositions->get($uid) !== $index,
+                );
+            $preserveRegularNumbers = ! $orderChanged && ($allowUrgent || $sourceProducts->contains(
                 fn (SchProd $product): bool => (bool) $product->is_urgent,
-            );
+            ));
             $this->assertRevisionChangesAllowed(
                 $sourceProducts,
                 $validated['items'],
@@ -347,6 +364,14 @@ class SchProdScheduleService
             $preserveRegularNumbers,
             $userId,
         ): array {
+            $item['production_type'] = ($item['production_type'] ?? 'regular') === 'trial'
+                ? 'trial'
+                : 'regular';
+            if ($item['production_type'] === 'trial') {
+                $item['id_barang'] = null;
+                $item['no_setting'] = $item['no_setting'] ?? 'TRIAL';
+                $item['is_urgent'] = false;
+            }
             $item['meter'] = $item['total_meter'] ?? $item['meter'] ?? null;
             $item['meter'] = is_numeric($item['meter']) ? (int) round((float) $item['meter']) : null;
             $item['roll'] = $item['total_roll'] ?? $item['roll'] ?? null;
@@ -387,7 +412,7 @@ class SchProdScheduleService
 
             return $item;
         }, array_values($validated['items']));
-        $schedule = $this->timeCalculator->calculate($items);
+        $schedule = $this->timeCalculator->calculate($items, $header->schedule_date->toDateString());
 
         foreach ($items as $index => $item) {
             $time = $schedule['products'][$index];
@@ -402,7 +427,8 @@ class SchProdScheduleService
                 'start_time' => $time['start_time'],
                 'finish_time' => $time['finish_time'],
                 'time_status' => $time['time_status'],
-                'id_barang' => $item['id_barang'],
+                'production_type' => $item['production_type'],
+                'id_barang' => $item['id_barang'] ?? null,
                 'no_setting' => $item['no_setting'] ?? null,
                 'customer' => $item['customer'] ?? null,
                 'model' => $item['model'] ?? null,
@@ -420,6 +446,9 @@ class SchProdScheduleService
                 'qty_roll' => $item['qty_roll'] ?? null,
                 'speed' => $item['speed'] ?? null,
                 'preparation_menit' => $item['preparation_menit'],
+                'duration_minutes' => $this->requiresManualProcess($item)
+                    ? $time['duration_minutes']
+                    : null,
                 'meter' => $item['meter'] ?? null,
                 'roll' => $item['roll'],
                 'remark' => $item['remark'] ?? null,
@@ -429,6 +458,16 @@ class SchProdScheduleService
                 'urgent_created_at' => $item['urgent_created_at'],
                 'created_by' => $userId,
             ]);
+            if ($item['production_type'] === 'trial') {
+                $this->joinWipSync->sync($row);
+                $source = $sourceProducts?->get($item['product_uid']);
+                if ($source && $this->historyService->summary($source)['has_history']) {
+                    $this->recordProductChanges($source, $item, $prodId, $userId);
+                }
+
+                continue;
+            }
+
             $slice = SchProdSlice::query()->create([
                 'sch_prod_header_id' => $header->getKey(),
                 'sch_prod_id' => $row->getKey(),
@@ -559,15 +598,21 @@ class SchProdScheduleService
                 continue;
             }
 
-            $roll = $this->plannedRoll($item);
-            if ($roll === null || $roll < $history['used_roll']) {
-                throw ValidationException::withMessages([
-                    "items.$index.total_roll" => "Roll tidak boleh di bawah {$history['used_roll']} yang sudah di-scan.",
-                ]);
+            $remainsTrial = $source->production_type === 'trial'
+                && ($item['production_type'] ?? 'regular') === 'trial';
+            if (! $remainsTrial) {
+                $roll = $this->plannedRoll($item);
+                if ($roll === null || $roll < $history['used_roll']) {
+                    throw ValidationException::withMessages([
+                        "items.$index.total_roll" => "Roll tidak boleh di bawah {$history['used_roll']} yang sudah di-scan.",
+                    ]);
+                }
             }
 
             $snapshotChanged = collect(self::SNAPSHOT_FIELDS)->contains(
-                fn (string $field): bool => $this->normalized($source->{$field}) !== $this->normalized($item[$field] ?? null),
+                fn (string $field): bool => $this->normalized($source->{$field}) !== $this->normalized(
+                    $field === 'production_type' ? ($item[$field] ?? 'regular') : ($item[$field] ?? null),
+                ),
             );
             if ($snapshotChanged && ! filter_var($item['confirm_history_change'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
                 throw ValidationException::withMessages([
@@ -626,6 +671,17 @@ class SchProdScheduleService
         }
 
         return trim((string) $value);
+    }
+
+    private function requiresManualProcess(array $item): bool
+    {
+        $hasPositiveValue = static fn ($value): bool => is_numeric($value) && (float) $value > 0;
+
+        return ($item['production_type'] ?? 'regular') === 'trial'
+            || (array_key_exists('no_setting', $item) && blank($item['no_setting']))
+            || (array_key_exists('qty_roll', $item) && ! $hasPositiveValue($item['qty_roll']))
+            || ! $hasPositiveValue($item['meter'] ?? null)
+            || ! $hasPositiveValue($item['speed'] ?? null);
     }
 
     private function plannedRoll(array $item): ?int

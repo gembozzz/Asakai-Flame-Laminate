@@ -57,6 +57,8 @@ class JoinFabricMigrationTest extends TestCase
         $auditMigration->up();
         $repairMigration = require database_path('migrations/2026_10_28_000000_add_repair_scans_to_join_fabric.php');
         $repairMigration->up();
+        $manualUsageMigration = require database_path('migrations/2026_11_14_000001_add_manual_usage_notes_to_join_fabric_scans.php');
+        $manualUsageMigration->up();
         $headerId = \Illuminate\Support\Facades\DB::table('sch_prod_headers')->insertGetId([
             'prod_id' => 'prod-migration-r0',
             'schedule_date' => '2026-10-28',
@@ -111,6 +113,7 @@ class JoinFabricMigrationTest extends TestCase
             'scan_type',
             'repair_of_scan_id',
             'repair_header_id',
+            'notes',
         ]));
         $this->assertContains(Schema::getColumnType('join_fabric_scans', 'qty_fabric'), ['decimal', 'numeric']);
         $slice = \Illuminate\Support\Facades\DB::table('sch_prod_slices')->first();
@@ -124,6 +127,8 @@ class JoinFabricMigrationTest extends TestCase
         $versionMigration->down();
         $sliceMigration->down();
         $this->assertFalse(Schema::hasTable('sch_prod_slices'));
+        $manualUsageMigration->down();
+        $this->assertFalse(Schema::hasColumn('join_fabric_scans', 'notes'));
         $repairMigration->down();
         $this->assertFalse(Schema::hasColumn('join_fabric_scans', 'repair_header_id'));
     }

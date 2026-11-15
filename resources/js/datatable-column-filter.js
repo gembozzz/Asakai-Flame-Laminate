@@ -20,7 +20,19 @@ const makeButton = (text, className) => {
     return button;
 };
 
-const columnTitle = (header) => header.querySelector('p')?.textContent.trim() || 'kolom';
+const columnTitle = (header) => {
+    const title = header.querySelector('p')?.textContent.trim();
+    if (title) {
+        return title;
+    }
+
+    const clone = header.cloneNode(true);
+    clone.querySelectorAll('.datatable-column-filter-button, .dt-column-order').forEach((element) => {
+        element.remove();
+    });
+
+    return normalizeText(clone.textContent) || 'kolom';
+};
 
 const updateFilterButton = (button, title, selectedCount) => {
     button.setAttribute('aria-label', `Filter kolom ${title}`);
@@ -279,21 +291,21 @@ const renderOptions = (state) => {
     state.visibleOptions.forEach(({ value, label }) => {
         const option = document.createElement('label');
         option.className = 'datatable-filter-option';
-        const checkbox = document.createElement('input');
-        checkbox.type = 'checkbox';
-        checkbox.value = escapeText(value);
-        checkbox.checked = state.draftValues.includes(checkbox.value);
-        checkbox.addEventListener('change', () => {
-            if (checkbox.checked && !state.draftValues.includes(checkbox.value)) {
-                state.draftValues.push(checkbox.value);
-            } else if (!checkbox.checked) {
-                state.draftValues = state.draftValues.filter((item) => item !== checkbox.value);
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.value = escapeText(value);
+        input.checked = state.draftValues.includes(input.value);
+        input.addEventListener('change', () => {
+            if (input.checked && !state.draftValues.includes(input.value)) {
+                state.draftValues.push(input.value);
+            } else if (!input.checked) {
+                state.draftValues = state.draftValues.filter((item) => item !== input.value);
             }
             updateSelectAllButton(state);
         });
         const text = document.createElement('span');
         text.textContent = escapeText(label);
-        option.append(checkbox, text);
+        option.append(input, text);
         fragment.append(option);
     });
     state.valuesContainer.replaceChildren(fragment);
@@ -309,7 +321,8 @@ const updateSelectAllButton = (state) => {
 };
 
 const createPanel = (state, column, button) => {
-    const title = columnTitle(button.closest('th'));
+    const title = state.headers.find((header) => header.column === column)?.title
+        || columnTitle(button.closest('th'));
     state.activeColumn = column;
     state.activeButton = button;
     state.draftValues = [...(state.filters.get(column) || [])];
@@ -327,7 +340,6 @@ const createPanel = (state, column, button) => {
     searchInput.className = 'datatable-filter-search';
     searchInput.placeholder = `Cari ${title.toLowerCase()}...`;
     searchInput.setAttribute('aria-label', `Cari nilai ${title}`);
-
     const selectAllButton = makeButton('Pilih semua', 'datatable-filter-select-all');
     selectAllButton.addEventListener('click', () => {
         const currentValues = state.visibleOptions.map(({ value }) => String(value));
@@ -369,7 +381,8 @@ const createPanel = (state, column, button) => {
     });
     footer.append(resetButton, cancelButton, applyButton);
     panel.append(heading, searchInput, selectAllButton, message, valuesContainer, footer);
-    document.body.append(panel);
+    const panelHost = state.table.closest('[role="dialog"]') || document.body;
+    panelHost.append(panel);
 
     state.panel = panel;
     state.searchInput = searchInput;
@@ -591,9 +604,17 @@ export const configureColumnFilters = (table, options) => {
     tableStates.set(table, state);
     options.ordering = false;
     if (state.serverSide) {
+        const ajaxOptions = typeof options.ajax === 'object' ? options.ajax : {};
+        const existingData = ajaxOptions.data;
         options.ajax = {
+            ...ajaxOptions,
             url: table.dataset.datatableAjax,
             data(request) {
+                if (typeof existingData === 'function') {
+                    existingData(request);
+                } else if (existingData && typeof existingData === 'object') {
+                    Object.assign(request, existingData);
+                }
                 request.filters = Object.fromEntries(state.filters);
             },
         };

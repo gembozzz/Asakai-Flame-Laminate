@@ -55,6 +55,32 @@ function renderRevisions(revisions) {
     `;
 }
 
+function renderManualHistory(entries) {
+    if (!Array.isArray(entries) || entries.length === 0) {
+        return '';
+    }
+
+    return `
+        <section class="mt-5 border-t border-gray-200 pt-4 text-left dark:border-gray-800">
+            <h3 class="mb-3 text-sm font-semibold text-gray-800 dark:text-white/90">Riwayat pemakaian kain Trial</h3>
+            <ol class="grid max-h-[50dvh] list-none gap-2 overflow-y-auto p-0 pr-2">
+                ${entries.map((entry) => `
+                    <li class="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-white/[0.03]">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-semibold text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">Manual</span>
+                            <span class="text-sm font-semibold text-gray-800 dark:text-white/90">${escapeHtml(entry.lot_fabric || '-')} · ${escapeHtml(entry.qty_fabric ?? 0)} m</span>
+                            <span class="rounded-full ${entry.status === 'Dibatalkan' ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' : 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-300'} px-2 py-0.5 text-[10px] font-semibold">${escapeHtml(entry.status || 'Aktif')}</span>
+                        </div>
+                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">${escapeHtml(entry.id_barang || '-')} · ${escapeHtml(entry.customer || '-')} · ${escapeHtml(entry.fabric || '-')} · ${escapeHtml(entry.color || '-')}</p>
+                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">${escapeHtml(entry.user || 'pengguna tidak diketahui')} · ${escapeHtml(entry.scanned_at || 'waktu tidak diketahui')}${entry.canceled_at ? ` · Dibatalkan ${escapeHtml(entry.canceled_at)} oleh ${escapeHtml(entry.canceled_by || 'pengguna tidak diketahui')}` : ''}</p>
+                        ${entry.notes ? `<p class="mt-2 break-words border-t border-gray-100 pt-2 text-xs text-gray-600 dark:border-gray-800 dark:text-gray-300">${escapeHtml(entry.notes)}</p>` : ''}
+                    </li>
+                `).join('')}
+            </ol>
+        </section>
+    `;
+}
+
 document.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) {
         return;
@@ -71,8 +97,10 @@ document.addEventListener('click', (event) => {
     }
 
     let revisions;
+    let manualHistory;
     try {
         revisions = JSON.parse(button.dataset.revisionHistory || '[]');
+        manualHistory = JSON.parse(button.dataset.manualHistory || '[]');
     } catch (error) {
         console.error('Data riwayat revisi tidak valid.', error);
         window.Swal.fire({
@@ -85,7 +113,7 @@ document.addEventListener('click', (event) => {
 
     window.Swal.fire({
         title: button.dataset.revisionTitle || 'Riwayat revisi',
-        html: renderRevisions(revisions),
+        html: `${renderRevisions(revisions)}${renderManualHistory(manualHistory)}`,
         width: 'min(48rem, calc(100vw - 2rem))',
         padding: 0,
         showCloseButton: true,

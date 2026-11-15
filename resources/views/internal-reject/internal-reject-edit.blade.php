@@ -334,14 +334,14 @@
         <div x-show="showUpdateInternalReject" x-transition.opacity
             class="fixed inset-0 z-[99999] flex items-start justify-center overflow-y-auto bg-gray-900/50 p-2 sm:p-4"
             style="display: none; z-index: 999999;" role="dialog" aria-modal="true"
-            aria-labelledby="update-internal-reject-title">
+            aria-labelledby="update-internal-reject-title"
+            @click.self="if (!$event.target.closest('.flatpickr-calendar')) closeUpdateInternalReject()">
 
             {{-- MODAL CONTAINER --}}
             <div x-show="showUpdateInternalReject" x-transition:enter="ease-out duration-200"
                 x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100"
                 x-transition:leave="ease-in duration-150" x-transition:leave-start="opacity-100 scale-100"
                 x-transition:leave-end="opacity-0 scale-95"
-                @click.outside="if (!$event.target.closest('.flatpickr-calendar')) closeUpdateInternalReject()"
                 class="quality-form-modal-panel relative flex max-h-[calc(100dvh-2rem)] w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl transition-all duration-300 dark:border-gray-800 dark:bg-gray-900"
                 :class="productionType === 'trial' ? 'max-w-5xl' : 'max-w-3xl'">
 
@@ -391,7 +391,8 @@
                                 <span class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                     Production Type
                                 </span>
-                                <div class="inline-flex rounded-lg bg-gray-100 p-1 dark:bg-gray-800">
+                                <div class="inline-flex rounded-lg bg-gray-100 p-1 dark:bg-gray-800"
+                                    @keydown.enter.prevent>
                                     <label class="cursor-pointer rounded-md px-4 py-2 text-sm font-medium transition"
                                         :class="productionType === 'regular' ? 'bg-white text-gray-800 shadow-theme-xs dark:bg-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400'">
                                         <input type="radio" name="production_type" value="regular"

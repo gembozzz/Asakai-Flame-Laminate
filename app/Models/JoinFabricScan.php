@@ -13,6 +13,8 @@ class JoinFabricScan extends Model
 
     public const TYPE_REPAIR = JoinFabricScanType::REPAIR;
 
+    public const TYPE_MANUAL = JoinFabricScanType::MANUAL;
+
     protected $fillable = [
         'sch_prod_id',
         'scan_type',
@@ -24,6 +26,7 @@ class JoinFabricScan extends Model
         'id_barang',
         'lot_fabric',
         'qty_fabric',
+        'notes',
         'scanned_at',
         'barcode',
         'warehouse_fabric_id',

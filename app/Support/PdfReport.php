@@ -18,6 +18,7 @@ class PdfReport
         string $title,
         string $orientation = 'landscape',
         ?string $filename = null,
+        bool $printPageNumberOnly = false,
     ): Response {
         if (! in_array($orientation, ['portrait', 'landscape'], true)) {
             throw new InvalidArgumentException('PDF orientation must be portrait or landscape.');
@@ -37,18 +38,31 @@ class PdfReport
         $canvas = $pdf->getDomPDF()->getCanvas();
         $font = $pdf->getDomPDF()->getFontMetrics()->getFont('DejaVu Sans', 'normal');
         $footerY = $canvas->get_height() - 24;
-        $pageText = 'Halaman {PAGE_NUM} dari {PAGE_COUNT}';
-        $pageTextWidth = $pdf->getDomPDF()->getFontMetrics()->getTextWidth($pageText, $font, 8);
 
-        $canvas->page_text(36, $footerY, config('app.name'), $font, 8, [0.35, 0.39, 0.45]);
-        $canvas->page_text(
-            $canvas->get_width() - 36 - $pageTextWidth,
-            $footerY,
-            $pageText,
-            $font,
-            8,
-            [0.35, 0.39, 0.45],
-        );
+        if ($printPageNumberOnly) {
+            $pageText = '{PAGE_NUM}';
+            $pageTextWidth = $pdf->getDomPDF()->getFontMetrics()->getTextWidth($pageText, $font, 7);
+            $canvas->page_text(
+                $canvas->get_width() - 12 - $pageTextWidth,
+                $canvas->get_height() - 10,
+                $pageText,
+                $font,
+                7,
+                [0.2, 0.2, 0.2],
+            );
+        } else {
+            $pageText = 'Halaman {PAGE_NUM} dari {PAGE_COUNT}';
+            $pageTextWidth = $pdf->getDomPDF()->getFontMetrics()->getTextWidth($pageText, $font, 8);
+            $canvas->page_text(36, $footerY, config('app.name'), $font, 8, [0.35, 0.39, 0.45]);
+            $canvas->page_text(
+                $canvas->get_width() - 36 - $pageTextWidth,
+                $footerY,
+                $pageText,
+                $font,
+                8,
+                [0.35, 0.39, 0.45],
+            );
+        }
 
         $filename ??= Str::slug($title).'-'.$printedAt->format('Ymd-His').'.pdf';
 

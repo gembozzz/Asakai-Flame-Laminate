@@ -60,6 +60,7 @@ class SchProdHistoryService
     public function snapshot(SchProd $product): array
     {
         return [
+            'production_type' => $product->production_type ?: 'regular',
             'id_barang' => $product->id_barang,
             'no_setting' => $product->no_setting,
             'customer' => $product->customer,

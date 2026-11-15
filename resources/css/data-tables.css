@@ -914,6 +914,252 @@
     line-height: 1.125rem;
 }
 
+.dt-container table.dataTable.sch-prod-list-table {
+    table-layout: auto;
+    width: 100% !important;
+}
+
+.dt-container table.dataTable.sch-prod-list-table > thead > tr > th,
+.dt-container table.dataTable.sch-prod-list-table > tbody > tr > td {
+    box-sizing: border-box;
+    padding: 3px 4px !important;
+    font-size: 0.625rem;
+    line-height: 0.8rem;
+    white-space: normal;
+    overflow-wrap: normal;
+    word-break: normal;
+}
+
+.dt-container table.dataTable.sch-prod-list-table > thead > tr > th {
+    white-space: nowrap;
+}
+
+.sch-prod-scroll-hint {
+    display: none;
+}
+
+.sch-prod-table-card .dt-container {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.sch-prod-table-card .dt-layout-row.dt-layout-table {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 767px) {
+    .sch-prod-header-info {
+        width: 100%;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .sch-prod-table-card,
+    .sch-prod-table-card .dt-container {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .sch-prod-native-scroll {
+        width: 100%;
+        max-width: 100%;
+    }
+
+    .sch-prod-scroll-hint {
+        display: block;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table {
+        min-width: 1200px;
+        width: 100% !important;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table > thead > tr > th,
+    .dt-container table.dataTable.sch-prod-list-table > tbody > tr > td {
+        white-space: nowrap;
+        overflow-wrap: normal;
+        word-break: normal;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table :is(th, td):nth-child(1) {
+        width: 52px !important;
+        min-width: 52px;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table :is(th, td):nth-child(2) {
+        width: 80px !important;
+        min-width: 80px;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table :is(th, td):nth-child(3) {
+        width: 80px !important;
+        min-width: 80px;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table :is(th, td):nth-child(5) {
+        min-width: 85px;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table :is(th, td):nth-child(6) {
+        min-width: 90px;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table :is(th, td):nth-child(7) {
+        min-width: 180px;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table :is(th, td):nth-child(9) {
+        min-width: 190px;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table :is(th, td):nth-child(10) {
+        min-width: 120px;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table :is(th, td):nth-child(11) {
+        min-width: 55px;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table :is(th, td):nth-child(12) {
+        min-width: 90px;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table :is(th, td):nth-child(15) {
+        min-width: 140px;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table :is(th, td):nth-child(16) {
+        display: table-cell;
+        min-width: 230px;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table :is(th, td):nth-child(17) {
+        min-width: 80px;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table :is(th, td):nth-child(18) {
+        min-width: 64px;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table :is(th, td):nth-child(21) {
+        min-width: 180px;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table > thead > tr > th:nth-child(-n + 3) {
+        position: sticky;
+        z-index: 12;
+        background-color: #fff;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table :is(thead th, tbody td):nth-child(1) {
+        position: sticky;
+        left: 0;
+        z-index: 5;
+        background-color: #fff;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table :is(thead th, tbody td):nth-child(2) {
+        position: sticky;
+        left: 52px;
+        z-index: 4;
+        background-color: #fff;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table :is(thead th, tbody td):nth-child(3) {
+        position: sticky;
+        left: 132px;
+        z-index: 3;
+        background-color: #fff;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table > tbody > tr:nth-child(odd) > td:nth-child(-n + 3) {
+        background-color: #fcfcfc;
+    }
+
+    .dt-container table.dataTable.sch-prod-list-table > tbody > tr[class~="bg-warning-50/70"] > td:nth-child(-n + 3) {
+        background-color: #fffcf3;
+    }
+
+    .dark .dt-container table.dataTable.sch-prod-list-table > thead > tr > th:nth-child(-n + 2),
+    .dark .dt-container table.dataTable.sch-prod-list-table > thead > tr > th:nth-child(3),
+    .dark .dt-container table.dataTable.sch-prod-list-table > tbody > tr > td:nth-child(-n + 3) {
+        background-color: #101828;
+    }
+
+    .dark .dt-container table.dataTable.sch-prod-list-table > tbody > tr:nth-child(odd) > td:nth-child(-n + 3) {
+        background-color: #151f2f;
+    }
+
+    .dark .dt-container table.dataTable.sch-prod-list-table > tbody > tr[class~="bg-warning-50/70"] > td:nth-child(-n + 3) {
+        background-color: #1a202b;
+    }
+}
+
+@media (max-width: 640px) {
+    .sch-prod-actions {
+        display: grid;
+        width: 100%;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+    }
+
+    .sch-prod-actions > a,
+    .sch-prod-actions > form {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .sch-prod-actions > a,
+    .sch-prod-actions > form > button {
+        min-height: 2.75rem;
+        justify-content: center;
+        padding-right: 0.5rem;
+        padding-left: 0.5rem;
+        text-align: center;
+    }
+
+    .sch-prod-table-card .dt-layout-row:not(.dt-layout-table) {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.75rem;
+    }
+
+    .sch-prod-table-card .dt-layout-cell {
+        width: 100%;
+    }
+
+    .sch-prod-table-card .dt-length,
+    .sch-prod-table-card .dt-length label {
+        width: 100%;
+    }
+
+    .sch-prod-table-card .dt-length label {
+        white-space: nowrap;
+    }
+
+    .sch-prod-table-card .dt-container .dt-search {
+        display: flex;
+        width: 100%;
+    }
+
+    .sch-prod-table-card .dt-container .dt-search label {
+        display: flex;
+        width: auto;
+        align-items: center;
+        gap: 0.5rem;
+        white-space: nowrap;
+    }
+
+    .sch-prod-table-card .dt-container .dt-search input {
+        width: 100%;
+        min-width: 0;
+        max-width: none;
+        flex: 1 1 0;
+    }
+}
+
 .dt-container table.dataTable > thead > tr > th,
 .dt-container table.dataTable > thead > tr > td {
     padding: 10px;
@@ -1188,5 +1434,245 @@
         min-width: 0;
         max-width: none;
         flex: 1;
+    }
+}
+
+.join-table-scroll {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+}
+
+.join-compact-table {
+    width: 100% !important;
+    min-width: 0;
+    table-layout: fixed;
+    border-spacing: 0;
+    font-size: 0.75rem;
+    line-height: 1.1;
+}
+
+.join-compact-table > thead > tr > th,
+.join-compact-table > tbody > tr:not([data-history-detail-row]) > td {
+    box-sizing: border-box;
+    min-width: 0;
+    overflow: hidden;
+    padding: 0.375rem 0.5rem !important;
+    font-size: 0.75rem !important;
+    line-height: 1.1 !important;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.join-compact-table > thead > tr > th {
+    padding: 0.5rem !important;
+    font-size: 0.6875rem !important;
+    font-weight: 600 !important;
+}
+
+.join-compact-table > thead > tr > th p {
+    margin: 0;
+    font-size: inherit !important;
+    line-height: inherit !important;
+}
+
+.join-compact-table > tbody > tr > td[colspan] {
+    overflow: visible;
+    white-space: normal;
+}
+
+.join-compact-table .join-cell-truncate {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.join-compact-table .join-table-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+.join-compact-table--wip > thead > tr > th:last-child,
+.join-compact-table--wip > tbody > tr:not([data-history-detail-row]) > td:last-child {
+    width: 112px !important;
+    min-width: 112px !important;
+    max-width: 112px !important;
+}
+
+.join-compact-table--wip .sticky.right-0 {
+    position: sticky !important;
+    right: 0;
+    z-index: 20 !important;
+}
+
+.join-compact-table--fabric > thead > tr > th:nth-child(1),
+.join-compact-table--fabric > tbody > tr > td:nth-child(1),
+.join-compact-table--fabric > thead > tr > th:nth-child(2),
+.join-compact-table--fabric > tbody > tr > td:nth-child(2),
+.join-compact-table--fabric > thead > tr > th:nth-child(3),
+.join-compact-table--fabric > tbody > tr > td:nth-child(3),
+.join-compact-table--fabric > thead > tr > th:nth-child(7),
+.join-compact-table--fabric > tbody > tr > td:nth-child(7),
+.join-compact-table--fabric > thead > tr > th:nth-child(9),
+.join-compact-table--fabric > tbody > tr > td:nth-child(9),
+.join-compact-table--fabric > thead > tr > th:nth-child(10),
+.join-compact-table--fabric > tbody > tr > td:nth-child(10),
+.join-compact-table--fabric > thead > tr > th:nth-child(13),
+.join-compact-table--fabric > tbody > tr > td:nth-child(13) {
+    text-align: center;
+}
+
+.join-compact-table--fabric > thead > tr > th:nth-child(12),
+.join-compact-table--fabric > tbody > tr > td:nth-child(12) {
+    text-align: right;
+}
+
+.join-compact-table--wip > thead > tr > th:nth-child(1),
+.join-compact-table--wip > tbody > tr > td:nth-child(1),
+.join-compact-table--wip > thead > tr > th:nth-child(5),
+.join-compact-table--wip > tbody > tr > td:nth-child(5),
+.join-compact-table--wip > thead > tr > th:nth-child(6),
+.join-compact-table--wip > tbody > tr > td:nth-child(6),
+.join-compact-table--wip > thead > tr > th:nth-child(10),
+.join-compact-table--wip > tbody > tr > td:nth-child(10),
+.join-compact-table--wip > thead > tr > th:nth-child(11),
+.join-compact-table--wip > tbody > tr > td:nth-child(11),
+.join-compact-table--wip > thead > tr > th:nth-child(n + 12),
+.join-compact-table--wip > tbody > tr > td:nth-child(n + 12) {
+    text-align: center;
+}
+
+.join-compact-table--foam > thead > tr > th:nth-child(1),
+.join-compact-table--foam > tbody > tr > td:nth-child(1),
+.join-compact-table--foam > thead > tr > th:nth-child(2),
+.join-compact-table--foam > tbody > tr > td:nth-child(2),
+.join-compact-table--foam > thead > tr > th:nth-child(n + 7),
+.join-compact-table--foam > tbody > tr > td:nth-child(n + 7) {
+    text-align: center;
+}
+
+.join-compact-table .join-icon-action-button {
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+}
+
+.join-compact-table .join-icon-action-button svg {
+    width: 16px;
+    height: 16px;
+}
+
+.join-compact-table .join-table-badge,
+.join-compact-table .rounded-full {
+    padding: 1px 5px !important;
+    font-size: 10px !important;
+    line-height: 1.2 !important;
+}
+
+.dt-container table.dataTable.join-compact-table {
+    --dt-order-arrow-height: 5px;
+    --dt-order-arrow-width: 6px;
+    --dt-order-arrow-gap: 0;
+}
+
+.join-compact-table .datatable-column-filter-button {
+    width: 14px !important;
+    min-width: 14px !important;
+    height: 14px !important;
+    flex: 0 0 14px !important;
+    margin-left: 2px;
+    padding: 0 !important;
+}
+
+.join-compact-table .datatable-column-filter-button svg {
+    width: 12px !important;
+    height: 12px !important;
+}
+
+.join-table-scroll .dt-container .dt-layout-row:not(.dt-layout-table) {
+    gap: 0.5rem;
+    row-gap: 0.25rem;
+    padding: 0.4rem 0.5rem;
+    font-size: 0.6875rem;
+}
+
+.join-table-scroll .dt-container .dt-layout-cell {
+    gap: 0.375rem;
+}
+
+.join-table-scroll .dt-container .dt-length,
+.join-table-scroll .dt-container .dt-length label {
+    gap: 0.25rem;
+    margin: 0;
+    font-size: 0.6875rem;
+}
+
+.join-table-scroll .dt-container .dt-length select,
+.join-table-scroll .dt-container .dt-search input {
+    min-height: 1.75rem;
+    height: 1.75rem;
+    padding: 0 0.5rem;
+    font-size: 0.75rem;
+}
+
+.join-table-scroll .dt-container .dt-search input {
+    min-width: 9rem;
+    max-width: 14rem;
+}
+
+@media (min-width: 1024px) {
+    .join-compact-table .sticky {
+        position: static !important;
+        z-index: auto !important;
+    }
+
+    .join-compact-table--wip .sticky.right-0 {
+        position: sticky !important;
+        z-index: 20 !important;
+    }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+    .join-compact-table--wip {
+        min-width: 1120px;
+    }
+}
+
+@media (min-width: 1280px) {
+    .join-compact-table--wip col:nth-child(8),
+    .join-compact-table--wip col:nth-child(9),
+    .join-compact-table--wip th:nth-child(8),
+    .join-compact-table--wip td:nth-child(8),
+    .join-compact-table--wip th:nth-child(9),
+    .join-compact-table--wip td:nth-child(9),
+    .join-compact-table--foam col:nth-child(11),
+    .join-compact-table--foam th:nth-child(11),
+    .join-compact-table--foam td:nth-child(11),
+    .join-compact-table--tracking col:nth-child(12),
+    .join-compact-table--tracking th:nth-child(12),
+    .join-compact-table--tracking td:nth-child(12) {
+        display: none !important;
+    }
+}
+
+@media (max-width: 1023px) {
+    .join-compact-table--main {
+        min-width: 1180px;
+    }
+
+    .join-compact-table--tracking {
+        min-width: 1450px;
+    }
+
+    .join-compact-table--history {
+        min-width: 760px;
     }
 }

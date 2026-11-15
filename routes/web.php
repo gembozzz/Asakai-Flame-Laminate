@@ -200,6 +200,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/sch-prod', [SchProdController::class, 'index'])->middleware('permission:sch-prod.view')->name('sch-prod');
     Route::get('/sch-prod/create', [SchProdController::class, 'create'])->middleware('permission:sch-prod.create')->name('sch-prod.create');
     Route::post('/sch-prod', [SchProdController::class, 'store'])->middleware('permission:sch-prod.create')->name('sch-prod.store');
+    Route::post('/sch-prod/stock-impact-preview', [SchProdController::class, 'stockImpactPreview'])->middleware('permission:sch-prod.create|sch-prod.edit')->name('sch-prod.stock-impact-preview');
     Route::get('/sch-prod/export', [SchProdController::class, 'export'])->middleware('permission:sch-prod.view')->name('sch-prod.export');
     Route::get('/sch-prod/pdf', [SchProdController::class, 'exportPdf'])->middleware('permission:sch-prod.view')->name('sch-prod.pdf');
     Route::get('/sch-prod/schedule/{prodId}/export', [SchProdController::class, 'exportSchedule'])->middleware('permission:sch-prod.view')->name('sch-prod.schedule.export');
@@ -208,6 +209,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/sch-prod/schedule/{prodId}/restore', [SchProdController::class, 'restoreSchedule'])->middleware('permission:sch-prod.delete')->name('sch-prod.schedule.restore');
     Route::delete('/sch-prod/schedule/{prodId}/permanent-delete', [SchProdController::class, 'permanentlyDeleteSchedule'])->middleware('permission:sch-prod.delete')->name('sch-prod.schedule.permanent-delete');
     Route::get('/sch-prod/item-masters', [SchProdController::class, 'itemMasterList'])->middleware('permission:sch-prod.create|sch-prod.edit')->name('sch-prod.item-masters');
+    Route::get('/sch-prod/item-masters/filter-options', [SchProdController::class, 'itemMasterFilterOptions'])->middleware('permission:sch-prod.create|sch-prod.edit')->name('sch-prod.item-masters.filter-options');
     Route::get('/sch-prod/item-masters/{idBarang}', [SchProdController::class, 'itemMaster'])->middleware('permission:sch-prod.create|sch-prod.edit')->name('sch-prod.item-master');
     Route::get('/sch-prod/{schProd}/edit', [SchProdController::class, 'edit'])->middleware('permission:sch-prod.edit')->name('sch-prod.edit');
     Route::put('/sch-prod/{schProd}', [SchProdController::class, 'update'])->middleware('permission:sch-prod.edit')->name('sch-prod.update');
@@ -360,6 +362,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [JoinFabricController::class, 'index'])->middleware('permission:join-fabric.view')->name('index');
         Route::post('/resolve', [JoinFabricController::class, 'resolve'])->middleware('permission:join-fabric.view')->name('resolve');
         Route::post('/scan', [JoinFabricController::class, 'scan'])->middleware('permission:join-fabric.scan')->name('scan');
+        Route::post('/manual', [JoinFabricController::class, 'storeManual'])
+            ->middleware('permission:join-fabric.scan')->name('manual.store');
+        Route::put('/manual/{scan}', [JoinFabricController::class, 'updateManual'])
+            ->middleware('permission:join-fabric.scan')->whereNumber('scan')->name('manual.update');
+        Route::delete('/manual/{scan}', [JoinFabricController::class, 'destroyManual'])
+            ->middleware('permission:join-fabric.scan-delete')->whereNumber('scan')->name('manual.destroy');
         Route::post('/urgent/{productUid}/position', [JoinFabricController::class, 'moveUrgentPosition'])
             ->middleware('permission:join-fabric.urgent')
             ->whereUuid('productUid')

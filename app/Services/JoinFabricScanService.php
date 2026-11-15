@@ -50,6 +50,7 @@ class JoinFabricScanService
         ): array {
             $lockedHeader = $this->scheduleResolver->assertLatestForUpdate($header);
             $barcode = JoinFabricBarcode::parse($rawBarcode);
+            $this->rejectTrialBarcode($lockedHeader, $barcode->idBarang);
             $itemMaster = ItemMaster::query()->find($barcode->idBarang);
             if ($itemMaster === null) {
                 throw ValidationException::withMessages([
@@ -103,6 +104,7 @@ class JoinFabricScanService
                         'item' => $this->findScanItem($viewModel, (int) $repair->getKey()),
                         'items' => $viewModel['items'],
                         'summary' => $viewModel['summary'],
+                        'manual_history' => $viewModel['manual_history'],
                         'schedule' => $this->schedulePayload($lockedHeader),
                     ];
                 }
@@ -275,6 +277,7 @@ class JoinFabricScanService
                 'item' => $this->findSlotItem($viewModel, (int) $product->getKey(), $slotNo),
                 'items' => $viewModel['items'],
                 'summary' => $viewModel['summary'],
+                'manual_history' => $viewModel['manual_history'],
                 'schedule' => $this->schedulePayload($lockedHeader),
             ];
         });
@@ -287,6 +290,11 @@ class JoinFabricScanService
     {
         return DB::transaction(function () use ($scan, $userId): array {
             $scanSnapshot = JoinFabricScan::query()->findOrFail($scan->getKey());
+            if ($scanSnapshot->scan_type === JoinFabricScanType::MANUAL) {
+                throw ValidationException::withMessages([
+                    'scan' => 'Input manual Trial hanya dapat dihapus melalui aksi Input Manual.',
+                ]);
+            }
             $isRepair = $scanSnapshot->scan_type === JoinFabricScanType::REPAIR;
             $productSnapshot = $isRepair ? null : SchProd::query()->findOrFail($scanSnapshot->sch_prod_id);
             $sourceHeader = $isRepair
@@ -325,6 +333,7 @@ class JoinFabricScanService
                     'item' => null,
                     'items' => $viewModel['items'],
                     'summary' => $viewModel['summary'],
+                    'manual_history' => $viewModel['manual_history'],
                     'schedule' => $this->schedulePayload($header),
                 ];
             }
@@ -358,6 +367,7 @@ class JoinFabricScanService
                     : null,
                 'items' => $viewModel['items'],
                 'summary' => $viewModel['summary'],
+                'manual_history' => $viewModel['manual_history'],
                 'schedule' => $this->schedulePayload($header),
             ];
         });
@@ -424,11 +434,34 @@ class JoinFabricScanService
         return SchProd::query()
             ->where('schprod_id', $header->prod_id)
             ->where('row_type', 'product')
+            ->where('production_type', 'regular')
             ->with('slices')
             ->orderBy('no_urut')
             ->orderBy('id')
             ->lockForUpdate()
             ->get();
+    }
+
+    private function rejectTrialBarcode(SchProdHeader $header, string $itemId): void
+    {
+        $scheduleProducts = SchProd::query()
+            ->where('schprod_id', $header->prod_id)
+            ->where('row_type', 'product')
+            ->get(['id_barang', 'production_type']);
+        $productionTypes = $scheduleProducts
+            ->where('id_barang', $itemId)
+            ->map(fn (SchProd $product): string => $product->production_type ?: 'regular');
+        $isTrialMarker = mb_strtoupper(trim($itemId)) === 'TRIAL'
+            && $scheduleProducts->contains('production_type', 'trial');
+
+        if (
+            $isTrialMarker
+            || ($productionTypes->contains('trial') && ! $productionTypes->contains('regular'))
+        ) {
+            throw ValidationException::withMessages([
+                'barcode' => 'Baris Trial tidak menerima scan barcode. Gunakan Input Manual untuk mencatat pemakaian kain.',
+            ]);
+        }
     }
 
     private function findDuplicateRegularScan(JoinFabricBarcode $barcode): ?JoinFabricScan

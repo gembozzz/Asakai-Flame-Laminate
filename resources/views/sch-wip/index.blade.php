@@ -18,47 +18,45 @@
 </div>
 
 <div class="space-y-5">
-    <form method="GET" action="{{ route('sch-wip.index') }}"
-        class="grid gap-3 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] sm:grid-cols-2 lg:grid-cols-5">
-        <div>
-            <label for="start_date" class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Dari
-                tanggal</label>
+    <x-filter-bar :action="route('sch-wip.index')">
+        <div class="filter-bar__field filter-bar__field--date">
+            <label for="start_date" class="mb-1 block text-xs leading-3 font-medium text-gray-600 dark:text-gray-400">Dari tanggal</label>
             <input id="start_date" type="text" name="start_date" value="{{ request('start_date') }}" autocomplete="off"
                 placeholder="YYYY-MM-DD" data-date-filter="start_date"
-                class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+                class="h-9 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
         </div>
-        <div>
-            <label for="end_date" class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Sampai
-                tanggal</label>
+        <div class="filter-bar__field filter-bar__field--date">
+            <label for="end_date" class="mb-1 block text-xs leading-3 font-medium text-gray-600 dark:text-gray-400">Sampai tanggal</label>
             <input id="end_date" type="text" name="end_date" value="{{ request('end_date') }}" autocomplete="off"
                 placeholder="YYYY-MM-DD" data-date-filter="end_date"
-                class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+                class="h-9 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
         </div>
-        <div>
-            <label for="trial-filter" class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Tipe
-                WIP</label>
+        <div class="filter-bar__field filter-bar__field--fixed">
+            <label for="trial-filter" class="mb-1 block text-xs leading-3 font-medium text-gray-600 dark:text-gray-400">Tipe WIP</label>
             <select id="trial-filter" name="contains_trial"
-                class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+                class="h-9 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
                 <option value="">Semua Jadwal</option>
                 <option value="1" @selected(request('contains_trial')==='1' )>Mengandung TRIAL</option>
             </select>
         </div>
-        <div>
-            <label for="schedule-status-filter"
-                class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Status jadwal</label>
+        <div class="filter-bar__field filter-bar__field--fixed">
+            <label for="schedule-status-filter" class="mb-1 block text-xs leading-3 font-medium text-gray-600 dark:text-gray-400">Status jadwal</label>
             <select id="schedule-status-filter" name="show_archived"
-                class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+                class="h-9 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
                 <option value="0" @selected(! request()->boolean('show_archived'))>Jadwal aktif</option>
                 <option value="1" @selected(request()->boolean('show_archived'))>Arsip</option>
             </select>
         </div>
-        <div class="flex items-end gap-2">
-            <button type="submit"
-                class="h-10 rounded-lg bg-brand-500 px-4 text-sm font-medium text-white hover:bg-brand-600">Cari</button>
-            <a href="{{ route('sch-wip.index') }}"
-                class="inline-flex h-10 items-center rounded-lg border border-gray-300 px-4 text-sm text-gray-700 dark:border-gray-700 dark:text-gray-300">Reset</a>
+        <div class="filter-bar__actions">
+            <button type="submit" class="inline-flex h-9 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">Cari</button>
+            <a href="{{ route('sch-wip.index') }}" aria-label="Reset" title="Reset"
+                class="inline-flex h-9 items-center justify-center rounded-lg border border-gray-300 text-gray-700 transition hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-500/20 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">
+                <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M16.5 6.5V3.75m0 2.75h-2.75M16.3 6.5A6.5 6.5 0 1 0 17 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+            </a>
         </div>
-    </form>
+    </x-filter-bar>
 
     @forelse ($headers as $header)
     <section

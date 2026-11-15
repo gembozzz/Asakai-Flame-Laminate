@@ -71,9 +71,16 @@
 
     <div id="join-wip-table-container" class="hidden min-w-0 px-5 pb-5 sm:px-6 sm:pb-6">
         <div
-            class="custom-scrollbar min-w-0 overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
-            <table id="join-wip-table" class="w-full whitespace-nowrap" style="min-width: 1800px;"
+            class="join-table-scroll min-w-0 rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+            <table id="join-wip-table" class="join-compact-table join-compact-table--main join-compact-table--wip w-full whitespace-nowrap"
                 data-datatable-filterable>
+                <colgroup>
+                    <col style="width: 3%"><col style="width: 9%"><col style="width: 8%"><col style="width: 6%">
+                    <col style="width: 4%"><col style="width: 5%"><col style="width: 5%"><col style="width: 5%">
+                    <col style="width: 5%"><col style="width: 3%"><col style="width: 4%"><col style="width: 6%">
+                    <col style="width: 5%"><col style="width: 4%"><col style="width: 4%"><col style="width: 4%">
+                    <col style="width: 8%"><col style="width: 12%">
+                </colgroup>
                 <thead>
                     <tr class="border-b border-gray-100 dark:border-gray-800">
                         <th
@@ -104,7 +111,7 @@
                         <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Stok WIP
                         </th>
                         <th
-                            class="sticky right-0 z-20 bg-white px-4 py-3 text-left text-xs font-medium text-gray-500 dark:bg-gray-900 dark:text-gray-400">
+                            class="sticky right-0 z-20 whitespace-nowrap bg-white px-4 py-3 text-center text-xs font-medium text-gray-500 dark:bg-gray-900 dark:text-gray-400">
                             Aksi</th>
                     </tr>
                 </thead>
@@ -249,5 +256,6 @@
         csrfToken: @js(csrf_token())
     };
 </script>
+@include('components.join-icon-action-button')
 @vite(['resources/js/join-wip.js'])
 @endsection

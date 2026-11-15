@@ -12,7 +12,7 @@ use Illuminate\Support\Collection;
 class JoinFabricSlotBuilder
 {
     /**
-     * @return array{items: array<int, array<string, mixed>>, summary: array{product_count: int, actual_roll: int, target_roll: int, actual_meter: float, repair_roll: int}}
+     * @return array{items: array<int, array<string, mixed>>, summary: array<string, int|float>, manual_history: array<int, array<string, mixed>>}
      */
     public function build(SchProdHeader $header): array
     {
@@ -47,27 +47,58 @@ class JoinFabricSlotBuilder
             }
         }
         $slicesByProduct = $slices->groupBy('product_uid');
-        $products = $header->products()
+        $hasScheduleSlices = $slices->isNotEmpty();
+        $allProducts = $header->products()
+            ->where('row_type', 'product')
             ->with('urgentCreator')
             ->orderBy('no_urut')
             ->get()
             ->groupBy(fn ($product): string => (string) ($product->product_uid ?: 'row-'.$product->getKey()))
             ->map(function (Collection $rows): SchProd {
                 $product = clone $rows->first();
-                $product->setAttribute('roll', $rows->sum('roll'));
+                $rollValues = $rows->pluck('roll')->filter(fn ($roll): bool => $roll !== null);
+                $product->setAttribute(
+                    'roll',
+                    $product->production_type === 'trial' && $rollValues->isEmpty()
+                        ? null
+                        : $rows->sum('roll'),
+                );
+                if ($product->production_type === 'trial') {
+                    $meterValues = $rows->pluck('meter')->filter(fn ($meter): bool => $meter !== null);
+                    $product->setAttribute('meter', $meterValues->isEmpty() ? null : $meterValues->sum());
+                }
 
                 return $product;
             })
             ->values();
+        $products = $allProducts->where('production_type', 'regular')->values();
+        $trialProducts = $allProducts->where('production_type', 'trial')->values();
 
         $items = [];
         $summary = [
-            'product_count' => $products->count(),
+            'product_count' => $allProducts->count(),
             'actual_roll' => 0,
             'target_roll' => 0,
             'actual_meter' => 0.0,
             'repair_roll' => 0,
+            'trial_actual_roll' => 0,
+            'trial_target_roll' => $trialProducts->sum(
+                fn (SchProd $product): int => max((int) $product->roll, 1),
+            ),
+            'trial_actual_meter' => 0.0,
         ];
+        $productUids = $allProducts->pluck('product_uid')->filter()->unique()->values();
+        $manualScans = $productUids->isEmpty()
+            ? collect()
+            : JoinFabricScan::query()
+                ->whereIn('product_uid', $productUids)
+                ->where('scan_type', JoinFabricScanType::MANUAL)
+                ->with(['user', 'canceledBy'])
+                ->orderBy('scanned_at')
+                ->orderBy('id')
+                ->get();
+        $manualHistory = $manualScans->map(fn (JoinFabricScan $scan): array => $this->manualEntryPayload($scan))->all();
+        $manualScansByProduct = $manualScans->groupBy('product_uid');
 
         $headerIds = SchProdHeader::query()
             ->whereDate('schedule_date', $header->schedule_date->toDateString())
@@ -133,11 +164,13 @@ class JoinFabricSlotBuilder
                 $isUrgent = $slice?->slice_type === SchProdSliceType::URGENT;
                 $items[] = [
                     'row_key' => ($product->product_uid ?: $product->getKey()).'_'.$slotNo,
-                    '_display_order' => $slice === null
-                        ? PHP_INT_MAX
-                        : (int) $slice->slice_order
-                            + ((int) $slotNo - (int) $slice->slot_start)
-                                / max((int) $slice->roll, 1),
+                    '_display_order' => ! $hasScheduleSlices
+                        ? 100000 + ((int) $product->no_urut * 100) + $slotNo
+                        : ($slice === null
+                            ? PHP_INT_MAX
+                            : (int) $slice->slice_order
+                                + ((int) $slotNo - (int) $slice->slot_start)
+                                    / max((int) $slice->roll, 1)),
                     'id' => $product->getKey(),
                     'product_id' => $product->getKey(),
                     'product_uid' => $product->product_uid,
@@ -194,6 +227,65 @@ class JoinFabricSlotBuilder
             $summary['actual_meter'] += $actualMeter;
         }
 
+        foreach ($trialProducts as $product) {
+            $productKey = (string) ($product->product_uid ?: 'row-'.$product->getKey());
+            $allEntries = $manualScansByProduct->get((string) $product->product_uid, collect());
+            $activeEntries = $allEntries->whereNull('canceled_at')->values();
+            $manualQty = (float) $activeEntries->sum('qty_fabric');
+            $latestEntry = $activeEntries->sortByDesc('scanned_at')->first();
+            $lots = $activeEntries->pluck('lot_fabric')->filter()->unique()->values();
+            $items[] = [
+                'row_key' => $productKey.'_trial',
+                '_display_order' => $this->trialDisplayOrder(
+                    $product,
+                    $products,
+                    $slicesByProduct,
+                    $slices->max('slice_order') ?? 0,
+                    $hasScheduleSlices,
+                ),
+                'id' => $product->getKey(),
+                'product_id' => $product->getKey(),
+                'product_uid' => $product->product_uid,
+                'no_urut' => $product->no_urut,
+                'is_trial' => true,
+                'is_urgent' => false,
+                'slot_no' => null,
+                'scan_id' => null,
+                'scan_type' => JoinFabricScanType::MANUAL,
+                'warehouse_fabric_id' => null,
+                'id_barang' => $product->id_barang,
+                'customer' => $product->customer,
+                'fabric_code' => $product->fabric_code,
+                'fabric' => $product->fabric,
+                'color' => $product->color,
+                'ft' => $product->ft,
+                'foam' => $product->foam,
+                'size_foam' => $product->size_foam,
+                'scrim' => $product->tricot,
+                'wip_code' => $product->wip_code,
+                'foam_code' => $product->foam_code,
+                'scrim_code' => $product->scrim_code,
+                'schedule_time' => substr((string) $product->start_time, 0, 5) ?: null,
+                'schedule_meter' => $product->meter === null ? null : (float) $product->meter,
+                'schedule_roll' => $product->roll === null ? null : (int) $product->roll,
+                'scanned_at' => $latestEntry?->scanned_at?->format('H:i:s'),
+                'lot_fabric' => $lots->implode(', '),
+                'qty_fabric' => $activeEntries->isEmpty() ? null : round($manualQty, 2),
+                'manual_entries' => $activeEntries
+                    ->map(fn (JoinFabricScan $scan): array => $this->manualEntryPayload($scan))
+                    ->all(),
+                'manual_entry_count' => $activeEntries->count(),
+                'manual_total_qty' => round($manualQty, 2),
+                'product_actual_roll' => $activeEntries->count(),
+                'product_actual_meter' => round($manualQty, 2),
+                'product_target_roll' => max((int) $product->roll, 1),
+                'status' => $activeEntries->isNotEmpty() ? 'Sudah diinput' : 'Belum diinput',
+                'filled' => $activeEntries->isNotEmpty(),
+            ];
+            $summary['trial_actual_roll'] += $activeEntries->count();
+            $summary['trial_actual_meter'] += $manualQty;
+        }
+
         $orphanRepairNumbers = [];
         foreach ($unattachedRepairs as $repair) {
             if (isset($attachedRepairIds[$repair->getKey()])) {
@@ -216,11 +308,72 @@ class JoinFabricSlotBuilder
         unset($item);
 
         $summary['repair_roll'] = $repairs->count();
-        $summary['actual_meter'] = round($summary['actual_meter'], 2);
+        $summary['actual_meter'] = round($summary['actual_meter'] + $summary['trial_actual_meter'], 2);
+        $summary['trial_actual_meter'] = round($summary['trial_actual_meter'], 2);
 
         return [
             'items' => $items,
             'summary' => $summary,
+            'manual_history' => $manualHistory,
+        ];
+    }
+
+    private function trialDisplayOrder(
+        SchProd $trial,
+        Collection $regularProducts,
+        Collection $slicesByProduct,
+        int $lastSliceOrder,
+        bool $hasScheduleSlices,
+    ): float {
+        if (! $hasScheduleSlices) {
+            return 100000 + ((int) $trial->no_urut * 100);
+        }
+
+        $nextSliceOrder = $regularProducts
+            ->filter(fn (SchProd $product): bool => (int) $product->no_urut > (int) $trial->no_urut)
+            ->sortBy('no_urut')
+            ->map(fn (SchProd $product) => $slicesByProduct->get($product->product_uid, collect())->min('slice_order'))
+            ->filter(fn ($order): bool => $order !== null)
+            ->first();
+
+        if ($nextSliceOrder !== null) {
+            return (int) $nextSliceOrder - 0.5 + ((int) $trial->no_urut / 1000000);
+        }
+
+        $previousSliceOrder = $regularProducts
+            ->filter(fn (SchProd $product): bool => (int) $product->no_urut <= (int) $trial->no_urut)
+            ->sortByDesc('no_urut')
+            ->map(fn (SchProd $product) => $slicesByProduct->get($product->product_uid, collect())->max('slice_order'))
+            ->filter(fn ($order): bool => $order !== null)
+            ->first();
+
+        return $previousSliceOrder === null
+            ? $lastSliceOrder + 0.5 + ((int) $trial->no_urut / 1000000)
+            : (int) $previousSliceOrder + 0.999 + ((int) $trial->no_urut / 1000000);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function manualEntryPayload(JoinFabricScan $scan): array
+    {
+        $snapshot = $scan->product_snapshot ?? [];
+
+        return [
+            'id' => $scan->getKey(),
+            'product_uid' => $scan->product_uid,
+            'id_barang' => $snapshot['id_barang'] ?? $scan->id_barang,
+            'customer' => $snapshot['customer'] ?? '',
+            'fabric' => $snapshot['fabric'] ?? '',
+            'color' => $snapshot['color'] ?? '',
+            'lot_fabric' => $scan->lot_fabric,
+            'qty_fabric' => (float) $scan->qty_fabric,
+            'notes' => $scan->notes,
+            'user' => $scan->user?->name,
+            'scanned_at' => $scan->scanned_at?->format('d/m/Y H:i'),
+            'canceled_at' => $scan->canceled_at?->format('d/m/Y H:i'),
+            'canceled_by' => $scan->canceledBy?->name,
+            'status' => $scan->canceled_at === null ? 'Aktif' : 'Dibatalkan',
         ];
     }
 

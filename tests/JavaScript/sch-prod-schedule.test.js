@@ -2,7 +2,15 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { calculateSchProdSchedule, getVisibleSchProdPauses } from '../../resources/js/sch-prod-schedule.js';
+import {
+    calculateSchProdSchedule,
+    getSchProdConfigurationForDate,
+    getVisibleSchProdPauses,
+    moveSchProdRow,
+    orderSchProdEvents,
+    reanchorSchProdTrial,
+} from '../../resources/js/sch-prod-schedule.js';
+import { serializeSchProdItems } from '../../resources/js/sch-prod-form-payload.js';
 
 test('WIP schedule revision hydration keeps the saved meter until schedule values change', () => {
     const form = readFileSync('resources/views/sch-wip/form.blade.php', 'utf8');
@@ -52,6 +60,158 @@ test('production schedule row removal falls back to native confirmation when Swe
     assert.deepEqual(messages, ['Hapus baris schedule ini? Data pada baris akan dihapus.']);
 });
 
+test('production schedule movement buttons are not treated as production type controls', () => {
+    const form = readFileSync('resources/views/sch-prod/form.blade.php', 'utf8');
+
+    assert.match(form, /const typeButton = event\.target\.closest\('button\[data-production-type\]'\);/);
+    assert.match(form, /const moveButton = event\.target\.closest\('\.move-sch-prod-item-up, \.move-sch-prod-item-down'\);/);
+});
+
+test('production form hides background-only columns while retaining their row fields', () => {
+    const form = readFileSync('resources/views/sch-prod/form.blade.php', 'utf8');
+    const hiddenFields = ['model', 'fabric_code', 'wip_code', 'foam_code', 'foam_alt', 'scrim_code'];
+
+    hiddenFields.forEach((field) => {
+        assert.match(
+            form,
+            new RegExp(`<td class="hidden[^"]*">\\s*<input data-field="${field}"`),
+            `${field} should remain in the form as a hidden row field`,
+        );
+    });
+    assert.match(form, /input\.name = `items\[\$\{index\}\]\[\$\{field\}\]`/);
+});
+
+test('production type controls use a separate accessible column and read-only schedule rows', () => {
+    const form = readFileSync('resources/views/sch-prod/form.blade.php', 'utf8');
+
+    assert.match(form, /<th class="w-\[136px\] min-w-\[136px\][^"]*">\s*Prod Tipe<\/th>/);
+    assert.match(form, /sticky left-0 z-30 w-\[128px\] min-w-\[128px\]/);
+    assert.match(form, /data-production-type="regular" role="radio" aria-checked="true"[\s\S]*?>\s*Reguler\s*<\/button>/);
+    assert.match(form, /data-production-type="trial" role="radio" aria-checked="false"[\s\S]*?>\s*Trial\s*<\/button>/);
+    assert.match(form, /role="radiogroup" aria-label="Tipe produksi"/);
+    assert.match(form, /event\.key === 'ArrowRight'[\s\S]*?changeProductionType/);
+    assert.match(form, /aria-disabled="false" title="Pindahkan item ke atas"/);
+    assert.match(form, /id="sch-prod-readonly-row-template"/);
+    assert.match(form, /<td colspan="19"/);
+    assert.match(form, /Lanjutan/);
+    assert.match(form, /Dampak perubahan prioritas stok WIP/);
+    assert.doesNotMatch(form, /data-production-type-badge/);
+    assert.match(form, /remove-sch-prod-row[^"]*h-9 w-9/);
+    assert.match(form, /sch-prod-move-announcement/);
+});
+
+test('production item master picker uses shared server-side column filters', () => {
+    const form = readFileSync('resources/views/sch-prod/form.blade.php', 'utf8');
+    const dataTables = readFileSync('resources/js/data-tables.js', 'utf8');
+    const filters = readFileSync('resources/js/datatable-column-filter.js', 'utf8');
+
+    assert.match(form, /id="item-master-picker-table"[^>]*data-datatable-ajax=/);
+    assert.match(form, /data-datatable-filter-options="{{ route\('sch-prod\.item-masters\.filter-options'\) }}"/);
+    assert.doesNotMatch(form, /data-datatable-single-select/);
+    assert.match(form, /data-datatable-column="customer" data-filterable/);
+    assert.match(form, /data-datatable-column="wip_code" data-filterable/);
+    assert.match(dataTables, /configureColumnFilters\(table, options\)/);
+    assert.match(dataTables, /initializeColumnFilters\(table, itemMasterPickerInstance\)/);
+    assert.match(filters, /request\.filters = Object\.fromEntries\(state\.filters\)/);
+    assert.match(filters, /input\.type = 'checkbox'/);
+    assert.match(filters, /makeButton\('Pilih semua', 'datatable-filter-select-all'\)/);
+    assert.match(filters, /state\.table\.closest\('\[role="dialog"\]'\) \|\| document\.body/);
+    assert.match(filters, /clone\.querySelectorAll\('\.datatable-column-filter-button, \.dt-column-order'\)/);
+});
+
+test('schedule recalculation preserves moved product order around pauses', () => {
+    const first = { start: '07:30', id: 'first' };
+    const movedTrial = { start: '07:20', id: 'trial' };
+    const last = { start: '08:00', id: 'last' };
+    const pause = { start: '07:45', end: '07:58', id: 'pause' };
+
+    assert.deepEqual(
+        orderSchProdEvents([first, movedTrial, last], [pause]).map(({ id }) => id),
+        ['first', 'trial', 'pause', 'last'],
+    );
+});
+
+test('Trial row can move down across generated pause rows', () => {
+    const first = { id: 'first', parentNode: null };
+    const pause = { id: 'pause', parentNode: null };
+    const trial = { id: 'trial', parentNode: null };
+    const last = { id: 'last', parentNode: null };
+    const parent = {
+        children: [first, pause, trial, last],
+        insertBefore(node, reference) {
+            const currentIndex = this.children.indexOf(node);
+            if (currentIndex !== -1) this.children.splice(currentIndex, 1);
+            const referenceIndex = this.children.indexOf(reference);
+            this.children.splice(referenceIndex, 0, node);
+            node.parentNode = this;
+        },
+    };
+    parent.children.forEach((node) => { node.parentNode = parent; });
+
+    assert.equal(moveSchProdRow([first, trial, last], trial, 'down'), true);
+    assert.deepEqual(parent.children.map(({ id }) => id), ['first', 'pause', 'last', 'trial']);
+    assert.equal(moveSchProdRow([first, last, trial], trial, 'up'), true);
+    assert.deepEqual(parent.children.map(({ id }) => id), ['first', 'pause', 'trial', 'last']);
+});
+
+test('moving a Trial clears its manual start while preserving preparation and process', () => {
+    const fields = {
+        '[data-field="start_time"]': { value: '07:58' },
+        '[data-field="finish_time"]': { value: '08:13' },
+        '[data-field="duration_minutes"]': { value: '' },
+        '[data-field="preparation_menit"]': { value: '5' },
+        '[data-field="process_minutes"]': { value: '10' },
+    };
+    const row = {
+        dataset: {
+            productionType: 'trial',
+            trialStartManual: 'true',
+        },
+        querySelector: (selector) => fields[selector],
+    };
+
+    assert.equal(reanchorSchProdTrial(row), true);
+    assert.equal(fields['[data-field="start_time"]'].value, '');
+    assert.equal(fields['[data-field="finish_time"]'].value, '');
+    assert.equal(fields['[data-field="preparation_menit"]'].value, '5');
+    assert.equal(fields['[data-field="process_minutes"]'].value, '10');
+    assert.equal(row.dataset.trialStartManual, 'false');
+});
+
+test('Regular time does not rewind after an overlapping manual Trial', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    configuration.pauses = [];
+
+    const schedule = calculateSchProdSchedule([
+        { production_type: 'regular', meter: 30, speed: 1, preparation_menit: 0 },
+        { production_type: 'trial', start_time: '07:40', process_minutes: 10, preparation_menit: 0 },
+        { production_type: 'regular', meter: 1, speed: 1, preparation_menit: 0 },
+    ], configuration);
+
+    assert.equal(schedule.products[0].finish_time, '08:00');
+    assert.equal(schedule.products[1].time_status, 'overlap');
+    assert.equal(schedule.products[2].start_time, '08:00');
+});
+
+test('schedule form exposes each calculator used during recalculation', () => {
+    const formModule = readFileSync('resources/js/sch-prod-form.js', 'utf8');
+    const formView = readFileSync('resources/views/sch-prod/form.blade.php', 'utf8');
+
+    assert.match(formModule, /window\.getVisibleSchProdPauses = getVisibleSchProdPauses;/);
+    assert.match(formModule, /window\.moveSchProdRow = moveSchProdRow;/);
+    assert.match(formModule, /window\.orderSchProdEvents = orderSchProdEvents;/);
+    assert.match(formModule, /window\.reanchorSchProdTrial = reanchorSchProdTrial;/);
+    assert.match(formView, /process\.readOnly = !isManualTime;/);
+    assert.match(
+        formView,
+        /event\.target\.matches\('\[data-field="no_setting"\]'\)[\s\S]*?configureProductionType\(row, row\.dataset\.productionType\)/,
+        'Clearing No. Sett should immediately make the process duration editable',
+    );
+});
+
 test('schedule preview matches the shared PHP fixture', () => {
     const fixture = JSON.parse(readFileSync('tests/fixtures/sch-prod-schedule.json', 'utf8'));
     const configuration = JSON.parse(execFileSync('php', [
@@ -60,6 +220,102 @@ test('schedule preview matches the shared PHP fixture', () => {
     ], { encoding: 'utf8' }));
 
     assert.deepEqual(calculateSchProdSchedule(fixture.items, configuration), fixture.expected);
+});
+
+test('Trial uses preparation and process totals and anchors the next Regular row', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    configuration.pauses = [];
+
+    const schedule = calculateSchProdSchedule([
+        { production_type: 'regular', meter: 10, speed: 10, preparation_menit: 0 },
+        { production_type: 'trial', start_time: '08:36', preparation_menit: 6, process_minutes: 15 },
+        { production_type: 'regular', meter: 10, speed: 10, preparation_menit: 0 },
+    ], configuration);
+
+    assert.equal(schedule.products[1].start_time, '08:36');
+    assert.equal(schedule.products[1].finish_time, '08:57');
+    assert.equal(schedule.products[1].duration_minutes, 21);
+    assert.equal(schedule.products[1].preparation_minutes, 6);
+    assert.equal(schedule.products[1].process_minutes, 15);
+    assert.equal(schedule.products[2].start_time, '08:57');
+});
+
+test('Trial without a manual start follows the prior row and manual totals determine finish', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    configuration.pauses = [];
+
+    const schedule = calculateSchProdSchedule([
+        { production_type: 'regular', meter: 10, speed: 10, preparation_menit: 0 },
+        { production_type: 'trial', preparation_menit: 0, process_minutes: 21 },
+    ], configuration);
+
+    assert.equal(schedule.products[1].start_time, '07:31');
+    assert.equal(schedule.products[1].finish_time, '07:52');
+});
+
+test('Trial is not shortened by a pause and the next Regular row skips the pause', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+
+    const schedule = calculateSchProdSchedule([
+        { production_type: 'trial', start_time: '10:08', preparation_menit: 1, process_minutes: 3 },
+        { production_type: 'regular', meter: 1, speed: 1, preparation_menit: 0 },
+    ], configuration);
+
+    assert.equal(schedule.products[0].finish_time, '10:12');
+    assert.equal(schedule.products[0].duration_minutes, 4);
+    assert.equal(schedule.products[1].start_time, '10:12');
+});
+
+test('Regular without a setting number uses manual preparation and process totals', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    configuration.pauses = [];
+
+    const [product] = calculateSchProdSchedule([{
+        production_type: 'regular',
+        no_setting: '',
+        preparation_menit: 7,
+        process_minutes: 18,
+    }], configuration).products;
+
+    assert.equal(product.preparation_minutes, 7);
+    assert.equal(product.process_minutes, 18);
+    assert.equal(product.duration_minutes, 25);
+    assert.equal(product.finish_time, '07:55');
+});
+
+test('Regular with incomplete quantity and speed uses manual preparation and process totals', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    configuration.pauses = [];
+
+    const [product] = calculateSchProdSchedule([{
+        production_type: 'regular',
+        no_setting: 'SET-001',
+        qty_roll: '',
+        meter: '',
+        speed: '',
+        preparation_menit: 7,
+        process_minutes: 18,
+    }], configuration).products;
+
+    assert.equal(product.preparation_minutes, 7);
+    assert.equal(product.process_minutes, 18);
+    assert.equal(product.duration_minutes, 25);
+    assert.equal(product.finish_time, '07:55');
 });
 
 test('form preview shows only pauses reached by calculated production time', () => {
@@ -79,7 +335,7 @@ test('form preview shows only pauses reached by calculated production time', () 
     ], configuration);
     assert.deepEqual(
         getVisibleSchProdPauses(scheduleAtTen, configuration).map(({ label }) => label),
-        ['Asakai', 'JSU', 'Break'],
+        ['Asakai', 'JSU'],
     );
 
     const shortenedSchedule = calculateSchProdSchedule([
@@ -91,14 +347,53 @@ test('form preview shows only pauses reached by calculated production time', () 
     );
 
     const schedulePastBreak = calculateSchProdSchedule([
-        { roll: 180, speed: 1, meter: 180, qty_roll: 1 },
+        { roll: 195, speed: 1, meter: 195, qty_roll: 1 },
     ], configuration);
     assert.deepEqual(
         getVisibleSchProdPauses(schedulePastBreak, configuration).map(({ label }) => label),
         ['Asakai', 'JSU', 'Break', 'JSU'],
     );
 
-    assert.equal(schedulePastBreak.products[0].finish_time, '10:55');
+    assert.equal(schedulePastBreak.products[0].finish_time, '11:00');
+
+    const scheduleAtBreak = calculateSchProdSchedule([
+        { roll: 180, speed: 1, meter: 180, qty_roll: 1 },
+    ], configuration);
+    assert.equal(scheduleAtBreak.products[0].finish_time, '10:30');
+    assert.deepEqual(
+        getVisibleSchProdPauses(scheduleAtBreak, configuration).map(({ label }) => label),
+        ['Asakai', 'JSU', 'Break', 'JSU'],
+    );
+
+    const scheduleBeforeIshoma = calculateSchProdSchedule([
+        { roll: 254, speed: 1, meter: 254, qty_roll: 1 },
+    ], configuration);
+    assert.equal(scheduleBeforeIshoma.products[0].finish_time, '11:59');
+    assert.deepEqual(
+        getVisibleSchProdPauses(scheduleBeforeIshoma, configuration).map(({ label }) => label),
+        ['Asakai', 'JSU', 'Break', 'JSU', 'Ishoma', 'JSU'],
+    );
+});
+
+test('Friday schedule uses the longer Ishoma and adjusted JSU time', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    const fridayConfiguration = getSchProdConfigurationForDate(configuration, '2026-11-13');
+    const thursdayConfiguration = getSchProdConfigurationForDate(configuration, '2026-11-12');
+    const fridayIshoma = fridayConfiguration.pauses.find(({ label }) => label === 'Ishoma');
+    const fridayJsu = fridayConfiguration.pauses.find(
+        ({ label, start }) => label === 'JSU' && start === '13:30',
+    );
+    const thursdayIshoma = thursdayConfiguration.pauses.find(({ label }) => label === 'Ishoma');
+
+    assert.deepEqual([fridayIshoma.start, fridayIshoma.end], ['12:00', '13:30']);
+    assert.deepEqual([fridayJsu.start, fridayJsu.end], ['13:30', '13:45']);
+    assert.deepEqual([thursdayIshoma.start, thursdayIshoma.end], ['12:00', '13:00']);
+    assert.equal(calculateSchProdSchedule([
+        { roll: 260, speed: 1, meter: 260, qty_roll: 1 },
+    ], fridayConfiguration).products[0].finish_time, '13:50');
 });
 
 test('split product preview preserves totals across one and multiple pause blocks', () => {
@@ -114,7 +409,7 @@ test('split product preview preserves totals across one and multiple pause block
     assert.equal(crossingBreak.segments.length, 2);
     assert.deepEqual(
         crossingBreak.segments.map(({ start_time, finish_time }) => [start_time, finish_time]),
-        [['08:55', '10:00'], ['10:25', '11:03']],
+        [['08:55', '10:30'], ['10:45', '10:53']],
     );
     assert.equal(crossingBreak.segments.reduce((sum, segment) => sum + segment.roll, 0), 188);
     assert.ok(Math.abs(crossingBreak.segments.reduce((sum, segment) => sum + segment.meter, 0) - 1200) < 0.001);
@@ -136,52 +431,62 @@ test('split product preview preserves totals across one and multiple pause block
         { roll: 7, speed: 0.875, meter: 70, qty_roll: 10 },
     ], configuration);
     const rounded = roundedSchedule.products[1];
-    assert.deepEqual(rounded.segments.map(({ roll, meter }) => [roll, meter]), [[6, 57], [1, 13]]);
+    assert.deepEqual(rounded.segments.map(({ roll, meter }) => [roll, meter]), [[7, 70]]);
     assert.ok(rounded.segments.every((segment) => segment.roll > 0 && segment.meter > 0));
 
     const quantityBasedAllocation = calculateSchProdSchedule([
-        { roll: 20, speed: 780 / 167, meter: 780, qty_roll: 39 },
+        { roll: 20, speed: 780 / 197, meter: 780, qty_roll: 39 },
     ], configuration).products[0];
     assert.deepEqual(
         quantityBasedAllocation.segments.map(({ roll, meter }) => [roll, meter]),
-        [[18, 701], [2, 79]],
+        [[18, 713], [2, 67]],
     );
 });
 
-test('schedule rounds away one-to-three minute work gaps before a pause', () => {
+test('schedule uses short gaps when the next product fits before a pause', () => {
     const configuration = JSON.parse(execFileSync('php', [
         '-r',
         "echo json_encode(require 'config/sch_prod.php');",
     ], { encoding: 'utf8' }));
 
-    [1, 2, 3].forEach((minutesBeforePause) => {
+    [[1, 1], [2, 2], [3, 3]].forEach(([minutesBeforePause, nextDuration]) => {
         const schedule = calculateSchProdSchedule([
-            { roll: 150 - minutesBeforePause, speed: 1, meter: 150 - minutesBeforePause, qty_roll: 1 },
-            { roll: 1, speed: 1, meter: 1, qty_roll: 1 },
+            { roll: 180 - minutesBeforePause, speed: 1, meter: 180 - minutesBeforePause, qty_roll: 1 },
+            { roll: nextDuration, speed: 1, meter: nextDuration, qty_roll: 1 },
         ], configuration);
 
-        assert.equal(schedule.products[1].start_time, '10:25');
+        const expectedStart = `10:${String(30 - minutesBeforePause).padStart(2, '0')}`;
+        assert.equal(schedule.products[0].finish_time, expectedStart);
+        assert.equal(schedule.products[1].start_time, expectedStart);
+        assert.equal(schedule.products[1].finish_time, '10:30');
         assert.deepEqual(
             schedule.products[1].segments.map(({ start_time, finish_time }) => [start_time, finish_time]),
-            [['10:25', '10:26']],
+            [[expectedStart, '10:30']],
         );
     });
 
-    const fourMinutesBeforePause = calculateSchProdSchedule([
-        { roll: 146, speed: 1, meter: 146, qty_roll: 1 },
-        { roll: 1, speed: 1, meter: 1, qty_roll: 1 },
+    const insufficientGap = calculateSchProdSchedule([
+        { roll: 179, speed: 1, meter: 179, qty_roll: 1 },
+        { roll: 2, speed: 1, meter: 2, qty_roll: 1 },
     ], configuration);
-    assert.equal(fourMinutesBeforePause.products[1].start_time, '09:56');
-    assert.equal(fourMinutesBeforePause.products[1].finish_time, '09:57');
+    assert.equal(insufficientGap.products[1].start_time, '10:45');
+    assert.equal(insufficientGap.products[1].finish_time, '10:47');
 });
 
-test('preparation and processing share one product segment when no pause splits them', () => {
+test('Regular with a setting accepts manual preparation with calculated processing', () => {
     const configuration = JSON.parse(execFileSync('php', [
         '-r',
         "echo json_encode(require 'config/sch_prod.php');",
     ], { encoding: 'utf8' }));
     const [product] = calculateSchProdSchedule([
-        { roll: 20, speed: 35, meter: 500, preparation_menit: 12 },
+        {
+            production_type: 'regular',
+            no_setting: 'SET-001',
+            roll: 20,
+            speed: 35,
+            meter: 500,
+            preparation_menit: 12,
+        },
     ], configuration).products;
 
     assert.equal(product.process_minutes, 15);
@@ -234,7 +539,7 @@ test('preparation entered on a continuation is scheduled and reported on that se
         ]),
         [
             ['08:55', '09:05', 0, 10, 10],
-            ['10:25', '10:30', 5, 0, 5],
+            ['10:45', '10:50', 5, 0, 5],
         ],
     );
     assert.equal(product.duration_minutes, 15);
@@ -254,8 +559,8 @@ test('preparation crossing a configured pause splits only at the pause', () => {
             segment_type, start_time, finish_time, meter, roll,
         ]),
         [
-            ['process', '07:30', '10:00', 0, 0],
-            ['process', '10:25', '11:25', 30, 30],
+            ['process', '07:30', '10:30', 0, 0],
+            ['process', '10:45', '11:15', 30, 30],
         ],
     );
     assert.equal(product.segments.reduce((sum, segment) => sum + segment.meter, 0), 30);
@@ -279,4 +584,18 @@ test('safe ceiling handles exact division and incomplete meter or speed blocks l
     ], configuration).products;
     assert.equal(incomplete[0].time_status, 'incomplete');
     assert.equal(incomplete[1].time_status, 'blocked');
+});
+
+test('form item payload preserves row order and nested preparation values', () => {
+    const items = serializeSchProdItems([
+        ['items[2][id_barang]', '102'],
+        ['items[2][preparation_segments][0]', '5'],
+        ['items[0][id_barang]', '101'],
+        ['items[0][process_minutes]', '12'],
+    ]);
+
+    assert.deepEqual(items, [
+        { id_barang: '102', preparation_segments: { 0: '5' } },
+        { id_barang: '101', process_minutes: '12' },
+    ]);
 });

@@ -10,6 +10,7 @@ const formatDate = new Intl.DateTimeFormat('id-ID', {
 const HIGHLIGHT_TIMEOUT_MS = 1200;
 const TABLE_COLUMN_COUNT = 13;
 const ACTION_COLUMN_INDEX = 12;
+const TABLE_COLUMN_WIDTHS = ['3%', '5%', '5%', '18%', '21%', '8%', '3%', '7%', '6%', '4%', '6%', '4%', '10%'];
 const CONFIRMATION_REPAIR = 'repair';
 const CONFIRMATION_NEW_ROLL = 'new_roll';
 const CONFIRMATION_URGENT = 'urgent';
@@ -142,8 +143,9 @@ function showNotice(message, type = 'error', playSound = false) {
     });
 }
 
-function renderRow(item, canDelete, canUrgent) {
+function renderRow(item, canDelete, canUrgent, canManual) {
     const isRepair = item.scan_type === 'repair';
+    const isTrial = item.is_trial === true;
     const isUrgent = item.is_urgent === true;
     const urgentTitle = [
         item.urgent_created_by ? `oleh ${item.urgent_created_by}` : '',
@@ -157,33 +159,69 @@ function renderRow(item, canDelete, canUrgent) {
             : `<span class="mr-1">${escapeHtml(item.no_urut ?? '')}</span>`);
     const statusBadge = isRepair
         ? '<span class="rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-semibold text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">REPAIR</span>'
-        : (isUrgent
-            ? `<span title="${escapeHtml(urgentTitle)}" class="rounded-full bg-error-50 px-2 py-0.5 text-[10px] font-semibold text-error-700 dark:bg-error-500/10 dark:text-error-300">URGENT</span>`
-            : '');
+        : (isTrial
+            ? ''
+            : (isUrgent
+                ? `<span title="${escapeHtml(urgentTitle)}" class="rounded-full bg-error-50 px-2 py-0.5 text-[10px] font-semibold text-error-700 dark:bg-error-500/10 dark:text-error-300">URGENT</span>`
+                : ''));
+    const trialBadge = isTrial
+        ? '<span class="rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-semibold text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">Trial</span>'
+        : '';
     const sourceRepairBadge = !isRepair && item.has_repair
         ? '<span title="Scan ini memiliki repair aktif" class="ml-1 rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-semibold text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">REPAIR</span>'
         : '';
     const cancelButton = canDelete && item.scan_id
-        ? `<button type="button" class="cancel-fabric-scan inline-flex rounded-md border border-error-300 px-2 py-1 text-xs font-medium text-error-700 transition hover:bg-error-50 dark:border-error-500/40 dark:text-error-300 dark:hover:bg-error-500/10" data-scan-id="${escapeHtml(item.scan_id)}" data-lot="${escapeHtml(item.lot_fabric)}" data-urgent="${isUrgent ? '1' : '0'}">${isUrgent ? 'Batalkan urgent' : 'Batalkan'}</button>`
+        ? window.joinIconActionButton('trash', 'danger', isUrgent ? 'Batalkan produk urgent' : 'Batalkan scan kain', {
+            class: 'cancel-fabric-scan',
+            'data-scan-id': item.scan_id,
+            'data-lot': item.lot_fabric,
+            'data-urgent': isUrgent ? '1' : '0',
+        })
         : '';
     const positionButton = canUrgent && isUrgent
-        ? `<button type="button" class="move-urgent-position inline-flex rounded-md border border-brand-300 px-2 py-1 text-xs font-medium text-brand-700 transition hover:bg-brand-50 dark:border-brand-500/40 dark:text-brand-300 dark:hover:bg-brand-500/10" data-product-uid="${escapeHtml(item.product_uid)}" data-anchor-product-uid="${escapeHtml(item.anchor_product_uid)}" data-anchor-slot-no="${escapeHtml(item.anchor_slot_no)}">Atur posisi</button>`
+        ? window.joinIconActionButton('move', 'primary', 'Atur posisi urgent', {
+            class: 'move-urgent-position',
+            'data-product-uid': item.product_uid,
+            'data-anchor-product-uid': item.anchor_product_uid,
+            'data-anchor-slot-no': item.anchor_slot_no,
+        })
         : '';
-    const actions = [positionButton, cancelButton].filter(Boolean).join(' ');
+    const manualButton = isTrial && (
+        canManual || (canDelete && Number(item.manual_entry_count) > 0)
+    )
+        ? window.joinIconActionButton('pencil', 'primary', Number(item.manual_entry_count) > 0
+            ? (canManual ? 'Lihat atau ubah input manual' : 'Lihat input manual')
+            : 'Input Manual', {
+            class: 'trial-manual-input',
+            'data-product-uid': item.product_uid,
+        })
+        : '';
+    const actions = `<div class="join-table-actions">${[positionButton, cancelButton, manualButton].filter(Boolean).join('')}</div>`;
+    const emptyValue = (value) => {
+        const text = value === null || value === undefined ? '' : String(value);
+        const display = text || (isTrial ? '-' : '');
+        return `<span class="join-cell-truncate" title="${escapeHtml(text)}">${escapeHtml(display)}</span>`;
+    };
+    const itemId = item.id_barang === null || item.id_barang === undefined
+        ? ''
+        : String(item.id_barang).trim();
+    const idCell = isTrial
+        ? `<span>${itemId ? emptyValue(item.id_barang) : ''}${trialBadge}</span>`
+        : `<span>${emptyValue(item.id_barang)}</span>`;
 
     const row = [
         `<span data-row-key="${escapeHtml(item.row_key)}" data-row-state="${item.filled ? 'filled' : 'empty'}">${slotLabel}${statusBadge}${sourceRepairBadge}</span>`,
-        `<span class="tabular-nums">${escapeHtml(item.scanned_at || '')}</span>`,
-        `<span>${escapeHtml(item.id_barang)}</span>`,
-        `<span>${escapeHtml(item.customer || '')}</span>`,
-        `<span>${escapeHtml(item.fabric || item.fabric_code || '')}</span>`,
-        `<span>${escapeHtml(item.color || '')}</span>`,
-        `<span>${escapeHtml(item.ft || '')}</span>`,
-        `<span>${escapeHtml(item.foam || '')}</span>`,
-        `<span>${escapeHtml(item.size_foam || '')}</span>`,
-        `<span>${escapeHtml(item.scrim || '')}</span>`,
-        `<span class="block max-w-48 truncate" title="${escapeHtml(item.lot_fabric ?? '')}">${escapeHtml(item.lot_fabric ?? '')}</span>`,
-        `<span class="tabular-nums">${item.qty_fabric == null ? '' : formatNumber.format(item.qty_fabric)}</span>`,
+        `<span class="tabular-nums">${escapeHtml(isTrial ? (item.schedule_time || item.scanned_at || '') : (item.scanned_at || ''))}</span>`,
+        idCell,
+        `<span>${emptyValue(item.customer)}</span>`,
+        `<span>${emptyValue(item.fabric || item.fabric_code)}</span>`,
+        `<span>${emptyValue(item.color)}</span>`,
+        `<span>${emptyValue(item.ft)}</span>`,
+        `<span>${emptyValue(item.foam)}</span>`,
+        `<span>${emptyValue(item.size_foam)}</span>`,
+        `<span>${emptyValue(item.scrim)}</span>`,
+        emptyValue(item.lot_fabric),
+        `<span class="tabular-nums">${item.qty_fabric == null ? (isTrial ? '-' : '') : formatNumber.format(item.qty_fabric)}</span>`,
         actions,
     ];
 
@@ -209,7 +247,14 @@ function initializeJoinFabric() {
     const scheduleSummary = document.querySelector('#schedule-summary');
     const scheduleHistory = document.querySelector('#schedule-history');
     const urgentModal = document.querySelector('#urgent-product-modal');
+    const manualModal = document.querySelector('#trial-manual-modal');
     const urgentForm = document.querySelector('#urgent-product-form');
+    const manualForm = document.querySelector('#trial-manual-form');
+    const manualLot = document.querySelector('#manual-lot-fabric');
+    const manualQty = document.querySelector('#manual-qty-fabric');
+    const manualNotes = document.querySelector('#manual-notes');
+    const manualSaveButton = document.querySelector('#trial-manual-save');
+    const manualEntryList = document.querySelector('#manual-entry-list');
     const urgentRolls = document.querySelector('#urgent-rolls');
     const urgentAnchor = document.querySelector('#urgent-anchor');
     const urgentPreparation = document.querySelector('#urgent-preparation');
@@ -221,6 +266,9 @@ function initializeJoinFabric() {
     if (urgentModal && urgentModal.parentElement !== document.body) {
         document.body.append(urgentModal);
     }
+    if (manualModal && manualModal.parentElement !== document.body) {
+        document.body.append(manualModal);
+    }
     const scheduleEmpty = document.querySelector('#schedule-empty');
     const tableContainer = document.querySelector('#schedule-table-container');
     const changeSchedule = document.querySelector('#change-schedule');
@@ -228,6 +276,7 @@ function initializeJoinFabric() {
     const scanSubmit = document.querySelector('#fabric-scan-submit');
     const csrfToken = document.querySelector('#join-fabric-csrf')?.value || '';
     const canDelete = config.dataset.canDelete === '1';
+    const canManual = config.dataset.canManual === '1';
     const canRepair = config.dataset.canRepair === '1';
     const canUrgent = config.dataset.canUrgent === '1';
     const savedScheduleKey = `join-fabric-schedule:${config.dataset.userId}`;
@@ -235,13 +284,26 @@ function initializeJoinFabric() {
     let schedule = null;
     let items = [];
     let summary = null;
+    let manualHistory = [];
     let dataTable = null;
+    let columnAdjustTimer = null;
     let pendingSchedule = false;
     let pendingUrgentBarcode = null;
     let pendingUrgentContext = null;
+    let pendingManualItem = null;
+    let editingManualEntryId = null;
     let highlightedRowKey = null;
     let highlightTimer = null;
     let requestQueue = Promise.resolve();
+
+    window.addEventListener('resize', () => {
+        window.clearTimeout(columnAdjustTimer);
+        columnAdjustTimer = window.setTimeout(() => {
+            if (dataTable?.table().node().isConnected) {
+                dataTable.columns.adjust();
+            }
+        }, 100);
+    });
 
     const urgentFields = {
         rolls: urgentRolls,
@@ -450,6 +512,180 @@ function initializeJoinFabric() {
         if (event.key === 'Escape' && urgentModal && !urgentModal.classList.contains('hidden')) {
             closeUrgentModal();
         }
+        if (event.key === 'Escape' && manualModal && !manualModal.classList.contains('hidden')) {
+            closeManualModal();
+        }
+    });
+
+    const renderManualEntries = (item) => {
+        const entries = Array.isArray(item?.manual_entries) ? item.manual_entries : [];
+        manualEntryList.innerHTML = entries.length === 0
+            ? '<p class="rounded-lg border border-dashed border-gray-300 px-3 py-4 text-center text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">Belum ada input manual.</p>'
+            : entries.map((entry) => `
+                <article class="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-800/50">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="text-sm font-semibold text-gray-800 dark:text-white/90">${escapeHtml(entry.lot_fabric)} · ${formatNumber.format(entry.qty_fabric)} m</p>
+                            <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">${escapeHtml(entry.user || 'pengguna')} · ${escapeHtml(entry.scanned_at || 'waktu tidak diketahui')}</p>
+                            ${entry.notes ? `<p class="mt-1 break-words text-xs text-gray-600 dark:text-gray-300">${escapeHtml(entry.notes)}</p>` : ''}
+                        </div>
+                        <div class="flex shrink-0 gap-1">
+                            ${canManual ? window.joinIconActionButton('pencil', 'neutral', 'Edit input manual', {
+                                class: 'edit-manual-entry',
+                                'data-entry-id': entry.id,
+                            }) : ''}
+                            ${canDelete ? window.joinIconActionButton('trash', 'danger', 'Hapus input manual', {
+                                class: 'delete-manual-entry',
+                                'data-entry-id': entry.id,
+                                'data-lot': entry.lot_fabric,
+                            }) : ''}
+                        </div>
+                    </div>
+                </article>
+            `).join('');
+    };
+
+    const closeManualModal = () => {
+        manualModal.classList.add('hidden');
+        manualModal.classList.remove('flex');
+        pendingManualItem = null;
+        editingManualEntryId = null;
+        scanInput?.focus();
+    };
+
+    const openManualModal = (item) => {
+        pendingManualItem = item;
+        editingManualEntryId = null;
+        document.querySelector('#manual-info-customer').textContent = item.customer || '-';
+        document.querySelector('#manual-info-fabric').textContent = item.fabric || item.fabric_code || '-';
+        document.querySelector('#manual-info-color').textContent = item.color || '-';
+        const meter = item.schedule_meter == null ? '-' : `${formatNumber.format(item.schedule_meter)} m`;
+        const rolls = item.schedule_roll == null ? '-' : `${formatNumber.format(item.schedule_roll)} roll`;
+        document.querySelector('#manual-info-schedule').textContent = `${meter} / ${rolls}`;
+        manualLot.value = '';
+        manualQty.value = '';
+        manualNotes.value = '';
+        document.querySelector('#manual-form-error').classList.add('hidden');
+        document.querySelector('#trial-manual-form-title').textContent = 'Tambah input';
+        manualSaveButton.textContent = 'Simpan';
+        manualSaveButton.disabled = !canManual;
+        manualLot.disabled = !canManual;
+        manualQty.disabled = !canManual;
+        manualNotes.disabled = !canManual;
+        renderManualEntries(item);
+        manualModal.classList.remove('hidden');
+        manualModal.classList.add('flex');
+        window.requestAnimationFrame(() => manualLot.focus());
+    };
+
+    manualForm?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!canManual || !pendingManualItem) {
+            return;
+        }
+
+        const errorElement = document.querySelector('#manual-form-error');
+        errorElement.textContent = '';
+        errorElement.classList.add('hidden');
+        manualSaveButton.disabled = true;
+        manualSaveButton.textContent = 'Menyimpan...';
+        const body = {
+            schedule_code: schedule.prod_id,
+            product_uid: pendingManualItem.product_uid,
+            lot_fabric: manualLot.value.trim(),
+            qty_fabric: manualQty.value,
+            notes: manualNotes.value.trim() || null,
+        };
+        const url = editingManualEntryId
+            ? config.dataset.manualUpdateUrlTemplate.replace('__SCAN_ID__', encodeURIComponent(editingManualEntryId))
+            : config.dataset.manualStoreUrl;
+        try {
+            const result = await requestJson(url, editingManualEntryId ? 'PUT' : 'POST', csrfToken, body);
+            applyResult(result);
+            pendingManualItem = result.item || pendingManualItem;
+            editingManualEntryId = null;
+            manualLot.value = '';
+            manualQty.value = '';
+            manualNotes.value = '';
+            document.querySelector('#trial-manual-form-title').textContent = 'Tambah input';
+            manualSaveButton.textContent = 'Simpan';
+            renderManualEntries(pendingManualItem);
+        } catch (error) {
+            errorElement.textContent = error.message;
+            errorElement.classList.remove('hidden');
+            showNotice(error.message, 'error');
+        } finally {
+            manualSaveButton.disabled = !canManual;
+            manualSaveButton.textContent = editingManualEntryId ? 'Simpan Perubahan' : 'Simpan';
+        }
+    });
+
+    manualEntryList?.addEventListener('click', (event) => {
+        const editButton = event.target.closest('.edit-manual-entry');
+        if (editButton && canManual && pendingManualItem) {
+            const entry = pendingManualItem.manual_entries?.find(
+                (candidate) => String(candidate.id) === editButton.dataset.entryId,
+            );
+            if (!entry) {
+                showNotice('Input manual tidak ditemukan. Muat ulang schedule lalu coba kembali.', 'error');
+                return;
+            }
+            editingManualEntryId = entry.id;
+            manualLot.value = entry.lot_fabric || '';
+            manualQty.value = entry.qty_fabric ?? '';
+            manualNotes.value = entry.notes || '';
+            document.querySelector('#trial-manual-form-title').textContent = 'Edit input';
+            manualSaveButton.textContent = 'Simpan Perubahan';
+            manualLot.focus();
+            return;
+        }
+
+        const deleteButton = event.target.closest('.delete-manual-entry');
+        if (!deleteButton || !canDelete) {
+            return;
+        }
+        enqueue(async () => {
+            if (!window.Swal?.fire) {
+                throw new Error('SweetAlert2 tidak tersedia untuk konfirmasi penghapusan input manual.');
+            }
+            const confirmation = await window.Swal.fire({
+                title: 'Hapus input manual?',
+                text: `Input lot ${deleteButton.dataset.lot} akan ditandai dibatalkan dan tetap tercatat di riwayat.`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, hapus',
+                cancelButtonText: 'Kembali',
+                confirmButtonColor: '#f04438',
+                cancelButtonColor: '#667085',
+                reverseButtons: true,
+                focusCancel: true,
+            });
+            if (!confirmation.isConfirmed) {
+                return;
+            }
+
+            const url = config.dataset.manualDeleteUrlTemplate.replace(
+                '__SCAN_ID__',
+                encodeURIComponent(deleteButton.dataset.entryId),
+            );
+            const result = await requestJson(url, 'DELETE', csrfToken);
+            applyResult(result, true);
+            pendingManualItem = result.item || pendingManualItem;
+            editingManualEntryId = null;
+            manualLot.value = '';
+            manualQty.value = '';
+            manualNotes.value = '';
+            document.querySelector('#trial-manual-form-title').textContent = 'Tambah input';
+            manualSaveButton.textContent = 'Simpan';
+            renderManualEntries(pendingManualItem);
+        }).catch((error) => showNotice(error.message, 'error'));
+    });
+
+    manualModal?.querySelectorAll('[data-close-manual-modal]').forEach((button) => {
+        button.addEventListener('click', closeManualModal);
+    });
+    manualModal?.addEventListener('click', (event) => {
+        if (event.target === manualModal) closeManualModal();
     });
 
     table.addEventListener('datatable:configuring', (event) => {
@@ -461,6 +697,7 @@ function initializeJoinFabric() {
         event.detail.options.columns = Array.from({ length: TABLE_COLUMN_COUNT }, (_, index) => ({
             data: index,
             defaultContent: '',
+            width: TABLE_COLUMN_WIDTHS[index],
         }));
         event.detail.options.columnDefs = [
             {
@@ -509,7 +746,7 @@ function initializeJoinFabric() {
             return;
         }
 
-        scheduleSummary.textContent = `${schedule.prod_id} · ${schedule.shift} · Revisi ${schedule.revisi} · ${formatNumber.format(summary.product_count)} produk · Roll scan: ${formatNumber.format(summary.actual_roll)} / ${formatNumber.format(summary.target_roll)} · Total kain: ${formatNumber.format(summary.actual_meter)} m · Repair: ${formatNumber.format(summary.repair_roll || 0)} roll`;
+        scheduleSummary.textContent = `${schedule.prod_id} · ${schedule.shift} · Revisi ${schedule.revisi} · ${formatNumber.format(summary.product_count)} produk · Roll scan Regular: ${formatNumber.format(summary.actual_roll)} / ${formatNumber.format(summary.target_roll)} · Trial: ${formatNumber.format(summary.trial_actual_roll || 0)} / ${formatNumber.format(summary.trial_target_roll || 0)} roll · Total kain: ${formatNumber.format(summary.actual_meter)} m · Repair: ${formatNumber.format(summary.repair_roll || 0)} roll`;
     };
 
     const updateScheduleHistory = () => {
@@ -518,8 +755,9 @@ function initializeJoinFabric() {
         }
         const revisions = schedule.revision_history || [];
         scheduleHistory.dataset.revisionHistory = JSON.stringify(revisions);
+        scheduleHistory.dataset.manualHistory = JSON.stringify(manualHistory);
         scheduleHistory.dataset.revisionTitle = `Riwayat revisi · ${schedule.schedule_date} · ${schedule.shift}`;
-        scheduleHistory.classList.toggle('hidden', revisions.length === 0);
+        scheduleHistory.classList.toggle('hidden', revisions.length === 0 && manualHistory.length === 0);
     };
 
     const drawItems = () => {
@@ -531,7 +769,7 @@ function initializeJoinFabric() {
         }
 
         try {
-            const rows = items.map((item) => renderRow(item, canDelete, canUrgent));
+            const rows = items.map((item) => renderRow(item, canDelete, canUrgent, canManual));
             const headerCount = Array.from(table.tHead?.rows[0]?.cells ?? []).length;
             if (headerCount !== TABLE_COLUMN_COUNT || rows.some((row) => row.length !== headerCount)) {
                 throw new Error(`Skema tabel tidak cocok: ${headerCount} header dan ${rows[0]?.length ?? 0} sel data.`);
@@ -552,6 +790,9 @@ function initializeJoinFabric() {
         summary = result.summary;
         const previousRevision = schedule?.revisi;
         let revisionChanged = false;
+        if (Array.isArray(result.manual_history)) {
+            manualHistory = result.manual_history;
+        }
         if (result.schedule) {
             revisionChanged = previousRevision !== undefined
                 && Number(previousRevision) !== Number(result.schedule.revisi);
@@ -599,6 +840,7 @@ function initializeJoinFabric() {
             schedule = result.schedule;
             items = result.items;
             summary = result.summary;
+            manualHistory = result.manual_history || [];
             scheduleInput.value = schedule.prod_id;
             const selectedIdentity = {
                 schedule_date: schedule.schedule_date,
@@ -844,6 +1086,20 @@ function initializeJoinFabric() {
     }
 
     table.addEventListener('click', (event) => {
+        const manualButton = event.target.closest('.trial-manual-input');
+        if (manualButton && (canManual || canDelete)) {
+            event.preventDefault();
+            const item = items.find((candidate) => (
+                candidate.is_trial && candidate.product_uid === manualButton.dataset.productUid
+            ));
+            if (item) {
+                openManualModal(item);
+            } else {
+                showNotice('Baris Trial tidak ditemukan. Muat ulang schedule lalu coba kembali.', 'error');
+            }
+            return;
+        }
+
         const positionButton = event.target.closest('.move-urgent-position');
         if (positionButton && canUrgent) {
             event.preventDefault();

@@ -147,10 +147,214 @@
             padding: 14px;
             text-align: center;
         }
+
+        @if ($schedulePrint ?? false)
+        @page {
+            size: A4 landscape;
+            margin: {{ config('sch_prod_print.page.margins_mm.top') }}mm {{ config('sch_prod_print.page.margins_mm.right') }}mm {{ config('sch_prod_print.page.margins_mm.bottom') }}mm {{ config('sch_prod_print.page.margins_mm.left') }}mm;
+        }
+
+        body {
+            color: #000;
+            font-family: Arial, sans-serif;
+            font-size: {{ config('sch_prod_print.styles.A7.font.size_pt') }}pt;
+            line-height: 1;
+        }
+
+        .schedule-print-header,
+        .schedule-print-table,
+        .schedule-totals,
+        .schedule-signatures {
+            border-collapse: collapse;
+            width: 100%;
+        }
+
+        .schedule-print-top {
+            height: {{ config('sch_prod_print.row_heights_mm.company_block') }}mm;
+            position: relative;
+        }
+
+        .schedule-print-header {
+            width: 88%;
+        }
+
+        .schedule-print-header td {
+            border: 0;
+            padding: 0;
+            vertical-align: middle;
+        }
+
+        .schedule-print-header tr {
+            height: 100%;
+        }
+
+        .schedule-company {
+            font-family: {{ config('sch_prod_print.styles.A1.font.name') }}, sans-serif;
+            font-size: {{ config('sch_prod_print.font_sizes_pt.company') }}pt;
+            font-weight: normal;
+            line-height: 1.1;
+        }
+
+        .schedule-meta {
+            font-family: {{ config('sch_prod_print.styles.I1.font.name') }}, sans-serif;
+            font-size: {{ config('sch_prod_print.font_sizes_pt.shift') }}pt;
+            font-weight: bold;
+            text-align: right;
+        }
+
+        .schedule-print-title {
+            font-family: {{ config('sch_prod_print.styles.A3.font.name') }}, sans-serif;
+            font-size: {{ config('sch_prod_print.font_sizes_pt.title') }}pt;
+            font-weight: bold;
+            height: {{ config('sch_prod_print.row_heights_mm.title') }}mm;
+            line-height: 1;
+            margin: 0;
+            text-align: center;
+        }
+
+        .schedule-print-date {
+            font-family: {{ config('sch_prod_print.styles.A4.font.name') }}, sans-serif;
+            font-size: {{ config('sch_prod_print.font_sizes_pt.date') }}pt;
+            height: {{ config('sch_prod_print.row_heights_mm.date') }}mm;
+            line-height: 1;
+            margin: 0;
+            text-align: left;
+        }
+
+        .schedule-print-qr {
+            height: {{ config('sch_prod_print.qr_width_mm') }}mm;
+            width: {{ config('sch_prod_print.qr_width_mm') }}mm;
+            position: absolute;
+            right: 0;
+            top: 0;
+        }
+
+        .schedule-print-table {
+            font-family: {{ config('sch_prod_print.styles.A7.font.name') }}, sans-serif;
+            font-size: {{ config('sch_prod_print.font_sizes_pt.table') }}pt;
+            table-layout: fixed;
+        }
+
+        .schedule-print-table thead {
+            display: table-header-group;
+        }
+
+        .schedule-print-table tr {
+            page-break-inside: avoid;
+        }
+
+        .schedule-print-table .schedule-column-widths th {
+            border: 0;
+            font-size: 0;
+            height: 0;
+            line-height: 0;
+            padding: 0;
+        }
+
+        .schedule-print-table th,
+        .schedule-print-table td {
+            border: 0.5px solid #000;
+            height: {{ config('sch_prod_print.row_heights_content_mm.data') }}mm;
+            padding: 0 1px;
+            vertical-align: middle;
+            overflow: hidden;
+            white-space: nowrap;
+            text-align: center;
+        }
+
+        .schedule-print-table th {
+            font-weight: bold;
+            height: {{ config('sch_prod_print.row_heights_content_mm.heading') }}mm;
+        }
+
+        .schedule-print-table .no-id-heading {
+            background: {{ config('sch_prod_print.styles.D5.fill') }};
+        }
+
+        .schedule-print-table .schedule-heading,
+        .schedule-print-table .schedule-subheading,
+        .schedule-print-table .schedule-cell,
+        .schedule-print-table .schedule-total {
+            background: {{ config('sch_prod_print.styles.M7.fill') }};
+        }
+
+        .schedule-print-table .act-column {
+            background: {{ config('sch_prod_print.styles.O7.fill') }};
+        }
+
+        .schedule-print-table .trial-cell {
+            background: {{ config('sch_prod_print.styles.D5.fill') }};
+        }
+
+        .schedule-meta .revision-active {
+            border: 0.5px solid #000;
+            border-radius: 50%;
+            display: inline-block;
+            font-weight: bold;
+            line-height: 1.2;
+            min-width: 1.25em;
+            text-align: center;
+        }
+
+        .schedule-total-values td,
+        .schedule-total-labels td {
+            border: 0.5px solid #000;
+            font-size: {{ config('sch_prod_print.font_sizes_pt.total') }}pt;
+            height: {{ config('sch_prod_print.row_heights_content_mm.total') }}mm;
+            padding: 0 1px;
+            text-align: center;
+        }
+
+        .schedule-total-values .schedule-total {
+            font-weight: bold;
+        }
+
+        .schedule-total-values .act-column {
+            font-weight: bold;
+        }
+
+        .schedule-signatures {
+            margin-top: 0;
+            page-break-inside: avoid;
+            table-layout: fixed;
+            width: 43.5%;
+        }
+
+        .schedule-signatures td {
+            border: 0.5px solid #000;
+            padding: 0 2px;
+            font-family: Arial, sans-serif;
+            font-size: {{ config('sch_prod_print.font_sizes_pt.table') }}pt;
+            text-align: center;
+            vertical-align: middle;
+        }
+
+        .schedule-signature-title,
+        .schedule-signature-label {
+            font-weight: bold;
+        }
+
+        .schedule-signatures tr:first-child {
+            height: {{ config('sch_prod_print.row_heights_mm.signature_title') }}mm;
+        }
+
+        .schedule-signatures tr:nth-child(2) {
+            height: {{ config('sch_prod_print.row_heights_mm.signature_label') }}mm;
+        }
+
+        .schedule-signatures tr:nth-child(4) {
+            height: {{ config('sch_prod_print.row_heights_mm.signature_footer') }}mm;
+        }
+
+        .schedule-signature-box {
+            height: {{ config('sch_prod_print.row_heights_mm.signature_box') }}mm;
+        }
+        @endif
     </style>
 </head>
 
 <body>
+    @if (! ($schedulePrint ?? false))
     <header class="report-header">
         <table class="report-brand-header">
             <tr>
@@ -184,6 +388,7 @@
         </div>
         @endif
     </header>
+    @endif
     @yield('report-content')
 </body>
 

@@ -17,6 +17,7 @@ use Illuminate\Validation\ValidationException;
 class JoinFabricUrgentScheduleService
 {
     private const SNAPSHOT_FIELDS = [
+        'production_type',
         'id_barang',
         'no_setting',
         'customer',
@@ -77,6 +78,7 @@ class JoinFabricUrgentScheduleService
             : (int) ($products->get($anchorUid)?->first()?->no_urut ?? 0);
         $urgentItem = [
             ...array_fill_keys(self::SNAPSHOT_FIELDS, null),
+            'production_type' => 'regular',
             'id_barang' => $item->id_barang,
             'customer' => $item->customer,
             'model' => $item->model,
@@ -426,7 +428,9 @@ class JoinFabricUrgentScheduleService
     ): void {
         $products = $header->products()->with('slices')->orderBy('no_urut')->orderBy('id')->get();
 
-        $regularProducts = $products->reject(fn (SchProd $product): bool => (bool) $product->is_urgent)->values();
+        $regularProducts = $products
+            ->filter(fn (SchProd $product): bool => $product->production_type !== 'trial' && ! $product->is_urgent)
+            ->values();
         $sliceSpecs = [];
         $urgentAt = $products
             ->filter(fn (SchProd $product): bool => (bool) $product->is_urgent)
@@ -550,18 +554,21 @@ class JoinFabricUrgentScheduleService
         $productIds = $header->products()->pluck('id');
         SchProdSegment::query()->whereIn('sch_prod_id', $productIds)->delete();
         SchProdSlice::query()->where('sch_prod_header_id', $header->getKey())->delete();
-        $timeItems = array_map(fn (array $spec): array => [
-            'meter' => $spec['meter'],
-            'roll' => $spec['roll'],
-            'speed' => $spec['product']->speed,
-            'preparation_menit' => $spec['preparation_minutes'],
-            'preparation_segments' => [$spec['preparation_minutes']],
-        ], $specs);
-        $schedule = $this->timeCalculator->calculate($timeItems);
+        $timeline = $this->scheduleTimeline(
+            $specs,
+            $header->products()->where('production_type', 'trial')->orderBy('no_urut')->orderBy('id')->get(),
+        );
+        $schedule = $this->timeCalculator->calculate(array_column($timeline, 'item'));
         $timesByProduct = [];
         $segmentSequences = [];
 
-        foreach ($specs as $index => $spec) {
+        foreach ($timeline as $index => $event) {
+            if ($event['type'] === 'trial') {
+                $timesByProduct[$event['product']->getKey()][] = $schedule['products'][$index];
+
+                continue;
+            }
+            $spec = $specs[$event['spec_index']];
             $product = $spec['product'];
             $time = $schedule['products'][$index];
             $slice = SchProdSlice::query()->create([
@@ -627,19 +634,20 @@ class JoinFabricUrgentScheduleService
         ])->all();
         $productIds = $header->products()->pluck('id');
         SchProdSegment::query()->whereIn('sch_prod_id', $productIds)->delete();
-        $schedule = $this->timeCalculator->calculate(array_map(
-            fn (array $spec): array => [
-                'meter' => $spec['meter'],
-                'roll' => $spec['roll'],
-                'speed' => $spec['product']->speed,
-                'preparation_menit' => $spec['preparation_minutes'],
-                'preparation_segments' => [$spec['preparation_minutes']],
-            ],
+        $timeline = $this->scheduleTimeline(
             $specs,
-        ));
+            $header->products()->where('production_type', 'trial')->orderBy('no_urut')->orderBy('id')->get(),
+        );
+        $schedule = $this->timeCalculator->calculate(array_column($timeline, 'item'));
         $timesByProduct = [];
         $segmentSequences = [];
-        foreach ($specs as $index => $spec) {
+        foreach ($timeline as $index => $event) {
+            if ($event['type'] === 'trial') {
+                $timesByProduct[$event['product']->getKey()][] = $schedule['products'][$index];
+
+                continue;
+            }
+            $spec = $specs[$event['spec_index']];
             $time = $schedule['products'][$index];
             $spec['slice']->forceFill([
                 'start_time' => $time['start_time'],
@@ -704,6 +712,79 @@ class JoinFabricUrgentScheduleService
         $sequences[$product->getKey()] = $sequence;
     }
 
+    /**
+     * Keeps manual Trial rows in the timing sequence without creating production slices for them.
+     *
+     * @param array<int, array<string, mixed>> $specs
+     * @return array<int, array{type: string, item: array<string, mixed>, spec_index?: int, product?: SchProd}>
+     */
+    private function scheduleTimeline(array $specs, Collection $trialRows): array
+    {
+        $timeline = [];
+        $trialIndex = 0;
+        $trials = $trialRows->values();
+
+        foreach ($specs as $specIndex => $spec) {
+            while (
+                $trialIndex < $trials->count()
+                && (int) $trials[$trialIndex]->no_urut < (int) $spec['product']->no_urut
+            ) {
+                $trial = $trials[$trialIndex++];
+                $timeline[] = [
+                    'type' => 'trial',
+                    'product' => $trial,
+                    'item' => [
+                        'production_type' => 'trial',
+                        'start_time' => $trial->start_time ? substr((string) $trial->start_time, 0, 5) : null,
+                        'finish_time' => $trial->finish_time ? substr((string) $trial->finish_time, 0, 5) : null,
+                        'preparation_menit' => (int) $trial->preparation_menit,
+                        'process_minutes' => max(
+                            0,
+                            (int) $trial->duration_minutes - (int) $trial->preparation_menit,
+                        ),
+                        'duration_minutes' => $trial->duration_minutes,
+                        'meter' => $trial->meter,
+                        'roll' => $trial->roll,
+                    ],
+                ];
+            }
+            $timeline[] = [
+                'type' => 'slice',
+                'spec_index' => $specIndex,
+                'item' => [
+                    'meter' => $spec['meter'],
+                    'roll' => $spec['roll'],
+                    'speed' => $spec['product']->speed,
+                    'preparation_menit' => $spec['preparation_minutes'],
+                    'preparation_segments' => [$spec['preparation_minutes']],
+                ],
+            ];
+        }
+
+        while ($trialIndex < $trials->count()) {
+            $trial = $trials[$trialIndex++];
+            $timeline[] = [
+                'type' => 'trial',
+                'product' => $trial,
+                'item' => [
+                    'production_type' => 'trial',
+                    'start_time' => $trial->start_time ? substr((string) $trial->start_time, 0, 5) : null,
+                    'finish_time' => $trial->finish_time ? substr((string) $trial->finish_time, 0, 5) : null,
+                    'preparation_menit' => (int) $trial->preparation_menit,
+                    'process_minutes' => max(
+                        0,
+                        (int) $trial->duration_minutes - (int) $trial->preparation_menit,
+                    ),
+                    'duration_minutes' => $trial->duration_minutes,
+                    'meter' => $trial->meter,
+                    'roll' => $trial->roll,
+                ],
+            ];
+        }
+
+        return $timeline;
+    }
+
     private function anchorNumber(SchProdHeader $header, ?string $anchorUid): int
     {
         if ($anchorUid === null) {
@@ -728,15 +809,28 @@ class JoinFabricUrgentScheduleService
         $preparation = (int) $rows->sum('preparation_menit');
         $slices = $rows->flatMap(fn (SchProd $row) => $row->slices);
         $urgentSlice = $slices->first(fn (SchProdSlice $slice): bool => $slice->slice_type === SchProdSliceType::URGENT);
+        $meter = $item->production_type === 'trial' ? $item->meter : $rows->sum('meter');
+        $roll = $item->production_type === 'trial' ? $item->roll : $rows->sum('roll');
 
         return [
+            'production_type' => $item->production_type ?: 'regular',
             ...array_combine(self::SNAPSHOT_FIELDS, array_map(fn (string $field): mixed => $item->{$field}, self::SNAPSHOT_FIELDS)),
             'product_uid' => $item->product_uid,
             'no_urut' => $item->no_urut,
-            'meter' => $rows->sum('meter'),
-            'total_meter' => $rows->sum('meter'),
-            'roll' => $rows->sum('roll'),
-            'total_roll' => $rows->sum('roll'),
+            'start_time' => $item->production_type === 'trial' && $item->start_time
+                ? substr((string) $item->start_time, 0, 5)
+                : null,
+            'finish_time' => $item->production_type === 'trial' && $item->finish_time
+                ? substr((string) $item->finish_time, 0, 5)
+                : null,
+            'process_minutes' => $item->production_type === 'trial'
+                ? max(0, (int) $item->duration_minutes - $preparation)
+                : null,
+            'duration_minutes' => $item->production_type === 'trial' ? $item->duration_minutes : null,
+            'meter' => $meter,
+            'total_meter' => $meter,
+            'roll' => $roll,
+            'total_roll' => $roll,
             'preparation_menit' => $preparation,
             'preparation_segments' => [$preparation],
             'remark' => $item->remark,
@@ -754,7 +848,8 @@ class JoinFabricUrgentScheduleService
         }
 
         $anchor = $uid === null ? null : $products->get($uid)?->first();
-        if ($anchor === null || $anchor->is_urgent || $slot < 0 || $slot > (int) $anchor->roll) {
+        if ($anchor === null || $anchor->production_type === 'trial' || $anchor->is_urgent
+            || $slot < 0 || $slot > (int) $anchor->roll) {
             throw ValidationException::withMessages([
                 'barcode' => 'Posisi sisip tidak lagi berlaku. Muat ulang jadwal dan pilih posisi kembali.',
             ]);

@@ -8,5 +8,7 @@ final class JoinFabricScanType
 
     public const REPAIR = 'repair';
 
+    public const MANUAL = 'manual';
+
     private function __construct() {}
 }

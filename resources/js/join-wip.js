@@ -2,6 +2,8 @@ import DataTable from 'datatables.net';
 import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
 
+const TABLE_COLUMN_WIDTHS = ['3%', '9%', '8%', '6%', '4%', '5%', '5%', '5%', '5%', '3%', '4%', '6%', '5%', '4%', '4%', '4%', '8%', '12%'];
+
 const bootJoinWip = () => {
     const config = window.joinWipPageConfig;
     const scanForm = document.getElementById('join-wip-scan-form');
@@ -32,10 +34,20 @@ const bootJoinWip = () => {
     let schedule = null;
     let permissions = {};
     let dataTable = null;
+    let columnAdjustTimer = null;
     let defectHistory = [];
     let activeHistoryRow = null;
     let activeDefectRow = null;
     let notificationAudioContext = null;
+
+    window.addEventListener('resize', () => {
+        window.clearTimeout(columnAdjustTimer);
+        columnAdjustTimer = window.setTimeout(() => {
+            if (dataTable?.table().node().isConnected) {
+                dataTable.columns.adjust().draw(false);
+            }
+        }, 100);
+    });
 
     const prepareNotificationAudio = () => {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -183,14 +195,27 @@ const bootJoinWip = () => {
     const actionButtons = (row) => {
         const buttons = [];
         if (permissions.entry) {
-            buttons.push(`<button type="button" data-join-wip-action="actual" data-row-id="${row.entry_row_id}" class="rounded-lg border border-brand-200 px-2.5 py-1.5 text-xs font-medium text-brand-600 hover:bg-brand-50 dark:border-brand-500/30 dark:text-brand-400 dark:hover:bg-brand-500/10">Input Actual</button>`);
+            buttons.push(window.joinIconActionButton('clipboard-check', 'primary', 'Input Actual', {
+                'data-join-wip-action': 'actual',
+                'data-row-id': row.entry_row_id,
+            }));
         }
         if (permissions.defect) {
-            buttons.push(`<button type="button" data-join-wip-action="defect" data-row-id="${row.entry_row_id}" class="rounded-lg border border-warning-200 px-2.5 py-1.5 text-xs font-medium text-warning-700 hover:bg-warning-50 dark:border-warning-500/30 dark:text-warning-400 dark:hover:bg-warning-500/10">Input Defect</button>`);
+            buttons.push(window.joinIconActionButton('warning', 'warning', 'Input Defect', {
+                'data-join-wip-action': 'defect',
+                'data-row-id': row.entry_row_id,
+            }));
         }
-        buttons.push(`<button type="button" data-join-wip-action="history" data-row-id="${row.entry_row_id}" class="rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">Riwayat</button>`);
+        buttons.push(window.joinIconActionButton('history', 'neutral', 'Riwayat', {
+            'data-join-wip-action': 'history',
+            'data-row-id': row.entry_row_id,
+        }));
 
-        return `<div class="sticky right-0 z-10 flex min-w-[16rem] gap-1 bg-white px-3 py-2 dark:bg-gray-900">${buttons.join('')}</div>`;
+        return `<div class="join-table-actions">${buttons.join('')}</div>`;
+    };
+    const textCell = (value) => {
+        const text = String(value ?? '');
+        return `<span class="join-cell-truncate" title="${escapeHtml(text)}">${escapeHtml(text || '-')}</span>`;
     };
     const rowStatus = (row) => {
         const actualMeter = Number(row.actual_meter);
@@ -205,20 +230,20 @@ const bootJoinWip = () => {
     };
     const rowData = (row, index) => ({
         number: index + 1,
-        wip_code: `<span class="font-medium text-gray-800 dark:text-white/90">${escapeHtml(row.wip_code)}</span>${Number(row.source_count) > 1 ? `<span class="block text-xs text-gray-500 dark:text-gray-400">${row.source_count} baris produksi</span>` : ''}${row.specification_conflict ? '<span class="block text-xs text-warning-600 dark:text-warning-400">Spesifikasi sumber berbeda</span>' : ''}`,
-        foam_code: escapeHtml(row.foam_code),
-        type_foam: escapeHtml(row.type_foam),
-        width: escapeHtml(row.width),
-        thickness: escapeHtml(row.thickness),
-        scrim: escapeHtml(row.scrim),
-        scrim_code: escapeHtml(row.scrim_code),
-        scrim_width: escapeHtml(row.scrim_width),
-        wip_ft: escapeHtml(row.wip_ft),
-        roll: escapeHtml(row.roll),
-        meter: escapeHtml(formatMeter(row.meter)),
-        actual: escapeHtml(formatMeter(row.actual_meter)),
-        defect: escapeHtml(formatMeter(row.defect_meter)),
-        good: escapeHtml(formatMeter(row.good_meter)),
+        wip_code: `<span class="join-cell-truncate font-medium text-gray-800 dark:text-white/90" title="${escapeHtml(row.wip_code)}">${escapeHtml(row.wip_code || '-')}</span>${Number(row.source_count) > 1 ? `<span class="block text-[10px] text-gray-500 dark:text-gray-400">${row.source_count} baris produksi</span>` : ''}${row.specification_conflict ? '<span class="block text-[10px] text-warning-600 dark:text-warning-400">Spesifikasi sumber berbeda</span>' : ''}`,
+        foam_code: textCell(row.foam_code),
+        type_foam: textCell(row.type_foam),
+        width: textCell(row.width),
+        thickness: textCell(row.thickness),
+        scrim: textCell(row.scrim),
+        scrim_code: textCell(row.scrim_code),
+        scrim_width: textCell(row.scrim_width),
+        wip_ft: textCell(row.wip_ft),
+        roll: textCell(row.roll),
+        meter: textCell(formatMeter(row.meter)),
+        actual: textCell(formatMeter(row.actual_meter)),
+        defect: textCell(formatMeter(row.defect_meter)),
+        good: textCell(formatMeter(row.good_meter)),
         status: rowStatus(row),
         stock: escapeHtml(row.stock?.available_display || '0 roll / 0 m'),
         actions: actionButtons(row),
@@ -234,29 +259,29 @@ const bootJoinWip = () => {
         dataTable = new DataTable(table, {
             data: rows,
             columns: [
-                { data: 'number' },
-                { data: 'wip_code' },
-                { data: 'foam_code' },
-                { data: 'type_foam' },
-                { data: 'width' },
-                { data: 'thickness' },
-                { data: 'scrim' },
-                { data: 'scrim_code' },
-                { data: 'scrim_width' },
-                { data: 'wip_ft' },
-                { data: 'roll' },
-                { data: 'meter' },
-                { data: 'actual' },
-                { data: 'defect' },
-                { data: 'good' },
-                { data: 'status' },
-                { data: 'stock' },
-                { data: 'actions' },
+                { data: 'number', width: TABLE_COLUMN_WIDTHS[0] },
+                { data: 'wip_code', width: TABLE_COLUMN_WIDTHS[1] },
+                { data: 'foam_code', width: TABLE_COLUMN_WIDTHS[2] },
+                { data: 'type_foam', width: TABLE_COLUMN_WIDTHS[3] },
+                { data: 'width', width: TABLE_COLUMN_WIDTHS[4] },
+                { data: 'thickness', width: TABLE_COLUMN_WIDTHS[5] },
+                { data: 'scrim', width: TABLE_COLUMN_WIDTHS[6] },
+                { data: 'scrim_code', width: TABLE_COLUMN_WIDTHS[7] },
+                { data: 'scrim_width', width: TABLE_COLUMN_WIDTHS[8] },
+                { data: 'wip_ft', width: TABLE_COLUMN_WIDTHS[9] },
+                { data: 'roll', width: TABLE_COLUMN_WIDTHS[10] },
+                { data: 'meter', width: TABLE_COLUMN_WIDTHS[11] },
+                { data: 'actual', width: TABLE_COLUMN_WIDTHS[12] },
+                { data: 'defect', width: TABLE_COLUMN_WIDTHS[13] },
+                { data: 'good', width: TABLE_COLUMN_WIDTHS[14] },
+                { data: 'status', width: TABLE_COLUMN_WIDTHS[15] },
+                { data: 'stock', width: TABLE_COLUMN_WIDTHS[16] },
+                { data: 'actions', width: TABLE_COLUMN_WIDTHS[17] },
             ],
             autoWidth: false,
             order: [],
             pageLength: 10,
-            scrollX: true,
+            scrollX: false,
             lengthMenu: [10, 25, 50, 100],
             columnDefs: [
                 { targets: [0, 17], orderable: false, searchable: false },
@@ -269,7 +294,7 @@ const bootJoinWip = () => {
                 {
                     targets: 17,
                     createdCell(cell) {
-                        cell.classList.add('sticky', 'right-0', 'z-10', 'bg-white', 'dark:bg-gray-900');
+                        cell.classList.add('sticky', 'right-0', 'z-10', 'whitespace-nowrap', 'text-center', 'bg-white', 'dark:bg-gray-900');
                     },
                 },
             ],
@@ -471,7 +496,7 @@ const bootJoinWip = () => {
                         const percentage = actual > 0 ? (Number(defect.meter || 0) / actual) * 100 : 0;
                         return `<li class="flex items-start justify-between gap-3 text-sm"><span class="min-w-0 break-words text-gray-700 dark:text-gray-300">${escapeHtml(defect.name)}</span><span class="whitespace-nowrap tabular-nums text-gray-600 dark:text-gray-400">${escapeHtml(formatMeter(defect.meter))} <span class="text-xs">(${escapeHtml(formatNumber(percentage, 1))}%)</span></span></li>`;
                     }).join('')}</ul>`
-                    : `<div class="flex flex-wrap items-center justify-between gap-3"><p class="text-sm text-gray-500 dark:text-gray-400">Tidak ada NG pada actual ini</p>${permissions.defect && !entry.canceled_at ? '<button type="button" data-history-input-defect class="inline-flex shrink-0 items-center rounded-lg border border-brand-200 px-2.5 py-1.5 text-xs font-medium text-brand-600 transition hover:bg-brand-50 dark:border-brand-500/30 dark:text-brand-400 dark:hover:bg-brand-500/10">Input NG</button>' : ''}</div>`;
+                    : `<div class="flex flex-wrap items-center justify-between gap-3"><p class="text-sm text-gray-500 dark:text-gray-400">Tidak ada NG pada actual ini</p>${permissions.defect && !entry.canceled_at ? window.joinIconActionButton('warning', 'warning', 'Input Defect', { 'data-history-input-defect': '' }) : ''}</div>`;
                 const rollDetails = rolls.length > 0
                     ? `<ul class="space-y-2">${rolls.map((roll) => `<li class="min-w-0 text-sm"><span class="block truncate text-gray-700 dark:text-gray-300" title="${escapeHtml(roll.label)}">${escapeHtml(roll.label)}</span><span class="text-xs text-gray-500 dark:text-gray-400">Roll ${escapeHtml(roll.label.match(/Roll\s+(\d+)/i)?.[1] || '-')} · ${escapeHtml(formatMeter(roll.meter))}</span></li>`).join('')}</ul>`
                     : '<p class="text-sm text-gray-500 dark:text-gray-400">Tidak ada roll WIP tercatat.</p>';
@@ -486,7 +511,7 @@ const bootJoinWip = () => {
                     ? `<dl class="mb-4 grid grid-cols-2 gap-3 rounded-lg border border-gray-200 bg-gray-50/80 p-3 dark:border-gray-700 dark:bg-gray-800/50 sm:grid-cols-4">${snapshotFields.map(([label, value]) => `<div><dt class="text-xs text-gray-500 dark:text-gray-400">${label}</dt><dd class="mt-1 break-words text-sm font-medium text-gray-700 dark:text-gray-300">${escapeHtml(value)}</dd></div>`).join('')}</dl>`
                     : '';
                 const cancelButton = permissions.delete && !entry.canceled_at
-                    ? `<button type="button" data-cancel-entry="${escapeHtml(entry.id)}" class="inline-flex items-center rounded-lg border border-error-300 px-2.5 py-1 text-xs font-medium text-error-600 transition hover:bg-error-50 dark:border-error-500/40 dark:text-error-400 dark:hover:bg-error-500/10">Batalkan</button>`
+                    ? window.joinIconActionButton('trash', 'danger', 'Batalkan actual', { 'data-cancel-entry': entry.id })
                     : '';
                 const canceledDetails = entry.canceled_at
                     ? `<p class="mt-3 text-xs text-gray-500 dark:text-gray-400">Dibatalkan ${escapeHtml(entry.canceled_at)}${entry.canceled_by ? ` oleh ${escapeHtml(entry.canceled_by)}` : ''}</p>`
@@ -496,7 +521,7 @@ const bootJoinWip = () => {
 
                 return `<tr class="h-14 border-b border-gray-100 text-sm dark:border-gray-800 ${background}">
                     <td class="h-14 w-10 px-2 text-center align-middle">
-                        <button type="button" data-history-toggle="${escapeHtml(entry.id)}" aria-label="Lihat rincian" aria-expanded="false" aria-controls="${detailId}" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition hover:bg-gray-100 hover:text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-500 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white">
+                        <button type="button" data-history-toggle="${escapeHtml(entry.id)}" aria-label="Lihat rincian actual" title="Lihat rincian actual" aria-expanded="false" aria-controls="${detailId}" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition hover:bg-gray-100 hover:text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-500 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white">
                             <svg data-history-chevron class="h-4 w-4 transition-transform duration-200" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
                         </button>
                     </td>
@@ -506,7 +531,7 @@ const bootJoinWip = () => {
                     <td class="h-14 whitespace-nowrap px-3 text-right align-middle tabular-nums font-medium text-success-700 dark:text-success-400">${escapeHtml(formatMeter(entry.good_meter))}</td>
                     <td class="h-14 max-w-[12rem] whitespace-nowrap px-3 align-middle text-xs text-gray-700 dark:text-gray-300" title="${escapeHtml(rollTitle)}">${rollSummary}</td>
                     <td class="h-14 max-w-[8rem] overflow-hidden text-ellipsis whitespace-nowrap px-3 align-middle text-xs text-gray-600 dark:text-gray-400" title="${escapeHtml(entry.user)}">${escapeHtml(entry.user)}</td>
-                    <td class="sticky right-0 z-10 h-14 whitespace-nowrap px-3 text-center align-middle ${stickyBackground}">${cancelButton}</td>
+                    <td class="sticky right-0 z-10 h-14 whitespace-nowrap px-3 text-center align-middle ${stickyBackground}"><div class="join-table-actions">${cancelButton}</div></td>
                 </tr>
                 <tr id="${detailId}" data-history-detail-row class="hidden">
                     <td colspan="8" class="border-b border-gray-200 bg-gray-50/80 p-3 dark:border-gray-800 dark:bg-gray-800/40 sm:p-4">
@@ -534,9 +559,9 @@ const bootJoinWip = () => {
                     </td>
                 </tr>`;
             }).join('');
-            historyContent.innerHTML = `<div class="max-h-[65dvh] overflow-auto rounded-xl border border-gray-200 dark:border-gray-800">
-                <table class="w-full min-w-[58rem] border-separate border-spacing-0 text-left text-sm">
-                    <colgroup><col class="w-10"><col class="w-36"><col class="w-28"><col class="w-40"><col class="w-28"><col class="w-48"><col class="w-32"><col class="w-24"></colgroup>
+            historyContent.innerHTML = `<div class="join-table-scroll max-h-[65dvh] overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                <table class="join-compact-table join-compact-table--history w-full border-separate border-spacing-0 text-left">
+                    <colgroup><col style="width: 5%"><col style="width: 14%"><col style="width: 10%"><col style="width: 14%"><col style="width: 10%"><col style="width: 20%"><col style="width: 15%"><col style="width: 12%"></colgroup>
                     <thead><tr>
                         <th class="${headerCell} rounded-tl-xl px-2 text-center" aria-label="Rincian"></th>
                         <th class="${headerCell}">Waktu</th>
@@ -545,7 +570,7 @@ const bootJoinWip = () => {
                         <th class="${headerCell} text-right">OK</th>
                         <th class="${headerCell}">Roll yang dipakai</th>
                         <th class="${headerCell}">User</th>
-                        <th class="sticky right-0 top-0 z-30 rounded-tr-xl bg-gray-50 px-3 py-3 text-center text-xs font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400">Aksi</th>
+                        <th class="sticky right-0 top-0 z-30 whitespace-nowrap rounded-tr-xl bg-gray-50 px-3 py-3 text-center text-xs font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400">Aksi</th>
                     </tr></thead>
                     <tbody class="divide-y divide-gray-100 dark:divide-gray-800">${detailEntries}</tbody>
                 </table>

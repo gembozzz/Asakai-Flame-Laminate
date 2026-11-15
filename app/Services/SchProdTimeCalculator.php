@@ -2,17 +2,27 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
+
 class SchProdTimeCalculator
 {
     /**
      * @param array<int, array{roll?: int|null, speed: int|float|string|null, meter?: int|float|string|null, preparation_menit?: int|string|null}> $items
      * @return array{products: array<int, array{start_time: string|null, finish_time: string|null, time_status: string, process_minutes: int|null, preparation_minutes: int, duration_minutes: int|null, segments: array<int, array{seq: int, segment_type: string, start_time: string, finish_time: string, meter: float|null, roll: int|null, preparation_minutes: int, process_minutes: int, duration_minutes: int}>}>, pauses: array<int, array{start_time: string, finish_time: string, label: string, class: string}>, finish_time: string|null, overtime: bool}
      */
-    public function calculate(array $items): array
+    public function calculate(array $items, ?string $scheduleDate = null): array
     {
         $startMinute = $this->minute((string) config('sch_prod.start_time', '07:30'));
         $overtimeEnd = $this->minute((string) config('sch_prod.overtime_end', '18:00'));
+        $isFriday = $scheduleDate !== null && Carbon::parse($scheduleDate)->isFriday();
         $configuredPauses = collect(config('sch_prod.pauses', []))
+            ->map(function (array $pause) use ($isFriday): array {
+                $fridayOverride = $pause['friday'] ?? [];
+                unset($pause['friday']);
+
+                return $isFriday ? array_replace($pause, $fridayOverride) : $pause;
+            })
             ->map(fn (array $pause): array => [
                 ...$pause,
                 'start_minute' => $this->minute($pause['start']),
@@ -26,18 +36,43 @@ class SchProdTimeCalculator
             ->all();
         $cursor = $startMinute;
         $blockedStatus = null;
+        $previousProductFinish = null;
         $products = [];
         $overtime = false;
 
-        foreach ($items as $item) {
+        foreach ($items as $index => $item) {
+            if (($item['production_type'] ?? 'regular') === 'trial') {
+                $manual = $this->trialResult($item, $cursor, $previousProductFinish, $index);
+                $products[] = $manual['result'];
+                $cursor = $manual['finish_minute'];
+                $previousProductFinish = $manual['finish_minute'];
+                $blockedStatus = null;
+                $overtime = $overtime || $manual['finish_minute'] > $overtimeEnd;
+
+                foreach ($configuredPauses as $pause) {
+                    if ($manual['start_minute'] < $pause['end_minute']
+                        && $manual['finish_minute'] > $pause['start_minute']) {
+                        $pauses[] = $this->pauseResult($pause);
+                    }
+                }
+
+                continue;
+            }
+
             if ($blockedStatus !== null) {
                 $products[] = $this->emptyResult($blockedStatus);
                 continue;
             }
 
+            $manualProcess = $this->requiresManualProcess($item);
             $meter = $item['meter'] ?? null;
             $speed = $item['speed'] ?? null;
-            if (! is_numeric($meter) || (float) $meter <= 0 || ! is_numeric($speed) || (float) $speed <= 0) {
+            $manualProcessDuration = $manualProcess && is_numeric($item['process_minutes'] ?? null)
+                ? max(0, (int) $item['process_minutes'])
+                : null;
+            if ($manualProcess
+                ? $manualProcessDuration === null || $manualProcessDuration === 0
+                : ! is_numeric($meter) || (float) $meter <= 0 || ! is_numeric($speed) || (float) $speed <= 0) {
                 $blockedStatus = 'blocked';
                 $products[] = $this->emptyResult('incomplete');
                 continue;
@@ -51,8 +86,10 @@ class SchProdTimeCalculator
                 continue;
             }
 
-            $meter = (int) round((float) $meter);
-            $processDuration = $this->safeCeil($meter / (float) $speed);
+            $meter = is_numeric($meter) && (float) $meter > 0
+                ? (int) round((float) $meter)
+                : null;
+            $processDuration = $manualProcessDuration ?? $this->safeCeil($meter / (float) $speed);
             $preparationDuration = is_numeric($item['preparation_menit'] ?? null)
                 ? max(0, (int) $item['preparation_menit'])
                 : 0;
@@ -84,7 +121,8 @@ class SchProdTimeCalculator
                 $plannedPreparation = $preparationPlan[$windowIndex] ?? 0;
                 $preparationPlan[$windowIndex] = 0;
                 if ($nextPause !== null && $nextPause['start_minute'] - $cursor >= 1
-                    && $nextPause['start_minute'] - $cursor <= 3) {
+                    && $nextPause['start_minute'] - $cursor <= 3
+                    && $remaining > $nextPause['start_minute'] - $cursor) {
                     $pauses[] = $this->pauseResult($nextPause);
                     $carriedPreparation += $plannedPreparation;
                     $cursor = $nextPause['end_minute'];
@@ -141,9 +179,30 @@ class SchProdTimeCalculator
                 'duration_minutes' => $duration,
                 'segments' => $segments,
             ];
+            $previousProductFinish = $rawSegments === []
+                ? $previousProductFinish
+                : $rawSegments[array_key_last($rawSegments)]['finish_minute'];
         }
 
         $lastFinish = collect($products)->pluck('finish_time')->filter()->last();
+        $lastFinishMinute = $this->minuteOrNull($lastFinish);
+        foreach ($configuredPauses as $index => $pause) {
+            $previousPause = $configuredPauses[$index - 1] ?? null;
+            $showWithPrevious = ($pause['show_with_previous'] ?? false)
+                && $previousPause !== null
+                && collect($pauses)->contains(
+                    fn (array $visiblePause): bool => $visiblePause['start_time'] === $previousPause['start']
+                        && $visiblePause['finish_time'] === $previousPause['end'],
+                );
+
+            if (($pause['always'] ?? false)
+                || $lastFinishMinute === null
+                || ($lastFinishMinute < $pause['start_minute'] - 1 && !$showWithPrevious)) {
+                continue;
+            }
+
+            $pauses[] = $this->pauseResult($pause);
+        }
 
         return [
             'products' => $products,
@@ -155,6 +214,71 @@ class SchProdTimeCalculator
             'finish_time' => $lastFinish,
             'overtime' => $overtime,
         ];
+    }
+
+    /**
+     * @return array{result: array<string, mixed>, start_minute: int, finish_minute: int}
+     */
+    private function trialResult(array $item, int $cursor, ?int $previousFinish, int $index): array
+    {
+        $start = $this->minuteOrNull($item['start_time'] ?? null) ?? $cursor;
+        $preparation = is_numeric($item['preparation_menit'] ?? null)
+            ? max(0, (int) $item['preparation_menit'])
+            : 0;
+        $process = is_numeric($item['process_minutes'] ?? null)
+            ? max(0, (int) $item['process_minutes'])
+            : null;
+        if ($process === null || $process === 0) {
+            throw ValidationException::withMessages([
+                "items.$index.process_minutes" => 'Isi durasi proses untuk baris Trial.',
+            ]);
+        }
+
+        $duration = $preparation + $process;
+        $finish = $start + $duration;
+
+        if ($previousFinish !== null && $start < $previousFinish) {
+            throw ValidationException::withMessages([
+                "items.$index.start_time" => 'Waktu Trial bertumpang tindih dengan baris sebelumnya.',
+            ]);
+        }
+
+        $duration = $finish - $start;
+        $formattedStart = $this->formatTime($start);
+        $formattedFinish = $this->formatTime($finish);
+
+        return [
+            'start_minute' => $start,
+            'finish_minute' => $finish,
+            'result' => [
+                'start_time' => $formattedStart,
+                'finish_time' => $formattedFinish,
+                'time_status' => 'scheduled',
+                'process_minutes' => $process,
+                'preparation_minutes' => $preparation,
+                'duration_minutes' => $duration,
+                'segments' => [[
+                    'seq' => 1,
+                    'segment_type' => 'process',
+                    'start_time' => $formattedStart,
+                    'finish_time' => $formattedFinish,
+                    'meter' => $item['meter'] ?? null,
+                    'roll' => $item['roll'] ?? null,
+                    'preparation_minutes' => $preparation,
+                    'process_minutes' => $process,
+                    'duration_minutes' => $duration,
+                ]],
+            ],
+        ];
+    }
+
+    private function minuteOrNull(mixed $time): ?int
+    {
+        if (! is_string($time) || ! preg_match('/^\d{2}:\d{2}$/', $time)) {
+            return null;
+        }
+
+        return $this->minute($time);
     }
 
     private function allocateSegments(array $rawSegments, int $totalProcessDuration, array $item): array
@@ -242,6 +366,16 @@ class SchProdTimeCalculator
         [$hour, $minute] = array_map('intval', explode(':', $time));
 
         return $hour * 60 + $minute;
+    }
+
+    private function requiresManualProcess(array $item): bool
+    {
+        $hasPositiveValue = static fn ($value): bool => is_numeric($value) && (float) $value > 0;
+
+        return (array_key_exists('no_setting', $item) && trim((string) $item['no_setting']) === '')
+            || (array_key_exists('qty_roll', $item) && ! $hasPositiveValue($item['qty_roll']))
+            || ! $hasPositiveValue($item['meter'] ?? null)
+            || ! $hasPositiveValue($item['speed'] ?? null);
     }
 
     private function formatTime(int $minute): string

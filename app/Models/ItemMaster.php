@@ -28,6 +28,7 @@ class ItemMaster extends Model
         'foam',
         'ft',
         'backing',
+        'tricot_label',
         'wip_code',
         'foam_code',
         'foam_alt',

@@ -34,6 +34,15 @@ class SchJoinWipSyncService
             ->lockForUpdate()
             ->first();
 
+        if ($productionRow->production_type === 'trial') {
+            if ($joinWip) {
+                $this->assertNoActivity($joinWip);
+                $joinWip->delete();
+            }
+
+            return $joinWip ? 'deleted' : 'skipped';
+        }
+
         $wipCode = trim((string) $productionRow->wip_code);
         if ($wipCode === '') {
             if ($joinWip) {
@@ -68,6 +77,12 @@ class SchJoinWipSyncService
     public function preview(SchProd $productionRow): string
     {
         $productionRow->loadMissing('header');
+        if ($productionRow->production_type === 'trial') {
+            return SchJoinWip::query()->where('sch_prod_id', $productionRow->id)->exists()
+                ? 'deleted'
+                : 'skipped';
+        }
+
         $wipCode = trim((string) $productionRow->wip_code);
         if ($wipCode === '') {
             return 'skipped';
