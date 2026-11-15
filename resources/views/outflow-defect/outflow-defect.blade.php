@@ -104,12 +104,12 @@
                                         Fabric
                                     </p>
                                 </th>
-                                <th class="hidden">Fabric Code</th>
-                                <th class="hidden">Color</th>
-                                <th class="hidden">FT</th>
-                                <th class="hidden">Foam</th>
-                                <th class="hidden">Backing</th>
-                                <th class="hidden">WIP Code</th>
+                                <th class="hidden" data-datatable-hidden-column>Fabric Code</th>
+                                <th class="hidden" data-datatable-hidden-column>Color</th>
+                                <th class="hidden" data-datatable-hidden-column>FT</th>
+                                <th class="hidden" data-datatable-hidden-column>Foam</th>
+                                <th class="hidden" data-datatable-hidden-column>Backing</th>
+                                <th class="hidden" data-datatable-hidden-column>WIP Code</th>
                                 <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Status
@@ -131,7 +131,8 @@
                                     </p>
                                 </th>
                                 @canany(['outflow-defect.edit', 'outflow-defect.delete'])
-                                <th class="min-w-[8rem] px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                <th data-datatable-column="actions"
+                                    class="sticky right-0 z-10 bg-white px-5 py-3 text-left dark:bg-gray-900 sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Action
                                     </p>
@@ -235,7 +236,7 @@
                                     @endif
                                 </td>
                                 @canany(['outflow-defect.edit', 'outflow-defect.delete'])
-                                <td class="min-w-[8rem] px-5 py-3 sm:px-6">
+                                <td class="sticky right-0 z-10 bg-white px-5 py-4 dark:bg-gray-900 sm:px-6">
                                     <div class="flex w-max items-center gap-2">
                                         @can('outflow-defect.edit')
                                         @php

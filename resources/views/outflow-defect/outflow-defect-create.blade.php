@@ -334,10 +334,12 @@
                             <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
                             @enderror
                         </div>
-                        <div class="contents">
+                        <div class="quality-form-modal-columns"
+                            :class="productionType === 'trial' ? 'contents' : ''">
 
                             {{-- KOLOM KIRI --}}
-                            <div class="contents">
+                            <div class="quality-form-modal-column"
+                                :class="productionType === 'trial' ? 'contents' : ''">
 
                                 {{-- Lot Production --}}
                                 <div class="outflow-defect-lot">
@@ -471,7 +473,8 @@
                             </div>
 
                             {{-- KOLOM KANAN --}}
-                            <div class="contents">
+                            <div class="quality-form-modal-column"
+                                :class="productionType === 'trial' ? 'contents' : ''">
 
                                 {{-- ITEM MASTER --}}
                                 <div x-show="productionType === 'regular'"

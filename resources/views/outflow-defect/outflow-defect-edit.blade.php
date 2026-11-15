@@ -361,8 +361,10 @@
                             <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
                             @enderror
                         </div>
-                        <div class="contents">
-                            <div class="contents">
+                        <div class="quality-form-modal-columns"
+                            :class="productionType === 'trial' ? 'contents' : ''">
+                            <div class="quality-form-modal-column"
+                                :class="productionType === 'trial' ? 'contents' : ''">
                                 <div class="outflow-defect-lot">
                                     <label for="update-outflow-lot-production-display"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -450,7 +452,8 @@
                                 </div>
                             </div>
 
-                            <div class="contents">
+                            <div class="quality-form-modal-column"
+                                :class="productionType === 'trial' ? 'contents' : ''">
                                 <div class="contents">
                                     <div x-show="productionType === 'regular'" class="outflow-defect-item-master relative z-10 xl:col-span-2">
                                     <label for="update-outflow-defect-item-master"
@@ -473,6 +476,48 @@
                                                     stroke-linejoin="round" />
                                             </svg>
                                         </div>
+                                    </div>
+
+                                    <input type="hidden" name="id_barang"
+                                        :value="selectedItem ? selectedItem.id_barang : ''">
+
+                                    <div x-show="productionType === 'regular' && searchItem.length > 0 && !selectedItem" x-transition
+                                        class="absolute left-0 right-0 top-full z-[999] mt-1 max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-800">
+                                        <template x-for="item in filteredItemMasters" :key="item.id_barang">
+                                            <button type="button" @click="selectItem(item)"
+                                                class="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-gray-50 dark:hover:bg-gray-700">
+                                                <div class="min-w-0 flex-1">
+                                                    <p class="truncate text-sm font-medium text-gray-800 dark:text-white"
+                                                        x-text="item.id_barang + ' - ' + item.customer + ' - ' + item.model">
+                                                    </p>
+                                                    <p class="truncate text-xs text-gray-500 dark:text-gray-400"
+                                                        x-text="[item.fabric, item.color, item.foam, item.ft, item.backing, item.wip_code].filter(Boolean).join(' | ')">
+                                                    </p>
+                                                </div>
+                                                <span class="shrink-0 text-xs text-brand-500">Pilih</span>
+                                            </button>
+                                        </template>
+
+                                        <div x-show="filteredItemMasters.length === 0"
+                                            class="px-4 py-4 text-center text-sm text-gray-500 dark:text-gray-400">
+                                            Item master tidak ditemukan.
+                                        </div>
+                                    </div>
+
+                                    <div x-show="productionType === 'regular' && selectedItem" x-transition
+                                        class="mt-2 flex items-center justify-between rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800">
+                                        <div class="min-w-0">
+                                            <p class="truncate text-sm font-medium text-gray-800 dark:text-white"
+                                                x-text="selectedItem ? selectedItem.customer + ' - ' + selectedItem.model : ''">
+                                            </p>
+                                            <p class="truncate text-xs text-gray-500 dark:text-gray-400"
+                                                x-text="selectedItem ? [selectedItem.fabric, selectedItem.color, selectedItem.wip_code].filter(Boolean).join(' | ') : ''">
+                                            </p>
+                                        </div>
+                                        <button type="button" @click="clearItem()"
+                                            class="ml-3 shrink-0 text-xs font-medium text-error-500 hover:text-error-600">
+                                            Ganti
+                                        </button>
                                     </div>
                                     </div>
                                     <div x-show="productionType === 'trial'"
@@ -531,48 +576,6 @@
                                                 @error('item_wip_code')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
                                         </div>
                                     </div>
-
-                                    <input type="hidden" name="id_barang"
-                                        :value="selectedItem ? selectedItem.id_barang : ''">
-
-                                    <div x-show="productionType === 'regular' && searchItem.length > 0 && !selectedItem" x-transition
-                                        class="absolute left-0 right-0 top-full z-[999] mt-1 max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-800">
-                                        <template x-for="item in filteredItemMasters" :key="item.id_barang">
-                                            <button type="button" @click="selectItem(item)"
-                                                class="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-gray-50 dark:hover:bg-gray-700">
-                                                <div class="min-w-0 flex-1">
-                                                    <p class="truncate text-sm font-medium text-gray-800 dark:text-white"
-                                                        x-text="item.id_barang + ' - ' + item.customer + ' - ' + item.model">
-                                                    </p>
-                                                    <p class="truncate text-xs text-gray-500 dark:text-gray-400"
-                                                        x-text="[item.fabric, item.color, item.foam, item.ft, item.backing, item.wip_code].filter(Boolean).join(' | ')">
-                                                    </p>
-                                                </div>
-                                                <span class="shrink-0 text-xs text-brand-500">Pilih</span>
-                                            </button>
-                                        </template>
-
-                                        <div x-show="filteredItemMasters.length === 0"
-                                            class="px-4 py-4 text-center text-sm text-gray-500 dark:text-gray-400">
-                                            Item master tidak ditemukan.
-                                        </div>
-                                    </div>
-
-                                    <div x-show="productionType === 'regular' && selectedItem" x-transition
-                                        class="mt-2 flex items-center justify-between rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800">
-                                        <div class="min-w-0">
-                                            <p class="truncate text-sm font-medium text-gray-800 dark:text-white"
-                                                x-text="selectedItem ? selectedItem.customer + ' - ' + selectedItem.model : ''">
-                                            </p>
-                                            <p class="truncate text-xs text-gray-500 dark:text-gray-400"
-                                                x-text="selectedItem ? [selectedItem.fabric, selectedItem.color, selectedItem.wip_code].filter(Boolean).join(' | ') : ''">
-                                            </p>
-                                        </div>
-                                        </div>
-                                        <button type="button" @click="clearItem()"
-                                            class="ml-3 shrink-0 text-xs font-medium text-error-500 hover:text-error-600">
-                                            Ganti
-                                        </button>
                                     </div>
                                 </div>
 

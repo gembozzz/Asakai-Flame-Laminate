@@ -85,6 +85,13 @@ const initializeDataTables = () => {
                     cell.classList.add('sticky', 'left-0', 'z-10', 'bg-white', 'dark:bg-gray-900');
                 },
             }));
+        const hiddenColumns = headers
+            .map((header, column) => ({ header, column }))
+            .filter(({ header }) => header.hasAttribute('data-datatable-hidden-column'))
+            .map(({ column }) => ({
+                targets: column,
+                visible: false,
+            }));
         const ajaxUrl = table.dataset.datatableAjax;
         const serverSide = Boolean(ajaxUrl);
         const configuredPageLength = table.dataset.datatablePageLength;
@@ -102,6 +109,15 @@ const initializeDataTables = () => {
         });
         table.dispatchEvent(configEvent);
         configureColumnFilters(table, configEvent.detail.options);
+        const columnDefs = [
+            ...(configEvent.detail.options.columnDefs ?? [
+                ...disabledOrderingColumns,
+                ...nonInteractiveColumns,
+                ...stickyLeftColumns,
+                ...stickyRightColumns,
+            ]),
+            ...hiddenColumns,
+        ];
 
         const dataTable = new DataTable(table, {
             autoWidth: false,
@@ -123,7 +139,6 @@ const initializeDataTables = () => {
                 bottomStart: 'info',
                 bottomEnd: 'paging',
             },
-            columnDefs: [...disabledOrderingColumns, ...nonInteractiveColumns, ...stickyLeftColumns, ...stickyRightColumns],
             language: {
                 emptyTable: 'Belum ada data untuk ditampilkan.',
                 info: 'Menampilkan _START_ sampai _END_ dari _TOTAL_ data',
@@ -169,6 +184,7 @@ const initializeDataTables = () => {
                 });
             },
             ...configEvent.detail.options,
+            columnDefs,
         });
         if (table.hasAttribute('data-datatable-scroll')) {
             scrollDataTables.add(dataTable);

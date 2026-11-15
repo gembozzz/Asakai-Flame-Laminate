@@ -414,7 +414,11 @@
                                 <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
                                 @enderror
                             </div>
+                            <div class="quality-form-modal-columns"
+                                :class="productionType === 'trial' ? 'contents' : ''">
                             {{-- KOLOM KIRI --}}
+                                <div class="quality-form-modal-column"
+                                    :class="productionType === 'trial' ? 'contents' : ''">
 
                                 {{-- Lot Produksi --}}
                                 <div :style="productionType === 'trial' ? 'order: 1' : 'order: 1'">
@@ -656,7 +660,25 @@
                                     </div>
                                 </div>
 
+                                <div :style="productionType === 'trial' ? 'order: 16' : 'order: 9'">
+                                    <label for="update-internal-reject-location"
+                                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                        Lokasi
+                                    </label>
+                                    <input id="update-internal-reject-location" name="location" type="text"
+                                        x-model="location" placeholder="Contoh: Area Produksi"
+                                        :tabindex="productionType === 'trial' ? 16 : 10"
+                                        class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
+                                    @error('location')
+                                    <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                                    @enderror
+                                </div>
+
+                                </div>
+
                             {{-- KOLOM KANAN --}}
+                                <div class="quality-form-modal-column"
+                                    :class="productionType === 'trial' ? 'contents' : ''">
 
                                 {{-- KARYAWAN --}}
                                 <div class="relative z-20" :style="productionType === 'trial' ? 'order: 3' : 'order: 2'">
@@ -742,7 +764,7 @@
                                     <div x-show="selectedEmployee" x-transition
                                         class="mt-2 flex items-center justify-between rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800">
 
-                                        <div class="flex items-center gap-3">
+                                        <div class="flex min-w-0 items-center gap-3">
 
                                             <div
                                                 class="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 text-xs font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-300">
@@ -757,12 +779,12 @@
                                                 </template>
                                             </div>
 
-                                            <div>
+                                            <div class="min-w-0">
 
-                                                <p class="text-sm font-medium text-gray-800 dark:text-white"
+                                                <p class="truncate text-sm font-medium text-gray-800 dark:text-white"
                                                     x-text="selectedEmployee ? selectedEmployee.employee_name : ''"></p>
 
-                                                <p class="text-xs text-gray-500 dark:text-gray-400"
+                                                <p class="truncate text-xs text-gray-500 dark:text-gray-400"
                                                     x-text="selectedEmployee ? selectedEmployee.nik : ''"></p>
 
                                             </div>
@@ -770,7 +792,8 @@
                                         </div>
 
                                         <button type="button" @click="clearEmployee()"
-                                            class="text-xs font-medium text-error-500 hover:text-error-600">
+                                            aria-label="Ganti karyawan"
+                                            class="ml-3 shrink-0 text-xs font-medium text-error-500 hover:text-error-600">
                                             Ganti
                                         </button>
 
@@ -923,20 +946,6 @@
                                     @enderror
                                 </div>
 
-                                <div :style="productionType === 'trial' ? 'order: 16' : 'order: 9'">
-                                    <label for="update-internal-reject-location"
-                                        class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                                        Lokasi
-                                    </label>
-                                    <input id="update-internal-reject-location" name="location" type="text"
-                                        x-model="location" placeholder="Contoh: Area Produksi"
-                                        :tabindex="productionType === 'trial' ? 16 : 10"
-                                        class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
-                                    @error('location')
-                                    <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
-                                    @enderror
-                                </div>
-
                                 <div :style="productionType === 'trial' ? 'order: 18' : 'order: 8'"
                                     class="flex h-full flex-col">
                                     <label for="update-internal-reject-notes"
@@ -952,6 +961,9 @@
                                     <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
                                     @enderror
                                 </div>
+                                </div>
+
+                            </div>
                         </div>
 
                     </div>
