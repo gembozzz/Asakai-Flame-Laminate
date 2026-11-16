@@ -85,6 +85,13 @@
     </thead>
     <tbody>
         @foreach ($schedule['rows'] as $row)
+        @if (collect([
+            $row['start'], $row['finish'], $row['id'], $row['setting'], $row['customer'],
+            $row['fabric'], $row['color'], $row['ft'], $row['foam'], $row['size_foam'],
+            $row['tricot'], $row['meter'], $row['roll'], $row['act'], $row['remark'],
+        ])->every(fn ($value) => blank($value)))
+            @continue
+        @endif
         <tr class="{{ $row['is_break'] ? 'schedule-break' : '' }}">
             <td style="width: {{ config('sch_prod_print.column_widths_mm.A') }}mm">{{ $row['no'] }}</td>
             <td style="width: {{ config('sch_prod_print.column_widths_mm.B') }}mm">{{ $row['start'] }}</td>
@@ -105,18 +112,18 @@
         </tr>
         @endforeach
         <tr class="schedule-total-values">
-            <td colspan="12" style="width: {{ config('sch_prod_print.column_widths_mm.A_to_L') }}mm"></td>
+            <td class="schedule-total-empty" colspan="12" style="width: {{ config('sch_prod_print.column_widths_mm.A_to_L') }}mm"></td>
             <td class="schedule-total" style="width: {{ config('sch_prod_print.column_widths_mm.M') }}mm">{{ number_format($schedule['total_meter'], 0, '.', '') }}</td>
             <td class="schedule-total" style="width: {{ config('sch_prod_print.column_widths_mm.N') }}mm">{{ $schedule['total_roll'] }}</td>
             <td class="act-column" style="width: {{ config('sch_prod_print.column_widths_mm.O') }}mm"></td>
-            <td style="width: {{ config('sch_prod_print.column_widths_mm.P') }}mm"></td>
+            <td class="schedule-total-empty" style="width: {{ config('sch_prod_print.column_widths_mm.P') }}mm"></td>
         </tr>
         <tr class="schedule-total-labels">
-            <td colspan="12" style="width: {{ config('sch_prod_print.column_widths_mm.A_to_L') }}mm"></td>
+            <td class="schedule-total-empty" colspan="12" style="width: {{ config('sch_prod_print.column_widths_mm.A_to_L') }}mm"></td>
             <td style="width: {{ config('sch_prod_print.column_widths_mm.M') }}mm">Meter</td>
             <td style="width: {{ config('sch_prod_print.column_widths_mm.N') }}mm">Roll</td>
             <td class="act-column" style="width: {{ config('sch_prod_print.column_widths_mm.O') }}mm">H</td>
-            <td style="width: {{ config('sch_prod_print.column_widths_mm.P') }}mm"></td>
+            <td class="schedule-total-empty" style="width: {{ config('sch_prod_print.column_widths_mm.P') }}mm"></td>
         </tr>
     </tbody>
 </table>

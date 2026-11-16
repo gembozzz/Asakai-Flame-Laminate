@@ -128,6 +128,17 @@ class SchProdPrintFormatter
                 ]);
             }
 
+            $blankRowFields = [
+                'start', 'finish', 'id', 'setting', 'customer', 'fabric', 'color',
+                'ft', 'foam', 'size_foam', 'tricot', 'meter', 'roll', 'act', 'remark',
+            ];
+            while ($rows->isNotEmpty()
+                && collect($rows->last())->only($blankRowFields)->every(
+                    fn ($value): bool => blank($value),
+                )) {
+                $rows->pop();
+            }
+
             $productRows = $header->items->filter(
                 fn ($item): bool => $item->row_type !== 'break',
             );
@@ -209,7 +220,11 @@ class SchProdPrintFormatter
     private function formatDimensions(float $length, float $width, string $thickness): string
     {
         $lengthMm = $length * 1000;
+        $hasDecimal = str_contains($thickness, '.');
         $thickness = $this->number((float) $thickness);
+        if ($hasDecimal && ! str_contains($thickness, '.')) {
+            $thickness .= '.0';
+        }
         [$whole, $fraction] = array_pad(explode('.', $thickness, 2), 2, null);
         $thickness = str_pad($whole, 2, '0', STR_PAD_LEFT).($fraction === null ? '' : '.'.$fraction);
 

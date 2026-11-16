@@ -83,13 +83,70 @@ class SchProdPrintExportTest extends TestCase
             '250000X1500X04.1 MM',
             $formatter->sizeFoam('250X1500X4.1', null, null),
         );
+        $this->assertSame('120000X1620X06.0 MM', $formatter->sizeFoam('120X1620X6.0', null, null));
         $this->assertSame('240000X1450X03.1 MM', $formatter->sizeFoam(null, 'GRULGHGR24014503.1', null));
+        $this->assertSame('120000X1620X06.0 MM', $formatter->sizeFoam(null, 'GRULGHGR120162006.0', null));
         $this->assertSame('240000X1450X02.8 MM', $formatter->sizeFoam(null, 'GRULGHGR24014502.8', null));
         $this->assertSame('240000X1450X04.1 MM', $formatter->sizeFoam(null, 'GRULGHGR24014504.1', null));
         $this->assertSame('240000X1450X06.1 MM', $formatter->sizeFoam(null, 'GRULGHGR24014506.1', null));
         $this->assertSame('240000X1450X03.6 MM', $formatter->sizeFoam(null, 'GRULGHGR24014503.6', null));
         $this->assertSame('1450 MM', $formatter->sizeFoam(null, 'UNPARSEABLE', 1450));
         $this->assertSame('', $formatter->sizeFoam(null, 'UNPARSEABLE', null));
+    }
+
+    public function test_schedule_formatter_removes_trailing_empty_rows(): void
+    {
+        $product = $this->product(['id_barang' => 'LAST-ITEM']);
+        $header = $this->header([$product], [
+            $product,
+            $this->breakRow(' ', ' ', ' '),
+        ]);
+
+        $schedule = app(SchProdPrintFormatter::class)->prepare(collect([$header]))->first();
+
+        $this->assertCount(1, $schedule['rows']);
+        $this->assertSame(1, $schedule['rows'][0]['no']);
+    }
+
+    public function test_schedule_pdf_omits_trailing_blank_row_and_keeps_meter_roll_h_labels(): void
+    {
+        $product = $this->product(['id_barang' => 'LAST-ITEM']);
+        $schedule = app(SchProdPrintFormatter::class)->prepare(collect([
+            $this->header([$product], [$product]),
+        ]))->first();
+        $schedule['rows']->push([
+            'no' => '',
+            'start' => ' ',
+            'finish' => ' ',
+            'id' => ' ',
+            'setting' => ' ',
+            'customer' => ' ',
+            'fabric' => ' ',
+            'color' => ' ',
+            'ft' => ' ',
+            'foam' => ' ',
+            'size_foam' => ' ',
+            'tricot' => ' ',
+            'meter' => ' ',
+            'roll' => ' ',
+            'act' => ' ',
+            'remark' => ' ',
+            'is_break' => true,
+            'is_trial' => false,
+        ]);
+
+        $html = view('pdf.reports.sch-prod', [
+            'schedule' => $schedule,
+            'qrCode' => null,
+            'schedulePrint' => true,
+            'title' => 'Schedule Production',
+        ])->render();
+
+        $this->assertStringNotContainsString('schedule-break', $html);
+        $this->assertStringContainsString('Meter', $html);
+        $this->assertStringContainsString('Roll', $html);
+        $this->assertMatchesRegularExpression('/<td class="act-column"[^>]*>H<\/td>/', $html);
+        $this->assertSame(4, substr_count($html, 'class="schedule-total-empty"'));
     }
 
     public function test_actual_meter_and_integer_ft_are_written_to_schedule_pdf_and_excel(): void
@@ -361,13 +418,18 @@ class SchProdPrintExportTest extends TestCase
         $this->assertSame('REVISI 0 1', $scheduleSheet->getCell('I2')->getValue());
         $this->assertSame('07:30', $scheduleSheet->getCell('B7')->getValue());
         $this->assertSame('s', $scheduleSheet->getCell('B7')->getDataType());
-        $this->assertSame('A1:P14', $scheduleSheet->getPageSetup()->getPrintArea());
+        $this->assertSame('A1:P15', $scheduleSheet->getPageSetup()->getPrintArea());
         $this->assertContains('A3:P3', $scheduleSheet->getMergeCells());
         $this->assertSame(23.77734375, $scheduleSheet->getColumnDimension('F')->getWidth());
-        $this->assertSame('A11', collect($scheduleSheet->getDrawingCollection())
+        $this->assertSame('A12', collect($scheduleSheet->getDrawingCollection())
             ->first(fn ($drawing): bool => $drawing instanceof Drawing
                 && str_ends_with($drawing->getPath(), '.emf'))
             ->getCoordinates());
+        $this->assertSame(5.0, $scheduleSheet->getRowDimension(11)->getRowHeight());
+        $spacerBorders = $scheduleSheet->getStyle('A11')->getBorders();
+        foreach (['getLeft', 'getRight', 'getTop', 'getBottom'] as $side) {
+            $this->assertSame('none', $spacerBorders->{$side}()->getBorderStyle());
+        }
         $this->assertSame('O1', collect($scheduleSheet->getDrawingCollection())
             ->first(fn ($drawing): bool => str_contains($drawing->getDescription(), 'QR'))
             ->getCoordinates());
@@ -528,12 +590,13 @@ class SchProdPrintExportTest extends TestCase
         $this->assertSame(43, $sheet->getCell('N52')->getValue());
         $this->assertSame('FFF2DBDB', $sheet->getStyle('M52')->getFill()->getStartColor()->getARGB());
         $this->assertSame('FF00B050', $sheet->getStyle('O52')->getFill()->getStartColor()->getARGB());
-        $this->assertSame('FF00B050', $sheet->getStyle('O53')->getFill()->getStartColor()->getARGB());
-        $this->assertSame('A1:P57', $sheet->getPageSetup()->getPrintArea());
-        $this->assertSame('A54', collect($sheet->getDrawingCollection())
+        $this->assertSame('H', $sheet->getCell('O53')->getValue());
+        $this->assertSame('A1:P58', $sheet->getPageSetup()->getPrintArea());
+        $this->assertSame('A55', collect($sheet->getDrawingCollection())
             ->first(fn ($drawing): bool => $drawing instanceof Drawing
                 && str_ends_with($drawing->getPath(), '.emf'))
             ->getCoordinates());
+        $this->assertSame(5.0, $sheet->getRowDimension(54)->getRowHeight());
         $this->assertSame('REVISI 0 1 2 3 4 5 6 7 8 9 10', $sheet->getCell('I2')->getValue());
 
         $workbook->disconnectWorksheets();

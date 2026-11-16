@@ -1,3 +1,4 @@
+@php($schProdPrint = config('sch_prod_print'))
 <!doctype html>
 <html lang="id">
 
@@ -151,13 +152,13 @@
         @if ($schedulePrint ?? false)
         @page {
             size: A4 landscape;
-            margin: {{ config('sch_prod_print.page.margins_mm.top') }}mm {{ config('sch_prod_print.page.margins_mm.right') }}mm {{ config('sch_prod_print.page.margins_mm.bottom') }}mm {{ config('sch_prod_print.page.margins_mm.left') }}mm;
+            margin: {{ $schProdPrint['page']['margins_mm']['top'] }}mm {{ $schProdPrint['page']['margins_mm']['right'] }}mm {{ $schProdPrint['page']['margins_mm']['bottom'] }}mm {{ $schProdPrint['page']['margins_mm']['left'] }}mm;
         }
 
         body {
             color: #000;
             font-family: Arial, sans-serif;
-            font-size: {{ config('sch_prod_print.styles.A7.font.size_pt') }}pt;
+            font-size: {{ $schProdPrint['styles']['A7']['font']['size_pt'] }}pt;
             line-height: 1;
         }
 
@@ -170,7 +171,7 @@
         }
 
         .schedule-print-top {
-            height: {{ config('sch_prod_print.row_heights_mm.company_block') }}mm;
+            height: {{ $schProdPrint['row_heights_mm']['company_block'] }}mm;
             position: relative;
         }
 
@@ -189,49 +190,49 @@
         }
 
         .schedule-company {
-            font-family: {{ config('sch_prod_print.styles.A1.font.name') }}, sans-serif;
-            font-size: {{ config('sch_prod_print.font_sizes_pt.company') }}pt;
+            font-family: {{ $schProdPrint['styles']['A1']['font']['name'] }}, sans-serif;
+            font-size: {{ $schProdPrint['font_sizes_pt']['company'] }}pt;
             font-weight: normal;
             line-height: 1.1;
         }
 
         .schedule-meta {
-            font-family: {{ config('sch_prod_print.styles.I1.font.name') }}, sans-serif;
-            font-size: {{ config('sch_prod_print.font_sizes_pt.shift') }}pt;
+            font-family: {{ $schProdPrint['styles']['I1']['font']['name'] }}, sans-serif;
+            font-size: {{ $schProdPrint['font_sizes_pt']['shift'] }}pt;
             font-weight: bold;
             text-align: right;
         }
 
         .schedule-print-title {
-            font-family: {{ config('sch_prod_print.styles.A3.font.name') }}, sans-serif;
-            font-size: {{ config('sch_prod_print.font_sizes_pt.title') }}pt;
+            font-family: {{ $schProdPrint['styles']['A3']['font']['name'] }}, sans-serif;
+            font-size: {{ $schProdPrint['font_sizes_pt']['title'] }}pt;
             font-weight: bold;
-            height: {{ config('sch_prod_print.row_heights_mm.title') }}mm;
+            height: {{ $schProdPrint['row_heights_mm']['title'] }}mm;
             line-height: 1;
             margin: 0;
             text-align: center;
         }
 
         .schedule-print-date {
-            font-family: {{ config('sch_prod_print.styles.A4.font.name') }}, sans-serif;
-            font-size: {{ config('sch_prod_print.font_sizes_pt.date') }}pt;
-            height: {{ config('sch_prod_print.row_heights_mm.date') }}mm;
+            font-family: {{ $schProdPrint['styles']['A4']['font']['name'] }}, sans-serif;
+            font-size: {{ $schProdPrint['font_sizes_pt']['date'] }}pt;
+            height: {{ $schProdPrint['row_heights_mm']['date'] }}mm;
             line-height: 1;
             margin: 0;
             text-align: left;
         }
 
         .schedule-print-qr {
-            height: {{ config('sch_prod_print.qr_width_mm') }}mm;
-            width: {{ config('sch_prod_print.qr_width_mm') }}mm;
+            height: {{ $schProdPrint['qr_width_mm'] }}mm;
+            width: {{ $schProdPrint['qr_width_mm'] }}mm;
             position: absolute;
             right: 0;
             top: 0;
         }
 
         .schedule-print-table {
-            font-family: {{ config('sch_prod_print.styles.A7.font.name') }}, sans-serif;
-            font-size: {{ config('sch_prod_print.font_sizes_pt.table') }}pt;
+            font-family: {{ $schProdPrint['styles']['A7']['font']['name'] }}, sans-serif;
+            font-size: {{ $schProdPrint['font_sizes_pt']['table'] }}pt;
             table-layout: fixed;
         }
 
@@ -254,7 +255,7 @@
         .schedule-print-table th,
         .schedule-print-table td {
             border: 0.5px solid #000;
-            height: {{ config('sch_prod_print.row_heights_content_mm.data') }}mm;
+            height: {{ $schProdPrint['row_heights_content_mm']['data'] }}mm;
             padding: 0 1px;
             vertical-align: middle;
             overflow: hidden;
@@ -264,26 +265,26 @@
 
         .schedule-print-table th {
             font-weight: bold;
-            height: {{ config('sch_prod_print.row_heights_content_mm.heading') }}mm;
+            height: {{ $schProdPrint['row_heights_content_mm']['heading'] }}mm;
         }
 
         .schedule-print-table .no-id-heading {
-            background: {{ config('sch_prod_print.styles.D5.fill') }};
+            background: {{ $schProdPrint['styles']['D5']['fill'] }};
         }
 
         .schedule-print-table .schedule-heading,
         .schedule-print-table .schedule-subheading,
         .schedule-print-table .schedule-cell,
         .schedule-print-table .schedule-total {
-            background: {{ config('sch_prod_print.styles.M7.fill') }};
+            background: {{ $schProdPrint['styles']['M7']['fill'] }};
         }
 
         .schedule-print-table .act-column {
-            background: {{ config('sch_prod_print.styles.O7.fill') }};
+            background: {{ $schProdPrint['styles']['O7']['fill'] }};
         }
 
         .schedule-print-table .trial-cell {
-            background: {{ config('sch_prod_print.styles.D5.fill') }};
+            background: {{ $schProdPrint['styles']['D5']['fill'] }};
         }
 
         .schedule-meta .revision-active {
@@ -299,8 +300,8 @@
         .schedule-total-values td,
         .schedule-total-labels td {
             border: 0.5px solid #000;
-            font-size: {{ config('sch_prod_print.font_sizes_pt.total') }}pt;
-            height: {{ config('sch_prod_print.row_heights_content_mm.total') }}mm;
+            font-size: {{ $schProdPrint['font_sizes_pt']['total'] }}pt;
+            height: {{ $schProdPrint['row_heights_content_mm']['total'] }}mm;
             padding: 0 1px;
             text-align: center;
         }
@@ -313,8 +314,14 @@
             font-weight: bold;
         }
 
+        .schedule-total-empty {
+            border: 0 !important;
+            height: 0 !important;
+            padding: 0 !important;
+        }
+
         .schedule-signatures {
-            margin-top: 0;
+            margin-top: 1.5mm;
             page-break-inside: avoid;
             table-layout: fixed;
             width: 43.5%;
@@ -324,7 +331,7 @@
             border: 0.5px solid #000;
             padding: 0 2px;
             font-family: Arial, sans-serif;
-            font-size: {{ config('sch_prod_print.font_sizes_pt.table') }}pt;
+            font-size: {{ $schProdPrint['font_sizes_pt']['table'] }}pt;
             text-align: center;
             vertical-align: middle;
         }
@@ -335,19 +342,19 @@
         }
 
         .schedule-signatures tr:first-child {
-            height: {{ config('sch_prod_print.row_heights_mm.signature_title') }}mm;
+            height: {{ $schProdPrint['row_heights_mm']['signature_title'] }}mm;
         }
 
         .schedule-signatures tr:nth-child(2) {
-            height: {{ config('sch_prod_print.row_heights_mm.signature_label') }}mm;
+            height: {{ $schProdPrint['row_heights_mm']['signature_label'] }}mm;
         }
 
         .schedule-signatures tr:nth-child(4) {
-            height: {{ config('sch_prod_print.row_heights_mm.signature_footer') }}mm;
+            height: {{ $schProdPrint['row_heights_mm']['signature_footer'] }}mm;
         }
 
         .schedule-signature-box {
-            height: {{ config('sch_prod_print.row_heights_mm.signature_box') }}mm;
+            height: {{ $schProdPrint['row_heights_mm']['signature_box'] }}mm;
         }
         @endif
     </style>

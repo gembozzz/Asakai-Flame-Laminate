@@ -10,6 +10,7 @@ use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -167,7 +168,8 @@ class SchProdExport
 
         $totalRow = self::DATA_START_ROW + $dataCount;
         $labelRow = $totalRow + 1;
-        $signatureStart = $labelRow + 1;
+        $spacerRow = $labelRow + 1;
+        $signatureStart = $spacerRow + 1;
         $signatureEnd = $signatureStart + 3;
         foreach ($totalCellStyles as $column => $style) {
             $sheet->getStyle($column.$totalRow)->applyFromArray($style);
@@ -178,6 +180,14 @@ class SchProdExport
         $sheet->setCellValue($this->cell('M', $labelRow), 'Meter');
         $sheet->setCellValue($this->cell('N', $labelRow), 'Roll');
         $sheet->setCellValue($this->cell('O', $labelRow), 'H');
+        foreach (range('A', 'P') as $column) {
+            $sheet->setCellValue($column.$spacerRow, null);
+        }
+        $sheet->getStyle('A'.$spacerRow.':P'.$spacerRow)->applyFromArray([
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_NONE]],
+            'fill' => ['fillType' => Fill::FILL_NONE],
+        ]);
+        $sheet->getRowDimension($spacerRow)->setRowHeight(5);
         $sheet->getPageSetup()->setPrintArea("A1:P{$signatureEnd}");
         $sheet->getPageSetup()->setRowsToRepeatAtTopByStartAndEnd(5, 6);
         $sheet->getHeaderFooter()->setOddFooter('&R&P');
