@@ -32,6 +32,8 @@ use App\Http\Controllers\WarehouseScrimController;
 use App\Http\Controllers\WarehouseScrimSummaryController;
 use App\Http\Controllers\WarehouseWipController;
 use App\Http\Controllers\WarehouseWipSummaryController;
+use App\Http\Controllers\WarehouseFinishGoodController;
+use App\Http\Controllers\WarehouseFinishGoodSummaryController;
 use App\Http\Controllers\WorkAccidentController;
 use Illuminate\Support\Facades\Route;
 
@@ -341,6 +343,28 @@ Route::middleware('auth')->group(function () {
         Route::get('/detail', [WarehouseWipSummaryController::class, 'detail'])->middleware('permission:warehouse-wip-summary.view')->name('detail');
         Route::get('/export', [WarehouseWipSummaryController::class, 'export'])->middleware('permission:warehouse-wip-summary.export')->name('export');
         Route::get('/export/pdf', [WarehouseWipSummaryController::class, 'exportPdf'])->middleware('permission:warehouse-wip-summary.export')->name('pdf');
+    });
+    Route::prefix('warehouse-finish-good')->name('warehouse-finish-good.')->group(function (): void {
+        Route::get('/', [WarehouseFinishGoodController::class, 'index'])->middleware('permission:finish-good.view')->name('index');
+        Route::get('/data', [WarehouseFinishGoodController::class, 'data'])->middleware('permission:finish-good.view')->name('data');
+        Route::get('/{id}/movements', [WarehouseFinishGoodController::class, 'movements'])->middleware('permission:finish-good.view')->whereNumber('id')->name('movements');
+        Route::put('/{id}/quality', [WarehouseFinishGoodController::class, 'updateQuality'])->middleware('permission:finish-good.update-quality')->whereNumber('id')->name('quality');
+        Route::post('/{id}/adjust', [WarehouseFinishGoodController::class, 'adjust'])->middleware('permission:finish-good.adjust')->whereNumber('id')->name('adjust');
+        Route::get('/{id}/label', [WarehouseFinishGoodController::class, 'label'])->middleware('permission:finish-good.label')->whereNumber('id')->name('label');
+        Route::get('/export', [WarehouseFinishGoodController::class, 'export'])->middleware('permission:finish-good.view')->name('export');
+        Route::get('/export/pdf', [WarehouseFinishGoodController::class, 'exportPdf'])->middleware('permission:finish-good.view')->name('pdf');
+        Route::get('/shipping', [WarehouseFinishGoodController::class, 'shipping'])->middleware('permission:finish-good.view')->name('shipping');
+        Route::get('/shipping/data', [WarehouseFinishGoodController::class, 'shipmentData'])->middleware('permission:finish-good.view')->name('shipping.data');
+        Route::post('/shipping/lookup', [WarehouseFinishGoodController::class, 'lookup'])->middleware('permission:finish-good.ship')->name('shipping.lookup');
+        Route::post('/shipping', [WarehouseFinishGoodController::class, 'ship'])->middleware('permission:finish-good.ship')->name('shipping.store');
+        Route::get('/shipping/export', [WarehouseFinishGoodController::class, 'exportShipments'])->middleware('permission:finish-good.view')->name('shipping.export');
+        Route::get('/shipping/export/pdf', [WarehouseFinishGoodController::class, 'exportShipmentsPdf'])->middleware('permission:finish-good.view')->name('shipping.pdf');
+    });
+    Route::prefix('warehouse-finish-good/summary')->name('warehouse-finish-good.summary.')->group(function (): void {
+        Route::get('/', [WarehouseFinishGoodSummaryController::class, 'index'])->middleware('permission:finish-good-summary.view')->name('index');
+        Route::get('/data', [WarehouseFinishGoodSummaryController::class, 'data'])->middleware('permission:finish-good-summary.view')->name('data');
+        Route::get('/export', [WarehouseFinishGoodSummaryController::class, 'export'])->middleware('permission:finish-good-summary.view')->name('export');
+        Route::get('/export/pdf', [WarehouseFinishGoodSummaryController::class, 'exportPdf'])->middleware('permission:finish-good-summary.view')->name('pdf');
     });
     // join-wip
     Route::get('/join-wip', [SchWipController::class, 'index'])->middleware('permission:join-wip.view')->name('join-wip');

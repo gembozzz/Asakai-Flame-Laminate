@@ -9,6 +9,7 @@ class WarehouseFabricSummaryExport implements Export, WithMultipleSheets
 {
     public function __construct(private readonly array $filters) {}
 
+    /** @return array{WarehouseFabricSummarySheet, WarehouseFabricSummaryLotsSheet} */
     public function sheets(): array
     {
         return [

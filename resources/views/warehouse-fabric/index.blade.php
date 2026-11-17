@@ -42,7 +42,7 @@
             @endcan
         </div>
         <div class="warehouse-scrim-table-scroll min-w-0">
-            <table id="warehouse-fabric-table" class="warehouse-scrim-data-table w-full whitespace-nowrap text-left" style="min-width: 1450px;" data-datatable-filterable data-datatable-no-order>
+            <table id="warehouse-fabric-table" class="warehouse-scrim-data-table w-full whitespace-nowrap text-left" style="min-width: 1250px;" data-datatable-filterable data-datatable-no-order>
                 <thead>
                     <tr class="border-b border-gray-100 dark:border-gray-800">
                         <th class="sticky left-0 z-10 bg-white px-4 py-3 text-left whitespace-nowrap dark:bg-gray-900 sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p></th>

@@ -115,7 +115,7 @@
             <td class="schedule-total-empty" colspan="12" style="width: {{ config('sch_prod_print.column_widths_mm.A_to_L') }}mm"></td>
             <td class="schedule-total" style="width: {{ config('sch_prod_print.column_widths_mm.M') }}mm">{{ number_format($schedule['total_meter'], 0, '.', '') }}</td>
             <td class="schedule-total" style="width: {{ config('sch_prod_print.column_widths_mm.N') }}mm">{{ $schedule['total_roll'] }}</td>
-            <td class="act-column" style="width: {{ config('sch_prod_print.column_widths_mm.O') }}mm"></td>
+            <td class="act-column" style="width: {{ config('sch_prod_print.column_widths_mm.O') }}mm">{{ $schedule['total_actual'] }}</td>
             <td class="schedule-total-empty" style="width: {{ config('sch_prod_print.column_widths_mm.P') }}mm"></td>
         </tr>
         <tr class="schedule-total-labels">

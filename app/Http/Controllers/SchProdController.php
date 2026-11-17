@@ -504,7 +504,8 @@ class SchProdController extends Controller
         app(SchProdDisplayService::class)->prepare($headers);
         $items = $headers->flatMap(fn (SchProdHeader $header) => $header->displayRows);
         $pdf->assertRowCount($items->count());
-        $schedules = app(SchProdPrintFormatter::class)->prepare($headers);
+        $printFormatter = app(SchProdPrintFormatter::class);
+        $schedules = $printFormatter->prepare($headers);
         $schedule = $schedules->first();
         if ($schedule !== null) {
             $schedule['rows'] = $schedules->flatMap(fn (array $entry) => $entry['rows'])->values();
@@ -518,6 +519,12 @@ class SchProdController extends Controller
                 $schedule['trial_roll'] = (int) $schedules->sum('trial_roll');
                 $schedule['total_meter'] = (float) $schedules->sum('total_meter');
                 $schedule['total_roll'] = (int) $schedules->sum('total_roll');
+                $actualTotals = $schedules->pluck('total_actual_meter')
+                    ->filter(fn ($value): bool => $value !== null);
+                $schedule['total_actual_meter'] = $actualTotals->isEmpty()
+                    ? null
+                    : round((float) $actualTotals->sum(), 2);
+                $schedule['total_actual'] = $printFormatter->formatActual($schedule['total_actual_meter']);
             }
         }
 

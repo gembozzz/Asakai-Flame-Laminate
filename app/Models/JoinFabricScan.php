@@ -82,4 +82,9 @@ class JoinFabricScan extends Model
     {
         return $this->belongsTo(SchProdHeader::class, 'repair_header_id');
     }
+
+    public function finishGood(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(WarehouseFinishGood::class, 'join_fabric_id');
+    }
 }

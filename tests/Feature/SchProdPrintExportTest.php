@@ -108,6 +108,42 @@ class SchProdPrintExportTest extends TestCase
         $this->assertSame(1, $schedule['rows'][0]['no']);
     }
 
+    public function test_missing_setting_number_is_displayed_as_dash_in_schedule_print(): void
+    {
+        $withoutSetting = $this->product([
+            'id_barang' => 'NO-SETTING',
+            'no_setting' => null,
+        ]);
+        $blankSetting = $this->product([
+            'id_barang' => 'BLANK-SETTING',
+            'no_setting' => ' ',
+        ]);
+        $trial = $this->product([
+            'id_barang' => 'TRIAL-SETTING',
+            'production_type' => 'trial',
+            'no_setting' => null,
+        ]);
+        $schedule = app(SchProdPrintFormatter::class)->prepare(collect([
+            $this->header(
+                [$withoutSetting, $blankSetting, $trial],
+                [$withoutSetting, $blankSetting, $trial],
+            ),
+        ]))->first();
+
+        $this->assertSame('-', $schedule['rows'][0]['setting']);
+        $this->assertSame('-', $schedule['rows'][1]['setting']);
+        $this->assertSame('TRIAL', $schedule['rows'][2]['setting']);
+
+        $html = view('pdf.reports.sch-prod', [
+            'schedule' => $schedule,
+            'qrCode' => null,
+            'schedulePrint' => true,
+            'title' => 'Schedule Production',
+        ])->render();
+
+        $this->assertSame(2, substr_count($html, '>-</td>'));
+    }
+
     public function test_schedule_pdf_omits_trailing_blank_row_and_keeps_meter_roll_h_labels(): void
     {
         $product = $this->product(['id_barang' => 'LAST-ITEM']);
@@ -168,6 +204,8 @@ class SchProdPrintExportTest extends TestCase
 
         $this->assertSame('11', $schedule['rows'][0]['act']);
         $this->assertSame('12.5', $schedule['rows'][1]['act']);
+        $this->assertSame(23.5, $schedule['total_actual_meter']);
+        $this->assertSame('23.5', $schedule['total_actual']);
         $this->assertSame('13', $schedule['rows'][0]['ft']);
 
         $workbook = (new SchProdExport(collect([$schedule]), []))->workbook();
@@ -175,6 +213,7 @@ class SchProdPrintExportTest extends TestCase
         $dataSheet = $workbook->getSheetByName('DATA');
         $this->assertSame('11', $scheduleSheet->getCell('O7')->getValue());
         $this->assertSame('12.5', $scheduleSheet->getCell('O8')->getValue());
+        $this->assertSame(23.5, $scheduleSheet->getCell('O9')->getValue());
         $this->assertSame('13', $scheduleSheet->getCell('I7')->getValue());
         $this->assertSame('s', $scheduleSheet->getCell('I7')->getDataType());
         $this->assertSame(11.0, $dataSheet->getCell('S2')->getValue());
@@ -189,6 +228,10 @@ class SchProdPrintExportTest extends TestCase
         $this->assertStringContainsString('>11</td>', $html);
         $this->assertStringContainsString('>12.5</td>', $html);
         $this->assertStringContainsString('>13</td>', $html);
+        $this->assertMatchesRegularExpression(
+            '/<tr class="schedule-total-values">.*?<td class="act-column"[^>]*>23.5<\/td>/s',
+            $html,
+        );
 
         $workbook->disconnectWorksheets();
     }

@@ -7,6 +7,7 @@ use App\Exports\ScrimReceivingExport;
 use App\Models\ScrimReceiving;
 use App\Models\User;
 use App\Models\WarehouseScrim;
+use Database\Seeders\ScrimReceivingTestDataSeeder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -46,7 +47,7 @@ class ScrimReceivingTest extends TestCase
             $table->id();
             $table->string('scrim_code');
             $table->string('scrim_type');
-            $table->double('scrim_width', 10, 2);
+            $table->double('scrim_width');
             $table->string('lot_production');
             $table->string('roll_no', 50)->nullable();
             $table->double('qty', 10, 2);
@@ -59,11 +60,11 @@ class ScrimReceivingTest extends TestCase
             $table->unsignedBigInteger('scrim_receiving_id')->unique();
             $table->string('scrim_code');
             $table->string('scrim_type');
-            $table->double('scrim_width', 10, 2);
+            $table->double('scrim_width');
             $table->string('lot_production');
             $table->string('roll_no', 50)->nullable();
-            $table->double('qty', 10, 2);
-            $table->double('qty_remaining', 10, 2)->default(0);
+            $table->double('qty');
+            $table->double('qty_remaining')->default(0);
             $table->string('location', 50)->nullable();
             $table->string('status')->default('in_stock');
             $table->timestamp('received_at');
@@ -75,9 +76,9 @@ class ScrimReceivingTest extends TestCase
             $table->id();
             $table->unsignedBigInteger('warehouse_scrim_id');
             $table->string('type', 20);
-            $table->double('qty', 10, 2);
-            $table->double('qty_before', 10, 2);
-            $table->double('qty_after', 10, 2);
+            $table->double('qty');
+            $table->double('qty_before');
+            $table->double('qty_after');
             $table->string('reference_type')->nullable();
             $table->unsignedBigInteger('reference_id')->nullable();
             $table->unsignedBigInteger('reverses_movement_id')->nullable();
@@ -175,6 +176,49 @@ class ScrimReceivingTest extends TestCase
             'type' => 'in',
             'qty' => 80,
         ]);
+    }
+
+    public function test_test_data_seeder_creates_eight_rolls_for_each_specification_and_is_idempotent(): void
+    {
+        $this->createItemMaster('SCRIM-001', '120.50', 'KNIT');
+        $this->createItemMaster('SCRIM-001', '1600.00', 'FILM');
+
+        $seeder = new ScrimReceivingTestDataSeeder;
+        $seeder->run();
+        $seeder->run();
+
+        $this->assertDatabaseCount('scrim_receivings', 16);
+        $this->assertDatabaseCount('warehouse_scrims', 16);
+        $this->assertDatabaseCount('warehouse_scrim_movements', 16);
+
+        $receivings = ScrimReceiving::query()->get();
+        $this->assertCount(8, $receivings->where('scrim_type', 'KNIT'));
+        $this->assertCount(8, $receivings->where('scrim_type', 'FILM'));
+        $this->assertSame(
+            16,
+            $receivings->filter(fn (ScrimReceiving $receiving): bool => (float) $receiving->scrim_width > 0
+                && (float) $receiving->qty === 100.0
+                && $receiving->created_by === null)->count(),
+        );
+
+        foreach ($receivings as $receiving) {
+            $this->assertNotEmpty($receiving->lot_production);
+            $this->assertNotEmpty($receiving->roll_no);
+            $this->assertDatabaseHas('warehouse_scrims', [
+                'scrim_receiving_id' => $receiving->id,
+                'scrim_code' => $receiving->scrim_code,
+                'scrim_type' => $receiving->scrim_type,
+                'scrim_width' => $receiving->scrim_width,
+                'qty_remaining' => 100,
+                'created_by' => null,
+            ]);
+        }
+
+        $generatedIdentifiers = $receivings
+            ->map(fn (ScrimReceiving $receiving): string => $receiving->scrim_code.' '.$receiving->scrim_type.' '.$receiving->lot_production.' '.$receiving->roll_no)
+            ->implode(' ');
+        $this->assertStringNotContainsString('DEMO', strtoupper($generatedIdentifiers));
+        $this->assertStringNotContainsString('DUMMY', strtoupper($generatedIdentifiers));
     }
 
     public function test_store_rejects_scrim_code_that_is_not_in_item_master(): void

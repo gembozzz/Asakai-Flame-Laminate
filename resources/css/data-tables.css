@@ -4,6 +4,51 @@
     font-size: 0.875rem;
 }
 
+table :is(th, td),
+table :is(th, td) * {
+    font-size: 0.625rem !important;
+}
+
+[role="dialog"] table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+[role="dialog"] table thead {
+    background-color: #f9fafb;
+}
+
+[role="dialog"] table :is(th, td) {
+    border-bottom: 1px solid #eaecf0;
+    padding: 0.5rem 0.625rem;
+}
+
+[role="dialog"] table th {
+    color: #667085;
+    font-weight: 500;
+}
+
+[role="dialog"] table tbody tr:hover {
+    background-color: #f9fafb;
+}
+
+.dark [role="dialog"] table thead {
+    background-color: #1d2939;
+}
+
+.dark [role="dialog"] table :is(th, td) {
+    border-color: #344054;
+}
+
+.dark [role="dialog"] table th {
+    color: #98a2b3;
+}
+
+.dark [role="dialog"] table tbody tr:hover {
+    background-color: #1d2939;
+}
+
 .join-wip-summary-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -866,6 +911,11 @@
     width: 100%;
     margin: 0 auto;
     border-spacing: 0;
+}
+
+.dt-container .dt-scroll-head table.dataTable,
+.dt-container .dt-scroll-body table.dataTable {
+    width: max-content !important;
 }
 
 .dt-container table.dataTable thead th,

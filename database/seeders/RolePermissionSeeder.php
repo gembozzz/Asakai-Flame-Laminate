@@ -136,6 +136,13 @@ class RolePermissionSeeder extends Seeder
             'warehouse-wip-summary.view',
             'warehouse-wip-summary.export',
 
+            'finish-good.view',
+            'finish-good.update-quality',
+            'finish-good.ship',
+            'finish-good.adjust',
+            'finish-good.label',
+            'finish-good-summary.view',
+
             'user.view',
             'user.create',
             'user.edit',

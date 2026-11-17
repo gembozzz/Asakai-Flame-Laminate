@@ -288,15 +288,21 @@ const fetchOptions = async (state) => {
 
 const renderOptions = (state) => {
     const fragment = document.createDocumentFragment();
+    const singleSelect = state.headers.find(({ column }) => column === state.activeColumn)?.singleSelect;
     state.visibleOptions.forEach(({ value, label }) => {
         const option = document.createElement('label');
         option.className = 'datatable-filter-option';
         const input = document.createElement('input');
-        input.type = 'checkbox';
+        input.type = singleSelect ? 'radio' : 'checkbox';
+        if (singleSelect) {
+            input.name = `${state.table.id || 'datatable'}-${state.activeColumn}`;
+        }
         input.value = escapeText(value);
         input.checked = state.draftValues.includes(input.value);
         input.addEventListener('change', () => {
-            if (input.checked && !state.draftValues.includes(input.value)) {
+            if (singleSelect && input.checked) {
+                state.draftValues = [input.value];
+            } else if (input.checked && !state.draftValues.includes(input.value)) {
                 state.draftValues.push(input.value);
             } else if (!input.checked) {
                 state.draftValues = state.draftValues.filter((item) => item !== input.value);
@@ -313,6 +319,10 @@ const renderOptions = (state) => {
 };
 
 const updateSelectAllButton = (state) => {
+    if (state.selectAllButton.hidden) {
+        return;
+    }
+
     const currentValues = state.visibleOptions.map(({ value }) => String(value));
     const allSelected = currentValues.length > 0
         && currentValues.every((value) => state.draftValues.includes(value));
@@ -331,6 +341,7 @@ const createPanel = (state, column, button) => {
     panel.className = 'datatable-column-filter-panel';
     panel.setAttribute('role', 'group');
     panel.setAttribute('aria-label', `Filter kolom ${title}`);
+    const singleSelect = state.headers.find(({ column: headerColumn }) => headerColumn === column)?.singleSelect;
     const heading = document.createElement('div');
     heading.className = 'datatable-filter-heading';
     heading.textContent = `Filter ${title}`;
@@ -341,6 +352,7 @@ const createPanel = (state, column, button) => {
     searchInput.placeholder = `Cari ${title.toLowerCase()}...`;
     searchInput.setAttribute('aria-label', `Cari nilai ${title}`);
     const selectAllButton = makeButton('Pilih semua', 'datatable-filter-select-all');
+    selectAllButton.hidden = singleSelect;
     selectAllButton.addEventListener('click', () => {
         const currentValues = state.visibleOptions.map(({ value }) => String(value));
         const allSelected = currentValues.length > 0
@@ -494,12 +506,11 @@ const attachFilterUi = (table, dataTable) => {
         controls.insertBefore(state.resetAllButton, search || null);
         controls.insertBefore(state.chipsContainer, search || null);
     }
-
     state.headers = [];
     state.searchColumns = Array.from(table.tHead?.rows[0]?.cells || [])
         .map((header, index) => ({
             index,
-            title: header.querySelector('p')?.textContent.trim() || '',
+            title: columnTitle(header),
         }))
         .filter(({ title }) => !/^(no\.?|action|aksi)$/i.test(title));
     const scrollHeaders = container.querySelectorAll('.dt-scroll-head thead th[data-filterable]');
@@ -548,6 +559,7 @@ const attachFilterUi = (table, dataTable) => {
             title,
             button,
             index,
+            singleSelect: header.hasAttribute('data-filter-single-select'),
         });
     });
     updateAllFilterButtons(state);

@@ -57,6 +57,8 @@ class SchProdPrintFormatter
             $rows = collect();
             $number = 0;
             $hasProduct = false;
+            $totalActualMeter = 0.0;
+            $hasActualMeter = false;
 
             foreach ($header->displayRows as $item) {
                 $isBreak = $item->row_type === 'break';
@@ -93,6 +95,10 @@ class SchProdPrintFormatter
 
                 $hasProduct = true;
                 $number++;
+                if (is_numeric($item->actual_meter)) {
+                    $totalActualMeter += (float) $item->actual_meter;
+                    $hasActualMeter = true;
+                }
                 $master = $itemMasters->get((string) $item->id_barang);
                 $foamCode = $item->foam_code ?: $master?->foam_code;
                 $warehouseSize = $foamCode ? $foamRolls->get($foamCode)?->size_foam : null;
@@ -108,7 +114,9 @@ class SchProdPrintFormatter
                     'start' => $this->time($item->start_time),
                     'finish' => $this->time($item->finish_time),
                     'id' => $isTrial ? 'TRIAL' : (string) ($item->id_barang ?? ''),
-                    'setting' => $isTrial ? 'TRIAL' : (string) ($item->no_setting ?? ''),
+                    'setting' => $isTrial
+                        ? 'TRIAL'
+                        : (filled($item->no_setting) ? (string) $item->no_setting : '-'),
                     'customer' => $isTrial ? (string) ($item->customer ?? '') : $this->upper($item->customer),
                     'fabric' => $isTrial ? (string) ($item->fabric ?? '') : $this->upper($item->fabric),
                     'color' => $isTrial ? (string) ($item->color ?? '') : $this->upper($item->color),
@@ -174,6 +182,8 @@ class SchProdPrintFormatter
                 'trial_roll' => (int) $trialRows->sum('roll'),
                 'total_meter' => (float) $productRows->sum('meter'),
                 'total_roll' => (int) $productRows->sum('roll'),
+                'total_actual_meter' => $hasActualMeter ? round($totalActualMeter, 2) : null,
+                'total_actual' => $hasActualMeter ? $this->formatActual($totalActualMeter) : '',
             ];
         });
 
@@ -293,7 +303,7 @@ class SchProdPrintFormatter
         return $value === null || $value === '' ? '' : (string) $value;
     }
 
-    private function formatActual(mixed $value): string
+    public function formatActual(mixed $value): string
     {
         if ($value === null || $value === '' || ! is_numeric($value)) {
             return '';

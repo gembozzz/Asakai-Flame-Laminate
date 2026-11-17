@@ -7,6 +7,7 @@ use App\Http\Controllers\FoamReceivingController;
 use App\Models\FoamReceiving;
 use App\Models\WarehouseFoam;
 use App\Models\User;
+use Database\Seeders\FoamReceivingTestDataSeeder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -79,6 +80,7 @@ class FoamReceivingTest extends TestCase
             $table->string('id_barang')->primary();
             $table->string('foam_code')->nullable();
             $table->string('foam')->nullable();
+            $table->double('foam_width')->nullable();
         });
 
         Schema::create('foam_receiving', function (Blueprint $table): void {
@@ -177,7 +179,7 @@ class FoamReceivingTest extends TestCase
         $this->assertSame(201, $response->getStatusCode());
         $this->assertSame('Foam receiving berhasil disimpan', $response->getData(true)['message']);
         $this->assertDatabaseHas('foam_receiving', [
-            'barcode_raw' => 'K|GR60923566|grulghgr24014503.1|240|GFGTK|240000X1450X3.1|240|0809261026',
+            'barcode_raw' => 'K|GR60923566|GRULGHGR24014503.1|240|GFGTK|240000X1450X3.1|240|0809261026',
             'foam_code' => 'GRULGHGR24014503.1',
             'lot_looper' => 'GR60923566',
             'type_foam' => 'GFGTK',
@@ -216,19 +218,73 @@ class FoamReceivingTest extends TestCase
         $this->assertSame('0809261026', $response->getData(true)['item']['lot_foaming']);
     }
 
-    public function test_scan_saves_without_master_type_and_returns_warning(): void
+    public function test_scan_rejects_foam_codes_missing_from_item_master(): void
     {
         $response = app(FoamReceivingController::class)->scan($this->scanRequest(
             'K|GR60923566|UNKNOWN-FOAM|240|GFGTK|240000X1450X3.1|240|0809261026',
         ));
 
-        $this->assertSame(201, $response->getStatusCode());
-        $this->assertTrue($response->getData(true)['warning']);
-        $this->assertSame('Foam code tidak ditemukan di master, type foam kosong', $response->getData(true)['message']);
-        $this->assertDatabaseHas('foam_receiving', [
-            'foam_code' => 'UNKNOWN-FOAM',
-            'type_foam' => null,
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame('Foam code tidak ditemukan di Item Master. Receiving dibatalkan.', $response->getData(true)['message']);
+        $this->assertSame(0, FoamReceiving::query()->count());
+    }
+
+    public function test_scan_rejects_type_quantity_and_dimensions_that_differ_from_item_master(): void
+    {
+        DB::table('item_masters')->insert([
+            'id_barang' => 'ITEM-1',
+            'foam_code' => 'GRULGHGR24014503.1',
+            'foam' => 'GFGTK',
+            'foam_width' => 1450,
         ]);
+
+        $controller = app(FoamReceivingController::class);
+        $wrongType = $controller->scan($this->scanRequest(
+            'K|GR60923566|GRULGHGR24014503.1|240|OTHER|240000X1450X3.1|240|0809261026',
+        ));
+        $wrongQuantity = $controller->scan($this->scanRequest(
+            'K|GR60923566|GRULGHGR24014503.1|180|GFGTK|180000X1450X3.1|180|0809261027',
+        ));
+        $wrongWidth = $controller->scan($this->scanRequest(
+            'K|GR60923566|GRULGHGR24014503.1|240|GFGTK|240000X1600X3.1|240|0809261028',
+        ));
+        $wrongThickness = $controller->scan($this->scanRequest(
+            'K|GR60923566|GRULGHGR24014503.1|240|GFGTK|240000X1450X3.5|240|0809261029',
+        ));
+
+        $this->assertSame(422, $wrongType->getStatusCode());
+        $this->assertSame(422, $wrongQuantity->getStatusCode());
+        $this->assertSame(422, $wrongWidth->getStatusCode());
+        $this->assertSame(422, $wrongThickness->getStatusCode());
+        $this->assertSame(0, FoamReceiving::query()->count());
+    }
+
+    public function test_receiving_test_data_seeder_uses_valid_specs_and_is_idempotent(): void
+    {
+        DB::table('item_masters')->insert([
+            'id_barang' => 'ITEM-1',
+            'foam_code' => 'GRULGHGR24014503.1',
+            'foam' => 'GFGTK',
+            'foam_width' => 1450,
+        ]);
+
+        $seeder = app(FoamReceivingTestDataSeeder::class);
+        $seeder->run();
+        $seeder->run();
+
+        $receivings = FoamReceiving::query()->orderBy('id')->get();
+        $warehouseFoam = WarehouseFoam::query()->firstOrFail();
+        $movement = DB::table('warehouse_foam_movements')->first();
+
+        $this->assertCount(4, $receivings);
+        $this->assertSame(4, WarehouseFoam::query()->count());
+        $this->assertSame(4, DB::table('warehouse_foam_movements')->count());
+        $this->assertCount(4, $receivings->pluck('barcode_raw')->unique());
+        $this->assertSame('K|GR80000001|GRULGHGR24014503.1|240|GFGTK|240000X1450X3.1|240|'.now('Asia/Jakarta')->format('dmy').'0900', $receivings->first()->barcode_raw);
+        $this->assertSame($receivings->first()->id, $warehouseFoam->foam_receiving_id);
+        $this->assertSame('240.00', $warehouseFoam->qty_remaining);
+        $this->assertSame('in', $movement->type);
+        $this->assertEquals(240, $movement->qty_after);
     }
 
     public function test_scan_rejects_invalid_segments_quantity_missing_fields_and_duplicates(): void
@@ -239,7 +295,13 @@ class FoamReceivingTest extends TestCase
         $emptyFoam = $controller->scan($this->scanRequest('K|A||240|B|C|240|LOT'));
         $badQty = $controller->scan($this->scanRequest('K|A|FOAM|0|B|C|240|LOT'));
         $emptyLot = $controller->scan($this->scanRequest('K|A|FOAM|240|B|C|240|  '));
-        $barcode = 'K|A|FOAM|240|B|C|240|LOT0001';
+        DB::table('item_masters')->insert([
+            'id_barang' => 'ITEM-1',
+            'foam_code' => 'GRULGHGR24014503.1',
+            'foam' => 'GFGTK',
+            'foam_width' => 1450,
+        ]);
+        $barcode = 'K|A|GRULGHGR24014503.1|240|GFGTK|240000X1450X3.1|240|LOT0001';
         $controller->scan($this->scanRequest($barcode));
         $duplicate = $controller->scan($this->scanRequest($barcode));
 

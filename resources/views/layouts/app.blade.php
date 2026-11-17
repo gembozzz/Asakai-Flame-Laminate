@@ -223,7 +223,8 @@
                 request()->routeIs('warehouse-wip.summary.*') => 'Summary',
                 request()->routeIs('warehouse-scrim.summary.*') => 'Summary',
                 request()->routeIs('warehouse-fabric.summary.*') => 'Summary',
-                request()->routeIs('warehouse-foam.*', 'warehouse-scrim.*', 'warehouse-fabric.*', 'warehouse-wip.*') => 'Warehouse',
+                request()->routeIs('warehouse-finish-good.summary.*') => 'Summary',
+                request()->routeIs('warehouse-foam.*', 'warehouse-scrim.*', 'warehouse-fabric.*', 'warehouse-wip.*', 'warehouse-finish-good.*') => 'Warehouse',
                 request()->routeIs('role.index', 'user', 'backup.index', 'settings.version') => 'Setting',
                 default => '',
                 };
@@ -768,7 +769,7 @@
 
                     <!-- Menu Group 4-->
                     @canany(['fabric-receiving.view', 'foam-receiving.view', 'scrim-receiving.view',
-                    'warehouse-fabric.view', 'warehouse-fabric-summary.view', 'warehouse-foam.view', 'warehouse-scrim.view', 'warehouse-wip.view'])
+                    'warehouse-fabric.view', 'warehouse-fabric-summary.view', 'warehouse-foam.view', 'warehouse-scrim.view', 'warehouse-wip.view', 'finish-good.view'])
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
                             <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">MATERIAL</span>
@@ -852,7 +853,7 @@
                             <!-- Menu Quality -->
                             <!-- Menu Warehouse -->
                             @canany(['warehouse-fabric.view', 'warehouse-foam.view', 'warehouse-scrim.view',
-                            'warehouse-wip.view'])
+                            'warehouse-wip.view', 'finish-good.view'])
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'Warehouse' ? '' : 'Warehouse')"
                                     class="menu-item group {{ $selectedMenu === 'Warehouse' ? 'menu-item-active' : 'menu-item-inactive' }}">
@@ -893,7 +894,7 @@
                                         <li>
                                             <a href="{{ route('warehouse-foam.index') }}"
                                                 class="menu-item group {{ request()->routeIs('warehouse-foam.index') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                Warehouse Foam
+                                                Foam
                                             </a>
                                         </li>
                                         @endcan
@@ -901,7 +902,7 @@
                                         <li>
                                             <a href="{{ route('warehouse-scrim.index') }}"
                                                 class="menu-item group {{ request()->routeIs('warehouse-scrim.index') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                Warehouse Scrim
+                                                Scrim
                                             </a>
                                         </li>
                                         @endcan
@@ -909,7 +910,7 @@
                                         <li>
                                             <a href="{{ route('warehouse-wip.index') }}"
                                                 class="menu-item group {{ request()->routeIs('warehouse-wip.index') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                Warehouse WIP
+                                                WIP
                                             </a>
                                         </li>
                                         @endcan
@@ -917,7 +918,15 @@
                                         <li>
                                             <a href="{{ route('warehouse-fabric.index') }}"
                                                 class="menu-item group {{ request()->routeIs('warehouse-fabric.index') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                Warehouse Fabric
+                                                Fabric
+                                            </a>
+                                        </li>
+                                        @endcan
+                                        @can('finish-good.view')
+                                        <li>
+                                            <a href="{{ route('warehouse-finish-good.index') }}"
+                                                class="menu-item group {{ request()->routeIs('warehouse-finish-good.index', 'warehouse-finish-good.shipping') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Finish Good
                                             </a>
                                         </li>
                                         @endcan
@@ -933,7 +942,7 @@
 
                     <!-- Menu Group 5-->
                     @canany(['warehouse-foam-summary.view', 'warehouse-scrim-summary.view',
-                    'warehouse-fabric-summary.view', 'warehouse-wip-summary.view'])
+                    'warehouse-fabric-summary.view', 'warehouse-wip-summary.view', 'finish-good-summary.view'])
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
                             <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">LAPORAN</span>
@@ -976,7 +985,7 @@
                                         <li>
                                             <a href="{{ route('warehouse-foam.summary.index') }}"
                                                 class="menu-item group {{ request()->routeIs('warehouse-foam.summary.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                Foam Summary
+                                                Foam
                                             </a>
                                         </li>
                                         @endcan
@@ -984,7 +993,7 @@
                                         <li>
                                             <a href="{{ route('warehouse-scrim.summary.index') }}"
                                                 class="menu-item group {{ request()->routeIs('warehouse-scrim.summary.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                Scrim Summary
+                                                Scrim
                                             </a>
                                         </li>
                                         @endcan
@@ -992,7 +1001,7 @@
                                         <li>
                                             <a href="{{ route('warehouse-fabric.summary.index') }}"
                                                 class="menu-item group {{ request()->routeIs('warehouse-fabric.summary.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                Fabric Summary
+                                                Fabric
                                             </a>
                                         </li>
                                         @endcan
@@ -1000,7 +1009,15 @@
                                         <li>
                                             <a href="{{ route('warehouse-wip.summary.index') }}"
                                                 class="menu-item group {{ request()->routeIs('warehouse-wip.summary.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                WIP Summary
+                                                WIP
+                                            </a>
+                                        </li>
+                                        @endcan
+                                        @can('finish-good-summary.view')
+                                        <li>
+                                            <a href="{{ route('warehouse-finish-good.summary.index') }}"
+                                                class="menu-item group {{ request()->routeIs('warehouse-finish-good.summary.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Finish Good
                                             </a>
                                         </li>
                                         @endcan

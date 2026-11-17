@@ -306,6 +306,13 @@ class RoleController extends Controller
                 'warehouse-fabric.update',
                 'warehouse-fabric.export',
             ],
+            'Warehouse Finish Good' => [
+                'finish-good.view',
+                'finish-good.update-quality',
+                'finish-good.ship',
+                'finish-good.adjust',
+                'finish-good.label',
+            ],
             'Warehouse Fabric Summary' => [
                 'warehouse-fabric-summary.view',
                 'warehouse-fabric-summary.export',
@@ -322,6 +329,9 @@ class RoleController extends Controller
             'Warehouse WIP Summary' => [
                 'warehouse-wip-summary.view',
                 'warehouse-wip-summary.export',
+            ],
+            'Warehouse Finish Good Summary' => [
+                'finish-good-summary.view',
             ],
         ];
     }

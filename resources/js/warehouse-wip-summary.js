@@ -43,7 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 orderable: false,
                 searchable: false,
                 render: (value, type) => type === 'display'
-                    ? '<button type="button" data-warehouse-wip-summary-detail class="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800">Detail</button>'
+                    ? '<button type="button" data-warehouse-wip-summary-detail class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Lihat detail stok WIP" aria-label="Lihat detail stok WIP"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.5" stroke="currentColor" stroke-width="1.7"/></svg></button>'
                     : '',
             },
         ],

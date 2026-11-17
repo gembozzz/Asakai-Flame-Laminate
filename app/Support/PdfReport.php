@@ -130,6 +130,11 @@ class PdfReport
             'contains_trial' => 'Tipe WIP',
             'show_zero' => 'Stok 0',
             'show_cancelled' => 'WIP dibatalkan',
+            'customer' => 'Customer',
+            'quality_status' => 'Kualitas',
+            'stock_status' => 'Status stok',
+            'source_type' => 'Tipe',
+            'reference_no' => 'Nomor DO',
         ];
 
         $active = [];

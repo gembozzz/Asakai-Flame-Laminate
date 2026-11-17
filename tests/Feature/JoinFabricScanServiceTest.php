@@ -11,6 +11,8 @@ use App\Models\SchProdHeader;
 use App\Models\User;
 use App\Models\WarehouseFabric;
 use App\Models\WarehouseFabricMovement;
+use App\Models\WarehouseFinishGood;
+use App\Models\FinishGoodMovement;
 use App\Services\JoinFabricScanService;
 use App\Services\JoinFabricManualUsageService;
 use App\Services\JoinFabricScheduleResolver;
@@ -21,6 +23,9 @@ use App\Services\SchProdDisplayService;
 use App\Services\SchProdScheduleService;
 use App\Services\SchProdTimeCalculator;
 use App\Services\WarehouseFabricStockService;
+use App\Services\FinishGoodService;
+use App\Services\FinishGoodSummaryData;
+use App\Services\SchProdHistoryService;
 use App\Support\JoinFabricConfirmationType;
 use App\Support\JoinFabricUrgentEvent;
 use Illuminate\Database\Schema\Blueprint;
@@ -220,6 +225,55 @@ class JoinFabricScanServiceTest extends TestCase
             $table->index('lot_fabric');
             $table->index('scanned_at');
         });
+        Schema::create('warehouse_finish_good_counters', function (Blueprint $table): void {
+            $table->id();
+            $table->date('production_date')->unique();
+            $table->unsignedInteger('last_sequence')->default(0);
+        });
+        Schema::create('warehouse_finish_goods', function (Blueprint $table): void {
+            $table->id();
+            $table->string('fg_code')->unique();
+            $table->unsignedBigInteger('join_fabric_id')->unique();
+            $table->unsignedBigInteger('sch_prod_id')->nullable();
+            $table->string('prod_id')->nullable();
+            $table->string('no_id')->nullable();
+            $table->string('no_setting')->nullable();
+            $table->string('product_uid')->nullable();
+            $table->string('wip_code')->nullable();
+            $table->string('customer')->nullable();
+            $table->string('fabric')->nullable();
+            $table->string('color')->nullable();
+            $table->string('ft')->nullable();
+            $table->string('foam_code')->nullable();
+            $table->string('size_foam')->nullable();
+            $table->string('tricot')->nullable();
+            $table->string('lot_fabric');
+            $table->string('lot_foaming')->nullable();
+            $table->string('source_type')->default('regular');
+            $table->date('production_date');
+            $table->string('shift')->nullable();
+            $table->unsignedBigInteger('produced_by')->nullable();
+            $table->decimal('qty_initial', 12, 2);
+            $table->decimal('qty_remaining', 12, 2);
+            $table->string('quality_status')->default('ok');
+            $table->string('location')->nullable();
+            $table->text('notes')->nullable();
+            $table->timestamps();
+            $table->softDeletes();
+        });
+        Schema::create('finish_good_movements', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('finish_good_id');
+            $table->string('type');
+            $table->decimal('qty', 12, 2);
+            $table->decimal('qty_before', 12, 2);
+            $table->decimal('qty_after', 12, 2);
+            $table->string('reference_no')->nullable();
+            $table->string('customer')->nullable();
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->text('notes')->nullable();
+            $table->timestamp('created_at')->useCurrent();
+        });
         Schema::create('item_masters', function (Blueprint $table): void {
             $table->string('id_barang')->primary();
             $table->string('customer')->nullable();
@@ -329,6 +383,8 @@ class JoinFabricScanServiceTest extends TestCase
             canRepair: true,
         );
         $repair = JoinFabricScan::query()->findOrFail($repairResult['item']['scan_id']);
+        $repairFinishGood = WarehouseFinishGood::query()->where('join_fabric_id', $repair->id)->firstOrFail();
+        $this->assertSame(WarehouseFinishGood::QUALITY_REPAIR, $repairFinishGood->quality_status);
         $regularItems = collect($repairResult['items'])->where('scan_type', JoinFabricScan::TYPE_REGULAR);
         $repairItems = collect($repairResult['items'])->where('scan_type', JoinFabricScan::TYPE_REPAIR)->values();
         $sourceSlot = $regularItems->firstWhere('scan_id', $source->getKey());
@@ -476,19 +532,63 @@ class JoinFabricScanServiceTest extends TestCase
         $this->assertSame(2, $replacement['summary']['actual_roll']);
     }
 
-    public function test_scan_rejects_multiple_warehouse_rolls_that_can_supply_the_same_lot(): void
+    public function test_scan_uses_oldest_matching_roll_when_multiple_rolls_share_a_lot(): void
     {
         $header = $this->createSchedule();
         $this->createProduct($header, 'AF-81', 1);
-        $this->createWarehouseRoll('LOT-A', 30, now()->subDay());
-        $this->createWarehouseRoll(' lot-a ', 40, now());
+        $oldestRoll = $this->createWarehouseRoll('LOT-A', 30, now()->subDay());
+        $newerRoll = $this->createWarehouseRoll(' lot-a ', 40, now());
 
-        $this->assertValidationFailure(
-            fn () => $this->scanService->scan($header, 'AF-81|LOT-A|20', $this->operator->id),
-            'lebih dari satu roll Warehouse Fabric',
+        $result = $this->scanService->scan($header, 'AF-81|LOT-A|20', $this->operator->id);
+
+        $this->assertSame($oldestRoll->id, $result['item']['warehouse_fabric_id']);
+        $this->assertSame('10.00', $oldestRoll->fresh()->qty_remaining);
+        $this->assertSame('40.00', $newerRoll->fresh()->qty_remaining);
+        $this->assertDatabaseCount('warehouse_fabric_movements', 1);
+        $this->assertDatabaseCount('join_fabric_scans', 1);
+    }
+
+    public function test_identical_barcode_can_be_confirmed_against_each_new_roll_in_a_shared_lot(): void
+    {
+        $header = $this->createSchedule();
+        $this->createProduct($header, 'AF-81', 3);
+        $rolls = [
+            $this->createWarehouseRoll('LOT-A', 20, now()->subDays(2)),
+            $this->createWarehouseRoll('LOT-A', 20, now()->subDay()),
+            $this->createWarehouseRoll('LOT-A', 20, now()),
+        ];
+        $barcode = 'AF-81|LOT-A|20';
+
+        $first = $this->scanService->scan($header, $barcode, $this->operator->id);
+        $this->assertSame($rolls[0]->id, $first['item']['warehouse_fabric_id']);
+
+        foreach ([1, 2] as $index) {
+            $prompt = $this->scanService->scan(
+                $header,
+                $barcode,
+                $this->operator->id,
+                canRepair: true,
+            );
+            $this->assertTrue($prompt['allow_new_roll']);
+
+            $result = $this->scanService->scan(
+                $header,
+                $barcode,
+                $this->operator->id,
+                JoinFabricConfirmationType::NEW_ROLL,
+                canRepair: true,
+            );
+            $this->assertSame($rolls[$index]->id, $result['item']['warehouse_fabric_id']);
+        }
+
+        $prompt = $this->scanService->scan(
+            $header,
+            $barcode,
+            $this->operator->id,
+            canRepair: true,
         );
-        $this->assertDatabaseCount('warehouse_fabric_movements', 0);
-        $this->assertDatabaseCount('join_fabric_scans', 0);
+        $this->assertFalse($prompt['allow_new_roll']);
+        $this->assertSame(3, WarehouseFabricMovement::query()->where('type', WarehouseFabricMovement::TYPE_OUT)->count());
     }
 
     public function test_urgent_insertion_uses_last_scanned_slot_and_preserves_regular_roll_numbers(): void
@@ -1133,6 +1233,7 @@ class JoinFabricScanServiceTest extends TestCase
         $scanResult = $this->scanService->scan($header, 'AF-81|LOT-A|20,00', $this->operator->id);
 
         $scan = JoinFabricScan::query()->findOrFail($scanResult['item']['scan_id']);
+        $finishGood = WarehouseFinishGood::query()->where('join_fabric_id', $scan->id)->firstOrFail();
         $firstCancel = $this->scanService->cancel($scan, $this->operator->id);
         $secondCancel = $this->scanService->cancel($scan, $this->operator->id);
 
@@ -1143,6 +1244,13 @@ class JoinFabricScanServiceTest extends TestCase
         $this->assertSame(0.0, $product->fresh()->fabric_actual_meter);
         $this->assertNull(JoinFabricScan::query()->findOrFail($scan->id)->slot_no);
         $this->assertSame(1, WarehouseFabricMovement::query()->where('type', WarehouseFabricMovement::TYPE_REVERSE)->count());
+        $this->assertNotNull($finishGood->fresh()->deleted_at);
+        $this->assertDatabaseHas('finish_good_movements', [
+            'finish_good_id' => $finishGood->id,
+            'type' => FinishGoodMovement::TYPE_VOID,
+            'qty' => -20,
+            'qty_after' => 0,
+        ]);
     }
 
     public function test_scan_can_be_recorded_without_a_warehouse_roll_when_configured(): void
@@ -1277,6 +1385,159 @@ class JoinFabricScanServiceTest extends TestCase
         $this->assertNotSame($firstScan['item']['scan_id'], $replacement['item']['scan_id']);
         $this->assertSame(1, $replacement['item']['slot_no']);
         $this->assertDatabaseCount('warehouse_fabric_movements', 3);
+    }
+
+    public function test_join_fabric_receipt_creates_one_fg_with_schedule_snapshot_and_receipt_movement(): void
+    {
+        $header = $this->createSchedule();
+        $product = $this->createProduct($header, 'AF-81', 2);
+        $product->update([
+            'no_setting' => 'SET-13',
+            'customer' => 'Snapshot Customer',
+            'fabric' => 'Snapshot Fabric',
+            'color' => 'NAVY',
+            'ft' => '1,3 / 3,0',
+            'foam_code' => 'FOAM-01',
+            'size_foam' => '1200 x 3',
+            'tricot' => 'TR-1',
+            'wip_code' => 'WIP-01',
+        ]);
+        $this->createWarehouseRoll('FG-LOT', 25, now());
+
+        $result = $this->scanService->scan($header, 'AF-81|FG-LOT|12.5', $this->operator->id);
+        $scan = JoinFabricScan::query()->findOrFail($result['item']['scan_id']);
+        $finishGood = app(FinishGoodService::class)->receiveFromJoinFabric($scan);
+
+        $this->assertNotNull($finishGood);
+        $this->assertSame('12.50', $finishGood->qty_initial);
+        $this->assertSame('12.50', $finishGood->qty_remaining);
+        $this->assertSame('regular', $finishGood->source_type);
+        $this->assertSame('Snapshot Customer', $finishGood->customer);
+        $this->assertSame('Snapshot Fabric', $finishGood->fabric);
+        $this->assertSame('1,3 / 3,0', $finishGood->ft);
+        $this->assertSame('1200 x 3', $finishGood->size_foam);
+        $this->assertSame('FG-261027-0001', $finishGood->fg_code);
+        $this->assertSame(1, WarehouseFinishGood::query()->where('join_fabric_id', $scan->id)->count());
+        $this->assertDatabaseCount('finish_good_movements', 1);
+        $this->assertDatabaseHas('finish_good_movements', [
+            'finish_good_id' => $finishGood->id,
+            'type' => FinishGoodMovement::TYPE_RECEIPT,
+            'qty' => 12.5,
+            'qty_before' => 0,
+            'qty_after' => 12.5,
+        ]);
+    }
+
+    public function test_trial_manual_usage_creates_trial_finish_good(): void
+    {
+        $header = $this->createSchedule();
+        $product = $this->createProduct($header, 'AF-TRIAL', 1);
+        $product->update(['production_type' => 'trial', 'no_setting' => 'TRIAL']);
+        $manualService = new JoinFabricManualUsageService(
+            new JoinFabricScheduleResolver,
+            new JoinFabricSlotBuilder,
+            new SchProdHistoryService,
+        );
+
+        $result = $manualService->create(
+            $header,
+            (string) $product->product_uid,
+            'TRIAL-LOT',
+            7.25,
+            'Trial manual',
+            $this->operator->id,
+        );
+        $scanId = $result['item']['manual_entries'][0]['id'];
+        $finishGood = WarehouseFinishGood::query()->where('join_fabric_id', $scanId)->firstOrFail();
+
+        $this->assertSame('trial', $finishGood->source_type);
+        $this->assertSame('7.25', $finishGood->qty_initial);
+        $this->assertDatabaseHas('finish_good_movements', [
+            'finish_good_id' => $finishGood->id,
+            'type' => FinishGoodMovement::TYPE_RECEIPT,
+        ]);
+    }
+
+    public function test_partial_shipment_reduces_remaining_and_hold_roll_is_rejected(): void
+    {
+        $header = $this->createSchedule();
+        $this->createProduct($header, 'AF-81', 2);
+        $this->createWarehouseRoll('FG-LOT', 25, now());
+        $result = $this->scanService->scan($header, 'AF-81|FG-LOT|12.5', $this->operator->id);
+        $finishGood = WarehouseFinishGood::query()->where('join_fabric_id', $result['item']['scan_id'])->firstOrFail();
+        $service = app(FinishGoodService::class);
+        $service->ship([['finish_good_id' => $finishGood->id, 'qty' => 5.25]], 'DO-001', 'Customer', '2026-10-27', $this->operator->id);
+
+        $this->assertSame('7.25', $finishGood->fresh()->qty_remaining);
+        $this->assertDatabaseHas('finish_good_movements', [
+            'finish_good_id' => $finishGood->id,
+            'type' => FinishGoodMovement::TYPE_SHIPMENT,
+            'qty' => -5.25,
+            'reference_no' => 'DO-001',
+            'customer' => 'Customer',
+        ]);
+
+        $service->changeQuality($finishGood->fresh(), WarehouseFinishGood::QUALITY_HOLD, 'Tahan QC', $this->operator->id);
+        $this->assertValidationFailure(
+            fn () => $service->ship(
+                [['finish_good_id' => $finishGood->id, 'qty' => 1]],
+                'DO-002',
+                'Customer',
+                '2026-10-27',
+                $this->operator->id,
+            ),
+            'kualitasnya HOLD',
+        );
+    }
+
+    public function test_join_fabric_cancellation_is_rejected_after_finish_good_shipment(): void
+    {
+        $header = $this->createSchedule();
+        $this->createProduct($header, 'AF-81', 1);
+        $this->createWarehouseRoll('FG-LOT', 25, now());
+        $result = $this->scanService->scan($header, 'AF-81|FG-LOT|12.5', $this->operator->id);
+        $scan = JoinFabricScan::query()->findOrFail($result['item']['scan_id']);
+        $finishGood = WarehouseFinishGood::query()->where('join_fabric_id', $scan->id)->firstOrFail();
+        app(FinishGoodService::class)->ship(
+            [['finish_good_id' => $finishGood->id, 'qty' => 2]],
+            'DO-003',
+            'Customer',
+            '2026-10-27',
+            $this->operator->id,
+        );
+
+        $this->assertValidationFailure(
+            fn () => $this->scanService->cancel($scan, $this->operator->id),
+            'sudah memiliki movement selain penerimaan',
+        );
+        $this->assertNull($scan->fresh()->canceled_at);
+        $this->assertDatabaseHas('warehouse_finish_goods', [
+            'id' => $finishGood->id,
+            'deleted_at' => null,
+        ]);
+    }
+
+    public function test_finish_good_summary_totals_match_receipt_and_shipment_movements(): void
+    {
+        $header = $this->createSchedule();
+        $this->createProduct($header, 'AF-81', 1);
+        $this->createWarehouseRoll('FG-LOT', 25, now());
+        $result = $this->scanService->scan($header, 'AF-81|FG-LOT|12.5', $this->operator->id);
+        $finishGood = WarehouseFinishGood::query()->where('join_fabric_id', $result['item']['scan_id'])->firstOrFail();
+        app(FinishGoodService::class)->ship(
+            [['finish_good_id' => $finishGood->id, 'qty' => 3]],
+            'DO-004',
+            'Customer',
+            '2026-10-27',
+            $this->operator->id,
+        );
+        $summary = app(FinishGoodSummaryData::class)->build([]);
+
+        $this->assertSame(1, $summary['cards']['incoming_rolls']);
+        $this->assertSame(12.5, $summary['cards']['incoming_qty']);
+        $this->assertSame(1, $summary['cards']['outgoing_rolls']);
+        $this->assertSame(3.0, $summary['cards']['outgoing_qty']);
+        $this->assertSame(9.5, $summary['cards']['available_qty']);
     }
 
     private function createSchedule(string $prodId = 'prod-join-fabric-r0', int $revision = 0): SchProdHeader

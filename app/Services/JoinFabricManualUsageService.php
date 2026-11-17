@@ -53,6 +53,7 @@ class JoinFabricManualUsageService
             $lockedScan = JoinFabricScan::query()->lockForUpdate()->findOrFail($scan->getKey());
             $this->assertManualEntry($lockedScan, $productUid);
             $this->assertEntryLimit($productUid, (int) $lockedScan->getKey());
+            app(FinishGoodService::class)->cancelFromJoinFabric($lockedScan, $userId);
             $lockedScan->forceFill([
                 'canceled_at' => now(),
                 'canceled_by' => $userId,
@@ -73,6 +74,7 @@ class JoinFabricManualUsageService
             $lockedHeader = $this->scheduleResolver->assertLatestForUpdate($header);
             $lockedScan = JoinFabricScan::query()->lockForUpdate()->findOrFail($source->getKey());
             $this->assertManualEntry($lockedScan, (string) $lockedScan->product_uid);
+            app(FinishGoodService::class)->cancelFromJoinFabric($lockedScan, $userId);
             $lockedScan->forceFill([
                 'canceled_at' => now(),
                 'canceled_by' => $userId,
@@ -132,7 +134,7 @@ class JoinFabricManualUsageService
         ?string $notes,
         int $userId,
     ): JoinFabricScan {
-        return JoinFabricScan::query()->create([
+        $scan = JoinFabricScan::query()->create([
             'sch_prod_id' => $product->getKey(),
             'scan_type' => JoinFabricScanType::MANUAL,
             'product_uid' => $product->product_uid,
@@ -147,6 +149,9 @@ class JoinFabricManualUsageService
             'warehouse_fabric_id' => null,
             'user_id' => $userId,
         ]);
+        app(FinishGoodService::class)->receiveFromJoinFabric($scan);
+
+        return $scan;
     }
 
     private function assertManualEntry(JoinFabricScan $scan, string $productUid): void

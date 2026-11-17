@@ -6,8 +6,10 @@ use App\Exports\FoamReceivingExport;
 use App\Models\FoamReceiving;
 use App\Models\ItemMaster;
 use App\Models\WarehouseFoam;
+use App\Services\FoamReceivingService;
 use App\Services\WarehouseFoamStockService;
 use App\Support\PdfReport;
+use App\ValueObjects\FoamReceivingBarcode;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -20,7 +22,6 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 class FoamReceivingController extends Controller
 {
     private const DUPLICATE_MESSAGE = 'Barcode ini sudah pernah di-receiving';
-    private const INVALID_BARCODE_FORMAT_MESSAGE = 'Format barcode tidak valid. Barcode harus terdiri dari 8 segmen yang dipisahkan tanda "|".';
 
     public function index(): View
     {
@@ -92,84 +93,34 @@ class FoamReceivingController extends Controller
     {
         $barcode = $request->input('barcode');
         if (! is_string($barcode)) {
-            return response()->json(['message' => self::INVALID_BARCODE_FORMAT_MESSAGE], 422);
+            return response()->json(['message' => 'Format barcode tidak valid.'], 422);
         }
 
-        $barcode = trim($barcode);
-        $segments = explode('|', $barcode);
-        if (count($segments) !== 8) {
-            return response()->json(['message' => self::INVALID_BARCODE_FORMAT_MESSAGE], 422);
+        try {
+            $barcode = FoamReceivingBarcode::parse($barcode);
+            $itemMasters = ItemMaster::query()
+                ->whereRaw('UPPER(TRIM(foam_code)) = ?', [$barcode->foamCode])
+                ->whereNotNull('foam')
+                ->whereRaw("TRIM(foam) <> ''")
+                ->orderBy('id_barang')
+                ->get();
+            $itemMaster = $barcode->matchingItemMaster($itemMasters);
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            return response()->json([
+                'message' => collect($exception->errors())->flatten()->first(),
+            ], 422);
         }
 
-        $lotLooper = trim($segments[1]);
-        if ($lotLooper === '') {
-            return response()->json(['message' => 'Lot looper tidak valid'], 422);
-        }
-
-        $foamCode = strtoupper(trim($segments[2]));
-        if ($foamCode === '') {
-            return response()->json(['message' => 'Foam code tidak valid'], 422);
-        }
-
-        $quantity = trim($segments[3]);
-        if (! is_numeric($quantity) || (float) $quantity <= 0) {
-            return response()->json(['message' => 'Qty foam tidak valid'], 422);
-        }
-
-        $lotFoaming = trim($segments[7]);
-        if ($lotFoaming === '') {
-            return response()->json(['message' => 'Lot foaming tidak valid'], 422);
-        }
-
-        if (FoamReceiving::query()->where('barcode_raw', $barcode)->exists()) {
+        if (FoamReceiving::query()->where('barcode_raw', $barcode->raw)->exists()) {
             return response()->json(['message' => self::DUPLICATE_MESSAGE], 422);
         }
 
         try {
-            $receiving = DB::transaction(function () use ($request, $barcode, $foamCode, $lotLooper, $lotFoaming, $quantity, $segments): FoamReceiving {
-                $typeFoam = ItemMaster::query()
-                    ->whereRaw('UPPER(TRIM(foam_code)) = ?', [$foamCode])
-                    ->whereNotNull('foam')
-                    ->whereRaw("TRIM(foam) <> ''")
-                    ->orderBy('id_barang')
-                    ->value('foam');
-                $receivedAt = now();
-                $receivingDate = $receivedAt->copy()->timezone('Asia/Jakarta')->toDateString();
-
-                $receiving = FoamReceiving::query()->create([
-                    'barcode_raw' => $barcode,
-                    'foam_code' => $foamCode,
-                    'lot_looper' => $lotLooper,
-                    'type_foam' => $typeFoam,
-                    'roll' => 1,
-                    'qty_foam' => $quantity,
-                    'size_foam' => $segments[5],
-                    'lot_foaming' => $lotFoaming,
-                    'receiving_date' => $receivingDate,
-                    'received_by' => $request->user()->getAuthIdentifier(),
-                    'received_at' => $receivedAt,
-                ]);
-
-                $warehouseFoam = new WarehouseFoam([
-                    'foam_receiving_id' => $receiving->id,
-                    'foam_code' => $receiving->foam_code,
-                    'lot_looper' => $receiving->lot_looper,
-                    'lot_foaming' => $receiving->lot_foaming,
-                    'type_foam' => $receiving->type_foam,
-                    'size_foam' => $receiving->size_foam,
-                    'qty' => $receiving->qty_foam,
-                    'received_at' => $receiving->received_at,
-                    'created_by' => $request->user()->getAuthIdentifier(),
-                ]);
-                $warehouseFoam->setRemainingQuantity($receiving->qty_foam);
-                $warehouseFoam->save();
-                app(WarehouseFoamStockService::class)->recordInbound(
-                    $warehouseFoam,
-                    $request->user()->getAuthIdentifier(),
-                );
-
-                return $receiving;
-            });
+            $receiving = app(FoamReceivingService::class)->receive(
+                $barcode,
+                $itemMaster,
+                $request->user()?->getAuthIdentifier(),
+            );
         } catch (QueryException $exception) {
             if ($this->isBarcodeUniqueViolation($exception)) {
                 return response()->json(['message' => self::DUPLICATE_MESSAGE], 422);
@@ -186,10 +137,8 @@ class FoamReceivingController extends Controller
             ->first();
 
         return response()->json([
-            'message' => $receiving->type_foam
-                ? 'Foam receiving berhasil disimpan'
-                : 'Foam code tidak ditemukan di master, type foam kosong',
-            'warning' => $receiving->type_foam === null,
+            'message' => 'Foam receiving berhasil disimpan',
+            'warning' => false,
             'group' => [
                 'date' => $date,
                 'count' => (int) $summary->count,

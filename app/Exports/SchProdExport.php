@@ -177,6 +177,9 @@ class SchProdExport
         $sheet->getStyle('O'.$labelRow)->applyFromArray(['fill' => $actFill]);
         $sheet->setCellValue($this->cell('M', $totalRow), $schedule['total_meter'] ?? 0);
         $sheet->setCellValue($this->cell('N', $totalRow), $schedule['total_roll'] ?? 0);
+        if (isset($schedule['total_actual_meter'])) {
+            $sheet->setCellValue($this->cell('O', $totalRow), $schedule['total_actual_meter']);
+        }
         $sheet->setCellValue($this->cell('M', $labelRow), 'Meter');
         $sheet->setCellValue($this->cell('N', $labelRow), 'Roll');
         $sheet->setCellValue($this->cell('O', $labelRow), 'H');

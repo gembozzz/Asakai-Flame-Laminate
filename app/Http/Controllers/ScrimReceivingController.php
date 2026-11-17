@@ -6,7 +6,7 @@ use App\Exports\ScrimReceivingExport;
 use App\Models\ScrimReceiving;
 use App\Models\WarehouseScrim;
 use App\Models\WarehouseScrimMovement;
-use App\Services\WarehouseScrimStockService;
+use App\Services\ScrimReceivingService;
 use App\Support\PdfReport;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
@@ -77,28 +77,10 @@ class ScrimReceivingController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $this->validatedReceiving($request);
-
-        DB::transaction(function () use ($request, $validated): void {
-            $receiving = ScrimReceiving::query()->create([
-                ...$validated,
-                'created_by' => $request->user()->getAuthIdentifier(),
-            ]);
-
-            $roll = WarehouseScrim::query()->create([
-                'scrim_receiving_id' => $receiving->id,
-                'scrim_code' => $receiving->scrim_code,
-                'scrim_type' => $receiving->scrim_type,
-                'scrim_width' => $receiving->scrim_width,
-                'lot_production' => $receiving->lot_production,
-                'roll_no' => $receiving->roll_no,
-                'qty' => $receiving->qty,
-                'qty_remaining' => $receiving->qty,
-                'location' => null,
-                'received_at' => $receiving->created_at,
-                'created_by' => $receiving->created_by,
-            ]);
-            app(WarehouseScrimStockService::class)->recordInbound($roll, $request->user()->getKey());
-        });
+        app(ScrimReceivingService::class)->receive(
+            $validated,
+            $request->user()->getAuthIdentifier(),
+        );
 
         return redirect()
             ->route('scrim-receiving.index')

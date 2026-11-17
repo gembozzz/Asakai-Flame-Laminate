@@ -2196,6 +2196,7 @@ class SchJoinWipScheduleTest extends TestCase
         try {
             $printSchedules = app(SchProdPrintFormatter::class)->prepare(collect([$header]));
             $productionWorkbook = (new SchProdExport($printSchedules, []))->workbook();
+            /** @var array<int, Drawing> $productionDrawings */
             $productionDrawings = iterator_to_array($productionWorkbook->getSheet(0)->getDrawingCollection());
             $productionDataRows = collect($productionWorkbook->getSheet(1)->toArray(null, false, false, false))->skip(1);
             $trialRow = $productionDataRows->first(fn (array $row): bool => ($row[2] ?? '') === 'trial');
@@ -2218,14 +2219,16 @@ class SchJoinWipScheduleTest extends TestCase
             $signatureStart = 9 + count($joinWipPrintData['groups'][0]['items']) + 2;
             $signatureEnd = $signatureStart + 6;
 
+            /** @var Drawing|null $productionQrDrawing */
             $productionQrDrawing = collect($productionDrawings)
-                ->first(fn ($drawing): bool => str_contains($drawing->getDescription(), 'QR'));
+                ->first(fn (Drawing $drawing): bool => str_contains($drawing->getDescription(), 'QR'));
             $this->assertCount(2, $productionDrawings);
             $this->assertNotNull($productionQrDrawing);
+            /** @var Drawing $productionQrDrawing */
             $this->assertSame('O1', $productionQrDrawing->getCoordinates());
             $this->assertSame($qrPath, $productionQrDrawing->getPath());
             $this->assertSame('A'.(10 + $printSchedules->first()['rows']->count()), collect($productionDrawings)
-                ->first(fn ($drawing): bool => str_ends_with($drawing->getPath(), '.emf'))
+                ->first(fn (Drawing $drawing): bool => str_ends_with($drawing->getPath(), '.emf'))
                 ->getCoordinates());
             $this->assertNotNull($joinWipWorkbook->getSheetByName('DATA'));
             $this->assertCount(2, $joinWipWorkbook->getSheetNames());

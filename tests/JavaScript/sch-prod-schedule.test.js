@@ -81,6 +81,23 @@ test('production form hides background-only columns while retaining their row fi
     assert.match(form, /input\.name = `items\[\$\{index\}\]\[\$\{field\}\]`/);
 });
 
+test('regular production rows keep Item Master lookup fields read-only', () => {
+    const form = readFileSync('resources/views/sch-prod/form.blade.php', 'utf8');
+    const itemMasterFields = form.match(/const itemMasterFields = \[([^\]]+)\];/)?.[1]
+        .match(/'([^']+)'/g)
+        .map((field) => field.slice(1, -1));
+
+    assert.deepEqual(itemMasterFields, [
+        'no_setting', 'customer', 'model', 'fabric_code', 'fabric', 'color', 'ft', 'foam',
+        'size_foam', 'tricot', 'wip_code', 'foam_code', 'foam_alt', 'scrim_code', 'qty_roll', 'speed',
+    ]);
+    assert.match(
+        form,
+        /itemMasterFields\.forEach\(\(field\) => \{\s*row\.querySelector\(`\[data-field="\$\{field\}"\]`\)\.readOnly =\s*!isTrial \|\| field === 'qty_roll' \|\| field === 'speed';/,
+        'regular rows should lock Item Master fields while retaining Trial behavior',
+    );
+});
+
 test('production type controls use a separate accessible column and read-only schedule rows', () => {
     const form = readFileSync('resources/views/sch-prod/form.blade.php', 'utf8');
 
@@ -113,10 +130,24 @@ test('production item master picker uses shared server-side column filters', () 
     assert.match(dataTables, /configureColumnFilters\(table, options\)/);
     assert.match(dataTables, /initializeColumnFilters\(table, itemMasterPickerInstance\)/);
     assert.match(filters, /request\.filters = Object\.fromEntries\(state\.filters\)/);
-    assert.match(filters, /input\.type = 'checkbox'/);
+    assert.match(filters, /input\.type = singleSelect \? 'radio' : 'checkbox'/);
+    assert.match(filters, /state\.draftValues = \[input\.value\]/);
+    assert.match(filters, /selectAllButton\.hidden = singleSelect/);
     assert.match(filters, /makeButton\('Pilih semua', 'datatable-filter-select-all'\)/);
     assert.match(filters, /state\.table\.closest\('\[role="dialog"\]'\) \|\| document\.body/);
     assert.match(filters, /clone\.querySelectorAll\('\.datatable-column-filter-button, \.dt-column-order'\)/);
+});
+
+test('Finish Good table enables single-select filters on data columns only', () => {
+    const view = readFileSync('resources/views/warehouse-finish-good/index.blade.php', 'utf8');
+    const table = view.match(/<table id="warehouse-finish-good-table"[\s\S]*?<\/table>/)?.[0];
+    assert.ok(table);
+    assert.match(table, /data-datatable-filterable/);
+
+    const headers = [...table.matchAll(/<th\b([^>]*)>/g)].map(([, attributes]) => attributes);
+    assert.equal(headers.length, 15);
+    assert.equal(headers.filter((attributes) => attributes.includes('data-filter-single-select')).length, 14);
+    assert.doesNotMatch(headers[headers.length - 1], /data-filterable/);
 });
 
 test('schedule recalculation preserves moved product order around pauses', () => {

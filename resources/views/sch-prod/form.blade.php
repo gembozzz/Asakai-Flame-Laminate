@@ -95,10 +95,6 @@
                         @enderror
                     </div>
                     @endif
-                    <button id="add-sch-prod-row" type="button"
-                        class="ml-auto inline-flex items-center gap-2 rounded-lg border border-brand-500 px-4 py-2 text-sm font-medium text-brand-500 transition hover:bg-brand-50 dark:hover:bg-brand-500/10">
-                        <span aria-hidden="true">+</span> Tambah Baris
-                    </button>
                 </div>
             </section>
 
@@ -171,7 +167,11 @@
             </section>
             <p class="text-xs text-gray-500 dark:text-gray-400">WIP Code tetap diproses otomatis dari data item. Baris
                 tanpa WIP Code tidak dibuat pada Schedule Join WIP.</p>
-            <div class="flex justify-end">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <button id="add-sch-prod-row" type="button"
+                    class="inline-flex items-center gap-2 rounded-lg border border-brand-500 px-4 py-2 text-sm font-medium text-brand-500 transition hover:bg-brand-50 dark:hover:bg-brand-500/10">
+                    <span aria-hidden="true">+</span> Tambah Baris
+                </button>
                 <button type="submit"
                     class="inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-600">
                     {{ $isRevision ? 'Simpan Revisi' : 'Simpan Schedule' }}
@@ -483,6 +483,7 @@
     const scheduleConfiguration = @json($scheduleConfiguration);
     const canManageUrgent = @json(auth()->user()->can('join-fabric.urgent'));
     const snapshotFields = ['production_type', 'id_barang', 'no_setting', 'customer', 'model', 'fabric_code', 'fabric', 'color', 'ft', 'foam', 'size_foam', 'tricot', 'wip_code', 'foam_code', 'foam_alt', 'scrim_code', 'qty_roll', 'speed'];
+    const itemMasterFields = ['no_setting', 'customer', 'model', 'fabric_code', 'fabric', 'color', 'ft', 'foam', 'size_foam', 'tricot', 'wip_code', 'foam_code', 'foam_alt', 'scrim_code', 'qty_roll', 'speed'];
     let nextIndex = 0;
 
     function snapshotFrom(item) {
@@ -580,7 +581,10 @@
         idInput.readOnly = isTrial;
         idInput.required = !isTrial;
         idInput.value = isTrial ? 'TRIAL' : (idInput.value === 'TRIAL' ? '' : idInput.value);
-        noSettingInput.readOnly = isTrial;
+        itemMasterFields.forEach((field) => {
+            row.querySelector(`[data-field="${field}"]`).readOnly =
+                !isTrial || field === 'qty_roll' || field === 'speed';
+        });
         [idInput, noSettingInput].forEach((input) => {
             input.classList.toggle('bg-amber-100/70', isTrial);
             input.classList.toggle('dark:bg-amber-500/10', isTrial);
@@ -592,9 +596,6 @@
         row.querySelector('[data-field="start_time"]').readOnly = !isTrial;
         row.querySelector('[data-field="finish_time"]').readOnly = true;
 
-        ['qty_roll', 'speed'].forEach((field) => {
-            row.querySelector(`[data-field="${field}"]`).readOnly = isTrial;
-        });
         row.querySelector('[data-field="preparation_menit"]').readOnly = false;
         const process = row.querySelector('[data-field="process_minutes"]');
         process.readOnly = !isManualTime;

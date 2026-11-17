@@ -16,13 +16,13 @@ class WarehouseFabricStockService
         string $color,
         string $lot,
         float $qty,
-        ?int $exceptRollId = null,
+        ?array $exceptRollIds = null,
     ): ?WarehouseFabric {
         $requested = $this->validatedQuantity($qty);
         $candidateRolls = WarehouseFabric::query()
             ->whereRaw('UPPER(TRIM(fabric_code)) = ?', [mb_strtoupper(trim($fabricCode))])
             ->whereRaw('UPPER(TRIM(color)) = ?', [mb_strtoupper(trim($color))])
-            ->when($exceptRollId, fn ($query) => $query->where('id', '!=', $exceptRollId))
+            ->when($exceptRollIds, fn ($query) => $query->whereNotIn('id', $exceptRollIds))
             ->orderBy('id')
             ->get()
             ->filter(fn (WarehouseFabric $roll): bool => $this->normalizeLot((string) $roll->lot_production) === $this->normalizeLot($lot))
@@ -34,6 +34,7 @@ class WarehouseFabricStockService
 
         $matchingRolls = WarehouseFabric::query()
             ->whereIn('id', $candidateRolls)
+            ->orderBy('received_at')
             ->orderBy('id')
             ->lockForUpdate()
             ->get()
@@ -51,12 +52,6 @@ class WarehouseFabricStockService
             ))
             ->values();
 
-        if ($availableRolls->count() > 1) {
-            throw ValidationException::withMessages([
-                'barcode' => "Terdapat lebih dari satu roll Warehouse Fabric yang cocok untuk lot {$lot}. Periksa data penerimaan.",
-            ]);
-        }
-
         if ($availableRolls->isEmpty() && $matchingRolls->isNotEmpty()) {
             throw ValidationException::withMessages([
                 'barcode' => "Qty {$requested} m melebihi sisa stok roll lot {$lot}.",
@@ -66,12 +61,12 @@ class WarehouseFabricStockService
         return $availableRolls->first();
     }
 
-    public function hasSingleAvailableMatchingRoll(
+    public function hasAvailableMatchingRoll(
         string $fabricCode,
         string $color,
         string $lot,
         float $qty,
-        ?int $exceptRollId = null,
+        ?array $exceptRollIds = null,
     ): bool {
         $requested = $this->validatedQuantity($qty);
         $availableCount = WarehouseFabric::query()
@@ -79,12 +74,12 @@ class WarehouseFabricStockService
             ->whereRaw('UPPER(TRIM(color)) = ?', [mb_strtoupper(trim($color))])
             ->where('status', WarehouseFabric::STATUS_IN_STOCK)
             ->where('qty_remaining', '>=', $requested)
-            ->when($exceptRollId, fn ($query) => $query->where('id', '!=', $exceptRollId))
+            ->when($exceptRollIds, fn ($query) => $query->whereNotIn('id', $exceptRollIds))
             ->get()
             ->filter(fn (WarehouseFabric $roll): bool => $this->normalizeLot((string) $roll->lot_production) === $this->normalizeLot($lot))
             ->count();
 
-        return $availableCount === 1;
+        return $availableCount > 0;
     }
 
     public function consumeFromRoll(

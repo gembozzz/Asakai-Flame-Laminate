@@ -59,7 +59,15 @@ class JoinFabricScanService
             }
 
             $products = $this->lockProducts($lockedHeader);
-            $duplicate = $this->findDuplicateRegularScan($barcode);
+            $duplicateScans = $this->findDuplicateRegularScans($barcode);
+            $duplicate = $duplicateScans->first();
+            $duplicateRollIds = $duplicateScans
+                ->pluck('warehouse_fabric_id')
+                ->filter()
+                ->map(static fn (mixed $id): int => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
 
             if ($duplicate !== null) {
                 if (! $canRepair) {
@@ -73,12 +81,12 @@ class JoinFabricScanService
                     $sourceHeader = $sourceProduct === null
                         ? null
                         : SchProdHeader::query()->where('prod_id', $sourceProduct->schprod_id)->first();
-                    $mayUseNewRoll = $this->stockService->hasSingleAvailableMatchingRoll(
+                    $mayUseNewRoll = $this->stockService->hasAvailableMatchingRoll(
                         (string) $itemMaster->fabric_code,
                         (string) $itemMaster->color,
                         $barcode->lotFabric,
                         $barcode->quantity,
-                        $duplicate->warehouse_fabric_id === null ? null : (int) $duplicate->warehouse_fabric_id,
+                        $duplicateRollIds,
                     );
 
                     return [
@@ -97,6 +105,7 @@ class JoinFabricScanService
 
                 if ($confirmationType === JoinFabricConfirmationType::REPAIR) {
                     $repair = $this->createRepairScan($lockedHeader, $duplicate, $barcode, $itemMaster, $userId);
+                    app(FinishGoodService::class)->receiveFromJoinFabric($repair);
                     $viewModel = $this->slotBuilder->build($lockedHeader);
 
                     return [
@@ -234,8 +243,8 @@ class JoinFabricScanService
                 color: (string) $itemMaster->color,
                 lot: $barcode->lotFabric,
                 qty: $barcode->quantity,
-                exceptRollId: $confirmationType === JoinFabricConfirmationType::NEW_ROLL
-                    ? ($duplicate?->warehouse_fabric_id === null ? null : (int) $duplicate->warehouse_fabric_id)
+                exceptRollIds: $confirmationType === JoinFabricConfirmationType::NEW_ROLL
+                    ? $duplicateRollIds
                     : null,
             );
 
@@ -259,6 +268,7 @@ class JoinFabricScanService
                 'warehouse_fabric_id' => $warehouseRoll?->getKey(),
                 'user_id' => $userId,
             ]);
+            app(FinishGoodService::class)->receiveFromJoinFabric($scan);
 
             if ($warehouseRoll !== null) {
                 $this->stockService->consumeFromRoll(
@@ -387,6 +397,8 @@ class JoinFabricScanService
             ]);
         }
 
+        app(FinishGoodService::class)->cancelFromJoinFabric($scan, $userId);
+
         if (! $isRepair && $scan->warehouse_fabric_id !== null) {
             $reversals = $this->stockService->reverseByReference($scan, $userId);
             $reversal = $reversals->first();
@@ -464,16 +476,21 @@ class JoinFabricScanService
         }
     }
 
-    private function findDuplicateRegularScan(JoinFabricBarcode $barcode): ?JoinFabricScan
+    /**
+     * @return Collection<int, JoinFabricScan>
+     */
+    private function findDuplicateRegularScans(JoinFabricBarcode $barcode): Collection
     {
         return JoinFabricScan::query()
             ->whereNull('canceled_at')
             ->where('scan_type', JoinFabricScanType::REGULAR)
             ->where('id_barang', $barcode->idBarang)
             ->where('qty_fabric', $barcode->quantity)
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
-            ->first(fn (JoinFabricScan $scan): bool => $this->normalizeLot($scan->lot_fabric) === $this->normalizeLot($barcode->lotFabric));
+            ->filter(fn (JoinFabricScan $scan): bool => $this->normalizeLot($scan->lot_fabric) === $this->normalizeLot($barcode->lotFabric))
+            ->values();
     }
 
     private function createRepairScan(

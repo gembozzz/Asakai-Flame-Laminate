@@ -6,7 +6,7 @@ use App\Exports\FabricReceivingExport;
 use App\Models\FabricReceiving;
 use App\Models\WarehouseFabric;
 use App\Models\WarehouseFabricMovement;
-use App\Services\WarehouseFabricStockService;
+use App\Services\FabricReceivingService;
 use App\Support\PdfReport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -78,29 +78,10 @@ class FabricReceivingController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $this->validatedReceiving($request);
-
-        DB::transaction(function () use ($request, $validated): void {
-            $receiving = FabricReceiving::query()->create([
-                ...$validated,
-                'created_by' => $request->user()->getAuthIdentifier(),
-            ]);
-
-            $roll = WarehouseFabric::query()->create([
-                'fabric_receiving_id' => $receiving->id,
-                'fabric_code' => $receiving->fabric_code,
-                'fabric' => $receiving->fabric,
-                'color' => $receiving->color,
-                'lot_production' => $receiving->lot_production,
-                'roll_no' => $receiving->roll_no,
-                'qty' => $receiving->qty,
-                'qty_remaining' => $receiving->qty,
-                'location' => null,
-                'received_at' => $receiving->created_at,
-                'created_by' => $receiving->created_by,
-            ]);
-
-            app(WarehouseFabricStockService::class)->recordInbound($roll, $request->user()->getKey());
-        });
+        app(FabricReceivingService::class)->receive(
+            $validated,
+            $request->user()->getAuthIdentifier(),
+        );
 
         return redirect()
             ->route('fabric-receiving.index')

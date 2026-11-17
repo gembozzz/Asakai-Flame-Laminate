@@ -83,10 +83,6 @@
                         <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
                         @enderror
                     </div>
-                    <button type="button" id="add-row"
-                        class="ml-auto inline-flex items-center gap-2 rounded-lg border border-brand-500 px-4 py-2 text-sm font-medium text-brand-500 transition hover:bg-brand-50 dark:hover:bg-brand-500/10">
-                        <span aria-hidden="true">+</span> Tambah Baris
-                    </button>
                 </div>
             </section>
 
@@ -126,7 +122,11 @@
                 Isi material dan jumlah untuk melihat simulasi stok. Preview tidak mengurangi atau memesan stok.
             </section>
 
-            <div class="flex justify-end">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <button type="button" id="add-row"
+                    class="inline-flex items-center gap-2 rounded-lg border border-brand-500 px-4 py-2 text-sm font-medium text-brand-500 transition hover:bg-brand-50 dark:hover:bg-brand-500/10">
+                    <span aria-hidden="true">+</span> Tambah Baris
+                </button>
                 <button type="submit"
                     class="inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-600">
                     {{ isset($header) ? 'Perbarui Jadwal' : 'Simpan Jadwal' }}

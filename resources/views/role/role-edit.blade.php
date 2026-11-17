@@ -1,13 +1,38 @@
 <style>
     .role-permission-grid {
         display: grid;
+        flex: 1 1 0%;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         align-items: start;
+        align-content: start;
         gap: .75rem;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .role-permission-modal-panel {
+        display: flex;
+        height: calc(100vh - 2rem);
+        height: calc(100dvh - 2rem);
+        max-height: calc(100vh - 2rem);
+        max-height: calc(100dvh - 2rem);
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    .role-permission-modal-form,
+    .role-permission-modal-section {
+        display: flex;
+        flex: 1 1 0%;
+        flex-direction: column;
+        min-height: 0;
     }
 
     .role-permission-card {
-        overflow: hidden;
+        display: flex;
+        overflow: visible;
+        flex-direction: column;
         align-self: start;
         border: 1px solid #e4e7ec;
         border-radius: .75rem;
@@ -28,6 +53,8 @@
         align-items: center;
         justify-content: space-between;
         gap: .5rem;
+        border-top-left-radius: calc(.75rem - 1px);
+        border-top-right-radius: calc(.75rem - 1px);
         border-bottom: 1px solid #eaecf0;
         background: #f9fafb;
         padding: .5rem .7rem;
@@ -61,7 +88,11 @@
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: .125rem .25rem;
+        height: auto;
+        max-height: none;
+        opacity: 1;
         padding: .5rem;
+        visibility: visible;
     }
 
     .role-permission-option {
@@ -75,7 +106,7 @@
         padding: .25rem .35rem;
         color: #475467;
         cursor: pointer;
-        font-size: .6875rem;
+        font-size: .75rem;
         line-height: 1rem;
         transition: background-color .15s ease, border-color .15s ease, color .15s ease;
     }
@@ -152,6 +183,35 @@
         color: #c7d7fe;
     }
 
+    @media (max-height: 500px) {
+        .role-permission-modal-panel > div:first-child {
+            padding-top: .5rem;
+            padding-bottom: .5rem;
+        }
+
+        .role-permission-modal-form {
+            padding-top: .5rem;
+            padding-bottom: .5rem;
+        }
+
+        .role-permission-modal-form > div:first-of-type {
+            margin-bottom: .5rem;
+        }
+
+        .role-permission-modal-section > div:first-child {
+            margin-bottom: .5rem;
+        }
+
+        .role-permission-modal-section > div:first-child > p {
+            display: none;
+        }
+
+        .role-permission-modal-form > div:last-child {
+            margin-top: .5rem;
+            padding-top: .5rem;
+        }
+    }
+
     @media (max-width: 1023px) {
         .role-permission-grid {
             grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -205,19 +265,19 @@
     <template x-teleport="body">
 
         <div x-show="showUpdateRole" x-transition.opacity
-            class="fixed inset-0 z-[99999] flex items-start justify-center overflow-y-auto bg-gray-900/50 p-4"
+            class="fixed inset-0 z-[99999] flex items-center justify-center overflow-hidden bg-gray-900/50 p-4"
             style="display: none; z-index: 999999;" role="dialog" aria-modal="true">
 
             <div x-show="showUpdateRole" x-transition:enter="ease-out duration-200"
                 x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100"
                 x-transition:leave="ease-in duration-150" x-transition:leave-start="opacity-100 scale-100"
                 x-transition:leave-end="opacity-0 scale-95" @click.outside="closeModal()"
-                class="relative my-auto max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900"
+                class="role-permission-modal-panel relative w-full rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900"
                 style="max-width: min(96vw, 80rem);">
 
                 {{-- HEADER --}}
                 <div
-                    class="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900 sm:px-6">
+                    class="flex shrink-0 items-center justify-between border-b border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900 sm:px-6">
 
                     <div>
                         <h2 class="text-lg font-semibold text-gray-800 dark:text-white/90">
@@ -241,14 +301,15 @@
 
 
                 {{-- FORM --}}
-                <form id="update-role-form" method="POST" :action="updateAction" class="p-4 sm:p-5">
+                <form id="update-role-form" method="POST" :action="updateAction"
+                    class="role-permission-modal-form flex min-h-0 flex-1 flex-col p-4 sm:p-5">
 
                     @csrf
                     @method('PUT')
 
 
                     {{-- ROLE --}}
-                    <div class="mb-4">
+                    <div class="mb-4 shrink-0">
 
                         <label for="update-role-name"
                             class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -263,9 +324,9 @@
 
 
                     {{-- PERMISSION --}}
-                    <div>
+                    <div class="role-permission-modal-section flex min-h-0 flex-1 flex-col">
 
-                        <div class="mb-3">
+                        <div class="mb-3 shrink-0">
 
                             <h3 class="text-sm font-semibold text-gray-800 dark:text-white/90">
                                 Hak Akses
@@ -278,7 +339,7 @@
                         </div>
 
 
-                        <div class="role-permission-grid">
+                        <div class="role-permission-grid pr-1">
 
                             @foreach ($permissionGroups as $module => $groupPermissions)
 
@@ -311,7 +372,7 @@
                                             class="h-3 w-3 shrink-0 rounded border-gray-300 text-brand-500 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-900">
 
                                         <span>
-                                            {{ ucfirst(str_replace(['.', '-'], [' ', ' '], $permission)) }}
+                                            {{ ucfirst(str_replace('-', ' ', \Illuminate\Support\Str::after($permission, '.'))) }}
                                         </span>
 
                                     </label>
@@ -333,7 +394,7 @@
 
                     {{-- FOOTER --}}
                     <div
-                        class="mt-4 flex items-center justify-end gap-3 border-t border-gray-100 pt-4 dark:border-gray-800">
+                        class="mt-4 flex shrink-0 items-center justify-end gap-3 border-t border-gray-100 pt-4 dark:border-gray-800">
 
                         <button type="button" @click="closeModal()"
                             class="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">
