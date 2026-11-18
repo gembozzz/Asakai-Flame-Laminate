@@ -99,7 +99,8 @@
                 </p>
             </div>
             <div class="flex items-center gap-2">
-                <a href="{{ route('sch-wip.export', $header) }}"
+                @can('sch-wip.export')
+                <a href="{{ route('sch-wip.export', array_merge(['header' => $header->wip_id], request()->query())) }}"
                     class="inline-flex items-center gap-2 rounded-lg bg-success-500 px-4 py-2 text-sm font-medium text-white shadow-theme-xs transition hover:bg-success-600">
                     <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                         <path
@@ -109,7 +110,7 @@
                     </svg>
                     Print Excel
                 </a>
-                <a href="{{ route('sch-wip.pdf', $header) }}" target="_blank" rel="noopener"
+                <a href="{{ route('sch-wip.pdf', array_merge(['header' => $header->wip_id], request()->query())) }}" target="_blank" rel="noopener"
                     class="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-gray-50 px-4 py-2 text-sm font-medium text-gray-700 shadow-theme-xs transition hover:bg-gray-100 dark:border-gray-500 dark:bg-gray-700 dark:text-white dark:hover:bg-gray-600">
                     <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                         <path
@@ -119,6 +120,7 @@
                     </svg>
                     Print PDF
                 </a>
+                @endcan
                 @if (! $header->archived_at)
                 @can('sch-wip.edit')
                 <a href="{{ route('sch-wip.schedule.edit', $header) }}"

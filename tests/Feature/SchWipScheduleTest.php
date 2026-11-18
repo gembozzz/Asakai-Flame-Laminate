@@ -7,8 +7,12 @@ use App\Http\Controllers\SchWipController;
 use App\Models\ItemMaster;
 use App\Models\SchWip;
 use App\Models\SchWipHeader;
+use App\Services\SchWipPrintFormatter;
 use App\Services\SchWipScheduleService;
 use App\Services\SchWipStockAvailabilityService;
+use App\Support\ScheduleNumberFormatter;
+use App\Support\ScheduleQrCode;
+use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
@@ -16,23 +20,22 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
-use Maatwebsite\Excel\Facades\Excel;
+use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
-use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
-use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Middleware\PermissionMiddleware;
 use Tests\TestCase;
 
 class SchWipScheduleTest extends TestCase
 {
     public function test_schedule_number_formatter_handles_localized_signed_values_and_empty_values(): void
     {
-        $this->assertSame('1.234,5', \App\Support\ScheduleNumberFormatter::format(1234.5));
-        $this->assertSame('+1.234,5', \App\Support\ScheduleNumberFormatter::format(1234.5, true));
-        $this->assertSame('-2,25', \App\Support\ScheduleNumberFormatter::format(-2.25, true));
-        $this->assertSame('0', \App\Support\ScheduleNumberFormatter::format(0, true));
-        $this->assertSame('-', \App\Support\ScheduleNumberFormatter::format(null));
+        $this->assertSame('1.234,5', ScheduleNumberFormatter::format(1234.5));
+        $this->assertSame('+1.234,5', ScheduleNumberFormatter::format(1234.5, true));
+        $this->assertSame('-2,25', ScheduleNumberFormatter::format(-2.25, true));
+        $this->assertSame('0', ScheduleNumberFormatter::format(0, true));
+        $this->assertSame('-', ScheduleNumberFormatter::format(null));
     }
 
     protected function setUp(): void
@@ -386,7 +389,12 @@ class SchWipScheduleTest extends TestCase
         $newExportRoute = app('router')->getRoutes()->match(
             Request::create('/sch-wip/wip-261020-shift-1/export', 'GET'),
         );
+        $newPdfRoute = app('router')->getRoutes()->match(
+            Request::create('/sch-wip/wip-261020-shift-1/pdf', 'GET'),
+        );
         $this->assertSame('sch-wip.export', $newExportRoute->getName());
+        $this->assertContains('permission:sch-wip.export', $newExportRoute->middleware());
+        $this->assertContains('permission:sch-wip.export', $newPdfRoute->middleware());
     }
 
     public function test_schedule_wip_requires_a_supported_shift(): void
@@ -694,7 +702,10 @@ class SchWipScheduleTest extends TestCase
 
     public function test_index_filters_and_summarizes_schedule_days(): void
     {
-        $header = SchWipHeader::create(['schedule_date' => '2026-10-13']);
+        $header = SchWipHeader::create([
+            'schedule_date' => '2026-10-13',
+            'shift' => 'Shift 1',
+        ]);
         $header->items()->create([
             'wip_code' => 'wip-001',
             'wip_type' => 'REGULAR',
@@ -2435,8 +2446,15 @@ class SchWipScheduleTest extends TestCase
 
     public function test_export_contains_schedule_details_and_reuses_wip_id_qr(): void
     {
-        $header = SchWipHeader::create(['schedule_date' => '2099-01-01']);
+        $header = SchWipHeader::create([
+            'schedule_date' => '2099-01-01',
+            'shift' => 'Shift 1',
+            'revisi' => 2,
+        ]);
         $exportItem = $header->items()->create([
+            'start' => '2099-01-01 08:15:00',
+            'finish' => '2099-01-01 09:00:00',
+            'no_setting' => 'SET-01',
             'wip_code' => 'WIP-EXPORT',
             'foam_code' => 'QRRFBL24014503.2',
             'type_foam' => 'RF-BL',
@@ -2455,69 +2473,56 @@ class SchWipScheduleTest extends TestCase
             'actual' => 18,
             'keterangan' => 'Join kain',
         ]);
-        $exportItem->forceFill([
-            'actual_meter' => 18,
-            'actual_roll' => 1,
-            'actual_roll_alt' => 1,
-        ])->save();
+        $exportItem->forceFill(['actual_meter' => 18])->save();
 
-        $qrPath = storage_path('app/qr/'.$header->wip_id.'.png');
+        $qrPath = ScheduleQrCode::filePath($header->wip_id);
         $tempPath = tempnam(sys_get_temp_dir(), 'sch-wip-export-');
-        $stockIndicators = app(SchWipStockAvailabilityService::class)->calculate()['by_item'];
+        $header->load(['items' => fn ($query) => $query->orderBy('id')]);
+        $report = app(SchWipPrintFormatter::class)->prepare($header, $header->items);
+        $workbook = (new SchWipExport($report))->workbook();
 
         try {
-            $bytes = Excel::raw(
-                new SchWipExport(
-                    $header->load(['items' => fn ($query) => $query->orderBy('id')]),
-                    $stockIndicators,
-                ),
-                \Maatwebsite\Excel\Excel::XLSX,
-            );
-            file_put_contents($tempPath, $bytes);
+            (new Xlsx($workbook))->save($tempPath);
 
             $spreadsheet = IOFactory::load($tempPath);
             $sheet = $spreadsheet->getActiveSheet();
-            $this->assertSame('PT Inoac Polytechno Indonesia', $sheet->getCell('A1')->getValue());
-            $this->assertSame('ID Jadwal: wip-990101 | Revisi 0 | Tanpa shift (jadwal lama) | Tipe WIP ditentukan per baris', $sheet->getCell('A2')->getValue());
-            $this->assertSame('Tanggal: Kamis, 01 Januari 2099', $sheet->getCell('A3')->getValue());
-            $this->assertSame('Tipe', $sheet->getCell('B6')->getValue());
-            $this->assertSame('WIP Code', $sheet->getCell('C6')->getValue());
-            $this->assertSame('Foam Alt', $sheet->getCell('E6')->getValue());
-            $this->assertSame('Qty Foam Alt', $sheet->getCell('H6')->getValue());
-            $this->assertSame('Roll Alt', $sheet->getCell('P6')->getValue());
-            $this->assertSame('Roll Utama', $sheet->getCell('Q6')->getValue());
-            $this->assertSame('Status', $sheet->getCell('U6')->getValue());
-            $this->assertSame('Stok Foam (m)', $sheet->getCell('V6')->getValue());
-            $this->assertSame('Stok Scrim (m)', $sheet->getCell('W6')->getValue());
-            $this->assertSame('REGULAR', $sheet->getCell('B7')->getValue());
-            $this->assertSame('WIP-EXPORT', $sheet->getCell('C7')->getValue());
-            $this->assertSame('FOAM-ALT', $sheet->getCell('E7')->getValue());
-            $this->assertSame('120', (string) $sheet->getCell('H7')->getValue());
-            $this->assertSame('Sedang jalan', $sheet->getCell('U7')->getValue());
-            $this->assertSame('Kurang 240 m', $sheet->getCell('V7')->getValue());
-            $this->assertSame('Kurang 2.5 m', $sheet->getCell('W7')->getValue());
-            $this->assertSame(2, $sheet->getCell('O7')->getValue());
-            $this->assertSame(1, $sheet->getCell('P7')->getValue());
-            $this->assertSame(1, $sheet->getCell('Q7')->getValue());
-            $this->assertSame(20.5, $sheet->getCell('R7')->getValue());
-            $this->assertEquals(18, $sheet->getCell('S7')->getValue());
+            $this->assertSame('PT INOAC POLYTECHNO INDONESIA', $sheet->getCell('A1')->getValue());
+            $this->assertSame('SCHEDULE PRODUCTION', $sheet->getCell('G3')->getValue());
+            $this->assertSame('WIP (FOAM TRICOT / PU FILM)', $sheet->getCell('G4')->getValue());
+            $this->assertSame('HARI / TANGGAL : KAMIS / 1 JANUARI 2099', $sheet->getCell('A5')->getValue());
+            $this->assertSame('SHIFT 1', $sheet->getCell('G5')->getValue());
+            $this->assertSame('NO. SETTING', $sheet->getCell('D7')->getValue());
+            $this->assertSame('PART CODE', $sheet->getCell('F7')->getValue());
+            $this->assertSame('SET-01', $sheet->getCell('D9')->getValue());
+            $this->assertSame('WIP-EXPORT', $sheet->getCell('E9')->getValue());
+            $this->assertSame(2, $sheet->getCell('N9')->getValue());
+            $this->assertSame(480.0, $sheet->getCell('O9')->getValue());
+            $this->assertNull($sheet->getCell('P9')->getValue());
+            $this->assertSame('Join kain', $sheet->getCell('Q9')->getValue());
+            $this->assertSame(2, $sheet->getCell('N10')->getValue());
+            $this->assertSame(480.0, $sheet->getCell('O10')->getValue());
             $this->assertSame(PageSetup::ORIENTATION_LANDSCAPE, $sheet->getPageSetup()->getOrientation());
             $this->assertTrue(file_exists($qrPath));
             $this->assertSame('image/png', mime_content_type($qrPath));
-            $this->assertCount(1, $sheet->getDrawingCollection());
-            $this->assertSame('X1', $sheet->getDrawingCollection()[0]->getCoordinates());
-            $this->assertSame(110, $sheet->getDrawingCollection()[0]->getHeight());
+            $drawings = iterator_to_array($sheet->getDrawingCollection());
+            $this->assertCount(2, $drawings);
+            $this->assertContains('Q2', array_map(fn ($drawing) => $drawing->getCoordinates(), $drawings));
+            $this->assertContains('L12', array_map(fn ($drawing) => $drawing->getCoordinates(), $drawings));
+            $this->assertNotNull($spreadsheet->getSheetByName('DATA'));
+            $this->assertNull($spreadsheet->getSheetByName('Sheet1'));
 
             touch($qrPath, time() - 30);
             clearstatcache(true, $qrPath);
             $reusedTimestamp = filemtime($qrPath);
-            Excel::raw(
-                new SchWipExport($header->fresh()->load('items'), $stockIndicators),
-                \Maatwebsite\Excel\Excel::XLSX,
-            );
+            $freshHeader = $header->fresh()->load('items');
+            $reusedWorkbook = (new SchWipExport(
+                app(SchWipPrintFormatter::class)->prepare($freshHeader, $freshHeader->items),
+            ))->workbook();
+            $reusedWorkbook->disconnectWorksheets();
             clearstatcache(true, $qrPath);
             $this->assertSame($reusedTimestamp, filemtime($qrPath));
         } finally {
+            $workbook->disconnectWorksheets();
             if (file_exists($qrPath)) {
                 unlink($qrPath);
             }
@@ -2536,39 +2541,35 @@ class SchWipScheduleTest extends TestCase
     public function test_pdf_export_streams_the_selected_schedule_inline(): void
     {
         $this->withoutMiddleware([
-            \Illuminate\Auth\Middleware\Authenticate::class,
-            \Spatie\Permission\Middleware\PermissionMiddleware::class,
+            Authenticate::class,
+            PermissionMiddleware::class,
         ]);
-        $header = SchWipHeader::create(['schedule_date' => '2026-10-13']);
+        $header = SchWipHeader::create([
+            'schedule_date' => '2026-10-13',
+            'shift' => 'Shift 1',
+        ]);
         $header->items()->create([
             'wip_code' => 'WIP-PDF',
-            'foam_code' => 'FOAM-PDF',
+            'foam_code' => 'GRULQGR24014503.2',
+            'qty_foam' => 240,
             'roll' => 2,
             'meter' => 12.5,
+            'keterangan' => 'Catatan dari jadwal',
         ]);
+        $header->load('items');
+        $printData = app(SchWipPrintFormatter::class)->prepare($header, $header->items);
+        $printData['groups'][0]['qr_code'] = 'data:image/png;base64,';
         $reportHtml = view('pdf.reports.sch-wip', [
-            'header' => $header->load('items'),
-            'qrCode' => 'data:image/png;base64,',
-            'stockIndicators' => [],
-            'summary' => ['Jumlah WIP' => 1, 'Total roll' => 2, 'Total meter' => 12.5],
-            'title' => 'Schedule WIP Test',
-            'period' => '13/10/2026',
-            'printedAt' => now(),
-            'printedBy' => 'Test',
-            'activeFilters' => [],
+            'groups' => $printData['groups'],
+            'layout' => $printData['layout'],
         ])->render();
-        preg_match('/<table class="report-table">.*?<thead>.*?<tr>(.*?)<\/tr>/s', $reportHtml, $headerRow);
-        preg_match_all('/<th\b[^>]*>(.*?)<\/th>/s', $headerRow[1] ?? '', $headerMatches);
-        $pdfHeaders = array_map(
-            fn (string $value): string => trim(strip_tags($value)),
-            $headerMatches[1] ?? [],
-        );
-        $this->assertSame([
-            'No', 'Tipe', 'WIP Code', 'Foam Code', 'Foam Alt', 'Type Foam', 'Qty Foam',
-            'Qty Foam Alt', 'Width', 'Thickness', 'Scrim', 'Scrim Width', 'Scrim Code', 'FT',
-            'Roll', 'Roll Alt', 'Roll Utama', 'Meter', 'Aktual (m)', 'Keterangan', 'Status',
-            'Stok Foam (m)', 'Stok Scrim (m)',
-        ], $pdfHeaders);
+        $this->assertStringContainsString('SCHEDULE PRODUCTION', $reportHtml);
+        $this->assertStringContainsString('WIP (FOAM TRICOT / PU FILM)', $reportHtml);
+        $this->assertStringContainsString('HARI / TANGGAL : SELASA / 13 OKTOBER 2026', $reportHtml);
+        $this->assertStringContainsString('SHIFT 1', $reportHtml);
+        $this->assertStringContainsString('QTY FOAM', $reportHtml);
+        $this->assertStringContainsString('class="data-row"', $reportHtml);
+        $this->assertStringContainsString('Catatan dari jadwal', $reportHtml);
 
         $response = $this->get(parse_url(route('sch-wip.pdf', $header), PHP_URL_PATH));
 

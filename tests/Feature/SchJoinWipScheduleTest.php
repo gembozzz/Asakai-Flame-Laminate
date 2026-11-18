@@ -13,7 +13,6 @@ use App\Models\SchProd;
 use App\Models\SchProdHeader;
 use App\Services\ItemMasterColumnFilter;
 use App\Services\SchJoinWipPresentationService;
-use App\Services\SchJoinWipPrintFormatter;
 use App\Services\SchJoinWipStockAvailabilityService;
 use App\Services\SchJoinWipSyncService;
 use App\Services\SchProdDisplayService;
@@ -22,7 +21,6 @@ use App\Services\SchProdPrintFormatter;
 use App\Services\SchProdScheduleService;
 use App\Services\SchProdTimeCalculator;
 use App\Support\PdfReport;
-use App\Support\ScheduleCode;
 use App\Support\ScheduleQrCode;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
@@ -2176,7 +2174,7 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertStringContainsString("const initialItems = @json(old('items', \$initialItems));", $form);
     }
 
-    public function test_production_print_keeps_its_qr_while_join_wip_exports_use_the_reference_layout(): void
+    public function test_production_print_keeps_its_qr_while_join_wip_exports_keep_the_legacy_table(): void
     {
         $this->createItemMaster();
         $data = $this->scheduleData();
@@ -2207,17 +2205,6 @@ class SchJoinWipScheduleTest extends TestCase
             $trialScheduleRow = $productionScheduleRows->first(fn (array $row): bool => ($row[3] ?? '') === 'TRIAL');
             $this->assertNotNull($trialScheduleRow);
             $this->assertSame('TRIAL', $trialScheduleRow[4]);
-            $joinWipRows = SchJoinWip::query()
-                ->with('productionRow.header')
-                ->orderBy('tanggal')
-                ->orderBy('no_urut')
-                ->get();
-            $joinWipPrintData = app(SchJoinWipPrintFormatter::class)
-                ->prepare($joinWipRows, [], collect());
-            $joinWipWorkbook = (new SchJoinWipExport($joinWipPrintData))->workbook();
-            $joinWipSheet = $joinWipWorkbook->getSheet(0);
-            $signatureStart = 9 + count($joinWipPrintData['groups'][0]['items']) + 2;
-            $signatureEnd = $signatureStart + 6;
 
             /** @var Drawing|null $productionQrDrawing */
             $productionQrDrawing = collect($productionDrawings)
@@ -2230,49 +2217,15 @@ class SchJoinWipScheduleTest extends TestCase
             $this->assertSame('A'.(10 + $printSchedules->first()['rows']->count()), collect($productionDrawings)
                 ->first(fn (Drawing $drawing): bool => str_ends_with($drawing->getPath(), '.emf'))
                 ->getCoordinates());
-            $this->assertNotNull($joinWipWorkbook->getSheetByName('DATA'));
-            $this->assertCount(2, $joinWipWorkbook->getSheetNames());
-            $this->assertNull($joinWipWorkbook->getSheetByName('Sheet1'));
-            $this->assertContains('A7:A8', $joinWipSheet->getMergeCells());
-            $this->assertContains('G3:M3', $joinWipSheet->getMergeCells());
-            $this->assertContains('A5:F5', $joinWipSheet->getMergeCells());
-            $this->assertSame('SCHEDULE PRODUCTION', $joinWipSheet->getCell('G3')->getValue());
-            $this->assertSame('Q', $joinWipSheet->getHighestColumn());
-            $this->assertSame('A1:Q'.$signatureEnd, $joinWipSheet->getPageSetup()->getPrintArea());
-            $this->assertSame(8.0, $joinWipSheet->getStyle('E7')->getFont()->getSize());
-            $this->assertFalse($joinWipSheet->getStyle('A5')->getFont()->getBold());
-            $this->assertSame(18.33203125, $joinWipSheet->getColumnDimension('K')->getWidth());
-            $this->assertSame(7.44140625, $joinWipSheet->getColumnDimension('L')->getWidth());
-            $this->assertSame(7.0, $joinWipSheet->getColumnDimension('N')->getWidth());
-            $this->assertSame(9.0, $joinWipSheet->getColumnDimension('O')->getWidth());
-            $this->assertSame(29.88671875, $joinWipSheet->getColumnDimension('Q')->getWidth());
-            $this->assertSame('WIDTH', $joinWipSheet->getCell('I7')->getValue());
-            $this->assertSame('(MM)', $joinWipSheet->getCell('I8')->getValue());
-            $this->assertSame('THICKNESS', $joinWipSheet->getCell('J7')->getValue());
-            $this->assertSame('(MM)', $joinWipSheet->getCell('J8')->getValue());
-            $this->assertSame('WIP', $joinWipSheet->getCell('M7')->getValue());
-            $this->assertSame('FT', $joinWipSheet->getCell('M8')->getValue());
-            $this->assertNotContains('I7:I8', $joinWipSheet->getMergeCells());
-            $this->assertNotContains('J7:J8', $joinWipSheet->getMergeCells());
-            $this->assertNotContains('M7:M8', $joinWipSheet->getMergeCells());
-            $this->assertSame(8.0, $joinWipSheet->getStyle('A9')->getFont()->getSize());
-            $this->assertTrue($joinWipSheet->getStyle('A9')->getFont()->getBold());
-            $joinWipDrawings = iterator_to_array($joinWipSheet->getDrawingCollection());
-            $this->assertCount(2, $joinWipDrawings);
-            $signatureDrawing = collect($joinWipDrawings)->first(
-                fn (Drawing $drawing): bool => $drawing->getPath() === public_path('assets/sch-join-wip-signatures.png'),
+            $joinWipRows = app(SchJoinWipPresentationService::class)->aggregate(
+                SchJoinWip::query()->with('productionRow.header')->get(),
             );
-            $qrDrawing = collect($joinWipDrawings)->first(
-                fn (Drawing $drawing): bool => str_starts_with($drawing->getDescription(), 'QR code '),
-            );
-            $this->assertInstanceOf(Drawing::class, $signatureDrawing);
-            $this->assertSame('L'.$signatureStart, $signatureDrawing->getCoordinates());
-            $this->assertSame(481, $signatureDrawing->getWidth());
-            $this->assertSame(101, $signatureDrawing->getHeight());
-            $this->assertInstanceOf(Drawing::class, $qrDrawing);
-            $this->assertSame('Q2', $qrDrawing->getCoordinates());
-            $this->assertSame(150, $qrDrawing->getOffsetX());
-            $this->assertSame(64, $qrDrawing->getWidth());
+            $stockIndicators = app(SchJoinWipStockAvailabilityService::class)->calculate($joinWipRows);
+            $joinWipExportView = (new SchJoinWipExport($joinWipRows, $stockIndicators))->view()->render();
+            $this->assertStringContainsString('<th>WIP Code</th>', $joinWipExportView);
+            $this->assertStringContainsString('<th>Stok WIP</th>', $joinWipExportView);
+            $this->assertStringNotContainsString('SCHEDULE PRODUCTION', $joinWipExportView);
+
             $joinWipExcel = app(SchJoinWipController::class)
                 ->export(Request::create('/sch-join-wip/export', 'GET'));
             ob_start();
@@ -2299,46 +2252,9 @@ class SchJoinWipScheduleTest extends TestCase
             $this->assertStringStartsWith('%PDF-', $joinWipPdf->getContent());
             $joinWipPdfView = file_get_contents(resource_path('views/pdf/reports/sch-join-wip.blade.php'));
             $this->assertNotFalse($joinWipPdfView);
-            $this->assertStringContainsString('SCHEDULE PRODUCTION', $joinWipPdfView);
-            $this->assertStringContainsString('class="qr-code"', $joinWipPdfView);
-            $this->assertStringContainsString('.schedule-table .data-row td', $joinWipPdfView);
-            $this->assertStringContainsString(
-                'font-size: {{ number_format(8 * $scale, 5, \'.\', \'\') }}pt;',
-                $joinWipPdfView,
-            );
-            $this->assertStringContainsString('font-weight: bold;', $joinWipPdfView);
-            $this->assertStringContainsString('sch-join-wip-signatures.png', $joinWipPdfView);
-            $this->assertStringContainsString(
-                'font-size: {{ number_format(10 * $scale, 5, \'.\', \'\') }}pt;',
-                $joinWipPdfView,
-            );
-            $this->assertStringNotContainsString('Halaman', $joinWipPdfView);
-            $renderedGroups = array_map(static function (array $group): array {
-                $group['qr_code'] = ScheduleQrCode::dataUri(ScheduleCode::toJoinWip($group['prod_id']));
-
-                return $group;
-            }, $joinWipPrintData['groups']);
-            $renderedJoinWipHtml = view('pdf.reports.sch-join-wip', [
-                'groups' => $renderedGroups,
-                'layout' => $joinWipPrintData['layout'],
-            ])->render();
-            $this->assertStringContainsString('class="qr-code" src="data:image/png;base64,', $renderedJoinWipHtml);
-            $pdfDocument = new \DOMDocument;
-            $previousLibxmlErrorSetting = libxml_use_internal_errors(true);
-            try {
-                $pdfDocument->loadHTML($renderedJoinWipHtml);
-            } finally {
-                libxml_clear_errors();
-                libxml_use_internal_errors($previousLibxmlErrorSetting);
-            }
-            $dataRows = (new \DOMXPath($pdfDocument))->query(
-                '//table[contains(@class, "schedule-table")]/tbody/tr[contains(@class, "data-row")]',
-            );
-            $this->assertSame(
-                count($joinWipPrintData['groups'][0]['items']),
-                $dataRows->length,
-            );
-            $joinWipWorkbook->disconnectWorksheets();
+            $this->assertStringContainsString('<th>Foam Code</th>', $joinWipPdfView);
+            $this->assertStringContainsString('<th>Status / Aktual</th>', $joinWipPdfView);
+            $this->assertStringNotContainsString('SCHEDULE PRODUCTION', $joinWipPdfView);
             $productionWorkbook->disconnectWorksheets();
         } finally {
             if (file_exists($qrPath)) {

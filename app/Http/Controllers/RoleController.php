@@ -79,7 +79,7 @@ class RoleController extends Controller
                 'required',
                 'string',
                 'max:255',
-                'unique:roles,name,' . $role->id,
+                'unique:roles,name,'.$role->id,
             ],
 
             'permissions' => [
@@ -216,21 +216,16 @@ class RoleController extends Controller
                 'version.view',
             ],
 
-            'WIP Schedule' => [
+            'Jadwal & Produksi' => [
                 'sch-wip.view',
                 'sch-wip.create',
                 'sch-wip.edit',
                 'sch-wip.delete',
-            ],
-
-            'Production Schedule' => [
+                'sch-wip.export',
                 'sch-prod.view',
                 'sch-prod.create',
                 'sch-prod.edit',
                 'sch-prod.delete',
-            ],
-
-            'Schedule Join WIP' => [
                 'sch-join-wip.view',
                 'sch-join-wip.export',
             ],

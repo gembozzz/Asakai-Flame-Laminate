@@ -8,14 +8,16 @@ use App\Http\Requests\SchWipScheduleUpdateRequest;
 use App\Models\ItemMaster;
 use App\Models\SchWip;
 use App\Models\SchWipHeader;
+use App\Services\SchWipPrintFormatter;
 use App\Services\SchWipScheduleService;
 use App\Services\SchWipStockAvailabilityService;
 use App\Support\PdfReport;
 use App\Support\ScheduleQrCode;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\Response;
 
 class SchWipController extends Controller
 {
@@ -86,15 +88,12 @@ class SchWipController extends Controller
     public function export(SchWipHeader $header)
     {
         $header->load(['items' => fn ($query) => $query->orderBy('id')]);
-        $stockIndicators = app(SchWipStockAvailabilityService::class)->calculate()['by_item'];
+        $printData = app(SchWipPrintFormatter::class)->prepare($header, $header->items);
 
-        return Excel::download(
-            new SchWipExport($header, $stockIndicators),
-            'schedule-wip-'.$header->wip_id.'.xlsx'
-        );
+        return (new SchWipExport($printData))->download('schedule-wip-'.$header->wip_id.'.xlsx');
     }
 
-    public function exportPdf(SchWipHeader $header, PdfReport $pdf): \Symfony\Component\HttpFoundation\Response
+    public function exportPdf(SchWipHeader $header, PdfReport $pdf): Response
     {
         $items = $header->items()
             ->orderBy('id')
@@ -102,19 +101,13 @@ class SchWipController extends Controller
             ->get();
         $pdf->assertRowCount($items->count());
         $header->setRelation('items', $items);
-        $stockIndicators = app(SchWipStockAvailabilityService::class)->calculate()['by_item'];
+        $printData = app(SchWipPrintFormatter::class)->prepare($header, $items);
+        $printData['groups'][0]['qr_code'] = ScheduleQrCode::dataUri((string) $header->wip_id);
 
-        return $pdf->stream('pdf.reports.sch-wip', [
-            'filters' => ['date' => $header->schedule_date->format('Y-m-d')],
-            'header' => $header,
-            'qrCode' => ScheduleQrCode::dataUri((string) $header->wip_id),
-            'stockIndicators' => $stockIndicators,
-            'summary' => [
-                'Jumlah WIP' => $items->count(),
-                'Total roll' => (float) $items->sum('roll'),
-                'Total meter' => (float) $items->sum('meter'),
-            ],
-        ], 'Schedule WIP '.$header->wip_id);
+        return Pdf::loadView('pdf.reports.sch-wip', [
+            'groups' => $printData['groups'],
+            'layout' => $printData['layout'],
+        ])->setPaper('a4', 'landscape')->stream('schedule-wip-'.$header->wip_id.'.pdf');
     }
 
     public function archiveSchedule(SchWipHeader $header)
@@ -611,8 +604,7 @@ class SchWipController extends Controller
         string $route,
         string $successMessage,
         ?SchWipHeader $previousHeader = null,
-    )
-    {
+    ) {
         $availabilityService = app(SchWipStockAvailabilityService::class);
         $availability = $availabilityService->calculate($header);
         $previousAvailability = $previousHeader
@@ -960,5 +952,4 @@ class SchWipController extends Controller
 
         return $foamAlt === '' ? null : $foamAlt;
     }
-
 }

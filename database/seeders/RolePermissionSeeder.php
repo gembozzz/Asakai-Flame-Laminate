@@ -70,6 +70,7 @@ class RolePermissionSeeder extends Seeder
             'sch-wip.create',
             'sch-wip.edit',
             'sch-wip.delete',
+            'sch-wip.export',
 
             'sch-join-wip.view',
             'sch-join-wip.export',

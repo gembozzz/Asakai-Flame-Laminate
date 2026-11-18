@@ -228,8 +228,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/sch-wip/create', [SchWipController::class, 'create'])->middleware('permission:sch-wip.create')->name('sch-wip.create');
     Route::post('/sch-wip', [SchWipController::class, 'store'])->middleware('permission:sch-wip.create')->name('sch-wip.store');
     Route::post('/sch-wip/stock-preview', [SchWipController::class, 'stockPreview'])->middleware('permission:sch-wip.create|sch-wip.edit')->name('sch-wip.stock-preview');
-    Route::get('/sch-wip/{header}/export', [SchWipController::class, 'export'])->middleware('permission:sch-wip.view')->where('header', 'wip-[A-Za-z0-9-]+')->name('sch-wip.export');
-    Route::get('/sch-wip/{header}/pdf', [SchWipController::class, 'exportPdf'])->middleware('permission:sch-wip.view')->where('header', 'wip-[A-Za-z0-9-]+')->name('sch-wip.pdf');
+    Route::get('/sch-wip/{header}/export', [SchWipController::class, 'export'])->middleware('permission:sch-wip.export')->where('header', 'wip-[A-Za-z0-9-]+')->name('sch-wip.export');
+    Route::get('/sch-wip/{header}/pdf', [SchWipController::class, 'exportPdf'])->middleware('permission:sch-wip.export')->where('header', 'wip-[A-Za-z0-9-]+')->name('sch-wip.pdf');
     Route::get('/sch-wip/scrim-search', [SchWipController::class, 'scrimSearch'])->middleware('permission:sch-wip.create|sch-wip.edit')->name('sch-wip.scrim-search');
     Route::delete('/sch-wip/schedule/{header}', [SchWipController::class, 'archiveSchedule'])->middleware('permission:sch-wip.delete')->where('header', 'wip-[A-Za-z0-9-]+')->name('sch-wip.schedule.archive');
     Route::post('/sch-wip/schedule/{header}/restore', [SchWipController::class, 'restoreSchedule'])->middleware('permission:sch-wip.delete')->where('header', 'wip-[A-Za-z0-9-]+')->name('sch-wip.schedule.restore');
