@@ -134,10 +134,12 @@ class QualityProductionTypeTest extends TestCase
         $this->storeInternal(array_merge($this->internalPayload(), [
             'id_barang' => 'ITEM-1',
             'item_customer' => 'Client-supplied value',
+            'notes' => 'Internal note',
         ]));
         $this->storeExternal(array_merge($this->externalPayload(), [
             'id_barang' => 'ITEM-1',
             'item_customer' => 'Client-supplied value',
+            'notes' => 'External note',
         ]));
 
         $this->assertDatabaseHas('internal_rejects', [
@@ -148,6 +150,7 @@ class QualityProductionTypeTest extends TestCase
             'item_model' => 'Master Model',
             'item_fabric_code' => 'FC-1',
             'item_color' => 'Blue',
+            'notes' => 'Internal note',
         ]);
         $this->assertDatabaseHas('outflow_defects', [
             'id' => 1,
@@ -157,6 +160,7 @@ class QualityProductionTypeTest extends TestCase
             'item_model' => 'Master Model',
             'item_fabric_code' => 'FC-1',
             'item_color' => 'Blue',
+            'notes' => 'External note',
         ]);
     }
 
@@ -220,10 +224,12 @@ class QualityProductionTypeTest extends TestCase
             'production_type' => 'trial',
             'item_customer' => '  Trial Customer ',
             'item_model' => 'Trial Model',
+            'notes' => 'Updated internal note',
         ]));
         $this->updateExternal(1, array_merge($this->externalPayload(), [
             'production_type' => 'trial',
             'item_customer' => '  External Trial ',
+            'notes' => 'Updated external note',
         ]));
         $this->assertDatabaseHas('internal_rejects', [
             'id' => 1,
@@ -236,6 +242,11 @@ class QualityProductionTypeTest extends TestCase
             'id_barang' => null,
             'item_customer' => 'External Trial',
             'item_model' => null,
+            'notes' => 'Updated external note',
+        ]);
+        $this->assertDatabaseHas('internal_rejects', [
+            'id' => 1,
+            'notes' => 'Updated internal note',
         ]);
 
         $this->updateInternal(1, array_merge($this->internalPayload(), [

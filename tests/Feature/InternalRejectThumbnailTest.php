@@ -162,7 +162,7 @@ class InternalRejectThumbnailTest extends TestCase
     public function test_server_side_data_search_order_date_filter_and_route_permission_are_preserved(): void
     {
         $this->createReject('2026-10-01', 'DEFECT-A');
-        $this->createReject('2026-10-03', 'DEFECT-B');
+        $this->createReject('2026-10-03', 'DEFECT-B', null, 1, 'Existing internal note');
         $this->createReject('2026-10-04', 'DEFECT-C');
 
         $request = Request::create('/internal-reject/data', 'GET', [
@@ -194,6 +194,9 @@ class InternalRejectThumbnailTest extends TestCase
         $this->assertSame(2, $payload['recordsFiltered']);
         $this->assertCount(1, $payload['data']);
         $this->assertSame('2026-10-03', html_entity_decode($payload['data'][0]['finding_date']));
+        preg_match('/data-datatable-edit-payload="([^"]+)"/', $payload['data'][0]['actions'], $payloadMatch);
+        $editPayload = json_decode(html_entity_decode($payloadMatch[1]), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame('Existing internal note', $editPayload['notes']);
         $this->assertStringContainsString('</button> <form', $payload['data'][0]['actions']);
         $this->assertStringContainsString('M19.3028', $payload['data'][0]['actions']);
         $this->assertStringNotContainsString('M12 20h9', $payload['data'][0]['actions']);
@@ -417,6 +420,7 @@ class InternalRejectThumbnailTest extends TestCase
         string $defectType,
         ?string $photoPath = null,
         float $defectQty = 1,
+        ?string $notes = null,
     ): void
     {
         $id = DB::table('internal_rejects')->insertGetId([
@@ -428,6 +432,7 @@ class InternalRejectThumbnailTest extends TestCase
             'defect_type' => $defectType,
             'defect_qty' => $defectQty,
             'defect_photo' => $photoPath,
+            'notes' => $notes,
             'created_at' => now(),
             'updated_at' => now(),
         ]);

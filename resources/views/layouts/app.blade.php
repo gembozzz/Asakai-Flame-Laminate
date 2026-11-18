@@ -218,22 +218,23 @@
                 'sch-join-fabric.*') => 'PPIC',
                 request()->routeIs('join-foam', 'join-foam.*', 'join-wip', 'join-wip.*',
                 'join-fabric', 'join-fabric.*', 'maketory', 'maketory.*') => 'Production',
-                request()->routeIs('foam-receiving.*', 'scrim-receiving.*', 'fabric-receiving.*') => 'Quality',
+                request()->routeIs('foam-receiving.*', 'scrim-receiving.*', 'fabric-receiving.*') => 'Receiving',
                 request()->routeIs('warehouse-foam.summary.*') => 'Summary',
                 request()->routeIs('warehouse-wip.summary.*') => 'Summary',
                 request()->routeIs('warehouse-scrim.summary.*') => 'Summary',
                 request()->routeIs('warehouse-fabric.summary.*') => 'Summary',
                 request()->routeIs('warehouse-finish-good.summary.*') => 'Summary',
-                request()->routeIs('warehouse-foam.*', 'warehouse-scrim.*', 'warehouse-fabric.*', 'warehouse-wip.*', 'warehouse-finish-good.*') => 'Warehouse',
+                request()->routeIs('warehouse-foam.*', 'warehouse-scrim.*', 'warehouse-fabric.*', 'warehouse-wip.*',
+                'warehouse-finish-good.*') => 'Warehouse',
                 request()->routeIs('role.index', 'user', 'backup.index', 'settings.version') => 'Setting',
                 default => '',
                 };
                 @endphp
                 <nav x-data="{ selected: '{{ $selectedMenu }}' }">
-                    <!-- Menu Group 1-->
+                    <!-- Menu Group 0-->
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
-                            <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">MASTER</span>
+                            <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">DASHBOARD</span>
 
                             <svg :class="sidebarToggle ? 'lg:block hidden' : 'hidden'"
                                 class="mx-auto fill-current menu-group-icon" width="24" height="24" viewBox="0 0 24 24"
@@ -266,7 +267,23 @@
                             </li>
                             <!-- Menu Item Dashboard -->
                             @endcan
+                        </ul>
+                    </div>
+                    <!-- Menu Group 1-->
+                    <div>
+                        <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
+                            <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">MASTER</span>
 
+                            <svg :class="sidebarToggle ? 'lg:block hidden' : 'hidden'"
+                                class="mx-auto fill-current menu-group-icon" width="24" height="24" viewBox="0 0 24 24"
+                                fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path fill-rule="evenodd" clip-rule="evenodd"
+                                    d="M5.99915 10.2451C6.96564 10.2451 7.74915 11.0286 7.74915 11.9951V12.0051C7.74915 12.9716 6.96564 13.7551 5.99915 13.7551C5.03265 13.7551 4.24915 12.9716 4.24915 12.0051V11.9951C4.24915 11.0286 5.03265 10.2451 5.99915 10.2451ZM17.9991 10.2451C18.9656 10.2451 19.7491 11.0286 19.7491 11.9951V12.0051C19.7491 12.9716 18.9656 13.7551 17.9991 13.7551C17.0326 13.7551 16.2491 12.9716 16.2491 12.0051V11.9951C16.2491 11.0286 17.0326 10.2451 17.9991 10.2451ZM13.7491 11.9951C13.7491 11.0286 12.9656 10.2451 11.9991 10.2451C11.0326 10.2451 10.2491 11.0286 10.2491 11.9951V12.0051C10.2491 12.9716 11.0326 13.7551 11.9991 13.7551C12.9656 13.7551 13.7491 12.9716 13.7491 12.0051V11.9951Z"
+                                    fill="" />
+                            </svg>
+                        </h3>
+
+                        <ul class="mb-6 flex flex-col gap-1">
                             @can('employee.view')
                             <!-- Menu Item Employee -->
                             <li>
@@ -587,8 +604,8 @@
                     'join-foam.view', 'join-foam.track', 'join-wip.view', 'join-fabric.view', 'maketory.view'])
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
-                            <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">PERENCANAAN &amp;
-                                PRODUKSI</span>
+                            <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">PLANNING &amp;
+                                PRODUCTION</span>
 
                             <svg :class="sidebarToggle ? 'lg:block hidden' : 'hidden'"
                                 class="mx-auto fill-current menu-group-icon" width="24" height="24" viewBox="0 0 24 24"
@@ -729,12 +746,12 @@
                                         class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
 
                                         @canany(['join-foam.view','join-foam.track'])
-                                            <li>
-                                                <a href="{{ route('join-foam') }}"
-                                                    class="menu-item group {{ request()->routeIs('join-foam') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                    Join Foam
-                                                </a>
-                                            </li>
+                                        <li>
+                                            <a href="{{ route('join-foam') }}"
+                                                class="menu-item group {{ request()->routeIs('join-foam') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Join Foam
+                                            </a>
+                                        </li>
                                         @endcanany
                                         @can('join-wip.view')
                                         <li>
@@ -769,10 +786,11 @@
 
                     <!-- Menu Group 4-->
                     @canany(['fabric-receiving.view', 'foam-receiving.view', 'scrim-receiving.view',
-                    'warehouse-fabric.view', 'warehouse-fabric-summary.view', 'warehouse-foam.view', 'warehouse-scrim.view', 'warehouse-wip.view', 'finish-good.view'])
+                    'warehouse-fabric.view', 'warehouse-fabric-summary.view', 'warehouse-foam.view',
+                    'warehouse-scrim.view', 'warehouse-wip.view', 'finish-good.view'])
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
-                            <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">MATERIAL</span>
+                            <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">QUALITY</span>
 
                             <svg :class="sidebarToggle ? 'lg:block hidden' : 'hidden'"
                                 class="mx-auto fill-current menu-group-icon" width="24" height="24" viewBox="0 0 24 24"
@@ -787,11 +805,11 @@
                             <!-- Menu Quality -->
                             @canany(['fabric-receiving.view', 'foam-receiving.view', 'scrim-receiving.view'])
                             <li>
-                                <a href="#" @click.prevent="selected = (selected === 'Quality' ? '' : 'Quality')"
-                                    class="menu-item group {{ $selectedMenu === 'Quality' ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                <a href="#" @click.prevent="selected = (selected === 'Receiving' ? '' : 'Receiving')"
+                                    class="menu-item group {{ $selectedMenu === 'Receiving' ? 'menu-item-active' : 'menu-item-inactive' }}">
 
                                     <!-- Quality Icon -->
-                                    <svg class="{{ $selectedMenu === 'Quality' ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                    <svg class="{{ $selectedMenu === 'Receiving' ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
                                         width="24" height="25" viewBox="0 0 24 25" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path fill-rule="evenodd" clip-rule="evenodd"
@@ -802,12 +820,12 @@
 
                                     <!-- Text -->
                                     <span class="menu-item-text" :class="sidebarToggle ? 'xl:hidden' : ''">
-                                        Quality
+                                        Receiving
                                     </span>
 
                                     <!-- Arrow -->
                                     <svg class="menu-item-arrow absolute right-2.5 top-1/2 -translate-y-1/2 stroke-current"
-                                        :class="[selected === 'Quality' ? 'menu-item-arrow-active' : 'menu-item-arrow-inactive', sidebarToggle ? 'lg:hidden' : '']"
+                                        :class="[selected === 'Receiving' ? 'menu-item-arrow-active' : 'menu-item-arrow-inactive', sidebarToggle ? 'lg:hidden' : '']"
                                         width="20" height="20" viewBox="0 0 20 20" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path d="M4.79175 7.39584L10.0001 12.6042L15.2084 7.39585" stroke="currentColor"
@@ -817,7 +835,7 @@
 
                                 <!-- Dropdown Menu Start -->
                                 <div class="overflow-hidden transform translate"
-                                    :class="selected === 'Quality' ? 'block' : 'hidden'">
+                                    :class="selected === 'Receiving' ? 'block' : 'hidden'">
                                     <ul :class="sidebarToggle ? 'xl:hidden' : 'flex'"
                                         class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
 
@@ -825,7 +843,7 @@
                                         <li>
                                             <a href="{{ route('foam-receiving.index') }}"
                                                 class="menu-item group {{ request()->routeIs('foam-receiving.index') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                Foam Receiving
+                                                Foam
                                             </a>
                                         </li>
                                         @endcan
@@ -833,7 +851,7 @@
                                         <li>
                                             <a href="{{ route('scrim-receiving.index') }}"
                                                 class="menu-item group {{ request()->routeIs('scrim-receiving.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                Scrim Receiving
+                                                Scrim
                                             </a>
                                         </li>
                                         @endcan
@@ -841,7 +859,7 @@
                                         <li>
                                             <a href="{{ route('fabric-receiving.index') }}"
                                                 class="menu-item group {{ request()->routeIs('fabric-receiving.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                Fabric Receiving
+                                                Fabric
                                             </a>
                                         </li>
                                         @endcan
@@ -945,7 +963,7 @@
                     'warehouse-fabric-summary.view', 'warehouse-wip-summary.view', 'finish-good-summary.view'])
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
-                            <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">LAPORAN</span>
+                            <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">REPORT</span>
 
                             <svg :class="sidebarToggle ? 'lg:block hidden' : 'hidden'"
                                 class="mx-auto fill-current menu-group-icon" width="24" height="24" viewBox="0 0 24 24"
@@ -1684,12 +1702,12 @@
                     window.flatpickr(input, {
                         allowInput: true,
                         altInput: true,
-                        altFormat: 'd/m/Y',
+                        altFormat: 'Y-m-d',
                         dateFormat: 'Y-m-d',
                         disableMobile: true,
                         onReady: (_, __, picker) => {
                             if (picker.altInput) {
-                                picker.altInput.placeholder = 'dd/mm/yyyy';
+                                picker.altInput.placeholder = 'YYYY-MM-DD';
                                 if (input.id) {
                                     picker.altInput.id = `${input.id}-display`;
                                     document.querySelectorAll('label[for]').forEach(label => {

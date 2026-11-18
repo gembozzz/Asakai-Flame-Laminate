@@ -2783,6 +2783,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 a.textContent = k;
                 const b = document.createElement('span');
                 b.textContent = v;
+                if (k === 'Notes') b.classList.add('pm-preserve-lines');
                 row.append(a, b);
                 sec.appendChild(row);
             });
@@ -2832,7 +2833,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ['Defect Qty', fmtQty(it.defect_qty) + ' m'],
                 ['Status', it.status],
                 ['Location', it.location],
-                ['Notes', it.notes],
+                ['Notes', it.notes || '-'],
             ]);
 
             modal.hidden = false;

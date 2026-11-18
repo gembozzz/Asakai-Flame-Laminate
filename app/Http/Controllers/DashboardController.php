@@ -988,14 +988,15 @@ class DashboardController extends Controller
                     'r.finding_date',
                     'r.defect_type',
                     'r.defect_qty',
-                    'r.production_type'
+                    'r.production_type',
+                    'r.notes'
                 )
                 ->whereBetween('r.finding_date', [$start, $end])
                 ->when($types, function ($query) use ($types) {
                     $normalizedType = "COALESCE(NULLIF(LOWER(TRIM(r.defect_type)), ''), 'tidak diketahui')";
                     $query->whereIn(DB::raw($normalizedType), $types);
                 }, fn ($query) => $query->when($type, fn ($q) => $q->where('r.defect_type', $type)))
-                ->groupBy('r.id', 'r.finding_date', 'r.defect_type', 'r.defect_qty', 'r.production_type');
+                ->groupBy('r.id', 'r.finding_date', 'r.defect_type', 'r.defect_qty', 'r.production_type', 'r.notes');
         };
 
         $internal = $photoQuery('internal_rejects', 'internal_reject_id', 'internal');
@@ -1103,7 +1104,7 @@ class DashboardController extends Controller
                     'dept' => $d->departement,
                 ] : null,
                 'location'     => $isInternal ? null : ($d->location ?? null),
-                'notes'        => $isInternal ? null : ($d->notes ?? null),
+                'notes'        => $r->notes ?? null,
             ];
         })->values();
 

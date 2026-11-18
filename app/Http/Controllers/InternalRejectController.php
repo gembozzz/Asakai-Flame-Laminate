@@ -194,6 +194,7 @@ class InternalRejectController extends Controller
                 'internal_rejects.defect_type',
                 'internal_rejects.defect_qty',
                 'internal_rejects.defect_photo',
+                'internal_rejects.notes',
             ])
             ->with([
                 'employee:id,employee_name,employee_photo',
@@ -545,6 +546,7 @@ class InternalRejectController extends Controller
                 'defect_type' => $reject->defect_type,
                 'defect_qty' => $reject->defect_qty,
                 'defect_photo' => $reject->defect_photo,
+                'notes' => $reject->notes,
                 'photos' => $photos,
             ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP);
             $actions .= '<button type="button" data-datatable-edit-event="open-update-internal-reject"'

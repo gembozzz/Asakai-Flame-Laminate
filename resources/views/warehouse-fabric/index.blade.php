@@ -16,6 +16,31 @@
     <input id="warehouse-fabric-csrf" type="hidden" value="{{ csrf_token() }}">
     <div id="warehouse-fabric-notice" class="mb-5 hidden rounded-lg border px-4 py-3 text-sm" role="status" aria-live="polite"></div>
 
+    <x-warehouse-filter-card :action="route('warehouse-fabric.index')">
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Dari tanggal
+            <input type="date" name="start_date" value="{{ request('start_date') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </label>
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Sampai tanggal
+            <input type="date" name="end_date" value="{{ request('end_date') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </label>
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Status
+            <select name="status" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                <option value="">Semua</option>
+                <option value="in_stock" @selected(request('status') === 'in_stock')>Tersedia</option>
+                <option value="issued" @selected(request('status') === 'issued')>Habis</option>
+            </select>
+        </label>
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Fabric Code
+            <input type="search" name="fabric_code" value="{{ request('fabric_code') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </label>
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Color
+            <input type="search" name="color" value="{{ request('color') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </label>
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Lot Production
+            <input type="search" name="lot_production" value="{{ request('lot_production') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </label>
+    </x-warehouse-filter-card>
+
     <section class="warehouse-scrim-kpi-grid mb-4">
         <div class="warehouse-scrim-kpi-card rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
             <div><p class="text-xs font-medium text-gray-500 dark:text-gray-400">Roll Tersedia</p><p id="warehouse-fabric-available-count" class="mt-1.5 text-2xl font-semibold text-gray-800 dark:text-white/90">0</p></div>

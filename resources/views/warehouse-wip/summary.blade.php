@@ -14,6 +14,18 @@
     data-warehouse-url="{{ route('warehouse-wip.index') }}">
     <div id="warehouse-wip-summary-notice" class="mb-5 hidden rounded-lg border px-4 py-3 text-sm" role="status" aria-live="polite"></div>
 
+    <x-warehouse-filter-card :action="route('warehouse-wip.summary.index')">
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Dari tanggal
+            <input type="date" name="start_date" value="{{ request('start_date') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </label>
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Sampai tanggal
+            <input type="date" name="end_date" value="{{ request('end_date') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </label>
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">WIP Code
+            <input type="search" name="wip_code" value="{{ request('wip_code') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </label>
+    </x-warehouse-filter-card>
+
     <section class="warehouse-wip-kpi-grid mb-4">
         <div class="warehouse-wip-kpi-card rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
             <div><p class="text-xs font-medium text-gray-500 dark:text-gray-400">Total WIP Code</p><p id="warehouse-wip-summary-codes" class="mt-1.5 text-2xl font-semibold text-gray-800 dark:text-white/90">0</p></div>

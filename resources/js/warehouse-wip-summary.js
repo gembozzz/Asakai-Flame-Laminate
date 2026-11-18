@@ -1,6 +1,7 @@
 import DataTable from 'datatables.net';
 import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
+import { buildFilterUrl, withPageFilters } from './warehouse-query-filters';
 
 document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-wip-summary-app');
@@ -94,14 +95,6 @@ document.addEventListener('DOMContentLoaded', () => {
         return Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
     }
 
-    function queryString(filters) {
-        const query = new URLSearchParams();
-        Object.entries(filters).forEach(([key, value]) => {
-            if (value) query.set(key, value);
-        });
-        return query.toString();
-    }
-
     async function requestJson(url) {
         const response = await fetch(url, { headers: { Accept: 'application/json' } });
         const contentType = response.headers.get('content-type') || '';
@@ -122,7 +115,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function loadData() {
         try {
-            const response = await requestJson(app.dataset.dataUrl);
+            const response = await requestJson(withPageFilters(app.dataset.dataUrl));
+            const exportLink = document.getElementById('warehouse-wip-summary-export');
+            const pdfLink = document.getElementById('warehouse-wip-summary-pdf');
+            if (exportLink) exportLink.href = withPageFilters(exportLink.href);
+            if (pdfLink) pdfLink.href = withPageFilters(pdfLink.href);
             dataTable.clear();
             dataTable.rows.add(response.items);
             dataTable.draw();
@@ -140,11 +137,15 @@ document.addEventListener('DOMContentLoaded', () => {
     function renderLots(row, lots) {
         if (!lots.length) return '<p class="text-sm text-gray-500 dark:text-gray-400">Tidak ada rincian lot pada filter ini.</p>';
         const rows = lots.map((lot) => {
-            const warehouseQuery = new URLSearchParams({
+            const warehouseQuery = {
                 wip_code: row.wip_code,
                 lot_production: lot.lot_production || '',
-            });
-            const warehouseUrl = `${app.dataset.warehouseUrl}?${warehouseQuery.toString()}`;
+            };
+            const warehouseUrl = buildFilterUrl(
+                app.dataset.warehouseUrl,
+                ['start_date', 'end_date'],
+                warehouseQuery,
+            );
 
             return `<tr class="border-b border-gray-100 dark:border-gray-800">
                 <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${escapeHtml(lot.lot_production || '-')}</td>
@@ -158,7 +159,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </tr>`;
         }).join('');
 
-        return `<div class="warehouse-wip-summary-detail-table-container rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/50">
+        return `<div class="warehouse-wip-summary-detail-table-container min-w-0 max-w-full overflow-x-auto rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/50">
             <table class="warehouse-wip-summary-detail-data-table display w-full min-w-[1100px] text-left text-sm" data-datatable-filterable>
                 <thead>
                     <tr class="border-b border-gray-200 dark:border-gray-700">
@@ -187,7 +188,6 @@ document.addEventListener('DOMContentLoaded', () => {
             order: [[0, 'asc']],
             pageLength: 10,
             lengthMenu: [10, 25, 50, 100],
-            scrollX: true,
             layout: {
                 topStart: 'pageLength',
                 topEnd: 'search',
@@ -216,6 +216,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 initializeColumnFilters(detailTable, this.api());
             },
         });
+        requestAnimationFrame(() => detailDataTable?.columns.adjust().draw(false));
     }
 
     function destroyDetailsTable() {
@@ -240,7 +241,9 @@ document.addEventListener('DOMContentLoaded', () => {
         closeModalButton.focus();
 
         if (!detailRequests.has(cacheKey)) {
-            const query = queryString(detailFilters);
+            const detailQuery = new URLSearchParams(window.location.search);
+            Object.entries(detailFilters).forEach(([key, value]) => detailQuery.set(key, value));
+            const query = detailQuery.toString();
             detailRequests.set(cacheKey, requestJson(`${app.dataset.detailUrl}?${query}`));
         }
 

@@ -1,6 +1,7 @@
 import DataTable from 'datatables.net';
 import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
+import { buildFilterUrl, withPageFilters } from './warehouse-query-filters';
 
 document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-fabric-summary-app');
@@ -112,7 +113,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function loadData() {
         try {
-            const data = await requestJson(app.dataset.dataUrl);
+            const data = await requestJson(withPageFilters(app.dataset.dataUrl));
+            const exportLink = document.getElementById('warehouse-fabric-summary-export');
+            const pdfLink = document.getElementById('warehouse-fabric-summary-pdf');
+            if (exportLink) exportLink.href = withPageFilters(exportLink.href);
+            if (pdfLink) pdfLink.href = withPageFilters(pdfLink.href);
             dataTable.clear().rows.add(data.items).draw();
             typeTotal.textContent = formatNumber(data.summary.fabric_types);
             availableTotal.textContent = formatNumber(data.summary.available_count);
@@ -126,12 +131,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderLots(item, lots) {
         const rows = lots.map((lot) => {
-            const warehouseQuery = new URLSearchParams({
+            const warehouseQuery = {
                 fabric_code: item.fabric_code,
                 color: item.color,
                 lot_production: lot.lot_production,
-            });
-            const warehouseUrl = `${app.dataset.warehouseUrl}?${warehouseQuery.toString()}`;
+            };
+            const warehouseUrl = buildFilterUrl(
+                app.dataset.warehouseUrl,
+                ['start_date', 'end_date'],
+                warehouseQuery,
+            );
             return `<tr class="border-b border-gray-100 dark:border-gray-800">
                 <td class="whitespace-nowrap px-4 py-3 text-gray-800 dark:text-white/90">${escapeHtml(lot.lot_production)}</td>
                 <td class="px-4 py-3 text-gray-800 dark:text-white/90">${formatNumber(lot.roll_count)}</td>
@@ -143,7 +152,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </tr>`;
         }).join('');
 
-        return `<div class="warehouse-scrim-summary-detail-table-container rounded-xl border border-gray-200 dark:border-gray-800">
+        return `<div class="warehouse-scrim-summary-detail-table-container min-w-0 max-w-full overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
             <table class="warehouse-fabric-summary-detail-data-table display w-full min-w-[1050px] text-left text-sm" data-datatable-filterable>
                 <thead class="bg-gray-50 dark:bg-gray-800/60"><tr class="border-b border-gray-200 dark:border-gray-700">
                     <th data-filterable class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Production</th>
@@ -168,7 +177,6 @@ document.addEventListener('DOMContentLoaded', () => {
             order: [[0, 'asc']],
             pageLength: 10,
             lengthMenu: [10, 25, 50, 100],
-            scrollX: true,
             layout: { topStart: 'pageLength', topEnd: 'search', bottomStart: 'info', bottomEnd: 'paging' },
             language: {
                 emptyTable: 'Tidak ada rincian lot.',
@@ -187,6 +195,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 initializeColumnFilters(detailTable, this.api());
             },
         });
+        requestAnimationFrame(() => detailDataTable?.columns.adjust().draw(false));
     }
 
     function destroyDetailsTable() {
@@ -215,7 +224,10 @@ document.addEventListener('DOMContentLoaded', () => {
         detailModal.querySelector('[data-close-warehouse-fabric-summary-modal]').focus();
 
         const filters = { fabric_code: item.fabric_code, fabric: item.fabric, color: item.color };
-        const query = queryString(filters);
+        const query = queryString({
+            ...Object.fromEntries(new URLSearchParams(window.location.search)),
+            ...filters,
+        });
         const key = JSON.stringify(filters);
         if (!detailRequests.has(key)) detailRequests.set(key, requestJson(`${app.dataset.detailUrl}?${query}`));
 

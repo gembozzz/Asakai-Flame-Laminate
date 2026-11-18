@@ -28,7 +28,7 @@
     data-can-label="{{ auth()->user()->can('finish-good.label') ? '1' : '0' }}">
     <input id="warehouse-finish-good-csrf" type="hidden" value="{{ csrf_token() }}">
     <div id="warehouse-finish-good-notice" class="mb-3 hidden rounded-lg border px-3 py-2 text-sm" role="status" aria-live="polite"></div>
-    <form id="warehouse-finish-good-filters" class="mb-3 grid grid-cols-1 gap-2 rounded-xl border border-gray-200 bg-white p-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-9 dark:border-gray-800 dark:bg-white/[0.03]">
+    <x-filter-bar :action="url()->current()" class="mb-3" id="warehouse-finish-good-filters">
         <label class="min-w-0 text-[11px] font-medium text-gray-600 dark:text-gray-400">Dari tanggal
             <input id="fg-filter-start" type="date" value="{{ request('start_date') }}" class="mt-1 h-8 w-full rounded-md border border-gray-300 bg-transparent px-2 text-xs text-gray-800 dark:border-gray-700 dark:text-white/90">
         </label>
@@ -71,14 +71,12 @@
         <input id="fg-filter-fabric" type="hidden" value="{{ request('fabric') }}">
         <input id="fg-filter-color" type="hidden" value="{{ request('color') }}">
         <div class="flex items-end gap-1">
-            <button type="submit" class="inline-flex h-8 flex-1 items-center justify-center rounded-md bg-brand-500 px-2 text-xs font-medium text-white" title="Cari" aria-label="Cari">
-                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.7"/><path d="m16 16 4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-            </button>
-            <button id="fg-filter-reset" type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-md border border-gray-300 text-gray-600 dark:border-gray-700 dark:text-gray-300" title="Reset filter" aria-label="Reset filter">
-                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M7 7V5h10v2m-9 0 1 13h6l1-13M10 10v7m4-7v7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <button type="submit" class="inline-flex h-9 flex-1 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">Cari</button>
+            <button id="fg-filter-reset" type="button" class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-300 text-gray-700 transition hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-500/20 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800" title="Reset" aria-label="Reset">
+                <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16.5 6.5V3.75m0 2.75h-2.75M16.3 6.5A6.5 6.5 0 1 0 17 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
         </div>
-    </form>
+    </x-filter-bar>
 
     <section class="warehouse-scrim-table-card min-w-0 max-w-full overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
         <div class="flex flex-col gap-3 border-b border-gray-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:border-gray-800">

@@ -1,6 +1,7 @@
 import DataTable from 'datatables.net';
 import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
+import { withPageFilters } from './warehouse-query-filters';
 
 document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-wip-app');
@@ -196,7 +197,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function loadData() {
         try {
-            const response = await requestJson(app.dataset.dataUrl);
+            const response = await requestJson(withPageFilters(app.dataset.dataUrl));
+            const exportLink = document.getElementById('warehouse-wip-export');
+            const pdfLink = document.getElementById('warehouse-wip-pdf');
+            if (exportLink) exportLink.href = withPageFilters(exportLink.href);
+            if (pdfLink) pdfLink.href = withPageFilters(pdfLink.href);
             dataTable.clear();
             dataTable.rows.add(response.items.map((item) => ({ ...item, DT_RowId: `warehouse-wip-${item.id}` })));
             dataTable.draw();

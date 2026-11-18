@@ -30,6 +30,7 @@ class DashboardQualityTrendTest extends TestCase
             $table->string('production_type')->default('regular');
             $table->unsignedBigInteger('id_barang')->nullable();
             $table->unsignedBigInteger('employee_id')->nullable();
+            $table->text('notes')->nullable();
             foreach (['item_customer', 'item_model', 'item_fabric_code', 'item_fabric', 'item_color', 'item_foam', 'item_ft', 'item_backing', 'item_wip_code'] as $column) {
                 $table->string($column)->nullable();
             }
@@ -340,6 +341,7 @@ class DashboardQualityTrendTest extends TestCase
                 'production_type' => 'trial',
                 'id_barang' => null,
                 'employee_id' => null,
+                'notes' => 'Perlu diperiksa ulang',
             ],
             [
                 'id' => 2,
@@ -349,6 +351,7 @@ class DashboardQualityTrendTest extends TestCase
                 'production_type' => 'regular',
                 'id_barang' => null,
                 'employee_id' => null,
+                'notes' => null,
             ],
             [
                 'id' => 3,
@@ -358,6 +361,7 @@ class DashboardQualityTrendTest extends TestCase
                 'production_type' => 'regular',
                 'id_barang' => null,
                 'employee_id' => null,
+                'notes' => null,
             ],
             [
                 'id' => 4,
@@ -367,6 +371,7 @@ class DashboardQualityTrendTest extends TestCase
                 'production_type' => 'regular',
                 'id_barang' => null,
                 'employee_id' => null,
+                'notes' => null,
             ],
         ]);
         DB::table('defect_photos')->insert([
@@ -383,6 +388,7 @@ class DashboardQualityTrendTest extends TestCase
         $this->assertSame('trial', $firstPage['items'][0]['production_type']);
         $this->assertSame('curl', strtolower(trim($firstPage['items'][0]['defect_type'])));
         $this->assertCount(2, $firstPage['items'][0]['photos']);
+        $this->assertSame('Perlu diperiksa ulang', $firstPage['items'][0]['notes']);
 
         $secondPage = $this->photos(['offset' => 1, 'limit' => 1]);
         $this->assertSame(2, $secondPage['total']);

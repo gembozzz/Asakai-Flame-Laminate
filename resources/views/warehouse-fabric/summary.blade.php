@@ -15,6 +15,25 @@
     <input id="warehouse-fabric-summary-csrf" type="hidden" value="{{ csrf_token() }}">
     <div id="warehouse-fabric-summary-notice" class="mb-5 hidden rounded-lg border px-4 py-3 text-sm" role="status" aria-live="polite"></div>
 
+    <x-warehouse-filter-card :action="route('warehouse-fabric.summary.index')">
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Dari tanggal
+            <input type="date" name="start_date" value="{{ request('start_date') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </label>
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Sampai tanggal
+            <input type="date" name="end_date" value="{{ request('end_date') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </label>
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Fabric Code
+            <input type="search" name="fabric_code" value="{{ request('fabric_code') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </label>
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Color
+            <input type="search" name="color" value="{{ request('color') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </label>
+        <label class="flex items-center gap-2 self-end pb-2 text-sm text-gray-600 dark:text-gray-400">
+            <input type="checkbox" name="show_zero" value="1" @checked(request()->boolean('show_zero')) class="rounded border-gray-300 text-brand-500 focus:ring-brand-500 dark:border-gray-700">
+            Tampilkan stok kosong
+        </label>
+    </x-warehouse-filter-card>
+
     <section class="warehouse-scrim-kpi-grid warehouse-fabric-summary-kpi-grid mb-4">
         <div class="warehouse-scrim-kpi-card rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
             <div><p class="text-xs font-medium text-gray-500 dark:text-gray-400">Total Jenis Fabric</p><p id="warehouse-fabric-summary-types" class="mt-1.5 text-2xl font-semibold text-gray-800 dark:text-white/90">0</p></div>
@@ -64,12 +83,12 @@
 </div>
 
 <div id="warehouse-fabric-summary-detail-modal" class="warehouse-scrim-detail-modal fixed inset-0 z-[99999] hidden items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="warehouse-fabric-summary-detail-title">
-    <div class="relative my-auto flex w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
+    <div class="relative my-auto flex max-h-[calc(100vh-2rem)] w-full max-w-7xl min-w-0 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
         <div class="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
             <div class="min-w-0"><h3 id="warehouse-fabric-summary-detail-title" class="text-lg font-semibold text-gray-800 dark:text-white/90">Detail Lot Fabric</h3><p id="warehouse-fabric-summary-detail-subtitle" class="mt-1 text-sm text-gray-500 dark:text-gray-400"></p></div>
             <button type="button" data-close-warehouse-fabric-summary-modal class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-white" aria-label="Tutup modal"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
         </div>
-        <div id="warehouse-fabric-summary-detail-content" class="max-h-[70vh] overflow-y-auto p-4 sm:p-6" aria-live="polite"><p class="text-sm text-gray-500 dark:text-gray-400">Memuat rincian lot...</p></div>
+        <div id="warehouse-fabric-summary-detail-content" class="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6" aria-live="polite"><p class="text-sm text-gray-500 dark:text-gray-400">Memuat rincian lot...</p></div>
     </div>
 </div>
 

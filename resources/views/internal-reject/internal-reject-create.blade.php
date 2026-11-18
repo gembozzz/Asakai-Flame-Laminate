@@ -833,7 +833,7 @@
                                     <textarea id="create-notes" name="notes" rows="3" placeholder="Masukkan notes"
                                         :tabindex="productionType === 'trial' ? 18 : 9"
                                         class="w-full resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500"
-                                        :class="productionType === 'trial' ? 'min-h-[120px] flex-1' : ''">{{ old('chronology') }}</textarea>
+                                        :class="productionType === 'trial' ? 'min-h-[120px] flex-1' : ''">{{ old('notes') }}</textarea>
 
                                     @error('notes')
                                     <p class="mt-1.5 text-xs text-error-500">

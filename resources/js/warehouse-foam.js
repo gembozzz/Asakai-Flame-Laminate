@@ -1,6 +1,7 @@
 import DataTable from 'datatables.net';
 import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
+import { withPageFilters } from './warehouse-query-filters';
 
 document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-foam-app');
@@ -210,7 +211,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function loadData() {
         try {
-            const data = await requestJson(app.dataset.dataUrl);
+            const data = await requestJson(withPageFilters(app.dataset.dataUrl));
+            const exportLink = document.getElementById('warehouse-foam-export');
+            const pdfLink = document.getElementById('warehouse-foam-pdf');
+            if (exportLink) exportLink.href = withPageFilters(exportLink.href);
+            if (pdfLink) pdfLink.href = withPageFilters(pdfLink.href);
             dataTable.clear().rows.add(data.items).draw();
             inStockRolls.textContent = formatNumber(data.summary.in_stock_rolls);
             inStockQty.textContent = formatNumber(data.summary.in_stock_qty);

@@ -19,6 +19,32 @@
     <input id="warehouse-wip-csrf" type="hidden" value="{{ csrf_token() }}">
     <div id="warehouse-wip-notice" class="mb-5 hidden rounded-lg border px-4 py-3 text-sm" role="status" aria-live="polite"></div>
 
+    <x-warehouse-filter-card :action="route('warehouse-wip.index')">
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Dari tanggal
+            <input type="date" name="start_date" value="{{ request('start_date') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </label>
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Sampai tanggal
+            <input type="date" name="end_date" value="{{ request('end_date') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </label>
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Status
+            <select name="status" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                <option value="">Semua</option>
+                <option value="in_stock" @selected(request('status') === 'in_stock')>Tersedia</option>
+                <option value="issued" @selected(request('status') === 'issued')>Habis</option>
+            </select>
+        </label>
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">WIP Code
+            <input type="search" name="wip_code" value="{{ request('wip_code') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </label>
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Lot Production
+            <input type="search" name="lot_production" value="{{ request('lot_production') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+        </label>
+        <label class="flex items-center gap-2 self-end pb-2 text-sm text-gray-600 dark:text-gray-400">
+            <input type="checkbox" name="show_cancelled" value="1" @checked(request()->boolean('show_cancelled')) class="rounded border-gray-300 text-brand-500 focus:ring-brand-500 dark:border-gray-700">
+            Tampilkan dibatalkan
+        </label>
+    </x-warehouse-filter-card>
+
     <section class="warehouse-wip-kpi-grid mb-4">
         <div class="warehouse-wip-kpi-card rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
             <div><p class="text-xs font-medium text-gray-500 dark:text-gray-400">Total Roll Tersedia</p><p id="warehouse-wip-available-rolls" class="mt-1.5 text-2xl font-semibold text-gray-800 dark:text-white/90">0</p></div>
