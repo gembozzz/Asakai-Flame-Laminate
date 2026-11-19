@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class WarehouseWipController extends Controller
 {
@@ -233,7 +234,7 @@ class WarehouseWipController extends Controller
         );
     }
 
-    public function exportPdf(Request $request, PdfReport $pdf): \Symfony\Component\HttpFoundation\Response
+    public function exportPdf(Request $request, PdfReport $pdf): Response
     {
         $filters = $this->validatedFilters($request);
         $export = new WarehouseWipExport($filters);
@@ -258,18 +259,28 @@ class WarehouseWipController extends Controller
      */
     private function validatedFilters(Request $request): array
     {
-        return $request->validate([
+        $validated = $request->validate([
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'status' => ['nullable', 'in:in_stock,issued'],
+            'stock' => ['nullable', 'in:available,empty,all'],
             'wip_code' => ['nullable', 'string', 'max:255'],
             'lot_production' => ['nullable', 'string', 'max:255'],
             'show_cancelled' => ['nullable', 'boolean'],
         ]);
+        $hasLegacyFilters = $request->query->has('status') || ($validated['show_cancelled'] ?? false);
+        $validated['stock'] ??= match ($validated['status'] ?? null) {
+            WarehouseWip::STATUS_IN_STOCK => 'available',
+            WarehouseWip::STATUS_ISSUED => 'empty',
+            default => $hasLegacyFilters ? 'all' : 'available',
+        };
+        unset($validated['status']);
+
+        return $validated;
     }
 
     /**
-     * @param array<string, mixed> $filters
+     * @param  array<string, mixed>  $filters
      * @return Builder<WarehouseWip>
      */
     public function filteredQuery(array $filters): Builder
@@ -278,7 +289,19 @@ class WarehouseWipController extends Controller
             ->when(! ($filters['show_cancelled'] ?? false), fn (Builder $query) => $query->where('status', '!=', WarehouseWip::STATUS_CANCELLED))
             ->when(isset($filters['start_date']), fn (Builder $query) => $query->whereDate('produced_at', '>=', $filters['start_date']))
             ->when(isset($filters['end_date']), fn (Builder $query) => $query->whereDate('produced_at', '<=', $filters['end_date']))
-            ->when(isset($filters['status']), fn (Builder $query) => $query->where('status', $filters['status']))
+            ->when(
+                isset($filters['stock']) && $filters['stock'] !== 'all',
+                fn (Builder $query) => $query->where(
+                    'status',
+                    $filters['stock'] === 'empty'
+                        ? WarehouseWip::STATUS_ISSUED
+                        : WarehouseWip::STATUS_IN_STOCK,
+                ),
+            )
+            ->when(
+                ! isset($filters['stock']) && isset($filters['status']),
+                fn (Builder $query) => $query->where('status', $filters['status']),
+            )
             ->when(isset($filters['wip_code']), fn (Builder $query) => $query->where('wip_code', $filters['wip_code']))
             ->when(isset($filters['lot_production']), fn (Builder $query) => $query->where('lot_production', $filters['lot_production']));
     }

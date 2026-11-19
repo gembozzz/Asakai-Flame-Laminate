@@ -2,8 +2,8 @@
 
 namespace App\Exports;
 
-use App\Models\WarehouseFabric;
 use Carbon\Carbon;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -27,7 +27,7 @@ class WarehouseFabricSummarySheet extends DefaultValueBinder implements FromColl
         return $this->query()->get();
     }
 
-    public function query(): \Illuminate\Database\Query\Builder
+    public function query(): Builder
     {
         $query = $this->baseQuery()
             ->select('fabric_code', 'fabric', 'color')
@@ -40,8 +40,11 @@ class WarehouseFabricSummarySheet extends DefaultValueBinder implements FromColl
             ->selectRaw('MAX(received_at) as newest_received_at')
             ->groupBy('fabric_code', 'fabric', 'color');
 
-        if (! ($this->filters['show_zero'] ?? false)) {
+        $stock = $this->filters['stock'] ?? (($this->filters['show_zero'] ?? false) ? 'all' : 'available');
+        if ($stock === 'available') {
             $query->havingRaw("SUM(CASE WHEN status = 'in_stock' THEN qty_remaining ELSE 0 END) > 0");
+        } elseif ($stock === 'empty') {
+            $query->havingRaw("SUM(CASE WHEN status = 'in_stock' THEN qty_remaining ELSE 0 END) = 0");
         }
 
         return $query->orderBy('fabric_code')->orderBy('fabric')->orderBy('color');
@@ -97,7 +100,7 @@ class WarehouseFabricSummarySheet extends DefaultValueBinder implements FromColl
         return parent::bindValue($cell, $value);
     }
 
-    private function baseQuery(): \Illuminate\Database\Query\Builder
+    private function baseQuery(): Builder
     {
         $query = DB::table('warehouse_fabrics')->whereNull('deleted_at');
         foreach (['start_date' => '>=', 'end_date' => '<='] as $filter => $operator) {

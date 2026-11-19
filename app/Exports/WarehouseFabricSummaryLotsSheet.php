@@ -4,6 +4,7 @@ namespace App\Exports;
 
 use App\Models\WarehouseFabric;
 use Carbon\Carbon;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -25,7 +26,7 @@ class WarehouseFabricSummaryLotsSheet extends DefaultValueBinder implements From
         return $this->query()->get();
     }
 
-    public function query(): \Illuminate\Database\Query\Builder
+    public function query(): Builder
     {
         $query = DB::table('warehouse_fabrics')
             ->select('fabric_code', 'fabric', 'color', 'lot_production', 'roll_no', 'status', 'qty_remaining', 'received_at')
@@ -41,16 +42,16 @@ class WarehouseFabricSummaryLotsSheet extends DefaultValueBinder implements From
                 $query->where($filter, $this->filters[$filter]);
             }
         }
-        if (! ($this->filters['show_zero'] ?? false)) {
-            $query->whereExists(function ($available): void {
+        $stock = $this->filters['stock'] ?? (($this->filters['show_zero'] ?? false) ? 'all' : 'available');
+        if ($stock !== 'all') {
+            $stockCondition = $stock === 'empty' ? '= 0' : '> 0';
+            $query->whereExists(function ($available) use ($stockCondition): void {
                 $available->selectRaw('1')
                     ->from('warehouse_fabrics as available_fabrics')
                     ->whereColumn('available_fabrics.fabric_code', 'warehouse_fabrics.fabric_code')
                     ->whereColumn('available_fabrics.fabric', 'warehouse_fabrics.fabric')
                     ->whereColumn('available_fabrics.color', 'warehouse_fabrics.color')
-                    ->whereNull('available_fabrics.deleted_at')
-                    ->where('available_fabrics.status', WarehouseFabric::STATUS_IN_STOCK)
-                    ->where('available_fabrics.qty_remaining', '>', 0);
+                    ->whereNull('available_fabrics.deleted_at');
 
                 foreach (['start_date' => '>=', 'end_date' => '<='] as $filter => $operator) {
                     if (isset($this->filters[$filter])) {
@@ -62,6 +63,15 @@ class WarehouseFabricSummaryLotsSheet extends DefaultValueBinder implements From
                         $available->where("available_fabrics.{$filter}", $this->filters[$filter]);
                     }
                 }
+
+                $available->groupBy(
+                    'available_fabrics.fabric_code',
+                    'available_fabrics.fabric',
+                    'available_fabrics.color',
+                )->havingRaw(
+                    'SUM(CASE WHEN available_fabrics.status = ? THEN available_fabrics.qty_remaining ELSE 0 END) '.$stockCondition,
+                    [WarehouseFabric::STATUS_IN_STOCK],
+                );
             });
         }
 

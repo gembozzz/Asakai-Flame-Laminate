@@ -7,13 +7,13 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
-use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 
 class WarehouseFoamSummaryLotsSheet extends DefaultValueBinder implements FromCollection, ShouldAutoSize, WithCustomValueBinder, WithHeadings, WithMapping, WithTitle
 {
@@ -50,8 +50,10 @@ class WarehouseFoamSummaryLotsSheet extends DefaultValueBinder implements FromCo
 
         $query->groupBy('foam_lots.foam_code', 'foam_lots.type_foam', 'foam_lots.size_foam', 'foam_lots.lot_foaming');
 
-        if (! ($this->filters['show_zero'] ?? false)) {
-            $query->whereExists(function ($eligibleFoam): void {
+        $stock = $this->filters['stock'] ?? (($this->filters['show_zero'] ?? false) ? 'all' : 'available');
+        if ($stock !== 'all') {
+            $stockCondition = $stock === 'empty' ? '= 0' : '> 0';
+            $query->whereExists(function ($eligibleFoam) use ($stockCondition): void {
                 $eligibleFoam
                     ->selectRaw('1')
                     ->from('warehouse_foams as eligible_foam')
@@ -67,7 +69,7 @@ class WarehouseFoamSummaryLotsSheet extends DefaultValueBinder implements FromCo
                             });
                     })
                     ->groupBy('eligible_foam.foam_code', 'eligible_foam.type_foam', 'eligible_foam.size_foam')
-                    ->havingRaw("SUM(CASE WHEN eligible_foam.status = 'in_stock' THEN 1 ELSE 0 END) > 0");
+                    ->havingRaw("SUM(CASE WHEN eligible_foam.status = 'in_stock' THEN 1 ELSE 0 END) {$stockCondition}");
 
                 if (isset($this->filters['start_date'])) {
                     $eligibleFoam->whereDate('eligible_foam.received_at', '>=', $this->filters['start_date']);

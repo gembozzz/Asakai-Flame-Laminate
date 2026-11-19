@@ -176,7 +176,7 @@
         }
 
         .schedule-print-header {
-            width: 88%;
+            width: 100%;
         }
 
         .schedule-print-header td {
@@ -201,6 +201,16 @@
             font-size: {{ $schProdPrint['font_sizes_pt']['shift'] }}pt;
             font-weight: bold;
             text-align: right;
+            vertical-align: top !important;
+        }
+
+        .schedule-meta-shift {
+            line-height: 1;
+            margin-bottom: 1.2mm;
+        }
+
+        .schedule-meta-revision {
+            line-height: 1.4;
         }
 
         .schedule-print-title {
@@ -222,12 +232,60 @@
             text-align: left;
         }
 
-        .schedule-print-qr {
-            height: {{ $schProdPrint['qr_width_mm'] }}mm;
-            width: {{ $schProdPrint['qr_width_mm'] }}mm;
-            position: absolute;
-            right: 0;
-            top: 0;
+        .schedule-print-qrs {
+            border-collapse: separate;
+            border-spacing: 2mm 0;
+            margin-left: auto;
+            table-layout: fixed;
+        }
+
+        .schedule-print-qr-item {
+            border: 0 !important;
+            height: {{ $schProdPrint['row_heights_mm']['signature_title'] + $schProdPrint['row_heights_mm']['signature_label'] + $schProdPrint['row_heights_mm']['signature_box'] + $schProdPrint['row_heights_mm']['signature_footer'] }}mm;
+            text-align: center;
+            vertical-align: bottom;
+            width: 19mm;
+        }
+
+        .schedule-print-qr-item img {
+            display: block;
+            height: 14mm;
+            margin: 0 auto;
+            width: 14mm;
+        }
+
+        .schedule-print-qr-item span {
+            display: block;
+            font-size: 7pt;
+            font-weight: bold;
+            line-height: 1;
+            margin-top: 0.7mm;
+        }
+
+        .schedule-print-footer {
+            border-collapse: collapse;
+            margin-top: 1.5mm;
+            page-break-inside: avoid;
+            table-layout: fixed;
+            width: 100%;
+        }
+
+        .schedule-print-footer > tbody > tr > td {
+            border: 0;
+            padding: 0;
+            vertical-align: bottom;
+        }
+
+        .schedule-print-signature-cell {
+            width: 64%;
+        }
+
+        .schedule-print-qr-cell {
+            width: 36%;
+        }
+
+        .schedule-print-page-next {
+            page-break-before: always;
         }
 
         .schedule-print-table {
@@ -292,9 +350,11 @@
             border-radius: 50%;
             display: inline-block;
             font-weight: bold;
-            line-height: 1.2;
-            min-width: 1.25em;
+            line-height: 1;
+            min-width: 1.15em;
+            padding: 0.12em 0.08em;
             text-align: center;
+            vertical-align: middle;
         }
 
         .schedule-total-values td,
@@ -321,10 +381,8 @@
         }
 
         .schedule-signatures {
-            margin-top: 1.5mm;
-            page-break-inside: avoid;
             table-layout: fixed;
-            width: 43.5%;
+            width: 68%;
         }
 
         .schedule-signatures td {

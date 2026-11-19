@@ -47,14 +47,7 @@
                 <option value="ng" @selected(request('quality_status') === 'ng')>NG</option>
             </select>
         </label>
-        <label class="min-w-0 text-[11px] font-medium text-gray-600 dark:text-gray-400">Status stok
-            <select id="fg-filter-stock" class="mt-1 h-8 w-full rounded-md border border-gray-300 bg-white px-2 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                <option value="">Semua</option>
-                <option value="tersedia" @selected(request('stock_status') === 'tersedia')>Tersedia</option>
-                <option value="sebagian" @selected(request('stock_status') === 'sebagian')>Sebagian</option>
-                <option value="habis" @selected(request('stock_status') === 'habis')>Habis</option>
-            </select>
-        </label>
+        <x-filter-segment label="Status" name="stock_status" input-id="fg-filter-stock" default-value="" first-value="tersedia" first-label="Tersedia" second-value="sebagian" second-label="Sebagian" third-value="habis" third-label="Habis" fourth-value="" fourth-label="Semua" />
         <label class="min-w-0 text-[11px] font-medium text-gray-600 dark:text-gray-400">Tipe
             <select id="fg-filter-source" class="mt-1 h-8 w-full rounded-md border border-gray-300 bg-white px-2 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
                 <option value="">Semua</option>

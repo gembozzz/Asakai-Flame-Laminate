@@ -1,11 +1,13 @@
 import DataTable from 'datatables.net';
 import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
+import { initializeStockFilterSegments } from './stock-filter-segment';
 import { buildFilterUrl, withPageFilters } from './warehouse-query-filters';
 
 document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-fabric-summary-app');
     if (!app) return;
+    initializeStockFilterSegments(app);
 
     const notice = document.getElementById('warehouse-fabric-summary-notice');
     const table = document.getElementById('warehouse-fabric-summary-table');

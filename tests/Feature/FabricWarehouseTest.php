@@ -14,6 +14,7 @@ use App\Services\WarehouseFabricStockService;
 use Database\Seeders\FabricReceivingTestDataSeeder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
@@ -433,6 +434,15 @@ class FabricWarehouseTest extends TestCase
 
         $withZero = $controller->data(Request::create('/warehouse-fabric/summary/data', 'GET', ['show_zero' => '1']))->getData(true);
         $this->assertCount(4, $withZero['items']);
+        $this->assertSame(4, $withZero['summary']['fabric_types']);
+
+        $empty = $controller->data(Request::create('/warehouse-fabric/summary/data', 'GET', [
+            'stock' => 'empty',
+        ]))->getData(true);
+        $this->assertCount(1, $empty['items']);
+        $this->assertSame('FABRIC-EMPTY', $empty['items'][0]['fabric_code']);
+        $this->assertSame(0, $empty['summary']['available_count']);
+        $this->assertEquals(0.0, $empty['summary']['available_qty']);
 
         $detail = $controller->detail(Request::create('/warehouse-fabric/summary/detail', 'GET', [
             'fabric_code' => 'FABRIC-001',
@@ -440,6 +450,13 @@ class FabricWarehouseTest extends TestCase
             'color' => 'NAVY',
         ]))->getData(true);
         $this->assertCount(2, $detail['lots']);
+
+        $emptySheets = (new WarehouseFabricSummaryExport(['stock' => 'empty']))->sheets();
+        $this->assertSame(['FABRIC-EMPTY'], $emptySheets[0]->collection()->pluck('fabric_code')->all());
+        $this->assertSame(
+            ['FABRIC-EMPTY'],
+            $emptySheets[1]->collection()->pluck('fabric_code')->unique()->all(),
+        );
     }
 
     public function test_exports_use_the_same_column_order_as_receiving_and_warehouse_tables(): void
@@ -573,7 +590,7 @@ class FabricWarehouseTest extends TestCase
         string $lot,
         float $qty,
         float $remaining,
-        \Illuminate\Support\Carbon $receivedAt,
+        Carbon $receivedAt,
         string $fabric = 'Fabric A',
     ): WarehouseFabric {
         return WarehouseFabric::query()->create([

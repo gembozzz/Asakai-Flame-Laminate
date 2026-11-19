@@ -76,13 +76,13 @@
                 x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100"
                 x-transition:leave="ease-in duration-150" x-transition:leave-start="opacity-100 scale-100"
                 x-transition:leave-end="opacity-0 scale-95" @click.outside="showCreateItemMaster = false"
-                class="relative my-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-6xl shrink-0 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
+                class="item-master-dialog relative my-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-6xl shrink-0 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
 
                 {{-- ===================================================== --}}
                 {{-- HEADER --}}
                 {{-- ===================================================== --}}
 
-                <div class="shrink-0 border-b border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
+                <div class="item-master-modal-header shrink-0 border-b border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
                     <div class="flex items-start justify-between gap-4">
 
                         <div>
@@ -118,8 +118,8 @@
 
                     @csrf
 
-                    <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6 sm:py-6">
-                        <div class="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    <div class="item-master-form-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6 sm:py-6">
+                        <div class="item-master-form-grid grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
                                 {{-- ID BARANG --}}
                                 <div>
                                     <label for="create-item-master-id-barang"
@@ -454,7 +454,7 @@
                         </div>
                     </div>
 
-                    <div class="flex shrink-0 items-center justify-end gap-3 border-t border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900 sm:px-6">
+                    <div class="item-master-form-footer flex shrink-0 items-center justify-end gap-3 border-t border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900 sm:px-6">
                         <button type="button" @click="showCreateItemMaster = false"
                             class="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">
                             Batal

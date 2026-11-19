@@ -18,6 +18,7 @@ use App\Services\SchProdScheduleService;
 use App\Services\JoinFabricUrgentScheduleService;
 use App\Services\ItemMasterColumnFilter;
 use App\Support\PdfReport;
+use App\Support\ScheduleCode;
 use App\Support\ScheduleQrCode;
 use App\Support\SchProdSliceType;
 use Illuminate\Http\Request;
@@ -471,7 +472,7 @@ class SchProdController extends Controller
         $firstSchedule = $schedules->first();
 
         return (new SchProdExport($schedules, $stockIndicators))->download(
-            $this->scheduleExportFilename($firstSchedule),
+            $this->schedulePrintFilename($firstSchedule),
         );
     }
 
@@ -488,7 +489,7 @@ class SchProdController extends Controller
         );
 
         return (new SchProdExport($schedules, $stockIndicators))->download(
-            $this->scheduleExportFilename($schedules->first()),
+            $this->schedulePrintFilename($schedules->first()),
         );
     }
 
@@ -504,38 +505,15 @@ class SchProdController extends Controller
         app(SchProdDisplayService::class)->prepare($headers);
         $items = $headers->flatMap(fn (SchProdHeader $header) => $header->displayRows);
         $pdf->assertRowCount($items->count());
-        $printFormatter = app(SchProdPrintFormatter::class);
-        $schedules = $printFormatter->prepare($headers);
-        $schedule = $schedules->first();
-        if ($schedule !== null) {
-            $schedule['rows'] = $schedules->flatMap(fn (array $entry) => $entry['rows'])->values();
-            if ($schedules->count() > 1) {
-                $schedule['date_label'] = 'HARI / TANGGAL : BEBERAPA JADWAL';
-                $schedule['shift'] = 'SHIFT MULTI';
-                $schedule['multi'] = true;
-                $schedule['regular_meter'] = (float) $schedules->sum('regular_meter');
-                $schedule['regular_roll'] = (int) $schedules->sum('regular_roll');
-                $schedule['trial_meter'] = (float) $schedules->sum('trial_meter');
-                $schedule['trial_roll'] = (int) $schedules->sum('trial_roll');
-                $schedule['total_meter'] = (float) $schedules->sum('total_meter');
-                $schedule['total_roll'] = (int) $schedules->sum('total_roll');
-                $actualTotals = $schedules->pluck('total_actual_meter')
-                    ->filter(fn ($value): bool => $value !== null);
-                $schedule['total_actual_meter'] = $actualTotals->isEmpty()
-                    ? null
-                    : round((float) $actualTotals->sum(), 2);
-                $schedule['total_actual'] = $printFormatter->formatActual($schedule['total_actual_meter']);
-            }
-        }
+        $schedules = app(SchProdPrintFormatter::class)->prepare($headers);
 
         return $pdf->stream('pdf.reports.sch-prod', [
-            'schedule' => $schedule,
-            'qrCode' => $headers->first()
-                ? ScheduleQrCode::dataUri((string) $headers->first()->prod_id)
-                : null,
+            'schedule' => $schedules->first(),
+            'schedules' => $schedules,
+            'qrCodes' => $this->scheduleQrCodes($headers),
             'schedulePrint' => true,
             'filters' => $request->only(['start_date', 'end_date', 'search']),
-        ], 'Schedule Produksi', 'landscape', null, true);
+        ], 'Schedule Produksi', 'landscape', $this->schedulePrintFilename($schedules->first(), 'pdf'), true);
     }
 
     public function exportSchedulePdf(string $prodId, PdfReport $pdf)
@@ -545,24 +523,43 @@ class SchProdController extends Controller
             ->where('prod_id', $prodId)
             ->firstOrFail();
         app(SchProdDisplayService::class)->prepare(collect([$header]));
-        $schedule = app(SchProdPrintFormatter::class)->prepare(collect([$header]))->first();
+        $schedules = app(SchProdPrintFormatter::class)->prepare(collect([$header]));
         $pdf->assertRowCount($header->displayRows->count());
 
         return $pdf->stream('pdf.reports.sch-prod', [
-            'schedule' => $schedule,
-            'qrCode' => ScheduleQrCode::dataUri((string) $header->prod_id),
+            'schedule' => $schedules->first(),
+            'schedules' => $schedules,
+            'qrCodes' => $this->scheduleQrCodes(collect([$header])),
             'schedulePrint' => true,
-        ], 'Schedule Produksi '.$header->prod_id, 'landscape', null, true);
+        ], 'Schedule Produksi '.$header->prod_id, 'landscape', $this->schedulePrintFilename($schedules->first(), 'pdf'), true);
     }
 
-    private function scheduleExportFilename(?array $schedule): string
+    public function schedulePrintFilename(?array $schedule, string $extension = 'xlsx'): string
     {
         $header = $schedule['header'] ?? null;
         $date = $header?->schedule_date?->format('Ymd') ?? now()->format('Ymd');
         $shift = preg_replace('/[^A-Za-z0-9]/', '', preg_replace('/^\s*shift\s*/i', '', (string) ($header?->shift ?? '0'))) ?: '0';
         $revision = (int) ($header?->revisi ?? 0);
 
-        return "SCHEDULE_PRODUCTION_{$date}_SHIFT{$shift}_REV{$revision}.xlsx";
+        $extension = ltrim($extension, '.');
+
+        return "SCHEDULE_PRODUCTION_{$date}_SHIFT{$shift}_REV{$revision}.{$extension}";
+    }
+
+    public function scheduleQrCodes(\Illuminate\Support\Collection $headers): array
+    {
+        return $headers->mapWithKeys(function (SchProdHeader $header): array {
+            $productionCode = (string) $header->prod_id;
+
+            return [
+                $productionCode => [
+                    'join_wip' => str_starts_with(mb_strtolower($productionCode), 'prod-')
+                        ? ScheduleQrCode::dataUri(ScheduleCode::toJoinWip($productionCode))
+                        : null,
+                    'join_fabric' => ScheduleQrCode::dataUri($productionCode),
+                ],
+            ];
+        })->all();
     }
 
     private function filteredHeadersQuery(Request $request)

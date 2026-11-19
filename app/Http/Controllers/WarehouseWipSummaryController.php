@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class WarehouseWipSummaryController extends Controller
 {
@@ -82,7 +83,7 @@ class WarehouseWipSummaryController extends Controller
         );
     }
 
-    public function exportPdf(Request $request, PdfReport $pdf): \Symfony\Component\HttpFoundation\Response
+    public function exportPdf(Request $request, PdfReport $pdf): Response
     {
         $filters = $this->validatedFilters($request);
         $summarySheet = new WarehouseWipSummarySheet($filters);
@@ -109,19 +110,23 @@ class WarehouseWipSummaryController extends Controller
      */
     private function validatedFilters(Request $request): array
     {
-        return $request->validate([
+        $validated = $request->validate([
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'wip_code' => ['nullable', 'string', 'max:255'],
+            'stock' => ['nullable', 'in:available,empty,all'],
         ]);
+        $validated['stock'] ??= 'available';
+
+        return $validated;
     }
 
     /**
-     * @param array<string, mixed> $filters
+     * @param  array<string, mixed>  $filters
      */
     private function summaryQuery(array $filters): Builder
     {
-        return $this->filteredRowsQuery($filters)
+        $query = $this->filteredRowsQuery($filters)
             ->select('wip_code')
             ->selectRaw('COUNT(DISTINCT lot_production) as lot_count')
             ->selectRaw('COUNT(CASE WHEN status = ? AND qty_remaining > 0 THEN 1 END) as available_rolls', [WarehouseWip::STATUS_IN_STOCK])
@@ -130,10 +135,24 @@ class WarehouseWipSummaryController extends Controller
             ->selectRaw('MIN(produced_at) as oldest_produced_at')
             ->selectRaw('MAX(produced_at) as newest_produced_at')
             ->groupBy('wip_code');
+
+        if ($filters['stock'] === 'available') {
+            $query->havingRaw(
+                'COUNT(CASE WHEN status = ? AND qty_remaining > 0 THEN 1 END) > 0',
+                [WarehouseWip::STATUS_IN_STOCK],
+            );
+        } elseif ($filters['stock'] === 'empty') {
+            $query->havingRaw(
+                'COUNT(CASE WHEN status = ? AND qty_remaining > 0 THEN 1 END) = 0',
+                [WarehouseWip::STATUS_IN_STOCK],
+            );
+        }
+
+        return $query;
     }
 
     /**
-     * @param array<string, mixed> $filters
+     * @param  array<string, mixed>  $filters
      */
     private function filteredRowsQuery(array $filters): Builder
     {

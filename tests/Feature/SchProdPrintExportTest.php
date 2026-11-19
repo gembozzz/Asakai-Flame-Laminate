@@ -7,6 +7,9 @@ use App\Models\SchProd;
 use App\Models\SchProdHeader;
 use App\Services\SchProdPrintFormatter;
 use App\Support\PdfReport;
+use App\Support\ScheduleCode;
+use App\Support\ScheduleQrCode;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -83,6 +86,18 @@ class SchProdPrintExportTest extends TestCase
             '250000X1500X04.1 MM',
             $formatter->sizeFoam('250X1500X4.1', null, null),
         );
+        $this->assertSame(
+            '180000X1530X04.1 MM',
+            $formatter->sizeFoam('180X1530X4.1', null, null),
+        );
+        $this->assertSame(
+            '180000X1530X04.1 MM',
+            $formatter->sizeFoam('180000X1530X4.1 MM', null, null),
+        );
+        $this->assertSame(
+            '120000X1620X06.0 MM',
+            $formatter->sizeFoam('120000X1620X6.0 MM', null, null),
+        );
         $this->assertSame('120000X1620X06.0 MM', $formatter->sizeFoam('120X1620X6.0', null, null));
         $this->assertSame('240000X1450X03.1 MM', $formatter->sizeFoam(null, 'GRULGHGR24014503.1', null));
         $this->assertSame('120000X1620X06.0 MM', $formatter->sizeFoam(null, 'GRULGHGR120162006.0', null));
@@ -108,7 +123,7 @@ class SchProdPrintExportTest extends TestCase
         $this->assertSame(1, $schedule['rows'][0]['no']);
     }
 
-    public function test_missing_setting_number_is_displayed_as_dash_in_schedule_print(): void
+    public function test_missing_setting_number_is_blank_in_schedule_print(): void
     {
         $withoutSetting = $this->product([
             'id_barang' => 'NO-SETTING',
@@ -130,8 +145,8 @@ class SchProdPrintExportTest extends TestCase
             ),
         ]))->first();
 
-        $this->assertSame('-', $schedule['rows'][0]['setting']);
-        $this->assertSame('-', $schedule['rows'][1]['setting']);
+        $this->assertSame('', $schedule['rows'][0]['setting']);
+        $this->assertSame('', $schedule['rows'][1]['setting']);
         $this->assertSame('TRIAL', $schedule['rows'][2]['setting']);
 
         $html = view('pdf.reports.sch-prod', [
@@ -141,7 +156,55 @@ class SchProdPrintExportTest extends TestCase
             'title' => 'Schedule Production',
         ])->render();
 
-        $this->assertSame(2, substr_count($html, '>-</td>'));
+        $this->assertSame(0, substr_count($html, '>-</td>'));
+    }
+
+    public function test_schedule_pdf_renders_two_scan_qrs_and_separate_pages_per_schedule(): void
+    {
+        $product = $this->product(['id_barang' => 'QR-TEST']);
+        $firstHeader = $this->header([$product], [$product]);
+        $firstHeader->setAttribute('prod_id', 'prod-261113-shift-1-bd0f53-r2');
+        $secondHeader = $this->header([$product], [$product]);
+        $secondHeader->setAttribute('prod_id', 'prod-261114-shift-2-bd0f53-r1');
+        $headers = collect([$firstHeader, $secondHeader]);
+        $schedules = app(SchProdPrintFormatter::class)->prepare($headers);
+        $qrCodes = $headers->mapWithKeys(fn (SchProdHeader $header): array => [
+            $header->prod_id => [
+                'join_wip' => ScheduleQrCode::dataUri(
+                    ScheduleCode::toJoinWip($header->prod_id),
+                ),
+                'join_fabric' => ScheduleQrCode::dataUri($header->prod_id),
+            ],
+        ])->all();
+
+        $viewData = [
+            'schedule' => $schedules->first(),
+            'schedules' => $schedules,
+            'qrCodes' => $qrCodes,
+            'schedulePrint' => true,
+            'title' => 'Schedule Production',
+        ];
+        $html = view('pdf.reports.sch-prod', $viewData)->render();
+
+        $this->assertSame(4, substr_count($html, '<img src="data:image/png;base64,'));
+        $this->assertSame(2, substr_count($html, '>JOIN WIP</span>'));
+        $this->assertSame(2, substr_count($html, '>JOIN FABRIC</span>'));
+        $this->assertSame(1, substr_count($html, 'class="schedule-print-page schedule-print-page-next"'));
+        $this->assertSame(2, substr_count($html, 'class="schedule-print-footer"'));
+        $this->assertSame(2, substr_count($html, 'class="schedule-meta-shift"'));
+        $this->assertSame(0, substr_count(
+            substr($html, 0, (int) strpos($html, 'class="schedule-print-title"')),
+            '<img src="data:image/png;base64,',
+        ));
+        $pdfBytes = Pdf::loadView('pdf.reports.sch-prod', $viewData)
+            ->setPaper('a4', 'landscape')
+            ->output();
+        preg_match_all('~/Type\s*/Page\b~', $pdfBytes, $pdfPages);
+        $this->assertCount(2, $pdfPages[0]);
+        $this->assertSame(
+            ScheduleQrCode::dataUri('jwip-261113-shift-1-bd0f53-r2'),
+            $qrCodes['prod-261113-shift-1-bd0f53-r2']['join_wip'],
+        );
     }
 
     public function test_schedule_pdf_omits_trailing_blank_row_and_keeps_meter_roll_h_labels(): void
@@ -462,7 +525,15 @@ class SchProdPrintExportTest extends TestCase
         $this->assertSame('07:30', $scheduleSheet->getCell('B7')->getValue());
         $this->assertSame('s', $scheduleSheet->getCell('B7')->getDataType());
         $this->assertSame('A1:P15', $scheduleSheet->getPageSetup()->getPrintArea());
-        $this->assertContains('A3:P3', $scheduleSheet->getMergeCells());
+        $this->assertContains('I1:P1', $scheduleSheet->getMergeCells());
+        $this->assertContains('I2:P2', $scheduleSheet->getMergeCells());
+        $this->assertNotContains('M1:N2', $scheduleSheet->getMergeCells());
+        $this->assertNotContains('O1:P2', $scheduleSheet->getMergeCells());
+        $this->assertSame(15.0, $scheduleSheet->getRowDimension(1)->getRowHeight());
+        $this->assertSame(12.6, $scheduleSheet->getRowDimension(2)->getRowHeight());
+        $this->assertSame('JOIN WIP', $scheduleSheet->getCell('N15')->getValue());
+        $this->assertSame('JOIN FABRIC', $scheduleSheet->getCell('P15')->getValue());
+        $this->assertContains('N15:O15', $scheduleSheet->getMergeCells());
         $this->assertSame(23.77734375, $scheduleSheet->getColumnDimension('F')->getWidth());
         $this->assertSame('A12', collect($scheduleSheet->getDrawingCollection())
             ->first(fn ($drawing): bool => $drawing instanceof Drawing
@@ -473,9 +544,23 @@ class SchProdPrintExportTest extends TestCase
         foreach (['getLeft', 'getRight', 'getTop', 'getBottom'] as $side) {
             $this->assertSame('none', $spacerBorders->{$side}()->getBorderStyle());
         }
-        $this->assertSame('O1', collect($scheduleSheet->getDrawingCollection())
-            ->first(fn ($drawing): bool => str_contains($drawing->getDescription(), 'QR'))
-            ->getCoordinates());
+        $qrDrawings = collect($scheduleSheet->getDrawingCollection())
+            ->filter(fn ($drawing): bool => str_contains($drawing->getDescription(), 'QR'));
+        $this->assertSame('O12', $qrDrawings->first(
+            fn ($drawing): bool => str_contains($drawing->getDescription(), 'Join WIP'),
+        )->getCoordinates());
+        $this->assertSame('O12', $qrDrawings->first(
+            fn ($drawing): bool => str_contains($drawing->getDescription(), 'Join Fabric'),
+        )->getCoordinates());
+        $this->assertSame(64, $qrDrawings->first(
+            fn ($drawing): bool => str_contains($drawing->getDescription(), 'Join WIP'),
+        )->getWidth());
+        $this->assertSame(0, $qrDrawings->first(
+            fn ($drawing): bool => str_contains($drawing->getDescription(), 'Join WIP'),
+        )->getOffsetX());
+        $this->assertSame(76, $qrDrawings->first(
+            fn ($drawing): bool => str_contains($drawing->getDescription(), 'Join Fabric'),
+        )->getOffsetX());
         $this->assertSame('Jadwal waktu', $dataSheet->getCell('B1')->getValue());
         $this->assertSame('Fabric Code', $dataSheet->getCell('H1')->getValue());
         $this->assertSame('Foam Code', $dataSheet->getCell('V1')->getValue());
@@ -499,7 +584,11 @@ class SchProdPrintExportTest extends TestCase
             $this->assertSame('FFFFF2CC', $savedSchedule->getStyle('D8')->getFill()->getStartColor()->getARGB());
             $this->assertSame('FFF2DBDB', $savedSchedule->getStyle('M7')->getFill()->getStartColor()->getARGB());
             $this->assertSame('FF00B050', $savedSchedule->getStyle('O7')->getFill()->getStartColor()->getARGB());
-            $this->assertCount(2, $savedSchedule->getDrawingCollection());
+            $this->assertCount(3, $savedSchedule->getDrawingCollection());
+            $this->assertCount(2, collect($savedSchedule->getDrawingCollection())
+                ->filter(fn ($drawing): bool => str_contains($drawing->getDescription(), 'QR')));
+            $this->assertSame('N15:O15', $savedSchedule->getMergeCells()['N15:O15'] ?? null);
+            $this->assertSame('JOIN FABRIC', $savedSchedule->getCell('P15')->getValue());
             $savedWorkbook->disconnectWorksheets();
         } finally {
             @unlink($path);
@@ -593,7 +682,7 @@ class SchProdPrintExportTest extends TestCase
         $this->assertStringContainsString('background: #F2DBDB', $html);
         $this->assertMatchesRegularExpression('/<td class="act-column"[^>]*>H<\/td>/', $html);
         $this->assertStringContainsString('padding: 0 1px', $html);
-        $this->assertSame(11, substr_count($html, '<tr'));
+        $this->assertSame(13, substr_count($html, '<tr'));
     }
 
     public function test_schedule_template_expands_for_rows_and_does_not_number_leading_breaks(): void
@@ -686,7 +775,7 @@ class SchProdPrintExportTest extends TestCase
     private function header(array $items, array $displayRows, int $revision = 0): SchProdHeader
     {
         $header = new SchProdHeader;
-        $header->setAttribute('prod_id', 'schedule-20261113');
+        $header->setAttribute('prod_id', 'prod-261113-shift-1-test-r'.$revision);
         $header->setAttribute('schedule_date', '2026-11-13');
         $header->setAttribute('shift', 'Shift 1');
         $header->setAttribute('revisi', $revision);

@@ -26,23 +26,14 @@
         <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Sampai tanggal
             <input type="date" name="end_date" value="{{ request('end_date') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
         </label>
-        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Status
-            <select name="status" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                <option value="">Semua</option>
-                <option value="in_stock" @selected(request('status') === 'in_stock')>Tersedia</option>
-                <option value="issued" @selected(request('status') === 'issued')>Habis</option>
-            </select>
-        </label>
+        <x-stock-filter-segment :legacy-status="true" />
         <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">WIP Code
             <input type="search" name="wip_code" value="{{ request('wip_code') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
         </label>
         <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Lot Production
             <input type="search" name="lot_production" value="{{ request('lot_production') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
         </label>
-        <label class="flex items-center gap-2 self-end pb-2 text-sm text-gray-600 dark:text-gray-400">
-            <input type="checkbox" name="show_cancelled" value="1" @checked(request()->boolean('show_cancelled')) class="rounded border-gray-300 text-brand-500 focus:ring-brand-500 dark:border-gray-700">
-            Tampilkan dibatalkan
-        </label>
+        <x-filter-segment label="Dibatalkan" name="show_cancelled" default-value="0" :selected-value="request()->boolean('show_cancelled') ? '1' : '0'" first-value="0" first-label="Sembunyikan" second-value="1" second-label="Tampilkan" />
     </x-warehouse-filter-card>
 
     <section class="warehouse-wip-kpi-grid mb-4">

@@ -24,6 +24,7 @@
         <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">WIP Code
             <input type="search" name="wip_code" value="{{ request('wip_code') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
         </label>
+        <x-stock-filter-segment />
     </x-warehouse-filter-card>
 
     <section class="warehouse-wip-kpi-grid mb-4">

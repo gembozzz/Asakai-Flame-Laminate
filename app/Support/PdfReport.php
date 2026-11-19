@@ -2,12 +2,14 @@
 
 namespace App\Support;
 
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Symfony\Component\HttpFoundation\Response;
 
 class PdfReport
@@ -28,7 +30,7 @@ class PdfReport
         $pdf = Pdf::loadView($view, array_merge($data, [
             'title' => $title,
             'printedAt' => $printedAt,
-            'printedBy' => auth()->user()?->name ?? '-',
+            'printedBy' => Auth::user()?->name ?? '-',
             'period' => $this->period($data['filters'] ?? []),
             'activeFilters' => $this->activeFilters($data['filters'] ?? []),
             'logo' => $this->logoUri(),
@@ -70,8 +72,8 @@ class PdfReport
     }
 
     /**
-     * @param EloquentBuilder<\Illuminate\Database\Eloquent\Model>|QueryBuilder $query
-     * @param callable(mixed): array $map
+     * @param  EloquentBuilder<Model>|QueryBuilder  $query
+     * @param  callable(mixed): array  $map
      * @return array<int, array>
      */
     public function mappedRows(EloquentBuilder|QueryBuilder $query, callable $map): array
@@ -128,6 +130,7 @@ class PdfReport
             'lot_production' => 'Lot Production',
             'scrim_type' => 'Scrim Type',
             'contains_trial' => 'Tipe WIP',
+            'stock' => 'Stok',
             'show_zero' => 'Stok 0',
             'show_cancelled' => 'WIP dibatalkan',
             'customer' => 'Customer',
@@ -146,6 +149,13 @@ class PdfReport
             $value = $filters[$key];
             if ($key === 'show_zero') {
                 $value = 'Ditampilkan';
+            } elseif ($key === 'stock') {
+                $value = match ($value) {
+                    'available' => 'Tersedia',
+                    'empty' => 'Kosong',
+                    'all' => 'Semua',
+                    default => $value,
+                };
             } elseif ($key === 'show_cancelled') {
                 $value = 'Ditampilkan';
             } elseif ($key === 'contains_trial') {

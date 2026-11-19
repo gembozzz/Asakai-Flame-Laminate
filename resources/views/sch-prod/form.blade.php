@@ -53,22 +53,39 @@
                             class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none focus:border-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
                     </div>
                     <div class="min-w-0 flex-1 basis-full sm:basis-64">
-                        <label for="shift"
-                            class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Shift</label>
-                        @php($selectedShift = old('shift', $isRevision ? $header->shift : ''))
-                        <select id="shift" name="shift" required
-                            class="h-11 w-full rounded-lg border border-gray-300 bg-white px-4 text-sm text-gray-800 shadow-theme-xs outline-none focus:border-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                            @if ($selectedShift && !in_array($selectedShift, \App\Support\ScheduleShift::OPTIONS, true))
-                            <option value="" selected disabled>Shift lama: {{ $selectedShift }} — pilih Shift 1 atau
-                                Shift 2</option>
+                        @php($selectedShift = old('shift', $isRevision ? $header->shift : 'Shift 1'))
+                        <span id="sch-prod-shift-label"
+                            class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Shift</span>
+                        <select id="shift" name="shift" required class="sr-only" tabindex="-1" aria-hidden="true">
+                            @if ($selectedShift && ! in_array($selectedShift, \App\Support\ScheduleShift::OPTIONS, true))
+                            <option value="" selected disabled>Shift lama: {{ $selectedShift }} — pilih Shift 1 atau Shift 2</option>
                             @else
-                            <option value="" disabled @selected($selectedShift==='' )>Pilih shift</option>
+                            <option value="" disabled @selected($selectedShift === '')>Pilih shift</option>
                             @endif
                             @foreach (\App\Support\ScheduleShift::OPTIONS as $shiftOption)
-                            <option value="{{ $shiftOption }}" @selected($selectedShift===$shiftOption)>{{ $shiftOption
-                                }}</option>
+                            <option value="{{ $shiftOption }}" @selected($selectedShift === $shiftOption)>{{ $shiftOption }}</option>
                             @endforeach
                         </select>
+                        <div class="flex h-9 w-full items-center rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-gray-700 dark:bg-gray-800"
+                            role="radiogroup" aria-labelledby="sch-prod-shift-label" data-shift-segment>
+                            <button type="button" data-shift-option="Shift 1" role="radio"
+                                aria-checked="{{ $selectedShift === 'Shift 1' ? 'true' : 'false' }}"
+                                tabindex="{{ $selectedShift === 'Shift 1' ? '0' : '-1' }}"
+                                class="inline-flex h-8 flex-1 items-center justify-center rounded-md px-3 text-xs font-medium text-gray-500 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-gray-400 dark:hover:bg-white/5">
+                                Shift 1
+                            </button>
+                            <button type="button" data-shift-option="Shift 2" role="radio"
+                                aria-checked="{{ $selectedShift === 'Shift 2' ? 'true' : 'false' }}"
+                                tabindex="{{ $selectedShift === 'Shift 2' ? '0' : '-1' }}"
+                                class="inline-flex h-8 flex-1 items-center justify-center rounded-md px-3 text-xs font-medium text-gray-500 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-gray-400 dark:hover:bg-white/5">
+                                Shift 2
+                            </button>
+                        </div>
+                        @if ($selectedShift && ! in_array($selectedShift, \App\Support\ScheduleShift::OPTIONS, true))
+                        <p class="mt-1 text-xs text-warning-600 dark:text-warning-400">
+                            Shift lama: {{ $selectedShift }} — pilih Shift 1 atau Shift 2
+                        </p>
+                        @endif
                         @error('shift')
                         <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
                         @enderror
@@ -468,6 +485,8 @@
     const template = document.getElementById('sch-prod-table-row-template');
     const readonlyRowTemplate = document.getElementById('sch-prod-readonly-row-template');
     const form = document.getElementById('sch-prod-form');
+    const shiftInput = document.getElementById('shift');
+    const shiftSegment = form.querySelector('[data-shift-segment]');
     const moveAnnouncement = document.getElementById('sch-prod-move-announcement');
     const itemMasterUrl = @json(route('sch-prod.item-master', ['idBarang' => '__ID__']));
     const initialItems = @json(old('items', $initialItems));
@@ -485,6 +504,44 @@
     const snapshotFields = ['production_type', 'id_barang', 'no_setting', 'customer', 'model', 'fabric_code', 'fabric', 'color', 'ft', 'foam', 'size_foam', 'tricot', 'wip_code', 'foam_code', 'foam_alt', 'scrim_code', 'qty_roll', 'speed'];
     const itemMasterFields = ['no_setting', 'customer', 'model', 'fabric_code', 'fabric', 'color', 'ft', 'foam', 'size_foam', 'tricot', 'wip_code', 'foam_code', 'foam_alt', 'scrim_code', 'qty_roll', 'speed'];
     let nextIndex = 0;
+
+    function updateShiftSegment() {
+        const buttons = [...shiftSegment.querySelectorAll('[data-shift-option]')];
+        const activeButton = buttons.find((button) => button.dataset.shiftOption === shiftInput.value);
+        buttons.forEach((button) => {
+            const active = button === activeButton;
+            button.setAttribute('aria-checked', String(active));
+            button.tabIndex = active || (!activeButton && button === buttons[0]) ? 0 : -1;
+            button.classList.toggle('bg-brand-50', active);
+            button.classList.toggle('text-brand-600', active);
+            button.classList.toggle('dark:bg-brand-500/15', active);
+            button.classList.toggle('dark:text-brand-400', active);
+            button.classList.toggle('text-gray-500', !active);
+            button.classList.toggle('dark:text-gray-400', !active);
+        });
+    }
+
+    shiftSegment.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-shift-option]');
+        if (!button) return;
+
+        shiftInput.value = button.dataset.shiftOption;
+        shiftInput.dispatchEvent(new Event('change', { bubbles: true }));
+        updateShiftSegment();
+    });
+    shiftSegment.addEventListener('keydown', (event) => {
+        const button = event.target.closest('[data-shift-option]');
+        if (!button || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+
+        event.preventDefault();
+        const buttons = [...shiftSegment.querySelectorAll('[data-shift-option]')];
+        const currentIndex = buttons.indexOf(button);
+        const nextIndex = (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+        buttons[nextIndex].click();
+        buttons[nextIndex].focus();
+    });
+    shiftInput.addEventListener('invalid', () => shiftSegment.querySelector('[data-shift-option]')?.focus());
+    updateShiftSegment();
 
     function snapshotFrom(item) {
         return Object.fromEntries(snapshotFields.map((field) => [field, item[field] ?? '']));

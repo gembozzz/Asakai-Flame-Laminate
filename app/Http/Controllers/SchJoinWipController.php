@@ -2,17 +2,17 @@
 
 namespace App\Http\Controllers;
 
-use App\Exports\SchJoinWipExport;
+use App\Exports\SchProdExport;
 use App\Models\SchJoinWip;
 use App\Models\SchProdHeader;
 use App\Services\SchJoinWipPresentationService;
 use App\Services\SchJoinWipStockAvailabilityService;
+use App\Services\SchProdDisplayService;
+use App\Services\SchProdPrintFormatter;
 use App\Support\PdfReport;
-use App\Support\ScheduleCode;
-use App\Support\ScheduleQrCode;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Facades\Excel;
 
 class SchJoinWipController extends Controller
 {
@@ -78,54 +78,37 @@ class SchJoinWipController extends Controller
     public function export(Request $request)
     {
         $this->validateFilters($request);
-        $presentation = app(SchJoinWipPresentationService::class);
-        $allRows = $presentation->aggregate($this->currentJoinWipsQuery()->get());
-        $rows = $this->numberPrintRows($presentation->filter(
-            $allRows,
-            $request->input('start_date'),
-            $request->input('end_date'),
-            $request->input('search'),
-        ));
+        $headers = $this->printHeaders($request);
+        app(SchProdDisplayService::class)->prepare($headers);
+        $schedules = app(SchProdPrintFormatter::class)->prepare($headers);
+        $allRows = app(SchJoinWipPresentationService::class)->aggregate($this->currentJoinWipsQuery()->get());
         $stockIndicators = app(SchJoinWipStockAvailabilityService::class)->calculate($allRows);
+        $firstSchedule = $schedules->first();
 
-        return Excel::download(
-            new SchJoinWipExport($rows, $stockIndicators),
-            'schedule-join-wip.xlsx',
+        return (new SchProdExport($schedules, $stockIndicators))->download(
+            app(SchProdController::class)->schedulePrintFilename($firstSchedule),
         );
     }
 
     public function exportPdf(Request $request, PdfReport $pdf)
     {
         $this->validateFilters($request);
-        $presentation = app(SchJoinWipPresentationService::class);
-        $allRows = $presentation->aggregate($this->currentJoinWipsQuery()->get());
-        $rows = $this->numberPrintRows($presentation->filter(
-            $allRows,
-            $request->input('start_date'),
-            $request->input('end_date'),
-            $request->input('search'),
-        ));
-        $pdf->assertRowCount($rows->count());
-        $stockIndicators = app(SchJoinWipStockAvailabilityService::class)->calculate($allRows);
+        $headers = $this->printHeaders($request);
+        app(SchProdDisplayService::class)->prepare($headers);
+        $items = $headers->flatMap(fn (SchProdHeader $header) => $header->displayRows);
+        $pdf->assertRowCount($items->count());
+        $schedules = app(SchProdPrintFormatter::class)->prepare($headers);
 
-        return $pdf->stream('pdf.reports.sch-join-wip', [
-            'rows' => $rows,
-            'qrCodes' => $rows
-                ->map(fn (SchJoinWip $row) => $row->productionRow?->header?->prod_id)
-                ->filter()
-                ->unique()
-                ->mapWithKeys(fn (string $prodId) => [
-                    $prodId => ScheduleQrCode::dataUri(ScheduleCode::toJoinWip($prodId)),
-                ])
-                ->all(),
-            'stockIndicators' => $stockIndicators,
+        return $pdf->stream('pdf.reports.sch-prod', [
+            'schedule' => $schedules->first(),
+            'schedules' => $schedules,
+            'qrCodes' => app(SchProdController::class)->scheduleQrCodes($headers),
+            'schedulePrint' => true,
             'filters' => $request->only(['start_date', 'end_date', 'search']),
-            'summary' => [
-                'Jumlah baris' => $rows->count(),
-                'Total roll' => (int) $rows->sum('roll'),
-                'Total meter' => (float) $rows->sum('meter'),
-            ],
-        ], 'Schedule Join WIP', 'landscape');
+        ], 'Schedule Produksi', 'landscape', app(SchProdController::class)->schedulePrintFilename(
+            $schedules->first(),
+            'pdf',
+        ), true);
     }
 
     private function validateFilters(Request $request): void
@@ -141,17 +124,32 @@ class SchJoinWipController extends Controller
         ]);
     }
 
-    private function filteredHeadersQuery(Request $request)
+    private function filteredHeadersQuery(Request $request): EloquentBuilder
     {
         return $this->latestHeadersQuery()
-            ->when($request->input('start_date'), fn ($query, $date) => $query->whereDate('schedule_date', '>=', $date))
-            ->when($request->input('end_date'), fn ($query, $date) => $query->whereDate('schedule_date', '<=', $date))
-            ->when($request->input('search'), fn ($query, $search) => $query->whereHas('items.joinWip', fn ($joinWips) => $this->applySearch($joinWips, $search)));
+            ->when($request->input('start_date'), fn (EloquentBuilder $query, mixed $date) => $query->whereDate('schedule_date', '>=', $date))
+            ->when($request->input('end_date'), fn (EloquentBuilder $query, mixed $date) => $query->whereDate('schedule_date', '<=', $date))
+            ->when($request->input('search'), fn (EloquentBuilder $query, mixed $search) => $query->whereHas(
+                'items.joinWip',
+                fn (EloquentBuilder $joinWips) => $this->applySearch($joinWips, (string) $search),
+            ));
     }
 
-    private function applySearch($query, string $search)
+    private function printHeaders(Request $request)
     {
-        return $query->where(function ($query) use ($search): void {
+        return $this->filteredHeadersQuery($request)
+            ->with(['items' => fn (HasMany $query) => $query
+                ->with(['joinWip', 'segments', 'slices.segments'])
+                ->orderBy('start_time')
+                ->orderBy('no_urut')])
+            ->orderBy('schedule_date')
+            ->orderBy('shift')
+            ->get();
+    }
+
+    private function applySearch(EloquentBuilder $query, string $search): EloquentBuilder
+    {
+        return $query->where(function (EloquentBuilder $query) use ($search): void {
             foreach ([
                 'wip_code',
                 'foam_code',
@@ -168,14 +166,14 @@ class SchJoinWipController extends Controller
         });
     }
 
-    private function latestHeadersQuery()
+    private function latestHeadersQuery(): EloquentBuilder
     {
         return SchProdHeader::query()->whereRaw(
             'revisi = (SELECT MAX(latest.revisi) FROM sch_prod_headers AS latest WHERE latest.schedule_date = sch_prod_headers.schedule_date AND latest.shift = sch_prod_headers.shift)'
         )->whereHas('items.joinWip');
     }
 
-    private function currentJoinWipsQuery()
+    private function currentJoinWipsQuery(): EloquentBuilder
     {
         return SchJoinWip::query()
             ->with('productionRow.header')
@@ -211,16 +209,5 @@ class SchJoinWipController extends Controller
             'stock' => $stockIndicators[$row->id] ?? null,
             'production_url' => route('sch-prod.edit', $row->sch_prod_id),
         ];
-    }
-
-    private function numberPrintRows(Collection $rows): Collection
-    {
-        return $rows
-            ->sortBy([
-                ['tanggal', 'asc'],
-                ['no_urut', 'asc'],
-            ])
-            ->values()
-            ->each(fn (SchJoinWip $row, int $index) => $row->setAttribute('print_no', $index + 1));
     }
 }

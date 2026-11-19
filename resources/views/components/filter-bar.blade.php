@@ -96,6 +96,10 @@
             flex: 2 1 calc(45% - .75rem);
         }
 
+        .filter-bar__field--segment {
+            flex: 0 0 auto;
+        }
+
         .filter-bar__actions {
             flex: 0 0 auto;
             margin-left: auto;
@@ -139,6 +143,10 @@
             flex: 1.5 1 0;
         }
 
+        .filter-bar__field--segment {
+            flex: 0 0 auto;
+        }
+
         .filter-bar__actions {
             flex: 0 0 auto;
             margin-left: 0;
@@ -146,6 +154,10 @@
     }
 
     @media (max-width: 767px) {
+        .filter-bar__field--segment {
+            grid-column: 1 / -1;
+        }
+
         .filter-bar.filter-bar--collapsed > .filter-bar__field,
         .filter-bar.filter-bar--collapsed > label,
         .filter-bar.filter-bar--collapsed > .filter-bar__actions {
@@ -193,6 +205,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 } else if (field.value) {
                     count++;
                 }
+            });
+            form.querySelectorAll('[data-filter-segment]').forEach(function (segment) {
+                var value = segment.querySelector('[data-segment-value]');
+                if (value && value.value !== segment.dataset.default) count++;
             });
             badge.textContent = count;
             badge.hidden = count === 0;

@@ -1,11 +1,13 @@
 import DataTable from 'datatables.net';
 import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
+import { initializeStockFilterSegments } from './stock-filter-segment';
 import { buildFilterUrl, withPageFilters } from './warehouse-query-filters';
 
 document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-wip-summary-app');
     if (!app) return;
+    initializeStockFilterSegments(app);
 
     const notice = document.getElementById('warehouse-wip-summary-notice');
     const table = document.getElementById('warehouse-wip-summary-table');
@@ -143,7 +145,7 @@ document.addEventListener('DOMContentLoaded', () => {
             };
             const warehouseUrl = buildFilterUrl(
                 app.dataset.warehouseUrl,
-                ['start_date', 'end_date'],
+                ['start_date', 'end_date', 'stock'],
                 warehouseQuery,
             );
 

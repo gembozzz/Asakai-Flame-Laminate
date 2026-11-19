@@ -116,7 +116,7 @@ class SchProdPrintFormatter
                     'id' => $isTrial ? 'TRIAL' : (string) ($item->id_barang ?? ''),
                     'setting' => $isTrial
                         ? 'TRIAL'
-                        : (filled($item->no_setting) ? (string) $item->no_setting : '-'),
+                        : (filled($item->no_setting) ? (string) $item->no_setting : ''),
                     'customer' => $isTrial ? (string) ($item->customer ?? '') : $this->upper($item->customer),
                     'fabric' => $isTrial ? (string) ($item->fabric ?? '') : $this->upper($item->fabric),
                     'color' => $isTrial ? (string) ($item->color ?? '') : $this->upper($item->color),
@@ -229,7 +229,7 @@ class SchProdPrintFormatter
 
     private function formatDimensions(float $length, float $width, string $thickness): string
     {
-        $lengthMm = $length * 1000;
+        $lengthMm = $length >= 1000 ? $length : $length * 1000;
         $hasDecimal = str_contains($thickness, '.');
         $thickness = $this->number((float) $thickness);
         if ($hasDecimal && ! str_contains($thickness, '.')) {

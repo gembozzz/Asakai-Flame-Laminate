@@ -3,6 +3,69 @@
 @section('title', 'Item Master | Asakai Flame Laminate')
 
 @section('content')
+<style>
+    .item-master-dialog {
+        max-width: min(64rem, calc(100vw - 2rem));
+    }
+
+    .item-master-modal-header {
+        padding: .75rem 1rem;
+    }
+
+    .item-master-modal-header h2 {
+        font-size: 1rem;
+        line-height: 1.5rem;
+    }
+
+    .item-master-modal-header p {
+        margin-top: .25rem;
+        font-size: .75rem;
+        line-height: 1rem;
+    }
+
+    .item-master-form-body {
+        padding: 1rem;
+    }
+
+    .item-master-form-grid {
+        gap: .75rem;
+    }
+
+    .item-master-form label {
+        margin-bottom: .25rem;
+        font-size: .75rem;
+        line-height: 1rem;
+    }
+
+    .item-master-form input:not([type="hidden"]) {
+        height: 2.5rem;
+        padding-left: .75rem;
+        padding-right: .75rem;
+        font-size: .875rem;
+        line-height: 1.25rem;
+    }
+
+    .item-master-form-footer {
+        gap: .5rem;
+        padding: .75rem 1rem;
+    }
+
+    .item-master-form-footer button {
+        padding: .5rem .75rem;
+    }
+
+    @media (max-width: 639px) {
+        .item-master-form-footer {
+            align-items: stretch;
+            flex-direction: column-reverse;
+        }
+
+        .item-master-form-footer button {
+            width: 100%;
+        }
+    }
+</style>
+
 <!-- Breadcrumb Start -->
 <div x-data="{ pageName: `Daftar Item Master` }"">
             <div class=" flex flex-wrap items-center justify-between gap-3 pb-6">

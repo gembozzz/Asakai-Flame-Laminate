@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class WarehouseFabricSummaryController extends Controller
 {
@@ -85,7 +86,7 @@ class WarehouseFabricSummaryController extends Controller
         );
     }
 
-    public function exportPdf(Request $request, PdfReport $pdf): \Symfony\Component\HttpFoundation\Response
+    public function exportPdf(Request $request, PdfReport $pdf): Response
     {
         $filters = $this->validatedFilters($request);
         $summarySheet = new WarehouseFabricSummarySheet($filters);
@@ -109,13 +110,21 @@ class WarehouseFabricSummaryController extends Controller
 
     private function validatedFilters(Request $request): array
     {
-        return $request->validate([
+        $validated = $request->validate([
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'fabric_code' => ['nullable', 'string', 'max:255'],
             'color' => ['nullable', 'string', 'max:255'],
+            'stock' => ['nullable', 'in:available,empty,all'],
             'show_zero' => ['nullable', 'boolean'],
+            'show_empty' => ['nullable', 'boolean'],
         ]);
+        $validated['stock'] ??= ($validated['show_zero'] ?? $validated['show_empty'] ?? false)
+            ? 'all'
+            : 'available';
+        unset($validated['show_zero'], $validated['show_empty']);
+
+        return $validated;
     }
 
     private function summaryQuery(array $filters): Builder
@@ -131,8 +140,10 @@ class WarehouseFabricSummaryController extends Controller
             ->selectRaw('MAX(received_at) as newest_received_at')
             ->groupBy('fabric_code', 'fabric', 'color');
 
-        if (! ($filters['show_zero'] ?? false)) {
+        if ($filters['stock'] === 'available') {
             $query->havingRaw('SUM(CASE WHEN status = ? THEN qty_remaining ELSE 0 END) > 0', [WarehouseFabric::STATUS_IN_STOCK]);
+        } elseif ($filters['stock'] === 'empty') {
+            $query->havingRaw('SUM(CASE WHEN status = ? THEN qty_remaining ELSE 0 END) = 0', [WarehouseFabric::STATUS_IN_STOCK]);
         }
 
         return $query;

@@ -1,11 +1,13 @@
 import DataTable from 'datatables.net';
 import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
+import { initializeStockFilterSegments } from './stock-filter-segment';
 import { withPageFilters } from './warehouse-query-filters';
 
 document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-scrim-app');
     if (!app) return;
+    initializeStockFilterSegments(app);
 
     const csrfToken = document.getElementById('warehouse-scrim-csrf').value;
     const notice = document.getElementById('warehouse-scrim-notice');

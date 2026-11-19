@@ -28,10 +28,7 @@
         <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Type Foam
             <input type="search" name="type_foam" value="{{ request('type_foam') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
         </label>
-        <label class="flex items-center gap-2 self-end pb-2 text-sm text-gray-600 dark:text-gray-400">
-            <input type="checkbox" name="show_zero" value="1" @checked(request()->boolean('show_zero')) class="rounded border-gray-300 text-brand-500 focus:ring-brand-500 dark:border-gray-700">
-            Tampilkan stok kosong
-        </label>
+        <x-stock-filter-segment />
     </x-warehouse-filter-card>
 
     <section class="warehouse-foam-kpi-grid mb-4">

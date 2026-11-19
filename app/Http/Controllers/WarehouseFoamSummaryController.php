@@ -3,9 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Exports\WarehouseFoamSummaryExport;
-use App\Models\WarehouseFoam;
-use App\Exports\WarehouseFoamSummarySheet;
 use App\Exports\WarehouseFoamSummaryLotsSheet;
+use App\Exports\WarehouseFoamSummarySheet;
+use App\Models\WarehouseFoam;
+use App\Support\PdfReport;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -13,9 +14,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
-use App\Support\PdfReport;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class WarehouseFoamSummaryController extends Controller
 {
@@ -33,15 +34,17 @@ class WarehouseFoamSummaryController extends Controller
             ->orderBy('size_foam')
             ->get();
 
-        if (! ($filters['show_zero'] ?? false)) {
+        if ($filters['stock'] === 'available') {
             $rows = $rows->filter(fn (object $row): bool => (int) $row->roll_in_stock > 0)->values();
+        } elseif ($filters['stock'] === 'empty') {
+            $rows = $rows->filter(fn (object $row): bool => (int) $row->roll_in_stock === 0)->values();
         }
 
         return response()->json([
             'items' => $rows->map(fn (object $row): array => $this->serializeSummary($row))->values(),
             'types' => $this->typeOptions(),
             'summary' => [
-                'foam_types' => $rows->filter(fn (object $row): bool => (int) $row->roll_in_stock > 0)->count(),
+                'foam_types' => $rows->count(),
                 'in_stock_rolls' => (int) $rows->sum(fn (object $row): int => (int) $row->roll_in_stock),
                 'in_stock_qty' => (float) $rows->sum(fn (object $row): float => (float) $row->qty_in_stock),
             ],
@@ -103,7 +106,7 @@ class WarehouseFoamSummaryController extends Controller
         );
     }
 
-    public function exportPdf(Request $request, PdfReport $pdf): \Symfony\Component\HttpFoundation\Response
+    public function exportPdf(Request $request, PdfReport $pdf): Response
     {
         $filters = $this->validatedFilters($request);
         $summarySheet = new WarehouseFoamSummarySheet($filters);
@@ -117,7 +120,7 @@ class WarehouseFoamSummaryController extends Controller
             'rows' => $summaryRows,
             'lotRows' => $lotRows,
             'summary' => [
-                'Jenis foam' => count(array_filter($summaryRows, fn (array $row): bool => (int) $row[5] > 0)),
+                'Jenis foam' => count($summaryRows),
                 'Total roll in stock' => array_sum(array_column($summaryRows, 5)),
                 'Total roll sisa' => array_sum(array_column($summaryRows, 6)),
                 'Total qty in stock' => array_sum(array_column($summaryRows, 7)),
@@ -131,9 +134,14 @@ class WarehouseFoamSummaryController extends Controller
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'type_foam' => ['nullable', 'string', 'max:255'],
+            'stock' => ['nullable', 'in:available,empty,all'],
             'show_zero' => ['nullable', 'boolean'],
+            'show_empty' => ['nullable', 'boolean'],
         ]);
-        $validated['show_zero'] = (bool) ($validated['show_zero'] ?? false);
+        $validated['stock'] ??= ($validated['show_zero'] ?? $validated['show_empty'] ?? false)
+            ? 'all'
+            : 'available';
+        unset($validated['show_zero'], $validated['show_empty']);
 
         return $validated;
     }

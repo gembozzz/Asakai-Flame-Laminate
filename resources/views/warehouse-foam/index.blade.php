@@ -33,13 +33,7 @@
         <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Sampai tanggal
             <input type="date" name="end_date" value="{{ request('end_date') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
         </label>
-        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Status
-            <select name="status" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                <option value="">Semua</option>
-                <option value="in_stock" @selected(request('status') === 'in_stock')>Tersedia</option>
-                <option value="issued" @selected(request('status') === 'issued')>Habis</option>
-            </select>
-        </label>
+        <x-filter-segment label="Status" name="status" default-value="" first-value="in_stock" first-label="Tersedia" second-value="issued" second-label="Habis" third-value="" third-label="Semua" />
         <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Foam Code
             <input type="search" name="foam_code" value="{{ request('foam_code') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
         </label>

@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Support\ScheduleCode;
 use App\Support\ScheduleQrCode;
 use Illuminate\Support\Collection;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
@@ -116,8 +117,17 @@ class SchProdExport
         $revisions = range(0, max(0, $revision));
         $sheet->setCellValue('A1', 'PT. INOAC POLYTECHNO INDONESIA');
         $sheet->setCellValue('A2', 'FLAME LAMINATE - KARAWANG PLANT');
+        $sheet->unmergeCells('I1:N1');
+        $sheet->unmergeCells('I2:N2');
+        $sheet->unmergeCells('O1:P2');
+        $sheet->mergeCells('I1:P1');
+        $sheet->mergeCells('I2:P2');
+        $sheet->setCellValue('A3', 'SCHEDULE PRODUCTION');
+        $sheet->getRowDimension(1)->setRowHeight(15);
+        $sheet->getRowDimension(2)->setRowHeight(12.6);
         $sheet->setCellValue('I1', $schedule['shift'] ?? '');
         $sheet->setCellValue('I2', 'REVISI '.implode(' ', $revisions));
+        $sheet->getStyle('I1:P2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
         $sheet->setCellValue(
             'A4',
             $schedule
@@ -127,12 +137,12 @@ class SchProdExport
         $sheet->getStyle('M5:N6')->applyFromArray(['fill' => $scheduleFill]);
         $sheet->getStyle('O5')->applyFromArray(['fill' => $actFill]);
 
-        $qrDrawing = null;
+        $qrFabricDrawing = null;
         $signatureDrawing = null;
         foreach ($sheet->getDrawingCollection() as $drawing) {
             if (in_array($drawing->getCoordinates(), ['O1', 'P1'], true)
                 || str_contains(mb_strtolower($drawing->getDescription()), 'qr')) {
-                $qrDrawing = $drawing;
+                $qrFabricDrawing = $drawing;
             } elseif ($drawing instanceof Drawing
                 && str_ends_with(mb_strtolower($drawing->getPath()), '.emf')) {
                 $signatureDrawing = $drawing;
@@ -171,6 +181,7 @@ class SchProdExport
         $spacerRow = $labelRow + 1;
         $signatureStart = $spacerRow + 1;
         $signatureEnd = $signatureStart + 3;
+        $qrCaptionRow = $signatureEnd;
         foreach ($totalCellStyles as $column => $style) {
             $sheet->getStyle($column.$totalRow)->applyFromArray($style);
         }
@@ -191,27 +202,55 @@ class SchProdExport
             'fill' => ['fillType' => Fill::FILL_NONE],
         ]);
         $sheet->getRowDimension($spacerRow)->setRowHeight(5);
-        $sheet->getPageSetup()->setPrintArea("A1:P{$signatureEnd}");
+        $sheet->getRowDimension($signatureStart)->setRowHeight(13.95);
+        $sheet->getRowDimension($signatureStart + 1)->setRowHeight(12.6);
+        $sheet->getRowDimension($signatureStart + 2)->setRowHeight(36);
+        $sheet->getRowDimension($qrCaptionRow)->setRowHeight(13.95);
+        $sheet->getPageSetup()->setPrintArea("A1:P{$qrCaptionRow}");
         $sheet->getPageSetup()->setRowsToRepeatAtTopByStartAndEnd(5, 6);
         $sheet->getHeaderFooter()->setOddFooter('&R&P');
+
+        $sheet->mergeCells('N'.$qrCaptionRow.':O'.$qrCaptionRow);
+        $sheet->setCellValue('N'.$qrCaptionRow, $schedule && $header ? 'JOIN WIP' : '');
+        $sheet->setCellValue('P'.$qrCaptionRow, $schedule && $header ? 'JOIN FABRIC' : '');
+        $sheet->getStyle('N'.$qrCaptionRow.':P'.$qrCaptionRow)->applyFromArray([
+            'font' => ['size' => 7, 'bold' => true],
+            'alignment' => [
+                'horizontal' => Alignment::HORIZONTAL_CENTER,
+                'vertical' => Alignment::VERTICAL_CENTER,
+            ],
+        ]);
 
         if ($signatureDrawing) {
             $signatureDrawing->setCoordinates('A'.$signatureStart);
         }
-        if ($schedule && $qrDrawing instanceof Drawing) {
-            $qrDrawing->setPath(ScheduleQrCode::filePath((string) $header->prod_id));
-            $qrDrawing->setCoordinates('O1');
-            $qrDrawing->setWidth(64);
-            $qrDrawing->setHeight(64);
-        } elseif ($schedule) {
-            $qrDrawing = new Drawing;
-            $qrDrawing->setName('QR '.$header->prod_id);
-            $qrDrawing->setDescription('QR code '.$header->prod_id);
-            $qrDrawing->setPath(ScheduleQrCode::filePath((string) $header->prod_id));
-            $qrDrawing->setCoordinates('O1');
-            $qrDrawing->setWidth(64);
-            $qrDrawing->setHeight(64);
-            $qrDrawing->setWorksheet($sheet);
+        if ($schedule && $header) {
+            if (str_starts_with(mb_strtolower((string) $header->prod_id), 'prod-')) {
+                $joinWipDrawing = new Drawing;
+                $joinWipDrawing->setName('QR Join WIP '.$header->prod_id);
+                $joinWipCode = ScheduleCode::toJoinWip((string) $header->prod_id);
+                $joinWipDrawing->setDescription('QR Join WIP '.$joinWipCode);
+                $joinWipDrawing->setPath(ScheduleQrCode::filePath($joinWipCode));
+                $joinWipDrawing->setCoordinates('O'.$signatureStart);
+                $joinWipDrawing->setOffsetX(0);
+                $joinWipDrawing->setOffsetY(0);
+                $joinWipDrawing->setWidth(64);
+                $joinWipDrawing->setHeight(64);
+                $joinWipDrawing->setWorksheet($sheet);
+            }
+
+            if (! $qrFabricDrawing instanceof Drawing) {
+                $qrFabricDrawing = new Drawing;
+                $qrFabricDrawing->setWorksheet($sheet);
+            }
+            $qrFabricDrawing->setName('QR Join Fabric '.$header->prod_id);
+            $qrFabricDrawing->setDescription('QR Join Fabric '.$header->prod_id);
+            $qrFabricDrawing->setPath(ScheduleQrCode::filePath((string) $header->prod_id));
+            $qrFabricDrawing->setCoordinates('O'.$signatureStart);
+            $qrFabricDrawing->setOffsetX(76);
+            $qrFabricDrawing->setOffsetY(0);
+            $qrFabricDrawing->setWidth(64);
+            $qrFabricDrawing->setHeight(64);
         }
     }
 

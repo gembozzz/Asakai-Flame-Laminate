@@ -2,16 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Exports\WarehouseWipExport;
+use App\Exports\WarehouseWipSummaryLotsSheet;
+use App\Exports\WarehouseWipSummarySheet;
 use App\Http\Controllers\WarehouseWipController;
 use App\Http\Controllers\WarehouseWipSummaryController;
 use App\Models\JoinFoamScan;
 use App\Models\SchWip;
+use App\Models\User;
+use App\Models\WarehouseScrimMovement;
 use App\Models\WarehouseWip;
 use App\Models\WarehouseWipMovement;
-use App\Models\WarehouseScrimMovement;
-use App\Models\User;
-use App\Exports\WarehouseWipExport;
-use App\Exports\WarehouseWipSummarySheet;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -199,7 +200,7 @@ class WarehouseWipTest extends TestCase
 
         $controller = app(WarehouseWipController::class);
         $default = $controller->data(Request::create('/warehouse-wip/data'));
-        $this->assertCount(2, $default->getData(true)['items']);
+        $this->assertCount(1, $default->getData(true)['items']);
         $this->assertSame(1, $default->getData(true)['summary']['available_rolls']);
         $this->assertEquals(120, $default->getData(true)['summary']['available_qty']);
 
@@ -210,6 +211,18 @@ class WarehouseWipTest extends TestCase
         ]));
         $this->assertCount(1, $filtered->getData(true)['items']);
         $this->assertSame($available->getKey(), $filtered->getData(true)['items'][0]['id']);
+
+        $empty = $controller->data(Request::create('/warehouse-wip/data', 'GET', [
+            'stock' => 'empty',
+        ]))->getData(true);
+        $this->assertCount(1, $empty['items']);
+        $this->assertSame('issued', $empty['items'][0]['status']);
+        $this->assertCount(2, $controller->data(Request::create('/warehouse-wip/data', 'GET', [
+            'stock' => 'all',
+        ]))->getData(true)['items']);
+        $this->assertCount(1, $controller->data(Request::create('/warehouse-wip/data', 'GET', [
+            'status' => 'issued',
+        ]))->getData(true)['items']);
 
         $includingCancelled = $controller->data(Request::create('/warehouse-wip/data', 'GET', [
             'show_cancelled' => '1',
@@ -241,6 +254,14 @@ class WarehouseWipTest extends TestCase
             'qty_remaining' => 180,
             'produced_at' => '2026-10-22 08:00:00',
         ]);
+        $this->createWip([
+            'wip_code' => 'LWE25',
+            'lot_production' => 'EMPTY-LOT',
+            'qty' => 180,
+            'qty_remaining' => 0,
+            'status' => WarehouseWip::STATUS_ISSUED,
+            'produced_at' => '2026-10-22 09:00:00',
+        ]);
 
         $controller = app(WarehouseWipSummaryController::class);
         $data = $controller->data(Request::create('/warehouse-wip/summary/data'))->getData(true);
@@ -249,6 +270,30 @@ class WarehouseWipTest extends TestCase
         $this->assertSame(2, $data['items'][0]['available_rolls']);
         $this->assertEquals(420, $data['items'][0]['available_qty']);
         $this->assertSame(1, $data['items'][0]['exhausted_rolls']);
+        $this->assertSame(1, $data['summary']['wip_codes']);
+
+        $empty = $controller->data(Request::create('/warehouse-wip/summary/data', 'GET', [
+            'stock' => 'empty',
+        ]))->getData(true);
+        $this->assertCount(1, $empty['items']);
+        $this->assertSame('LWE25', $empty['items'][0]['wip_code']);
+        $this->assertSame(0, $empty['summary']['available_rolls']);
+        $this->assertSame(1, $empty['summary']['exhausted_rolls']);
+
+        $all = $controller->data(Request::create('/warehouse-wip/summary/data', 'GET', [
+            'stock' => 'all',
+        ]))->getData(true);
+        $this->assertCount(2, $all['items']);
+
+        $this->assertSame(['LWE25'], (new WarehouseWipSummarySheet(['stock' => 'empty']))
+            ->query()
+            ->pluck('wip_code')
+            ->all());
+        $this->assertSame(['LWE25'], (new WarehouseWipSummaryLotsSheet(['stock' => 'empty']))
+            ->query()
+            ->pluck('wip_code')
+            ->unique()
+            ->all());
 
         $detail = $controller->detail(Request::create('/warehouse-wip/summary/detail', 'GET', [
             'wip_code' => 'LWE24',
@@ -409,7 +454,7 @@ class WarehouseWipTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $attributes
+     * @param  array<string, mixed>  $attributes
      */
     private function createWip(array $attributes): WarehouseWip
     {
@@ -436,7 +481,7 @@ class WarehouseWipTest extends TestCase
     }
 
     /**
-     * @param array<int, array<string, mixed>> $scans
+     * @param  array<int, array<string, mixed>>  $scans
      * @return array<int, int>
      */
     private function insertSourceScans(WarehouseWip $wip, array $scans): array

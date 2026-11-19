@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use Carbon\Carbon;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -24,7 +25,7 @@ class WarehouseFoamSummarySheet implements FromCollection, ShouldAutoSize, WithH
         return $this->query()->get();
     }
 
-    public function query(): \Illuminate\Database\Query\Builder
+    public function query(): Builder
     {
         $query = $this->baseQuery()
             ->select('foam_code', 'type_foam', 'size_foam')
@@ -37,8 +38,11 @@ class WarehouseFoamSummarySheet implements FromCollection, ShouldAutoSize, WithH
             ->selectRaw("MAX(CASE WHEN status = 'in_stock' THEN received_at END) as newest_received_at")
             ->groupBy('foam_code', 'type_foam', 'size_foam');
 
-        if (! ($this->filters['show_zero'] ?? false)) {
+        $stock = $this->filters['stock'] ?? (($this->filters['show_zero'] ?? false) ? 'all' : 'available');
+        if ($stock === 'available') {
             $query->havingRaw("SUM(CASE WHEN status = 'in_stock' THEN 1 ELSE 0 END) > 0");
+        } elseif ($stock === 'empty') {
+            $query->havingRaw("SUM(CASE WHEN status = 'in_stock' THEN 1 ELSE 0 END) = 0");
         }
 
         return $query
@@ -88,7 +92,7 @@ class WarehouseFoamSummarySheet implements FromCollection, ShouldAutoSize, WithH
         return 'Ringkasan Foam';
     }
 
-    private function baseQuery(): \Illuminate\Database\Query\Builder
+    private function baseQuery(): Builder
     {
         $query = DB::table('warehouse_foams');
 

@@ -1,23 +1,24 @@
 @extends('pdf.layouts.report')
 
 @section('report-content')
-@if ($schedule)
+@php($printSchedules = $schedules ?? collect(($schedule ?? null) ? [$schedule] : []))
+@if ($printSchedules->isNotEmpty())
+@foreach ($printSchedules as $schedule)
+<div class="schedule-print-page{{ $loop->first ? '' : ' schedule-print-page-next' }}">
 <div class="schedule-print-top">
     <table class="schedule-print-header">
         <tr>
-            <td class="schedule-company" style="width: 57%">
+            <td class="schedule-company" style="width: 65%">
                 PT. INOAC POLYTECHNO INDONESIA<br>
                 FLAME LAMINATE - KARAWANG PLANT
             </td>
             <td class="schedule-meta" style="width: 35%">
-                {{ $schedule['shift'] }}<br>
-                {!! $schedule['revision_html'] !!}
+                <div class="schedule-meta-shift">{{ $schedule['shift'] }}</div>
+                <div class="schedule-meta-revision">{!! $schedule['revision_html'] !!}</div>
             </td>
         </tr>
     </table>
-    @if ($qrCode)
-    <img class="schedule-print-qr" src="{{ $qrCode }}" alt="QR {{ $schedule['header']->prod_id }}">
-    @endif
+    @php($scheduleQrs = ($qrCodes ?? [])[$schedule['header']->prod_id] ?? [])
 </div>
 <div class="schedule-print-title">SCHEDULE PRODUCTION</div>
 <div class="schedule-print-date">{{ mb_strtoupper($schedule['date_label'], 'UTF-8') }}</div>
@@ -128,33 +129,59 @@
     </tbody>
 </table>
 
-<table class="schedule-signatures">
+<table class="schedule-print-footer">
     <tr>
-        <td colspan="2" class="schedule-signature-title">PRODUCTION</td>
-        <td colspan="3" class="schedule-signature-title">PPIC</td>
-    </tr>
-    <tr class="schedule-signature-label">
-        <td>APPROVED</td>
-        <td>CHECKED</td>
-        <td>APPROVED</td>
-        <td>CHECKED</td>
-        <td>PREPARED</td>
-    </tr>
-    <tr>
-        <td class="schedule-signature-box"></td>
-        <td class="schedule-signature-box"></td>
-        <td class="schedule-signature-box"></td>
-        <td class="schedule-signature-box"></td>
-        <td class="schedule-signature-box"></td>
-    </tr>
-    <tr>
-        <td></td>
-        <td></td>
-        <td></td>
-        <td></td>
-        <td></td>
+        <td class="schedule-print-signature-cell">
+            <table class="schedule-signatures">
+                <tr>
+                    <td colspan="2" class="schedule-signature-title">PRODUCTION</td>
+                    <td colspan="3" class="schedule-signature-title">PPIC</td>
+                </tr>
+                <tr class="schedule-signature-label">
+                    <td>APPROVED</td>
+                    <td>CHECKED</td>
+                    <td>APPROVED</td>
+                    <td>CHECKED</td>
+                    <td>PREPARED</td>
+                </tr>
+                <tr>
+                    <td class="schedule-signature-box"></td>
+                    <td class="schedule-signature-box"></td>
+                    <td class="schedule-signature-box"></td>
+                    <td class="schedule-signature-box"></td>
+                    <td class="schedule-signature-box"></td>
+                </tr>
+                <tr>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                </tr>
+            </table>
+        </td>
+        <td class="schedule-print-qr-cell">
+            <table class="schedule-print-qrs">
+                <tr>
+                    @if ($scheduleQrs['join_wip'] ?? null)
+                    <td class="schedule-print-qr-item">
+                        <img src="{{ $scheduleQrs['join_wip'] }}" alt="QR Join WIP {{ $schedule['header']->prod_id }}">
+                        <span>JOIN WIP</span>
+                    </td>
+                    @endif
+                    @if ($scheduleQrs['join_fabric'] ?? null)
+                    <td class="schedule-print-qr-item">
+                        <img src="{{ $scheduleQrs['join_fabric'] }}" alt="QR Join Fabric {{ $schedule['header']->prod_id }}">
+                        <span>JOIN FABRIC</span>
+                    </td>
+                    @endif
+                </tr>
+            </table>
+        </td>
     </tr>
 </table>
+</div>
+@endforeach
 @else
 <div class="empty-state">Tidak ada jadwal produksi pada filter ini.</div>
 @endif

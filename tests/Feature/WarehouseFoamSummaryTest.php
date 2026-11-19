@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Exports\WarehouseFoamSummaryExport;
+use App\Exports\WarehouseFoamSummaryLotsSheet;
+use App\Exports\WarehouseFoamSummarySheet;
 use App\Http\Controllers\WarehouseFoamSummaryController;
 use App\Models\User;
 use App\Models\WarehouseFoam;
@@ -10,6 +12,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
@@ -97,6 +100,21 @@ class WarehouseFoamSummaryTest extends TestCase
         $this->assertSame(0, $includingZero['items'][1]['roll_in_stock']);
         $this->assertSame('', $includingZero['items'][1]['oldest_received_at']);
         $this->assertSame('', $includingZero['items'][1]['newest_received_at']);
+        $this->assertSame(2, $includingZero['summary']['foam_types']);
+
+        $empty = $controller->data(Request::create('/warehouse-foam/summary/data', 'GET', [
+            'stock' => 'empty',
+        ]))->getData(true);
+        $this->assertCount(1, $empty['items']);
+        $this->assertSame('FOAM-B', $empty['items'][0]['foam_code']);
+        $this->assertSame(1, $empty['summary']['foam_types']);
+        $this->assertSame(0, $empty['summary']['in_stock_rolls']);
+        $this->assertEquals(0.0, $empty['summary']['in_stock_qty']);
+
+        $legacyShowEmpty = $controller->data(Request::create('/warehouse-foam/summary/data', 'GET', [
+            'show_empty' => '1',
+        ]))->getData(true);
+        $this->assertCount(2, $legacyShowEmpty['items']);
     }
 
     public function test_summary_filters_received_date_and_type_foam(): void
@@ -119,6 +137,20 @@ class WarehouseFoamSummaryTest extends TestCase
         $this->assertSame('FOAM-A', $data['items'][0]['foam_code']);
         $this->assertSame(1, $data['items'][0]['roll_in_stock']);
         $this->assertEquals(10.0, $data['summary']['in_stock_qty']);
+    }
+
+    public function test_stock_filter_segment_maps_legacy_checkbox_url_to_all(): void
+    {
+        $this->app->instance(
+            'request',
+            Request::create('/warehouse-foam/summary', 'GET', ['show_zero' => '1']),
+        );
+        $html = view('components.stock-filter-segment')->render();
+
+        $this->assertStringContainsString('name="stock" value="all"', $html);
+        $this->assertSame(3, substr_count($html, 'role="radio"'));
+        $this->assertSame(1, substr_count($html, 'aria-checked="true"'));
+        $this->assertStringNotContainsString('name="show_zero"', $html);
     }
 
     public function test_detail_returns_fifo_lots_with_conditional_roll_totals(): void
@@ -151,6 +183,7 @@ class WarehouseFoamSummaryTest extends TestCase
         $this->createFoam(1, 'FOAM-A', 'Type A', 'SIZE-A', '00001234', 'in_stock', 10, now(), 5);
         $this->createFoam(3, 'FOAM-A', 'Type A', 'SIZE-A', '00005678', 'issued', 5, now()->subDays(2));
         $this->createFoam(2, 'FOAM-B', 'Type B', 'SIZE-B', 'LOT-B', 'in_stock', 20, now());
+        $this->createFoam(4, 'FOAM-C', 'Type C', 'SIZE-C', 'LOT-C', 'issued', 15, now());
 
         $filePath = tempnam(sys_get_temp_dir(), 'warehouse-foam-summary-export-');
         $this->assertNotFalse($filePath);
@@ -185,13 +218,18 @@ class WarehouseFoamSummaryTest extends TestCase
                 $lots->getCell('D3')->getValue(),
             ]);
             $this->assertSame(
-                \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING,
+                DataType::TYPE_STRING,
                 $lots->getCell('D2')->getDataType(),
             );
             $this->assertSame(
-                \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING,
+                DataType::TYPE_STRING,
                 $lots->getCell('D3')->getDataType(),
             );
+
+            $emptySheets = (new WarehouseFoamSummaryExport(['stock' => 'empty']))->sheets();
+            /** @var array{WarehouseFoamSummarySheet, WarehouseFoamSummaryLotsSheet} $emptySheets */
+            $this->assertSame(['FOAM-C'], $emptySheets[0]->collection()->pluck('foam_code')->all());
+            $this->assertSame(['FOAM-C'], $emptySheets[1]->collection()->pluck('foam_code')->unique()->all());
         } finally {
             if (is_file($filePath)) {
                 unlink($filePath);

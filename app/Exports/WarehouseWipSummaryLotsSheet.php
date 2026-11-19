@@ -4,6 +4,7 @@ namespace App\Exports;
 
 use App\Models\WarehouseWip;
 use Carbon\Carbon;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -18,7 +19,7 @@ class WarehouseWipSummaryLotsSheet implements FromCollection, ShouldAutoSize, Wi
         private readonly array $filters,
     ) {}
 
-    public function query(): \Illuminate\Database\Query\Builder
+    public function query(): Builder
     {
         $query = DB::table('warehouse_wips')
             ->where('status', '!=', WarehouseWip::STATUS_CANCELLED)
@@ -39,6 +40,33 @@ class WarehouseWipSummaryLotsSheet implements FromCollection, ShouldAutoSize, Wi
         }
         if (isset($this->filters['wip_code'])) {
             $query->where('wip_code', $this->filters['wip_code']);
+        }
+
+        $stock = $this->filters['stock'] ?? 'available';
+        if ($stock !== 'all') {
+            $stockCondition = $stock === 'empty' ? '= 0' : '> 0';
+            $query->whereExists(function ($eligibleWip) use ($stockCondition): void {
+                $eligibleWip
+                    ->selectRaw('1')
+                    ->from('warehouse_wips as eligible_wip')
+                    ->whereColumn('eligible_wip.wip_code', 'warehouse_wips.wip_code')
+                    ->where('eligible_wip.status', '!=', WarehouseWip::STATUS_CANCELLED)
+                    ->groupBy('eligible_wip.wip_code')
+                    ->havingRaw(
+                        'COUNT(CASE WHEN eligible_wip.status = ? AND eligible_wip.qty_remaining > 0 THEN 1 END) '.$stockCondition,
+                        [WarehouseWip::STATUS_IN_STOCK],
+                    );
+
+                if (isset($this->filters['start_date'])) {
+                    $eligibleWip->whereDate('eligible_wip.produced_at', '>=', $this->filters['start_date']);
+                }
+                if (isset($this->filters['end_date'])) {
+                    $eligibleWip->whereDate('eligible_wip.produced_at', '<=', $this->filters['end_date']);
+                }
+                if (isset($this->filters['wip_code'])) {
+                    $eligibleWip->where('eligible_wip.wip_code', $this->filters['wip_code']);
+                }
+            });
         }
 
         return $query->orderBy('wip_code')->orderBy('lot_production');

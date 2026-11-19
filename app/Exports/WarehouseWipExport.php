@@ -25,7 +25,19 @@ class WarehouseWipExport implements FromCollection, ShouldAutoSize, WithHeadings
             ->when(! ($this->filters['show_cancelled'] ?? false), fn (Builder $query) => $query->where('status', '!=', WarehouseWip::STATUS_CANCELLED))
             ->when(isset($this->filters['start_date']), fn (Builder $query) => $query->whereDate('produced_at', '>=', $this->filters['start_date']))
             ->when(isset($this->filters['end_date']), fn (Builder $query) => $query->whereDate('produced_at', '<=', $this->filters['end_date']))
-            ->when(isset($this->filters['status']), fn (Builder $query) => $query->where('status', $this->filters['status']))
+            ->when(
+                isset($this->filters['stock']) && $this->filters['stock'] !== 'all',
+                fn (Builder $query) => $query->where(
+                    'status',
+                    $this->filters['stock'] === 'empty'
+                        ? WarehouseWip::STATUS_ISSUED
+                        : WarehouseWip::STATUS_IN_STOCK,
+                ),
+            )
+            ->when(
+                ! isset($this->filters['stock']) && isset($this->filters['status']),
+                fn (Builder $query) => $query->where('status', $this->filters['status']),
+            )
             ->when(isset($this->filters['wip_code']), fn (Builder $query) => $query->where('wip_code', $this->filters['wip_code']))
             ->when(isset($this->filters['lot_production']), fn (Builder $query) => $query->where('lot_production', $this->filters['lot_production']))
             ->orderByDesc('produced_at')

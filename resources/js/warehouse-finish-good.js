@@ -1,10 +1,12 @@
 import DataTable from 'datatables.net';
 import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
+import { initializeStockFilterSegments, setFilterSegmentValue } from './stock-filter-segment';
 
 document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-finish-good-app');
     if (!app) return;
+    initializeStockFilterSegments(app);
 
     const csrf = document.getElementById('warehouse-finish-good-csrf').value;
     const table = document.getElementById('warehouse-finish-good-table');
@@ -238,6 +240,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('fg-filter-reset').addEventListener('click', () => {
         form.reset();
         form.querySelectorAll('input:not([type="hidden"]), select').forEach((input) => { input.value = ''; });
+        setFilterSegmentValue('fg-filter-stock', '');
         document.getElementById('fg-filter-fabric').value = '';
         document.getElementById('fg-filter-color').value = '';
         document.getElementById('fg-filter-hint')?.classList.add('hidden');

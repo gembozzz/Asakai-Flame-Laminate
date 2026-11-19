@@ -4,6 +4,7 @@ namespace App\Exports;
 
 use App\Models\WarehouseWip;
 use Carbon\Carbon;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -20,7 +21,7 @@ class WarehouseWipSummarySheet implements FromCollection, ShouldAutoSize, WithHe
         private readonly array $filters,
     ) {}
 
-    public function query(): \Illuminate\Database\Query\Builder
+    public function query(): Builder
     {
         $query = $this->baseQuery()
             ->select('wip_code')
@@ -31,6 +32,19 @@ class WarehouseWipSummarySheet implements FromCollection, ShouldAutoSize, WithHe
             ->selectRaw('MIN(produced_at) as oldest_produced_at')
             ->selectRaw('MAX(produced_at) as newest_produced_at')
             ->groupBy('wip_code');
+
+        $stock = $this->filters['stock'] ?? 'available';
+        if ($stock === 'available') {
+            $query->havingRaw(
+                'COUNT(CASE WHEN status = ? AND qty_remaining > 0 THEN 1 END) > 0',
+                [WarehouseWip::STATUS_IN_STOCK],
+            );
+        } elseif ($stock === 'empty') {
+            $query->havingRaw(
+                'COUNT(CASE WHEN status = ? AND qty_remaining > 0 THEN 1 END) = 0',
+                [WarehouseWip::STATUS_IN_STOCK],
+            );
+        }
 
         return $query->orderBy('wip_code');
     }
@@ -73,7 +87,7 @@ class WarehouseWipSummarySheet implements FromCollection, ShouldAutoSize, WithHe
         return 'Ringkasan WIP';
     }
 
-    private function baseQuery(): \Illuminate\Database\Query\Builder
+    private function baseQuery(): Builder
     {
         $query = DB::table('warehouse_wips')->where('status', '!=', WarehouseWip::STATUS_CANCELLED);
         if (isset($this->filters['start_date'])) {
