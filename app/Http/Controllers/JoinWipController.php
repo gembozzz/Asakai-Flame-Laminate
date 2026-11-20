@@ -87,6 +87,8 @@ class JoinWipController extends Controller
             'sch_join_wip_id' => ['required', 'integer', 'exists:sch_join_wips,id'],
             'actual_meter' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
             'warehouse_wip_id' => ['nullable', 'integer'],
+            'lot_production' => ['nullable', 'string', 'max:255'],
+            'auto_stock_confirmed' => ['nullable', 'boolean'],
             'note' => ['nullable', 'string', 'max:2000'],
         ]);
 
@@ -97,6 +99,33 @@ class JoinWipController extends Controller
                     'sch_join_wip_id' => 'WIP Code belum tersedia pada baris Schedule Join WIP.',
                 ]);
             }
+            $requested = (float) $validated['actual_meter'];
+            $availableQuery = WarehouseWip::query()
+                ->whereRaw('UPPER(TRIM(wip_code)) = ?', [mb_strtoupper(trim((string) $scheduleRow->wip_code))])
+                ->where('status', WarehouseWip::STATUS_IN_STOCK)
+                ->where('qty_remaining', '>', 0)
+                ->when(isset($validated['warehouse_wip_id']), fn ($query) => $query->whereKey($validated['warehouse_wip_id']));
+            $available = round((float) (clone $availableQuery)->sum('qty_remaining'), 2);
+            $shortage = max(round($requested - $available, 2), 0);
+            $allowAutoWarehouse = (bool) config('warehouse.allow_auto_warehouse_on_scan', true);
+
+            if ($shortage > 0 && $allowAutoWarehouse) {
+                if ($available > 0 && ! ($validated['auto_stock_confirmed'] ?? false)) {
+                    return [
+                        'confirmation_required' => 'auto_stock_adjustment',
+                        'available_qty' => $available,
+                        'requested_qty' => $requested,
+                        'message' => 'Sisa stok '.self::formatMeter($available).' m, scan '
+                            .self::formatMeter($requested).' m. Lanjutkan dan tambahkan selisih sebagai stok otomatis?',
+                    ];
+                }
+                if (trim((string) ($validated['lot_production'] ?? '')) === '') {
+                    throw ValidationException::withMessages([
+                        'lot_production' => 'Lot WIP wajib diisi untuk membuat stok warehouse otomatis.',
+                    ]);
+                }
+            }
+
             $entry = JoinWipEntry::query()->create([
                 'sch_join_wip_id' => $scheduleRow->id,
                 'product_uid' => $scheduleRow->product_uid,
@@ -111,14 +140,103 @@ class JoinWipController extends Controller
                 'created_by' => $request->user()->id,
             ]);
 
-            $stock = app(WarehouseWipService::class)->consumeFifo(
-                $scheduleRow->wip_code,
-                (float) $validated['actual_meter'],
-                $entry,
-                (int) $request->user()->id,
-                isset($validated['warehouse_wip_id']) ? (int) $validated['warehouse_wip_id'] : null,
-                'Pemakaian Join WIP '.$scheduleRow->wip_code,
-            );
+            $automaticWarehouseCreated = false;
+            $stockService = app(WarehouseWipService::class);
+            $selectedRollId = isset($validated['warehouse_wip_id'])
+                ? (int) $validated['warehouse_wip_id']
+                : null;
+            if ($shortage > 0 && $allowAutoWarehouse && $selectedRollId !== null) {
+                $autoKey = hash('sha256', implode("\0", [
+                    mb_strtoupper(trim((string) $scheduleRow->wip_code)),
+                    mb_strtoupper(trim((string) $validated['lot_production'])),
+                ]));
+                $stock = ['movements' => collect(), 'shortage' => $shortage];
+                if ($available > 0) {
+                    $selectedConsumption = $stockService->consumeFifo(
+                        $scheduleRow->wip_code,
+                        $available,
+                        $entry,
+                        (int) $request->user()->id,
+                        $selectedRollId,
+                        'Pemakaian Join WIP '.$scheduleRow->wip_code,
+                    );
+                    $stock['movements'] = $selectedConsumption['movements'];
+                    $stock['shortage'] = $selectedConsumption['shortage'];
+                }
+                $autoRoll = $stockService->createAutoScanRoll(
+                    trim((string) $scheduleRow->wip_code),
+                    trim((string) $validated['lot_production']),
+                    (float) $stock['shortage'],
+                    $autoKey,
+                    $entry,
+                    (int) $request->user()->id,
+                );
+                $autoShortage = max((float) $stock['shortage'] - (float) $autoRoll->qty_remaining, 0);
+                if ($autoShortage > 0) {
+                    $autoRoll = $stockService->addAutoScanQuantity(
+                        $autoRoll,
+                        $autoShortage,
+                        $entry,
+                        $autoKey,
+                        (int) $request->user()->id,
+                    );
+                }
+                $autoStock = $stockService->consumeFifo(
+                    trim((string) $scheduleRow->wip_code),
+                    (float) $stock['shortage'],
+                    $entry,
+                    (int) $request->user()->id,
+                    (int) $autoRoll->getKey(),
+                    'Pemakaian Join WIP '.$scheduleRow->wip_code.' · lot '.$validated['lot_production'],
+                );
+                $stock['movements'] = $stock['movements']->concat($autoStock['movements']);
+                $stock['shortage'] = $autoStock['shortage'];
+                $automaticWarehouseCreated = true;
+            } else {
+                $stock = $stockService->consumeFifo(
+                    $scheduleRow->wip_code,
+                    (float) $validated['actual_meter'],
+                    $entry,
+                    (int) $request->user()->id,
+                    $selectedRollId,
+                    'Pemakaian Join WIP '.$scheduleRow->wip_code,
+                );
+            }
+            if ($stock['shortage'] > 0 && $allowAutoWarehouse) {
+                $autoKey = hash('sha256', implode("\0", [
+                    mb_strtoupper(trim((string) $scheduleRow->wip_code)),
+                    mb_strtoupper(trim((string) $validated['lot_production'])),
+                ]));
+                $autoRoll = $stockService->createAutoScanRoll(
+                    trim((string) $scheduleRow->wip_code),
+                    trim((string) $validated['lot_production']),
+                    (float) $stock['shortage'],
+                    $autoKey,
+                    $entry,
+                    (int) $request->user()->id,
+                );
+                $autoShortage = max((float) $stock['shortage'] - (float) $autoRoll->qty_remaining, 0);
+                if ($autoShortage > 0) {
+                    $autoRoll = $stockService->addAutoScanQuantity(
+                        $autoRoll,
+                        $autoShortage,
+                        $entry,
+                        $autoKey,
+                        (int) $request->user()->id,
+                    );
+                }
+                $autoStock = $stockService->consumeFifo(
+                    trim((string) $scheduleRow->wip_code),
+                    (float) $stock['shortage'],
+                    $entry,
+                    (int) $request->user()->id,
+                    (int) $autoRoll->getKey(),
+                    'Pemakaian Join WIP '.$scheduleRow->wip_code.' · lot '.$validated['lot_production'],
+                );
+                $stock['movements'] = $stock['movements']->concat($autoStock['movements']);
+                $stock['shortage'] = $autoStock['shortage'];
+                $automaticWarehouseCreated = true;
+            }
             if ($stock['shortage'] > 0 && config('warehouse.join_wip_require_stock', false)) {
                 throw ValidationException::withMessages([
                     'actual_meter' => 'Stok WIP kurang '.self::formatMeter($stock['shortage']).' m.',
@@ -131,6 +249,7 @@ class JoinWipController extends Controller
             return [
                 'entry' => $entry,
                 'shortage' => $stock['shortage'],
+                'auto_created' => $automaticWarehouseCreated,
                 'progress' => $this->progressForRow($scheduleRow),
                 'available' => WarehouseWip::query()
                     ->whereRaw('UPPER(TRIM(wip_code)) = ?', [mb_strtoupper(trim((string) $scheduleRow->wip_code))])
@@ -140,8 +259,16 @@ class JoinWipController extends Controller
             ];
         }, attempts: 3);
 
+        if (isset($result['confirmation_required'])) {
+            return response()->json($result);
+        }
+
         $message = 'Actual pemakaian berhasil disimpan. Sisa stok WIP '
             .self::formatMeter((float) $result['available']).' m.';
+        if ($result['auto_created']) {
+            $message .= ' Lot '.trim((string) $request->input('lot_production'))
+                .' belum ada di warehouse, dibuat otomatis (terpakai).';
+        }
         if ($result['shortage'] > 0) {
             $message .= ' Stok kurang '.self::formatMeter((float) $result['shortage']).' m; selisih dicatat.';
         }
@@ -172,7 +299,7 @@ class JoinWipController extends Controller
             ->orderBy('id')
             ->get();
         $movementRows = WarehouseWipMovement::query()
-            ->with('warehouseWip:id,lot_production,roll_no')
+            ->with('warehouseWip:id,lot_production,roll_no,source,auto_ref')
             ->where('reference_type', (new JoinWipEntry)->getMorphClass())
             ->whereIn('reference_id', $entries->pluck('id'))
             ->where('type', WarehouseWipMovement::TYPE_OUT)
@@ -204,6 +331,8 @@ class JoinWipController extends Controller
                             ? $movement->warehouseWip->lot_production.' · Roll '.$movement->warehouseWip->roll_no
                             : 'Roll WIP #'.$movement->warehouse_wip_id,
                         'meter' => (float) $movement->qty,
+                        'automatic' => $movement->warehouseWip?->source === WarehouseWip::SOURCE_AUTO_SCAN,
+                        'auto_ref' => $movement->warehouseWip?->auto_ref,
                     ])->all(),
                     'defects' => $entry->defects->map(fn (JoinWipEntryDefect $defect): array => [
                         'name' => $defect->defectType

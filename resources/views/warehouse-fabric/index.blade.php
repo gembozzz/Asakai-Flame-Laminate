@@ -12,7 +12,9 @@
     data-data-url="{{ route('warehouse-fabric.data') }}"
     data-movements-url="{{ route('warehouse-fabric.movements', ['id' => '__ID__']) }}"
     data-location-url="{{ url('/warehouse-fabric') }}"
-    data-export-url="{{ route('warehouse-fabric.export') }}">
+    data-complete-url="{{ url('/warehouse-fabric') }}"
+    data-export-url="{{ route('warehouse-fabric.export') }}"
+    data-can-update="{{ auth()->user()->can('warehouse-fabric.update') ? '1' : '0' }}">
     <input id="warehouse-fabric-csrf" type="hidden" value="{{ csrf_token() }}">
     <div id="warehouse-fabric-notice" class="mb-5 hidden rounded-lg border px-4 py-3 text-sm" role="status" aria-live="polite"></div>
 
@@ -24,6 +26,11 @@
             <input type="date" name="end_date" value="{{ request('end_date') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
         </label>
         <x-filter-segment label="Status" name="status" default-value="" first-value="in_stock" first-label="Tersedia" second-value="issued" second-label="Habis" third-value="" third-label="Semua" />
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Sumber
+            <select name="source" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+                <option value="">Semua</option><option value="manual" @selected(request('source') === 'manual')>Manual</option><option value="auto_scan" @selected(request('source') === 'auto_scan')>Auto</option>
+            </select>
+        </label>
         <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Fabric Code
             <input type="search" name="fabric_code" value="{{ request('fabric_code') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
         </label>
@@ -49,6 +56,7 @@
             <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300" aria-hidden="true"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"><path d="M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/></svg></div>
         </div>
     </section>
+    <p class="mb-4 inline-flex rounded-lg border border-warning-200 bg-warning-50 px-3 py-2 text-xs font-medium text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-400">Auto dari scan: <span id="warehouse-fabric-auto-lots" class="ml-1">0</span> lot</p>
 
     <section class="warehouse-scrim-table-card min-w-0 max-w-full overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
         <div class="flex flex-col gap-3 border-b border-gray-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:border-gray-800">
@@ -75,6 +83,7 @@
                         <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lokasi</p></th>
                         <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Status</p></th>
                         <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Tanggal Masuk</p></th>
+                        <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Sumber</p></th>
                         <th class="sticky right-0 z-10 bg-white px-4 py-3 text-left whitespace-nowrap dark:bg-gray-900 sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aksi</p></th>
                     </tr>
                 </thead>

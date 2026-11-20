@@ -498,7 +498,7 @@ const bootJoinWip = () => {
                     }).join('')}</ul>`
                     : `<div class="flex flex-wrap items-center justify-between gap-3"><p class="text-sm text-gray-500 dark:text-gray-400">Tidak ada NG pada actual ini</p>${permissions.defect && !entry.canceled_at ? window.joinIconActionButton('warning', 'warning', 'Input Defect', { 'data-history-input-defect': '' }) : ''}</div>`;
                 const rollDetails = rolls.length > 0
-                    ? `<ul class="space-y-2">${rolls.map((roll) => `<li class="min-w-0 text-sm"><span class="block truncate text-gray-700 dark:text-gray-300" title="${escapeHtml(roll.label)}">${escapeHtml(roll.label)}</span><span class="text-xs text-gray-500 dark:text-gray-400">Roll ${escapeHtml(roll.label.match(/Roll\s+(\d+)/i)?.[1] || '-')} · ${escapeHtml(formatMeter(roll.meter))}</span></li>`).join('')}</ul>`
+                    ? `<ul class="space-y-2">${rolls.map((roll) => `<li class="min-w-0 text-sm"><span class="block truncate text-gray-700 dark:text-gray-300" title="${escapeHtml(roll.label)}">${escapeHtml(roll.label)} ${roll.automatic ? `<span title="Join #${escapeHtml(roll.auto_ref || '-')}" class="inline-flex rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">stok otomatis</span>` : ''}</span><span class="text-xs text-gray-500 dark:text-gray-400">Roll ${escapeHtml(roll.label.match(/Roll\s+(\d+)/i)?.[1] || '-')} · ${escapeHtml(formatMeter(roll.meter))}</span></li>`).join('')}</ul>`
                     : '<p class="text-sm text-gray-500 dark:text-gray-400">Tidak ada roll WIP tercatat.</p>';
                 const snapshot = entry.product_snapshot || {};
                 const snapshotFields = [
@@ -674,10 +674,34 @@ const bootJoinWip = () => {
             sch_join_wip_id: formData.get('sch_join_wip_id'),
             actual_meter: formData.get('actual_meter'),
             warehouse_wip_id: formData.get('warehouse_wip_id') || null,
+            lot_production: formData.get('lot_production') || null,
             note: formData.get('note') || null,
         };
         try {
-            const result = await request(config.entryUrl, 'POST', body);
+            let result = await request(config.entryUrl, 'POST', body);
+            if (result.confirmation_required === 'auto_stock_adjustment') {
+                if (!window.Swal?.fire) {
+                    throw new Error('SweetAlert2 tidak tersedia untuk konfirmasi penambahan stok otomatis.');
+                }
+                const confirmation = await window.Swal.fire({
+                    icon: 'warning',
+                    title: 'Stok warehouse kurang',
+                    text: result.message,
+                    showCancelButton: true,
+                    confirmButtonText: 'Lanjutkan',
+                    cancelButtonText: 'Batal',
+                    confirmButtonColor: '#f79009',
+                    reverseButtons: true,
+                });
+                if (!confirmation.isConfirmed) {
+                    await showNotice('Input dibatalkan; stok tidak berubah.', 'warning');
+                    return;
+                }
+                result = await request(config.entryUrl, 'POST', {
+                    ...body,
+                    auto_stock_confirmed: true,
+                });
+            }
             applyProgress(body.sch_join_wip_id, result.progress);
             closeModal(actualModal);
             await showNotice(result.message, 'success');

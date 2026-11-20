@@ -28,6 +28,7 @@ use App\Services\FinishGoodSummaryData;
 use App\Services\SchProdHistoryService;
 use App\Support\JoinFabricConfirmationType;
 use App\Support\JoinFabricUrgentEvent;
+use DateTimeInterface;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
@@ -170,6 +171,7 @@ class JoinFabricScanServiceTest extends TestCase
 
         Schema::create('warehouse_fabrics', function (Blueprint $table): void {
             $table->id();
+            $table->unsignedBigInteger('fabric_receiving_id')->nullable();
             $table->string('fabric_code');
             $table->string('fabric');
             $table->string('color');
@@ -179,8 +181,14 @@ class JoinFabricScanServiceTest extends TestCase
             $table->decimal('qty_remaining', 10, 2);
             $table->string('location')->nullable();
             $table->string('status')->default('in_stock');
-            $table->timestamp('received_at');
+            $table->timestamp('received_at')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
+            $table->string('source', 20)->default('manual');
+            $table->timestamp('auto_created_at')->nullable();
+            $table->unsignedBigInteger('auto_created_by')->nullable();
+            $table->unsignedBigInteger('auto_ref')->nullable();
+            $table->string('auto_key', 64)->nullable()->unique();
+            $table->timestamp('completed_at')->nullable();
             $table->timestamps();
             $table->softDeletes();
         });
@@ -329,6 +337,69 @@ class JoinFabricScanServiceTest extends TestCase
         ]);
     }
 
+    public function test_scan_accepts_legacy_qr_consumes_its_quantity_and_rejects_rescanning_the_label(): void
+    {
+        $header = $this->createSchedule();
+        $this->createProduct($header, '2', 2);
+        $roll = $this->createWarehouseRoll('087-42', 40, now());
+        $qr = '2|087-42|40';
+
+        $result = $this->scanService->scan($header, $qr, $this->operator->id);
+        $scan = JoinFabricScan::query()->findOrFail($result['item']['scan_id']);
+
+        $this->assertSame('2', $scan->id_barang);
+        $this->assertSame('087-42', $scan->lot_fabric);
+        $this->assertSame('40.00', $scan->qty_fabric);
+        $this->assertSame('0.00', $roll->fresh()->qty_remaining);
+        $this->assertValidationFailure(
+            fn () => $this->scanService->scan($header, $qr, $this->operator->id),
+            'Hubungi supervisor',
+        );
+        $this->assertDatabaseCount('warehouse_fabric_movements', 1);
+    }
+
+    public function test_scan_rejects_legacy_qr_quantity_above_available_warehouse_stock(): void
+    {
+        $header = $this->createSchedule();
+        $this->createProduct($header, '662', 1);
+        $roll = $this->createWarehouseRoll('096-42', 30, now());
+
+        $confirmation = $this->scanService->scan($header, '662|096-42|30.5', $this->operator->id);
+        $this->assertSame('auto_stock_adjustment', $confirmation['confirmation_required']);
+        $this->assertDatabaseCount('join_fabric_scans', 0);
+        $confirmed = $this->scanService->scan(
+            $header,
+            '662|096-42|30.5',
+            $this->operator->id,
+            autoStockConfirmed: true,
+        );
+        $this->assertSame(1, $confirmed['item']['slot_no']);
+        $this->assertSame('0.00', $roll->fresh()->qty_remaining);
+    }
+
+    public function test_missing_fabric_warehouse_lot_is_created_and_consumed_automatically(): void
+    {
+        config(['warehouse.allow_auto_warehouse_on_scan' => true]);
+        $header = $this->createSchedule();
+        $this->createProduct($header, '662', 1);
+
+        $result = $this->scanService->scan(
+            $header,
+            '662|096-42|30.5',
+            $this->operator->id,
+        );
+        $scan = JoinFabricScan::query()->findOrFail($result['item']['scan_id']);
+
+        $this->assertDatabaseHas('warehouse_fabrics', [
+            'id' => $scan->warehouse_fabric_id,
+            'source' => 'auto_scan',
+            'qty' => 30.5,
+            'qty_remaining' => 0,
+            'auto_ref' => $scan->id,
+        ]);
+        $this->assertDatabaseCount('warehouse_fabrics', 1);
+    }
+
     public function test_scan_rejects_duplicate_barcode_and_quantity_above_matching_roll_balance(): void
     {
         $header = $this->createSchedule();
@@ -344,10 +415,8 @@ class JoinFabricScanServiceTest extends TestCase
             fn () => $this->scanService->scan($header, ' AF-81 | LOT-A | 20,00 ', $this->operator->id),
             'Hubungi supervisor',
         );
-        $this->assertValidationFailure(
-            fn () => $this->scanService->scan($header, 'AF-81|LOT-A|31', $this->operator->id),
-            'melebihi sisa stok',
-        );
+        $confirmation = $this->scanService->scan($header, 'AF-81|LOT-A|31', $this->operator->id);
+        $this->assertSame('auto_stock_adjustment', $confirmation['confirmation_required']);
 
         $this->assertSame('30.00', $roll->fresh()->qty_remaining);
         $this->assertDatabaseCount('warehouse_fabric_movements', 1);
@@ -1255,6 +1324,7 @@ class JoinFabricScanServiceTest extends TestCase
 
     public function test_scan_can_be_recorded_without_a_warehouse_roll_when_configured(): void
     {
+        config(['warehouse.allow_auto_warehouse_on_scan' => false]);
         config(['warehouse.join_fabric_require_receiving' => false]);
         $header = $this->createSchedule();
         $this->createProduct($header, 'AF-81', 1);
@@ -1596,7 +1666,7 @@ class JoinFabricScanServiceTest extends TestCase
         ]);
     }
 
-    private function createWarehouseRoll(string $lot, float $qty, $receivedAt): WarehouseFabric
+    private function createWarehouseRoll(string $lot, float $qty, DateTimeInterface $receivedAt): WarehouseFabric
     {
         return WarehouseFabric::query()->create([
             'fabric_code' => 'FAB-01',

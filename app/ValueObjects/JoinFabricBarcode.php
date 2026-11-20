@@ -15,12 +15,18 @@ final readonly class JoinFabricBarcode
 
     public static function parse(string $barcode): self
     {
-        $segments = explode('|', trim($barcode));
+        return self::parseFabricQr($barcode);
+    }
+
+    public static function parseFabricQr(string $raw): self
+    {
+        $normalizedRaw = trim(str_replace(["\r", "\n"], '', $raw));
+        $segments = array_map('trim', explode('|', $normalizedRaw));
         if (count($segments) !== 3) {
             self::invalid('Format barcode kain harus ID Barang|Lot Fabric|Qty Fabric.');
         }
 
-        [$idBarang, $lotFabric, $quantity] = array_map('trim', $segments);
+        [$idBarang, $lotFabric, $quantity] = $segments;
         if ($idBarang === '' || mb_strlen($idBarang) > 50) {
             self::invalid('ID Barang pada barcode wajib diisi dan maksimal 50 karakter.');
         }
@@ -36,7 +42,7 @@ final readonly class JoinFabricBarcode
             self::invalid('Qty Fabric pada barcode harus lebih besar dari 0 dan tidak melebihi kapasitas.');
         }
 
-        return new self($idBarang, $lotFabric, round($normalizedQuantity, 2), $barcode);
+        return new self($idBarang, $lotFabric, round($normalizedQuantity, 2), $normalizedRaw);
     }
 
     private static function invalid(string $message): never

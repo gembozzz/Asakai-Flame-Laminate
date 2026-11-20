@@ -6,7 +6,7 @@
         <tr>
             <th>No.</th><th>WIP Code</th><th>Roll</th><th class="number">Qty (m)</th>
             <th class="number">Qty Sisa (m)</th><th>Lot Production</th><th>Jadwal</th>
-            <th>Lokasi</th><th>Status</th><th>Tanggal Produksi</th>
+            <th>Lokasi</th><th>Status</th><th>Tanggal Produksi</th><th>Sumber</th>
         </tr>
     </thead>
     <tbody>
@@ -16,10 +16,10 @@
             <td class="number">{{ number_format((float) $row[3], 2, ',', '.') }}</td>
             <td class="number">{{ number_format((float) $row[4], 2, ',', '.') }}</td>
             <td>{{ $row[5] }}</td><td>{{ $row[6] }}</td><td>{{ $row[7] }}</td>
-            <td>{{ $row[8] }}</td><td>{{ $row[9] }}</td>
+            <td>{{ $row[8] }}</td><td>{{ $row[9] }}</td><td>{{ $row[10] }}</td>
         </tr>
         @empty
-        <tr><td class="empty-state" colspan="10">Tidak ada data pada filter ini</td></tr>
+        <tr><td class="empty-state" colspan="11">Tidak ada data pada filter ini</td></tr>
         @endforelse
     </tbody>
 </table>

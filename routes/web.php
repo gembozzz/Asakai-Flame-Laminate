@@ -11,6 +11,7 @@ use App\Http\Controllers\InternalRejectController;
 use App\Http\Controllers\JoinFoamController;
 use App\Http\Controllers\JoinWipController;
 use App\Http\Controllers\JoinFabricController;
+use App\Http\Controllers\MaketoryController;
 use App\Http\Controllers\ItemMasterController;
 use App\Http\Controllers\OutflowDefectController;
 use App\Http\Controllers\PPEController;
@@ -286,6 +287,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/data', [WarehouseFabricController::class, 'data'])->middleware('permission:warehouse-fabric.view')->name('data');
         Route::get('/{id}/movements', [WarehouseFabricController::class, 'movements'])->middleware('permission:warehouse-fabric.view')->whereNumber('id')->name('movements');
         Route::put('/{id}/location', [WarehouseFabricController::class, 'updateLocation'])->middleware('permission:warehouse-fabric.update')->whereNumber('id')->name('update-location');
+        Route::put('/{id}/complete-auto', [WarehouseFabricController::class, 'completeAuto'])->middleware('permission:warehouse-fabric.update')->whereNumber('id')->name('complete-auto');
         Route::get('/export', [WarehouseFabricController::class, 'export'])->middleware('permission:warehouse-fabric.export')->name('export');
         Route::get('/export/pdf', [WarehouseFabricController::class, 'exportPdf'])->middleware('permission:warehouse-fabric.export')->name('pdf');
     });
@@ -301,6 +303,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/data', [WarehouseFoamController::class, 'data'])->middleware('permission:warehouse-foam.view')->name('data');
         Route::get('/{id}/movements', [WarehouseFoamController::class, 'movements'])->middleware('permission:warehouse-foam.view')->whereNumber('id')->name('movements');
         Route::put('/{id}/location', [WarehouseFoamController::class, 'updateLocation'])->middleware('permission:warehouse-foam.update')->whereNumber('id')->name('update-location');
+        Route::put('/{id}/complete-auto', [WarehouseFoamController::class, 'completeAuto'])->middleware('permission:warehouse-foam.update')->whereNumber('id')->name('complete-auto');
         Route::post('/{id}/issue', [WarehouseFoamController::class, 'issue'])->middleware('permission:warehouse-foam.issue')->whereNumber('id')->name('issue');
         Route::post('/{id}/undo-issue', [WarehouseFoamController::class, 'undoIssue'])->middleware('permission:warehouse-foam.undo-issue')->whereNumber('id')->name('undo-issue');
         Route::get('/export', [WarehouseFoamController::class, 'export'])->middleware('permission:warehouse-foam.export')->name('export');
@@ -334,6 +337,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/{id}/movements', [WarehouseWipController::class, 'movements'])->middleware('permission:warehouse-wip.view')->whereNumber('id')->name('movements');
         Route::get('/{id}/materials', [WarehouseWipController::class, 'materials'])->middleware('permission:warehouse-wip.view')->whereNumber('id')->name('materials');
         Route::put('/{id}/location', [WarehouseWipController::class, 'updateLocation'])->middleware('permission:warehouse-wip.update')->whereNumber('id')->name('update-location');
+        Route::put('/{id}/complete-auto', [WarehouseWipController::class, 'completeAuto'])->middleware('permission:warehouse-wip.update')->whereNumber('id')->name('complete-auto');
         Route::get('/export', [WarehouseWipController::class, 'export'])->middleware('permission:warehouse-wip.export')->name('export');
         Route::get('/export/pdf', [WarehouseWipController::class, 'exportPdf'])->middleware('permission:warehouse-wip.export')->name('pdf');
     });
@@ -403,8 +407,15 @@ Route::middleware('auth')->group(function () {
     Route::redirect('/join-fabric', '/production/join-fabric')
         ->middleware('permission:join-fabric.view')
         ->name('join-fabric');
-    // maketory
-    Route::get('/maketory', [SchWipController::class, 'index'])->middleware('permission:maketory.view')->name('maketory');
+    Route::get('/maketory', [MaketoryController::class, 'index'])
+        ->middleware('permission:maketory.view')
+        ->name('maketory');
+    Route::get('/maketory/stats', [MaketoryController::class, 'stats'])
+        ->middleware('permission:maketory.view')
+        ->name('maketory.stats');
+    Route::post('/maketory/scan', [MaketoryController::class, 'scan'])
+        ->middleware('permission:maketory.scan')
+        ->name('maketory.scan');
 
     // fabric recieving
     Route::get('/fabric-recieving', [SchWipController::class, 'index'])->middleware('permission:fabric-recieving.view')->name('fabric-recieving');

@@ -14,6 +14,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const typeTotal = document.getElementById('warehouse-fabric-summary-types');
     const availableTotal = document.getElementById('warehouse-fabric-summary-available');
     const qtyTotal = document.getElementById('warehouse-fabric-summary-qty');
+    const autoLots = document.getElementById('warehouse-fabric-summary-auto-lots');
     const detailModal = document.getElementById('warehouse-fabric-summary-detail-modal');
     const detailSubtitle = document.getElementById('warehouse-fabric-summary-detail-subtitle');
     const detailContent = document.getElementById('warehouse-fabric-summary-detail-content');
@@ -124,6 +125,7 @@ document.addEventListener('DOMContentLoaded', () => {
             typeTotal.textContent = formatNumber(data.summary.fabric_types);
             availableTotal.textContent = formatNumber(data.summary.available_count);
             qtyTotal.textContent = formatNumber(data.summary.available_qty);
+            autoLots.textContent = formatNumber(data.summary.auto_lots);
             notice.classList.add('hidden');
             detailRequests.clear();
         } catch (error) {

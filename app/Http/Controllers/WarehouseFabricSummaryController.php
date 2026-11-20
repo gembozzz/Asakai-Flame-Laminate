@@ -39,6 +39,7 @@ class WarehouseFabricSummaryController extends Controller
                 'fabric_types' => $rows->count(),
                 'available_count' => (int) $rows->sum(fn (object $row): int => (int) $row->available_count),
                 'available_qty' => (float) $rows->sum(fn (object $row): float => (float) $row->available_qty),
+                'auto_lots' => (clone $this->filteredRowsQuery($filters))->where('source', WarehouseFabric::SOURCE_AUTO_SCAN)->count(),
             ],
         ]);
     }

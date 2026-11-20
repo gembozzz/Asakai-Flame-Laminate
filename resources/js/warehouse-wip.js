@@ -15,6 +15,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const availableRolls = document.getElementById('warehouse-wip-available-rolls');
     const availableQty = document.getElementById('warehouse-wip-available-qty');
     const exhaustedRolls = document.getElementById('warehouse-wip-exhausted-rolls');
+    const autoLots = document.getElementById('warehouse-wip-auto-lots');
     const movementsModal = document.getElementById('warehouse-wip-movements-modal');
     const movementsSubtitle = document.getElementById('warehouse-wip-movements-subtitle');
     const movementsContent = document.getElementById('warehouse-wip-movements-content');
@@ -83,7 +84,10 @@ document.addEventListener('DOMContentLoaded', () => {
                         ? `<button type="button" data-warehouse-wip-location="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Ubah lokasi" aria-label="Ubah lokasi"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m16.862 3.487 3.651 3.651M5 19l3.5-.7L19.6 7.2a2.1 2.1 0 0 0-3-3L5.5 15.3 5 19Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`
                         : '';
 
-                    return `<div class="flex items-center gap-2"><span class="text-gray-800 dark:text-white/90">${escapeHtml(value || '-')}</span>${editButton}</div>`;
+                    const completeButton = canUpdate && row.source === 'auto_scan' && !row.completed_at
+                        ? `<button type="button" data-warehouse-wip-complete="${escapeHtml(row.id)}" class="inline-flex h-8 items-center rounded-lg border border-warning-200 px-2 text-xs font-medium text-warning-700 hover:bg-warning-50 dark:border-warning-500/30 dark:text-warning-400">Lengkapi</button>`
+                        : '';
+                    return `<div class="flex items-center gap-2"><span class="text-gray-800 dark:text-white/90">${escapeHtml(value || '-')}</span>${editButton}${completeButton}</div>`;
                 },
             },
             {
@@ -104,6 +108,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 render: (value, type, row) => type === 'display'
                     ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(row.produced_at_display)}</span>`
                     : Number(value),
+            },
+            {
+                data: 'source',
+                render: (value, type, row) => type === 'display'
+                    ? value === 'auto_scan'
+                        ? `<span title="${escapeHtml(row.auto_reference_label || `Join #${row.auto_ref || '-'}`)}" class="inline-flex rounded-full bg-warning-50 px-2.5 py-1 text-xs font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">${row.completed_at ? 'Auto (dilengkapi)' : 'Auto'}</span>`
+                        : '<span class="text-gray-600 dark:text-gray-400">Manual</span>'
+                    : value,
             },
             {
                 data: null,
@@ -138,7 +150,7 @@ document.addEventListener('DOMContentLoaded', () => {
             paginate: { first: 'Pertama', last: 'Terakhir', next: 'Berikutnya', previous: 'Sebelumnya' },
         },
         columnDefs: [
-            { targets: [0, 10], orderable: false, searchable: false },
+            { targets: [0, 11], orderable: false, searchable: false },
             { targets: '_all', orderable: false },
         ],
         initComplete() {
@@ -210,6 +222,7 @@ document.addEventListener('DOMContentLoaded', () => {
             availableRolls.textContent = formatNumber(response.summary.available_rolls);
             availableQty.textContent = `${formatNumber(response.summary.available_qty)} m`;
             exhaustedRolls.textContent = formatNumber(response.summary.exhausted_rolls);
+            autoLots.textContent = formatNumber(response.summary.auto_lots);
             notice.className = 'mb-5 hidden rounded-lg border px-4 py-3 text-sm';
         } catch (error) {
             showNotice(error.message);
@@ -236,6 +249,33 @@ document.addEventListener('DOMContentLoaded', () => {
             const response = await requestJson(`${app.dataset.locationUrl}/${encodeURIComponent(id)}/location`, {
                 method: 'PUT',
                 body: JSON.stringify({ location: result.value || null }),
+            });
+            showNotice(response.message, false);
+            await loadData();
+        } catch (error) {
+            showNotice(error.message);
+        }
+    }
+
+    async function completeAuto(id) {
+        const row = dataTable.rows().data().toArray().find((item) => String(item.id) === String(id));
+        if (!row || !window.Swal?.fire) return;
+        const result = await window.Swal.fire({
+            title: 'Lengkapi stok WIP',
+            html: `<input id="auto-wip-location" class="swal2-input" placeholder="Lokasi" value="${escapeHtml(row.location || '')}"><input id="auto-wip-date" class="swal2-input" type="date">`,
+            showCancelButton: true,
+            confirmButtonText: 'Simpan',
+            cancelButtonText: 'Batal',
+            preConfirm: () => ({
+                location: document.getElementById('auto-wip-location').value || null,
+                produced_at: document.getElementById('auto-wip-date').value || null,
+            }),
+        });
+        if (!result.isConfirmed) return;
+        try {
+            const response = await requestJson(`${app.dataset.completeUrl}/${encodeURIComponent(row.id)}/complete-auto`, {
+                method: 'PUT',
+                body: JSON.stringify(result.value),
             });
             showNotice(response.message, false);
             await loadData();
@@ -392,6 +432,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const locationButton = event.target.closest('[data-warehouse-wip-location]');
         if (locationButton) {
             changeLocation(locationButton.dataset.warehouseWipLocation);
+            return;
+        }
+        const completeButton = event.target.closest('[data-warehouse-wip-complete]');
+        if (completeButton) {
+            completeAuto(completeButton.dataset.warehouseWipComplete);
             return;
         }
         const movementButton = event.target.closest('[data-warehouse-wip-movements]');

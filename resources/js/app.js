@@ -1,5 +1,6 @@
 import './bootstrap';
 import './join-fabric';
+import './maketory';
 import './data-tables';
 import './report-excel-download';
 import './fabric-receiving-form';

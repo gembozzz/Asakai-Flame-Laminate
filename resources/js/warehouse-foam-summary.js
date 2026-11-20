@@ -14,6 +14,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const typeTotal = document.getElementById('warehouse-foam-summary-types');
     const rollTotal = document.getElementById('warehouse-foam-summary-rolls');
     const qtyTotal = document.getElementById('warehouse-foam-summary-qty');
+    const autoLots = document.getElementById('warehouse-foam-summary-auto-lots');
     const detailModal = document.getElementById('warehouse-foam-summary-detail-modal');
     const detailModalSubtitle = document.getElementById('warehouse-foam-summary-detail-subtitle');
     const detailModalContent = document.getElementById('warehouse-foam-summary-detail-content');
@@ -177,6 +178,7 @@ document.addEventListener('DOMContentLoaded', () => {
             typeTotal.textContent = formatNumber(data.summary.foam_types);
             rollTotal.textContent = formatNumber(data.summary.in_stock_rolls);
             qtyTotal.textContent = formatNumber(data.summary.in_stock_qty);
+            autoLots.textContent = formatNumber(data.summary.auto_lots);
             notice.classList.add('hidden');
             detailRequests.clear();
         } catch (error) {

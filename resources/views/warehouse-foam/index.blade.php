@@ -11,6 +11,7 @@
 <div id="warehouse-foam-app" class="min-w-0 max-w-full overflow-x-clip"
     data-data-url="{{ route('warehouse-foam.data') }}"
     data-update-url="{{ url('/warehouse-foam') }}"
+    data-complete-url="{{ url('/warehouse-foam') }}"
     data-issue-url="{{ url('/warehouse-foam') }}"
     data-undo-issue-url="{{ url('/warehouse-foam') }}"
     data-movements-url="{{ url('/warehouse-foam') }}"
@@ -34,6 +35,11 @@
             <input type="date" name="end_date" value="{{ request('end_date') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
         </label>
         <x-filter-segment label="Status" name="status" default-value="" first-value="in_stock" first-label="Tersedia" second-value="issued" second-label="Habis" third-value="" third-label="Semua" />
+        <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Sumber
+            <select name="source" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
+                <option value="">Semua</option><option value="manual" @selected(request('source') === 'manual')>Manual</option><option value="auto_scan" @selected(request('source') === 'auto_scan')>Auto</option>
+            </select>
+        </label>
         <label class="min-w-0 text-xs font-medium text-gray-600 dark:text-gray-400">Foam Code
             <input type="search" name="foam_code" value="{{ request('foam_code') }}" class="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90">
         </label>
@@ -71,6 +77,7 @@
             </div>
         </div>
     </section>
+    <p class="mb-4 inline-flex rounded-lg border border-warning-200 bg-warning-50 px-3 py-2 text-xs font-medium text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-400">Auto dari scan: <span id="warehouse-foam-auto-lots" class="ml-1">0</span> lot</p>
 
     <section class="warehouse-foam-table-card min-w-0 max-w-full overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
         <div class="flex flex-col gap-3 border-b border-gray-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:border-gray-800">
@@ -105,6 +112,7 @@
                         <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lokasi</p></th>
                         <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Status</p></th>
                         <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Tanggal Masuk</p></th>
+                        <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Sumber</p></th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aksi</p></th>
                     </tr>
                 </thead>

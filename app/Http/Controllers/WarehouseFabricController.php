@@ -25,7 +25,7 @@ class WarehouseFabricController extends Controller
     {
         $filters = $this->validatedFilters($request);
         $items = $this->filteredQuery($filters)
-            ->with('createdBy:id,name')
+            ->with(['createdBy:id,name', 'autoReference'])
             ->orderByDesc('received_at')
             ->orderByDesc('id')
             ->get()
@@ -39,6 +39,7 @@ class WarehouseFabricController extends Controller
                 'available_count' => (clone $inStock)->count(),
                 'available_qty' => (float) (clone $inStock)->sum('qty_remaining'),
                 'exhausted_count' => WarehouseFabric::query()->where('status', WarehouseFabric::STATUS_ISSUED)->count(),
+                'auto_lots' => WarehouseFabric::query()->where('source', WarehouseFabric::SOURCE_AUTO_SCAN)->count(),
             ],
         ]);
     }
@@ -61,6 +62,33 @@ class WarehouseFabricController extends Controller
             'message' => 'Lokasi fabric berhasil diperbarui.',
             'item' => $this->serializeFabric($fabric),
         ]);
+    }
+
+    public function completeAuto(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'roll_no' => ['nullable', 'string', 'max:50'],
+            'location' => ['nullable', 'string', 'max:50'],
+            'received_at' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        if (! collect($validated)->contains(fn ($value): bool => filled($value))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['auto' => 'Isi minimal satu data sebelum menyimpan pelengkapan.']);
+        }
+        $fabric = DB::transaction(function () use ($id, $validated): WarehouseFabric {
+            $fabric = WarehouseFabric::query()->lockForUpdate()->findOrFail($id);
+            abort_unless($fabric->source === WarehouseFabric::SOURCE_AUTO_SCAN, 422);
+            foreach (['roll_no', 'location', 'received_at'] as $field) {
+                if (($fabric->{$field} === null || trim((string) $fabric->{$field}) === '') && filled($validated[$field] ?? null)) {
+                    $fabric->{$field} = $validated[$field];
+                }
+            }
+            $fabric->completed_at = now();
+            $fabric->save();
+
+            return $fabric;
+        });
+
+        return response()->json(['message' => 'Data stok otomatis berhasil dilengkapi.', 'item' => $this->serializeFabric($fabric)]);
     }
 
     public function movements(int $id): JsonResponse
@@ -132,6 +160,7 @@ class WarehouseFabricController extends Controller
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'status' => ['nullable', 'in:in_stock,issued'],
+            'source' => ['nullable', 'in:manual,auto_scan'],
             'fabric_code' => ['nullable', 'string', 'max:255'],
             'color' => ['nullable', 'string', 'max:255'],
             'lot_production' => ['nullable', 'string', 'max:255'],
@@ -144,6 +173,7 @@ class WarehouseFabricController extends Controller
             ->when(isset($filters['start_date']), fn (Builder $query) => $query->whereDate('received_at', '>=', $filters['start_date']))
             ->when(isset($filters['end_date']), fn (Builder $query) => $query->whereDate('received_at', '<=', $filters['end_date']))
             ->when(isset($filters['status']), fn (Builder $query) => $query->where('status', $filters['status']))
+            ->when(isset($filters['source']), fn (Builder $query) => $query->where('source', $filters['source']))
             ->when(isset($filters['fabric_code']), fn (Builder $query) => $query->where('fabric_code', $filters['fabric_code']))
             ->when(isset($filters['color']), fn (Builder $query) => $query->where('color', $filters['color']))
             ->when(isset($filters['lot_production']), fn (Builder $query) => $query->where('lot_production', $filters['lot_production']));
@@ -163,6 +193,10 @@ class WarehouseFabricController extends Controller
             'is_partial' => (float) $fabric->qty_remaining > 0 && (float) $fabric->qty_remaining < (float) $fabric->qty,
             'location' => $fabric->location,
             'status' => $fabric->status,
+            'source' => $fabric->source,
+            'auto_ref' => $fabric->auto_ref,
+            'auto_reference_label' => $fabric->autoReference ? 'Join Fabric Scan #'.$fabric->autoReference->getKey() : null,
+            'completed_at' => $fabric->completed_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i:s'),
             'received_at' => $fabric->received_at?->timestamp * 1000 ?? 0,
             'received_at_display' => $fabric->received_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') ?? '-',
             'created_by' => $fabric->createdBy?->name ?? '-',

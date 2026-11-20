@@ -91,6 +91,9 @@ class RolePermissionSeeder extends Seeder
             'join-fabric.urgent',
             'join-fabric.repair',
 
+            'maketory.view',
+            'maketory.scan',
+
             'foam-receiving.view',
             'foam-receiving.scan',
             'foam-receiving.delete',
@@ -217,6 +220,8 @@ class RolePermissionSeeder extends Seeder
             'join-fabric.view',
             'join-fabric.scan',
             'join-fabric.scan-delete',
+            'maketory.view',
+            'maketory.scan',
             'foam-receiving.view',
             'foam-receiving.scan',
             'foam-receiving.delete',
@@ -243,6 +248,8 @@ class RolePermissionSeeder extends Seeder
             'join-foam.scan',
             'join-fabric.view',
             'join-fabric.scan',
+            'maketory.view',
+            'maketory.scan',
             'foam-receiving.view',
             'foam-receiving.scan',
         ]);

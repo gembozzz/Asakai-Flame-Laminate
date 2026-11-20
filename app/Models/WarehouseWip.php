@@ -14,6 +14,10 @@ class WarehouseWip extends Model
 
     public const STATUS_CANCELLED = 'cancelled';
 
+    public const SOURCE_MANUAL = 'manual';
+
+    public const SOURCE_AUTO_SCAN = 'auto_scan';
+
     protected $fillable = [
         'wip_code',
         'sch_wip_id',
@@ -26,6 +30,12 @@ class WarehouseWip extends Model
         'location',
         'produced_at',
         'created_by',
+        'source',
+        'auto_created_at',
+        'auto_created_by',
+        'auto_ref',
+        'auto_key',
+        'completed_at',
     ];
 
     protected function casts(): array
@@ -35,6 +45,8 @@ class WarehouseWip extends Model
             'qty' => 'decimal:2',
             'qty_remaining' => 'decimal:2',
             'produced_at' => 'datetime',
+            'auto_created_at' => 'datetime',
+            'completed_at' => 'datetime',
         ];
     }
 
@@ -68,6 +80,16 @@ class WarehouseWip extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function autoCreatedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'auto_created_by');
+    }
+
+    public function autoReference(): BelongsTo
+    {
+        return $this->belongsTo(JoinWipEntry::class, 'auto_ref');
     }
 
     public function sources(): HasMany

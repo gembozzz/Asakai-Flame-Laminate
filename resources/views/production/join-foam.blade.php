@@ -402,7 +402,7 @@
             const scans = item.scans.map((scan) => `<tr>
                 <td class="px-3 py-2">${escapeHtml(scan.scanned_at || '-')}</td><td class="px-3 py-2">${escapeHtml(scan.lot_looper || '-')}</td>
                 <td class="px-3 py-2">${escapeHtml(scan.foam_code_scan || '-')} ${scan.is_alt ? '<span class="rounded-full bg-warning-50 px-2 py-0.5 text-xs text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">Alt</span>' : ''}</td>
-                <td class="px-3 py-2">${escapeHtml(scan.lot_foaming || '-')}</td><td class="px-3 py-2">${formatMeter(scan.aktual)}</td>
+                <td class="px-3 py-2">${escapeHtml(scan.lot_foaming || '-')}</td><td class="px-3 py-2">${formatMeter(scan.aktual)} ${scan.warehouse_auto_stock ? '<span class="rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">stok otomatis</span>' : ''}</td>
                 <td class="px-3 py-2">${escapeHtml(scan.scrim_code_used || '-')} ${Number(scan.scrim_shortage) > 0 ? `· Kurang ${formatMeter(scan.scrim_shortage)}` : ''}</td>
                 <td class="px-3 py-2">${scan.warehouse_wip ? `Roll ${escapeHtml(scan.warehouse_wip.roll_no)} · ${escapeHtml(scan.warehouse_wip.lot_production)}` : 'Menunggu'}</td></tr>`).join('');
             const trials = item.trial_usages.map((usage) => `<tr><td class="px-3 py-2">${escapeHtml(usage.created_at || '-')}</td><td class="px-3 py-2">${formatMeter(usage.meter)}</td><td class="px-3 py-2">${escapeHtml(usage.lot_looper || '-')}</td><td class="px-3 py-2">${escapeHtml(usage.user || '-')}</td><td class="px-3 py-2">${escapeHtml(usage.scrim_code_used || '-')} ${Number(usage.scrim_shortage) > 0 ? `· Kurang ${formatMeter(usage.scrim_shortage)}` : ''}</td></tr>`).join('');
@@ -1189,7 +1189,7 @@
                         ${scan.is_alt ? '<span class="ml-2 inline-flex rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">Alt</span>' : ''}
                     </td>
                     <td class="whitespace-nowrap px-4 py-3 text-sm text-gray-800 dark:text-white/90">${scan.warehouse_wip ? `Roll #${escapeHtml(scan.warehouse_wip.roll_no)} · lot ${escapeHtml(scan.warehouse_wip.lot_production)}` : 'Menunggu'}</td>
-                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${formatNumber(scan.aktual)}</td>
+                    <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">${formatNumber(scan.aktual)} ${scan.warehouse_auto_stock ? `<span title="Join #${escapeHtml(scan.warehouse_auto_ref || '-')}" class="ml-1 inline-flex rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">stok otomatis</span>` : ''}</td>
                     <td class="px-4 py-3 text-sm text-gray-800 dark:text-white/90">
                         ${escapeHtml(scan.scrim_code_used || '-')}
                         ${Number(scan.scrim_shortage) > 0 ? `<span class="ml-1 inline-flex rounded-full bg-error-50 px-2 py-0.5 text-[10px] font-medium text-error-700 dark:bg-error-500/10 dark:text-error-400">Kurang ${formatNumber(scan.scrim_shortage)} m</span>` : ''}
@@ -1307,10 +1307,34 @@
             scanInput.disabled = true;
             scanSubmit.disabled = true;
             try {
-                const data = await sendJson(scanEndpoint, 'POST', {
+                const payload = {
                     schedule_code: schedule.wip_id,
                     barcode
-                });
+                };
+                let data = await sendJson(scanEndpoint, 'POST', payload);
+                if (data.confirmation_required === 'auto_stock_adjustment') {
+                    if (!window.Swal?.fire) {
+                        throw new Error('SweetAlert2 tidak tersedia untuk konfirmasi penambahan stok otomatis.');
+                    }
+                    const confirmation = await window.Swal.fire({
+                        icon: 'warning',
+                        title: 'Stok warehouse kurang',
+                        text: data.message,
+                        showCancelButton: true,
+                        confirmButtonText: 'Lanjutkan',
+                        cancelButtonText: 'Batal',
+                        confirmButtonColor: '#f79009',
+                        reverseButtons: true,
+                    });
+                    if (!confirmation.isConfirmed) {
+                        showNotice('Scan dibatalkan; stok tidak berubah.', 'warning');
+                        return;
+                    }
+                    data = await sendJson(scanEndpoint, 'POST', {
+                        ...payload,
+                        auto_stock_confirmed: true,
+                    });
+                }
                 updateTableRow(data.item, true);
                 summary = data.summary;
                 updateSummary();

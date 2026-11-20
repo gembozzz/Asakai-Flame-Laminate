@@ -769,11 +769,14 @@
                                             </a>
                                         </li>
                                         @endcan
+                                        @can('maketory.view')
                                         <li>
-                                            <a href="#" class="menu-item group">
+                                            <a href="{{ route('maketory') }}"
+                                                class="menu-item group {{ request()->routeIs('maketory', 'maketory.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Maketory
                                             </a>
                                         </li>
+                                        @endcan
                                     </ul>
                                 </div>
                                 <!-- Dropdown Menu End -->

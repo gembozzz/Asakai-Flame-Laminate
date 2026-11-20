@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use Carbon\Carbon;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -22,6 +23,11 @@ class WarehouseFoamSummaryLotsSheet extends DefaultValueBinder implements FromCo
     ) {}
 
     public function collection(): Collection
+    {
+        return $this->query()->get();
+    }
+
+    public function query(): Builder
     {
         $query = DB::table('warehouse_foams as foam_lots')
             ->select('foam_lots.foam_code', 'foam_lots.type_foam', 'foam_lots.size_foam', 'foam_lots.lot_foaming')
@@ -90,8 +96,7 @@ class WarehouseFoamSummaryLotsSheet extends DefaultValueBinder implements FromCo
         }
 
         return $query
-            ->orderBy('fifo_received_at')
-            ->get();
+            ->orderBy('fifo_received_at');
     }
 
     public function headings(): array

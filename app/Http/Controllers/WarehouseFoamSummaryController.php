@@ -47,6 +47,7 @@ class WarehouseFoamSummaryController extends Controller
                 'foam_types' => $rows->count(),
                 'in_stock_rolls' => (int) $rows->sum(fn (object $row): int => (int) $row->roll_in_stock),
                 'in_stock_qty' => (float) $rows->sum(fn (object $row): float => (float) $row->qty_in_stock),
+                'auto_lots' => (clone $this->filteredRowsQuery($filters))->where('source', WarehouseFoam::SOURCE_AUTO_SCAN)->count(),
             ],
         ]);
     }

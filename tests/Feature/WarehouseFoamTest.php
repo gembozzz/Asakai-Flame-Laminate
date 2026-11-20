@@ -9,8 +9,10 @@ use App\Models\SchWipHeader;
 use App\Models\User;
 use App\Models\WarehouseFoam;
 use App\Services\WarehouseFoamStockService;
+use DateTimeInterface;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
@@ -351,7 +353,7 @@ class WarehouseFoamTest extends TestCase
             'scanned_at' => now(),
         ]);
 
-        \DB::table('warehouse_foam_movements')->insert([
+        DB::table('warehouse_foam_movements')->insert([
             [
                 'warehouse_foam_id' => $foam->id,
                 'type' => 'out',
@@ -412,7 +414,8 @@ class WarehouseFoamTest extends TestCase
             $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('C2')->getDataType());
             $this->assertSame('00005678', $sheet->getCell('I2')->getValue());
             $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('I2')->getDataType());
-            $this->assertSame('M', $sheet->getHighestColumn());
+            $this->assertSame('N', $sheet->getHighestColumn());
+            $this->assertSame('Sumber', $sheet->getCell('N1')->getValue());
             $this->assertSame(2, $sheet->getHighestRow());
         } finally {
             if (is_file($filePath)) {

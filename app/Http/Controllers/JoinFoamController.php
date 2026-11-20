@@ -223,6 +223,7 @@ class JoinFoamController extends Controller
         $validated = $request->validate([
             'schedule_code' => ['required', 'string', 'max:255'],
             'barcode' => ['required', 'string'],
+            'auto_stock_confirmed' => ['nullable', 'boolean'],
         ]);
         $barcode = trim($validated['barcode']);
         $segments = explode('|', $barcode);
@@ -321,26 +322,47 @@ class JoinFoamController extends Controller
                     ]);
                 }
                 $roll = $matchingRolls->first();
-                if (! $roll && config('warehouse.join_foam_require_receiving', true)) {
+                $allowAutoWarehouse = (bool) config('warehouse.allow_auto_warehouse_on_scan', true);
+                $barcodeQuantity = $segments[6] ?? null;
+                if (! is_numeric($barcodeQuantity) || (float) $barcodeQuantity <= 0) {
+                    throw ValidationException::withMessages([
+                        'barcode' => 'Nilai aktual barcode tidak valid.',
+                    ]);
+                }
+
+                if (! $roll && ! $allowAutoWarehouse && config('warehouse.join_foam_require_receiving', true)) {
                     throw ValidationException::withMessages([
                         'barcode' => 'Roll belum tercatat di Foam Receiving.',
                     ]);
                 }
-                if ($roll && ($roll->status !== WarehouseFoam::STATUS_IN_STOCK || (float) $roll->qty_remaining <= 0)) {
+                if (
+                    $roll
+                    && ($roll->status !== WarehouseFoam::STATUS_IN_STOCK || (float) $roll->qty_remaining <= 0)
+                    && ! $allowAutoWarehouse
+                ) {
                     throw ValidationException::withMessages([
                         'barcode' => 'Roll ini sudah habis dipakai.',
                     ]);
                 }
 
-                if ($roll) {
+                if ($allowAutoWarehouse) {
+                    $actual = (float) $barcodeQuantity;
+                    $available = $roll && $roll->status === WarehouseFoam::STATUS_IN_STOCK
+                        ? (float) $roll->qty_remaining
+                        : 0.0;
+                    if ($roll && $available < $actual && ! $request->boolean('auto_stock_confirmed')) {
+                        return [
+                            'confirmation_required' => 'auto_stock_adjustment',
+                            'available_qty' => $available,
+                            'requested_qty' => $actual,
+                            'message' => 'Sisa stok '.self::formatMeters($available).' m, scan '
+                                .self::formatMeters($actual).' m. Lanjutkan dan tambahkan selisih sebagai stok otomatis?',
+                        ];
+                    }
+                } elseif ($roll) {
                     $actual = (float) $roll->qty_remaining;
                 } else {
-                    if (! is_numeric($segments[6]) || (float) $segments[6] <= 0) {
-                        throw ValidationException::withMessages([
-                            'barcode' => 'Nilai aktual barcode tidak valid untuk scan tanpa receiving.',
-                        ]);
-                    }
-                    $actual = (float) $segments[6];
+                    $actual = (float) $barcodeQuantity;
                 }
 
                 $scrimCode = trim((string) $item->scrim_code);
@@ -365,7 +387,22 @@ class JoinFoamController extends Controller
                     'scanned_at' => now(),
                 ]);
 
+                $autoWarehouseCreated = false;
                 if ($roll) {
+                    if ($allowAutoWarehouse && (float) $roll->qty_remaining < $actual) {
+                        $autoKey = hash('sha256', implode("\0", [
+                            mb_strtoupper(trim((string) $segments[2])),
+                            mb_strtoupper(trim((string) $segments[1])),
+                            mb_strtoupper(trim((string) $segments[7])),
+                        ]));
+                        $roll = $stockService->addAutoScanQuantity(
+                            $roll,
+                            $actual - (float) $roll->qty_remaining,
+                            $scan,
+                            $autoKey,
+                            (int) $request->user()->getKey(),
+                        );
+                    }
                     $movement = $stockService->consume(
                         $roll->id,
                         $actual,
@@ -377,6 +414,33 @@ class JoinFoamController extends Controller
                         'warehouse_foam_id' => $roll->id,
                         'warehouse_foam_movement_id' => $movement->id,
                     ])->save();
+                } elseif ($allowAutoWarehouse) {
+                    $autoKey = hash('sha256', implode("\0", [
+                        mb_strtoupper(trim((string) $segments[2])),
+                        mb_strtoupper(trim((string) $segments[1])),
+                        mb_strtoupper(trim((string) $segments[7])),
+                    ]));
+                    $roll = $stockService->createAutoScanRoll(
+                        trim((string) $segments[2]),
+                        trim((string) $segments[1]),
+                        trim((string) $segments[7]),
+                        $actual,
+                        $autoKey,
+                        $scan,
+                        (int) $request->user()->getKey(),
+                    );
+                    $movement = $stockService->consume(
+                        $roll->id,
+                        $actual,
+                        $scan,
+                        $request->user()->getKey(),
+                        'Pemakaian roll pada Join Foam.',
+                    );
+                    $scan->forceFill([
+                        'warehouse_foam_id' => $roll->id,
+                        'warehouse_foam_movement_id' => $movement->id,
+                    ])->save();
+                    $autoWarehouseCreated = true;
                 }
 
                 $scrimResult = ['movements' => collect(), 'shortage' => 0.0];
@@ -426,6 +490,8 @@ class JoinFoamController extends Controller
                 }
                 if (! $roll) {
                     $message .= ' Peringatan: roll belum tercatat di Warehouse Foam; stok tidak berubah.';
+                } elseif ($autoWarehouseCreated) {
+                    $message .= ' Lot '.$scan->lot_produksi.' belum ada di warehouse, dibuat otomatis (terpakai).';
                 }
                 if ($scrimCode === '') {
                     $message .= ' Scrim code belum diisi pada WIP ini, stok scrim tidak dikurangi.';
@@ -812,7 +878,7 @@ class JoinFoamController extends Controller
     {
         $item->load([
             'header',
-            'scans' => fn ($query) => $query->with(['scrimMovements', 'warehouseWip'])->orderByDesc('scanned_at')->orderByDesc('id'),
+            'scans' => fn ($query) => $query->with(['scrimMovements', 'warehouseWip', 'warehouseFoam'])->orderByDesc('scanned_at')->orderByDesc('id'),
             'trialUsages' => fn ($query) => $query->with(['user:id,name', 'warehouseFoam:id,lot_looper', 'scrimMovements'])->orderByDesc('created_at')->orderByDesc('id'),
         ]);
 
@@ -880,6 +946,8 @@ class JoinFoamController extends Controller
                 'lot_produksi' => $scan->lot_produksi,
                 'lot_foaming' => $scan->lot_produksi,
                 'aktual' => $scan->aktual,
+                'warehouse_auto_stock' => $scan->warehouseFoam?->source === WarehouseFoam::SOURCE_AUTO_SCAN,
+                'warehouse_auto_ref' => $scan->warehouseFoam?->auto_ref,
                 'scrim_code_used' => $scan->scrim_code_used,
                 'scrim_shortage' => (float) $scan->scrim_shortage,
                 'scrim_movements' => $scan->scrimMovements->map(fn ($movement): array => [

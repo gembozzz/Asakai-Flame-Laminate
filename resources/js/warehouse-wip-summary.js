@@ -15,6 +15,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const rollTotal = document.getElementById('warehouse-wip-summary-rolls');
     const qtyTotal = document.getElementById('warehouse-wip-summary-qty');
     const exhaustedTotal = document.getElementById('warehouse-wip-summary-exhausted');
+    const autoLots = document.getElementById('warehouse-wip-summary-auto-lots');
     const detailModal = document.getElementById('warehouse-wip-summary-detail-modal');
     const detailSubtitle = document.getElementById('warehouse-wip-summary-detail-subtitle');
     const detailContent = document.getElementById('warehouse-wip-summary-detail-content');
@@ -129,6 +130,7 @@ document.addEventListener('DOMContentLoaded', () => {
             rollTotal.textContent = formatNumber(response.summary.available_rolls);
             qtyTotal.textContent = `${formatNumber(response.summary.available_qty)} m`;
             exhaustedTotal.textContent = formatNumber(response.summary.exhausted_rolls);
+            autoLots.textContent = formatNumber(response.summary.auto_lots);
             notice.className = 'mb-5 hidden rounded-lg border px-4 py-3 text-sm';
             detailRequests.clear();
         } catch (error) {

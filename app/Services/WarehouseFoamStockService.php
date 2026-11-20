@@ -11,6 +11,102 @@ use Illuminate\Validation\ValidationException;
 
 class WarehouseFoamStockService
 {
+    public function createAutoScanRoll(
+        string $foamCode,
+        string $lotLooper,
+        string $lotFoaming,
+        float $quantity,
+        string $autoKey,
+        Model $reference,
+        int $userId,
+    ): WarehouseFoam {
+        $quantity = $this->validatedQuantity($quantity);
+        $now = now();
+        $inserted = DB::table('warehouse_foams')->insertOrIgnore([
+            'foam_receiving_id' => null,
+            'foam_code' => $foamCode,
+            'lot_looper' => $lotLooper,
+            'lot_foaming' => $lotFoaming,
+            'type_foam' => null,
+            'size_foam' => null,
+            'qty' => $quantity,
+            'qty_remaining' => $quantity,
+            'location' => null,
+            'status' => WarehouseFoam::STATUS_IN_STOCK,
+            'received_at' => null,
+            'issued_at' => null,
+            'issued_by' => null,
+            'created_by' => $userId,
+            'source' => WarehouseFoam::SOURCE_AUTO_SCAN,
+            'auto_created_at' => $now,
+            'auto_created_by' => $userId,
+            'auto_ref' => $reference->getKey(),
+            'auto_key' => $autoKey,
+            'completed_at' => null,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $foam = WarehouseFoam::query()->where('auto_key', $autoKey)->lockForUpdate()->firstOrFail();
+
+        if ($inserted > 0) {
+            WarehouseFoamMovement::query()->create([
+                'warehouse_foam_id' => $foam->getKey(),
+                'type' => WarehouseFoamMovement::TYPE_IN,
+                'qty' => $quantity,
+                'qty_before' => 0,
+                'qty_after' => $quantity,
+                'reference_type' => $reference->getMorphClass(),
+                'reference_id' => $reference->getKey(),
+                'note' => 'Stok warehouse otomatis dari scan Join Foam.',
+                'user_id' => $userId,
+                'created_at' => $now,
+            ]);
+        }
+
+        return $foam;
+    }
+
+    public function addAutoScanQuantity(
+        WarehouseFoam $foam,
+        float $quantity,
+        Model $reference,
+        string $autoKey,
+        int $userId,
+    ): WarehouseFoam {
+        $quantity = $this->validatedQuantity($quantity);
+
+        return DB::transaction(function () use ($foam, $quantity, $reference, $autoKey, $userId): WarehouseFoam {
+            $lockedFoam = WarehouseFoam::query()->lockForUpdate()->findOrFail($foam->getKey());
+            $before = (float) $lockedFoam->qty_remaining;
+            $after = round($before + $quantity, 2);
+            $lockedFoam->qty = round((float) $lockedFoam->qty + $quantity, 2);
+            $lockedFoam->setRemainingQuantity($after);
+            $lockedFoam->issued_at = null;
+            $lockedFoam->issued_by = null;
+            $lockedFoam->source = WarehouseFoam::SOURCE_AUTO_SCAN;
+            $lockedFoam->auto_created_at ??= now();
+            $lockedFoam->auto_created_by ??= $userId;
+            $lockedFoam->auto_ref ??= $reference->getKey();
+            $lockedFoam->auto_key = $autoKey;
+            $lockedFoam->save();
+
+            WarehouseFoamMovement::query()->create([
+                'warehouse_foam_id' => $lockedFoam->getKey(),
+                'type' => WarehouseFoamMovement::TYPE_ADJUSTMENT,
+                'qty' => $quantity,
+                'qty_before' => $before,
+                'qty_after' => $after,
+                'reference_type' => $reference->getMorphClass(),
+                'reference_id' => $reference->getKey(),
+                'note' => 'Penambahan stok otomatis dari scan Join Foam.',
+                'user_id' => $userId,
+                'created_at' => now(),
+            ]);
+
+            return $lockedFoam;
+        }, attempts: 3);
+    }
+
     /**
      * @param array<int, string> $segments
      * @return Collection<int, WarehouseFoam>

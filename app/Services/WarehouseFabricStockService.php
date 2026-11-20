@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\WarehouseFabric;
 use App\Models\WarehouseFabricMovement;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -11,6 +12,122 @@ use Illuminate\Validation\ValidationException;
 
 class WarehouseFabricStockService
 {
+    /**
+     * @return EloquentCollection<int, WarehouseFabric>
+     */
+    public function matchingRollsForScan(
+        string $fabricCode,
+        string $color,
+        string $lot,
+        ?array $exceptRollIds = null,
+    ): EloquentCollection {
+        return WarehouseFabric::query()
+            ->whereRaw('UPPER(TRIM(fabric_code)) = ?', [mb_strtoupper(trim($fabricCode))])
+            ->whereRaw('UPPER(TRIM(color)) = ?', [mb_strtoupper(trim($color))])
+            ->when($exceptRollIds, fn ($query) => $query->whereNotIn('id', $exceptRollIds))
+            ->orderBy('received_at')
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->filter(fn (WarehouseFabric $roll): bool => (
+                $this->normalizeLot((string) $roll->lot_production) === $this->normalizeLot($lot)
+            ))
+            ->values();
+    }
+
+    public function createAutoScanRoll(
+        string $fabricCode,
+        string $fabric,
+        string $color,
+        string $lot,
+        float $quantity,
+        string $autoKey,
+        Model $reference,
+        int $userId,
+    ): WarehouseFabric {
+        $quantity = $this->validatedQuantity($quantity);
+        $now = now();
+        $inserted = DB::table('warehouse_fabrics')->insertOrIgnore([
+            'fabric_receiving_id' => null,
+            'fabric_code' => $fabricCode,
+            'fabric' => $fabric,
+            'color' => $color,
+            'lot_production' => $lot,
+            'roll_no' => null,
+            'qty' => $quantity,
+            'qty_remaining' => $quantity,
+            'location' => null,
+            'status' => WarehouseFabric::STATUS_IN_STOCK,
+            'received_at' => null,
+            'created_by' => $userId,
+            'source' => WarehouseFabric::SOURCE_AUTO_SCAN,
+            'auto_created_at' => $now,
+            'auto_created_by' => $userId,
+            'auto_ref' => $reference->getKey(),
+            'auto_key' => $autoKey,
+            'completed_at' => null,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $roll = WarehouseFabric::query()->where('auto_key', $autoKey)->lockForUpdate()->firstOrFail();
+
+        if ($inserted > 0) {
+            WarehouseFabricMovement::query()->create([
+                'warehouse_fabric_id' => $roll->getKey(),
+                'type' => WarehouseFabricMovement::TYPE_IN,
+                'qty' => $quantity,
+                'qty_before' => 0,
+                'qty_after' => $quantity,
+                'reference_type' => $reference->getMorphClass(),
+                'reference_id' => $reference->getKey(),
+                'note' => 'Stok warehouse otomatis dari scan Join Fabric.',
+                'user_id' => $userId,
+                'created_at' => $now,
+            ]);
+        }
+
+        return $roll;
+    }
+
+    public function addAutoScanQuantity(
+        WarehouseFabric $roll,
+        float $quantity,
+        Model $reference,
+        string $autoKey,
+        int $userId,
+    ): WarehouseFabric {
+        $quantity = $this->validatedQuantity($quantity);
+
+        return DB::transaction(function () use ($roll, $quantity, $reference, $autoKey, $userId): WarehouseFabric {
+            $lockedRoll = WarehouseFabric::query()->lockForUpdate()->findOrFail($roll->getKey());
+            $before = (float) $lockedRoll->qty_remaining;
+            $after = round($before + $quantity, 2);
+            $lockedRoll->qty = round((float) $lockedRoll->qty + $quantity, 2);
+            $lockedRoll->setRemainingQuantity($after);
+            $lockedRoll->source = WarehouseFabric::SOURCE_AUTO_SCAN;
+            $lockedRoll->auto_created_at ??= now();
+            $lockedRoll->auto_created_by ??= $userId;
+            $lockedRoll->auto_ref ??= $reference->getKey();
+            $lockedRoll->auto_key = $autoKey;
+            $lockedRoll->save();
+
+            WarehouseFabricMovement::query()->create([
+                'warehouse_fabric_id' => $lockedRoll->getKey(),
+                'type' => WarehouseFabricMovement::TYPE_ADJUSTMENT,
+                'qty' => $quantity,
+                'qty_before' => $before,
+                'qty_after' => $after,
+                'reference_type' => $reference->getMorphClass(),
+                'reference_id' => $reference->getKey(),
+                'note' => 'Penambahan stok otomatis dari scan Join Fabric.',
+                'user_id' => $userId,
+                'created_at' => now(),
+            ]);
+
+            return $lockedRoll;
+        }, attempts: 3);
+    }
+
     public function findMatchingRoll(
         string $fabricCode,
         string $color,

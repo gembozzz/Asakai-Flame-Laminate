@@ -28,7 +28,7 @@ class WarehouseFabricExport extends DefaultValueBinder implements FromCollection
     public function query(): Builder
     {
         $query = WarehouseFabric::query();
-        foreach (['start_date' => 'received_at', 'end_date' => 'received_at', 'status' => 'status', 'fabric_code' => 'fabric_code', 'color' => 'color', 'lot_production' => 'lot_production'] as $filter => $column) {
+        foreach (['start_date' => 'received_at', 'end_date' => 'received_at', 'status' => 'status', 'source' => 'source', 'fabric_code' => 'fabric_code', 'color' => 'color', 'lot_production' => 'lot_production'] as $filter => $column) {
             if (! isset($this->filters[$filter])) {
                 continue;
             }
@@ -59,6 +59,7 @@ class WarehouseFabricExport extends DefaultValueBinder implements FromCollection
             'Status',
             'Tanggal Masuk',
             'Aksi',
+            'Sumber',
         ];
     }
 
@@ -79,8 +80,9 @@ class WarehouseFabricExport extends DefaultValueBinder implements FromCollection
             (float) $fabric->qty_remaining,
             $fabric->location,
             $fabric->status === WarehouseFabric::STATUS_IN_STOCK ? 'Tersedia' : 'Habis',
-            $fabric->received_at->timezone('Asia/Jakarta')->format('d/m/Y H:i:s'),
+            $fabric->received_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') ?? '',
             'Ubah Lokasi',
+            $fabric->source === WarehouseFabric::SOURCE_AUTO_SCAN ? 'Auto' : 'Manual',
         ];
     }
 

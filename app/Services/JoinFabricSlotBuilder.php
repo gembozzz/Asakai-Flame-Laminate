@@ -187,6 +187,8 @@ class JoinFabricSlotBuilder
                     'has_repair' => $scan !== null && isset($repairSourceIds[$scan->getKey()]),
                     'scan_type' => JoinFabricScanType::REGULAR,
                     'warehouse_fabric_id' => $scan?->warehouse_fabric_id,
+                    'warehouse_auto_stock' => $scan?->warehouseFabric?->source === 'auto_scan',
+                    'warehouse_auto_ref' => $scan?->warehouseFabric?->auto_ref,
                     'id_barang' => $snapshot['id_barang'] ?? $product->id_barang,
                     'customer' => $snapshot['customer'] ?? $product->customer,
                     'fabric_code' => $snapshot['fabric_code'] ?? $product->fabric_code,

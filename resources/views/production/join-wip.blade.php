@@ -156,6 +156,13 @@
                 </select>
             </div>
             <div>
+                <label for="join-wip-actual-lot"
+                    class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Lot WIP untuk stok otomatis</label>
+                <input id="join-wip-actual-lot" name="lot_production" type="text" maxlength="255"
+                    placeholder="Wajib jika stok kurang atau belum tersedia"
+                    class="h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 outline-none focus:border-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
+            </div>
+            <div>
                 <label for="join-wip-actual-note"
                     class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Catatan</label>
                 <textarea id="join-wip-actual-note" name="note" rows="2"

@@ -38,6 +38,7 @@ class WarehouseWipSummaryController extends Controller
                 'available_rolls' => (int) $rows->sum(fn (object $row): int => (int) $row->available_rolls),
                 'available_qty' => (float) $rows->sum(fn (object $row): float => (float) $row->available_qty),
                 'exhausted_rolls' => (int) $rows->sum(fn (object $row): int => (int) $row->exhausted_rolls),
+                'auto_lots' => (clone $this->filteredRowsQuery($filters))->where('source', WarehouseWip::SOURCE_AUTO_SCAN)->count(),
             ],
         ]);
     }

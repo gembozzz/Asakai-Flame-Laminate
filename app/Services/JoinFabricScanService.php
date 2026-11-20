@@ -36,6 +36,7 @@ class JoinFabricScanService
         ?array $urgentParameters = null,
         ?int $confirmationRevision = null,
         ?int $confirmationScheduleVersion = null,
+        bool $autoStockConfirmed = false,
     ): array {
         return DB::transaction(function () use (
             $header,
@@ -47,6 +48,7 @@ class JoinFabricScanService
             $urgentParameters,
             $confirmationRevision,
             $confirmationScheduleVersion,
+            $autoStockConfirmed,
         ): array {
             $lockedHeader = $this->scheduleResolver->assertLatestForUpdate($header);
             $barcode = JoinFabricBarcode::parse($rawBarcode);
@@ -60,6 +62,7 @@ class JoinFabricScanService
 
             $products = $this->lockProducts($lockedHeader);
             $duplicateScans = $this->findDuplicateRegularScans($barcode);
+
             $duplicate = $duplicateScans->first();
             $duplicateRollIds = $duplicateScans
                 ->pluck('warehouse_fabric_id')
@@ -137,12 +140,6 @@ class JoinFabricScanService
                         'barcode' => 'Jadwal berubah sejak konfirmasi dibuka. Muat ulang jadwal lalu scan kembali.',
                     ]);
                 }
-                $this->stockService->findMatchingRoll(
-                    (string) $itemMaster->fabric_code,
-                    (string) $itemMaster->color,
-                    $barcode->lotFabric,
-                    $barcode->quantity,
-                );
                 $lockedHeader = app(JoinFabricUrgentScheduleService::class)->insert(
                     $lockedHeader,
                     $itemMaster,
@@ -174,13 +171,6 @@ class JoinFabricScanService
                         'barcode' => 'Item Master harus memiliki Qty/Roll dan Speed positif untuk dijadwalkan sebagai urgent.',
                     ]);
                 }
-                $this->stockService->findMatchingRoll(
-                    (string) $itemMaster->fabric_code,
-                    (string) $itemMaster->color,
-                    $barcode->lotFabric,
-                    $barcode->quantity,
-                );
-
                 return [
                     'confirmation_required' => JoinFabricConfirmationType::URGENT,
                     'barcode' => $barcode->raw,
@@ -223,12 +213,6 @@ class JoinFabricScanService
                             'barcode' => 'Hubungi supervisor untuk menambah slot produk urgent.',
                         ]);
                     }
-                    $this->stockService->findMatchingRoll(
-                        (string) $itemMaster->fabric_code,
-                        (string) $itemMaster->color,
-                        $barcode->lotFabric,
-                        $barcode->quantity,
-                    );
                     app(JoinFabricUrgentScheduleService::class)->addRoll($lockedHeader, $urgentProduct, $userId);
                     $lockedHeader = $lockedHeader->fresh();
                     $products = $this->lockProducts($lockedHeader);
@@ -238,19 +222,53 @@ class JoinFabricScanService
 
             $product = $this->findProductWithOpenSlot($products, $barcode->idBarang);
             $slotNo = $this->findNextSlot($product);
-            $warehouseRoll = $this->stockService->findMatchingRoll(
-                fabricCode: (string) $itemMaster->fabric_code,
-                color: (string) $itemMaster->color,
-                lot: $barcode->lotFabric,
-                qty: $barcode->quantity,
-                exceptRollIds: $confirmationType === JoinFabricConfirmationType::NEW_ROLL
-                    ? $duplicateRollIds
-                    : null,
+            $allowAutoWarehouse = (bool) config('warehouse.allow_auto_warehouse_on_scan', true);
+            $matchingRolls = $this->stockService->matchingRollsForScan(
+                (string) $itemMaster->fabric_code,
+                (string) $itemMaster->color,
+                $barcode->lotFabric,
+                $confirmationType === JoinFabricConfirmationType::NEW_ROLL ? $duplicateRollIds : null,
             );
+            $warehouseRoll = $matchingRolls->first(fn ($roll): bool => (
+                $roll->status === \App\Models\WarehouseFabric::STATUS_IN_STOCK
+                && (float) $roll->qty_remaining >= $barcode->quantity
+            ));
+            $adjustmentRoll = null;
+            if ($warehouseRoll === null && $matchingRolls->isNotEmpty()) {
+                $adjustmentRoll = $matchingRolls->first(fn ($roll): bool => (
+                    $roll->status === \App\Models\WarehouseFabric::STATUS_IN_STOCK
+                )) ?? $matchingRolls->first();
+                if (! $allowAutoWarehouse) {
+                    $this->stockService->findMatchingRoll(
+                        (string) $itemMaster->fabric_code,
+                        (string) $itemMaster->color,
+                        $barcode->lotFabric,
+                        $barcode->quantity,
+                        $confirmationType === JoinFabricConfirmationType::NEW_ROLL ? $duplicateRollIds : null,
+                    );
+                }
+                $available = $adjustmentRoll->status === \App\Models\WarehouseFabric::STATUS_IN_STOCK
+                    ? (float) $adjustmentRoll->qty_remaining
+                    : 0.0;
+                if (! $autoStockConfirmed) {
+                    return [
+                        'confirmation_required' => 'auto_stock_adjustment',
+                        'available_qty' => $available,
+                        'requested_qty' => $barcode->quantity,
+                        'message' => 'Sisa stok '.self::formatMeters($available).' m, scan '
+                            .self::formatMeters($barcode->quantity).' m. Lanjutkan dan tambahkan selisih sebagai stok otomatis?',
+                    ];
+                }
+                $warehouseRoll = $adjustmentRoll;
+            }
 
-            if ($warehouseRoll === null && config('warehouse.join_fabric_require_receiving', true)) {
+            if (
+                $warehouseRoll === null
+                && ! $allowAutoWarehouse
+                && config('warehouse.join_fabric_require_receiving', true)
+            ) {
                 throw ValidationException::withMessages([
-                    'barcode' => "Roll Warehouse Fabric untuk ID {$barcode->idBarang} dan lot {$barcode->lotFabric} tidak ditemukan.",
+                    'barcode' => "Fabric ID {$barcode->idBarang} lot {$barcode->lotFabric} tidak ditemukan.",
                 ]);
             }
 
@@ -270,7 +288,47 @@ class JoinFabricScanService
             ]);
             app(FinishGoodService::class)->receiveFromJoinFabric($scan);
 
+            $autoWarehouseCreated = false;
+            if ($adjustmentRoll !== null && $autoStockConfirmed) {
+                $autoKey = hash('sha256', implode("\0", [
+                    mb_strtoupper(trim((string) $itemMaster->fabric_code)),
+                    mb_strtoupper(trim((string) $itemMaster->color)),
+                    $this->normalizeLot($barcode->lotFabric),
+                ]));
+                $warehouseRoll = $this->stockService->addAutoScanQuantity(
+                    $adjustmentRoll,
+                    max(
+                        $barcode->quantity
+                            - ($adjustmentRoll->status === \App\Models\WarehouseFabric::STATUS_IN_STOCK
+                                ? (float) $adjustmentRoll->qty_remaining
+                                : 0.0),
+                        0.0,
+                    ),
+                    $scan,
+                    $autoKey,
+                    $userId,
+                );
+            } elseif ($warehouseRoll === null && $allowAutoWarehouse) {
+                $autoKey = hash('sha256', implode("\0", [
+                    mb_strtoupper(trim((string) $itemMaster->fabric_code)),
+                    mb_strtoupper(trim((string) $itemMaster->color)),
+                    $this->normalizeLot($barcode->lotFabric),
+                ]));
+                $warehouseRoll = $this->stockService->createAutoScanRoll(
+                    (string) $itemMaster->fabric_code,
+                    (string) $itemMaster->fabric,
+                    (string) $itemMaster->color,
+                    $barcode->lotFabric,
+                    $barcode->quantity,
+                    $autoKey,
+                    $scan,
+                    $userId,
+                );
+                $autoWarehouseCreated = true;
+            }
+
             if ($warehouseRoll !== null) {
+                $scan->forceFill(['warehouse_fabric_id' => $warehouseRoll->getKey()])->save();
                 $this->stockService->consumeFromRoll(
                     roll: $warehouseRoll,
                     qty: $barcode->quantity,
@@ -283,7 +341,9 @@ class JoinFabricScanService
             $viewModel = $this->slotBuilder->build($lockedHeader);
 
             return [
-                'message' => 'Scan kain berhasil dicatat.',
+                'message' => $autoWarehouseCreated
+                    ? "Lot {$barcode->lotFabric} belum ada di warehouse, dibuat otomatis (terpakai). Scan kain berhasil dicatat."
+                    : 'Scan kain berhasil dicatat.',
                 'item' => $this->findSlotItem($viewModel, (int) $product->getKey(), $slotNo),
                 'items' => $viewModel['items'],
                 'summary' => $viewModel['summary'],
@@ -562,6 +622,11 @@ class JoinFabricScanService
             'revision_reason' => $header->revision_reason,
             'revision_history' => app(SchProdRevisionHistoryService::class)->forHeader($header),
         ];
+    }
+
+    private static function formatMeters(float $quantity): string
+    {
+        return rtrim(rtrim(number_format($quantity, 2, '.', ''), '0'), '.') ?: '0';
     }
 
     private function normalizeLot(string $lot): string

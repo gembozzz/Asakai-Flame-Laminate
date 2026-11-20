@@ -40,6 +40,7 @@ class WarehouseWipExport implements FromCollection, ShouldAutoSize, WithHeadings
             )
             ->when(isset($this->filters['wip_code']), fn (Builder $query) => $query->where('wip_code', $this->filters['wip_code']))
             ->when(isset($this->filters['lot_production']), fn (Builder $query) => $query->where('lot_production', $this->filters['lot_production']))
+            ->when(isset($this->filters['source']), fn (Builder $query) => $query->where('source', $this->filters['source']))
             ->orderByDesc('produced_at')
             ->orderByDesc('id');
     }
@@ -62,6 +63,7 @@ class WarehouseWipExport implements FromCollection, ShouldAutoSize, WithHeadings
             'Lokasi',
             'Status',
             'Tanggal Produksi',
+            'Sumber',
         ];
     }
 
@@ -86,6 +88,7 @@ class WarehouseWipExport implements FromCollection, ShouldAutoSize, WithHeadings
                 default => 'Dibatalkan',
             },
             $this->formatDate($wip->produced_at?->toDateTimeString()),
+            $wip->source === WarehouseWip::SOURCE_AUTO_SCAN ? 'Auto' : 'Manual',
         ];
     }
 

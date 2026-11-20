@@ -18,6 +18,7 @@ class JoinFabricScanRequest extends FormRequest
         return [
             'schedule_code' => ['required', 'string', 'max:255'],
             'barcode' => ['required', 'string', 'max:255'],
+            'auto_stock_confirmed' => ['nullable', 'boolean'],
             'confirmation_type' => [
                 'nullable',
                 'string',

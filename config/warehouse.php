@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'allow_auto_warehouse_on_scan' => env('ALLOW_AUTO_WAREHOUSE_ON_SCAN', true),
     'join_foam_require_receiving' => env('WAREHOUSE_JOIN_FOAM_REQUIRE_RECEIVING', true),
     'join_fabric_require_receiving' => env('WAREHOUSE_JOIN_FABRIC_REQUIRE_RECEIVING', true),
     'join_foam_require_scrim_stock' => env('WAREHOUSE_JOIN_FOAM_REQUIRE_SCRIM_STOCK', false),

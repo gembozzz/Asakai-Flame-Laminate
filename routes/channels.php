@@ -7,3 +7,4 @@ Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
 });
 
 Broadcast::channel('dashboard', fn($user) => (bool) $user);
+Broadcast::channel('maketory', fn ($user): bool => $user->can('maketory.view'));

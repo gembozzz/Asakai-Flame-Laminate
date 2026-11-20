@@ -28,7 +28,7 @@ class WarehouseFoamController extends Controller
     public function data(Request $request): JsonResponse
     {
         $filters = $this->validatedFilters($request);
-        $query = $this->filteredQuery($filters);
+        $query = $this->filteredQuery($filters)->with('autoReference');
         $items = $query
             ->orderByDesc('received_at')
             ->orderByDesc('id')
@@ -48,6 +48,7 @@ class WarehouseFoamController extends Controller
                 'in_stock_rolls' => (clone $inStock)->count(),
                 'in_stock_qty' => (float) (clone $inStock)->sum('qty_remaining'),
                 'issued_rolls' => $issuedCount,
+                'auto_lots' => WarehouseFoam::query()->where('source', WarehouseFoam::SOURCE_AUTO_SCAN)->count(),
             ],
         ]);
     }
@@ -168,6 +169,34 @@ class WarehouseFoamController extends Controller
         ]);
     }
 
+    public function completeAuto(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'type_foam' => ['nullable', 'string', 'max:255'],
+            'size_foam' => ['nullable', 'string', 'max:255'],
+            'location' => ['nullable', 'string', 'max:50'],
+            'received_at' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        if (! collect($validated)->contains(fn ($value): bool => filled($value))) {
+            throw ValidationException::withMessages(['auto' => 'Isi minimal satu data sebelum menyimpan pelengkapan.']);
+        }
+        $foam = DB::transaction(function () use ($id, $validated): WarehouseFoam {
+            $foam = WarehouseFoam::query()->lockForUpdate()->findOrFail($id);
+            abort_unless($foam->source === WarehouseFoam::SOURCE_AUTO_SCAN, 422);
+            foreach (['type_foam', 'size_foam', 'location', 'received_at'] as $field) {
+                if (($foam->{$field} === null || trim((string) $foam->{$field}) === '') && filled($validated[$field] ?? null)) {
+                    $foam->{$field} = $validated[$field];
+                }
+            }
+            $foam->completed_at = now();
+            $foam->save();
+
+            return $foam;
+        });
+
+        return response()->json(['message' => 'Data stok otomatis berhasil dilengkapi.', 'item' => $this->serializeFoam($foam)]);
+    }
+
     public function issue(Request $request, int $id): JsonResponse
     {
         $foam = WarehouseFoam::query()->findOrFail($id);
@@ -251,8 +280,12 @@ class WarehouseFoamController extends Controller
             'lot_foaming' => $foam->lot_foaming,
             'location' => $foam->location,
             'status' => $foam->status,
-            'received_at' => $foam->received_at->timestamp * 1000,
-            'received_at_display' => $foam->received_at->timezone('Asia/Jakarta')->format('d/m/Y H:i:s'),
+            'source' => $foam->source,
+            'auto_ref' => $foam->auto_ref,
+            'auto_reference_label' => $foam->autoReference ? 'Join Foam Scan #'.$foam->autoReference->getKey() : null,
+            'completed_at' => $foam->completed_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i:s'),
+            'received_at' => $foam->received_at?->timestamp * 1000 ?? 0,
+            'received_at_display' => $foam->received_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') ?? '-',
         ];
     }
 
@@ -286,6 +319,7 @@ class WarehouseFoamController extends Controller
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'status' => ['nullable', 'in:in_stock,issued'],
+            'source' => ['nullable', 'in:manual,auto_scan'],
             'foam_code' => ['nullable', 'string', 'max:255'],
             'lot_foaming' => ['nullable', 'string', 'max:255'],
         ]);
@@ -305,6 +339,9 @@ class WarehouseFoamController extends Controller
 
         if (isset($filters['status'])) {
             $query->where('status', $filters['status']);
+        }
+        if (isset($filters['source'])) {
+            $query->where('source', $filters['source']);
         }
 
         if (isset($filters['foam_code'])) {

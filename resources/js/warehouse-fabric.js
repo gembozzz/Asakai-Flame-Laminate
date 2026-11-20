@@ -15,11 +15,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const availableCount = document.getElementById('warehouse-fabric-available-count');
     const availableQty = document.getElementById('warehouse-fabric-available-qty');
     const exhaustedCount = document.getElementById('warehouse-fabric-exhausted-count');
+    const autoLots = document.getElementById('warehouse-fabric-auto-lots');
     const movementsModal = document.getElementById('warehouse-fabric-movements-modal');
     const movementsSubtitle = document.getElementById('warehouse-fabric-movements-subtitle');
     const movementsRows = document.getElementById('warehouse-fabric-movements-rows');
     const movementsEmpty = document.getElementById('warehouse-fabric-movements-empty');
     const closeMovementsButton = document.getElementById('close-warehouse-fabric-movements');
+    const canUpdate = app.dataset.canUpdate === '1';
 
     configureColumnFilters(table, {});
     const dataTable = new DataTable(table, {
@@ -50,11 +52,19 @@ document.addEventListener('DOMContentLoaded', () => {
             },
             { data: 'received_at', render: (value, type, row) => type === 'display' ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(row.received_at_display)}</span>` : Number(value) },
             {
+                data: 'source',
+                render: (value, type, row) => type === 'display'
+                    ? value === 'auto_scan'
+                        ? `<span title="${escapeHtml(row.auto_reference_label || `Join #${row.auto_ref || '-'}`)}" class="inline-flex rounded-full bg-warning-50 px-2.5 py-1 text-xs font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">${row.completed_at ? 'Auto (dilengkapi)' : 'Auto'}</span>`
+                        : '<span class="text-gray-600 dark:text-gray-400">Manual</span>'
+                    : value,
+            },
+            {
                 data: null,
                 orderable: false,
                 searchable: false,
                 render: (value, type, row) => type === 'display'
-                    ? `<div class="flex items-center gap-1"><button type="button" data-warehouse-fabric-location="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Ubah lokasi" aria-label="Ubah lokasi"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m16.862 3.487 3.651 3.651M5 19l3.5-.7L19.6 7.2a2.1 2.1 0 0 0-3-3L5.5 15.3 5 19Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" data-warehouse-fabric-movements="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Riwayat stok fabric" aria-label="Riwayat stok fabric"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`
+                    ? `<div class="flex items-center gap-1">${canUpdate && row.source === 'auto_scan' && !row.completed_at ? `<button type="button" data-warehouse-fabric-complete="${escapeHtml(row.id)}" class="inline-flex h-8 items-center rounded-lg border border-warning-200 px-2 text-xs font-medium text-warning-700 hover:bg-warning-50 dark:border-warning-500/30 dark:text-warning-400">Lengkapi</button>` : ''}<button type="button" data-warehouse-fabric-location="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Ubah lokasi" aria-label="Ubah lokasi"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m16.862 3.487 3.651 3.651M5 19l3.5-.7L19.6 7.2a2.1 2.1 0 0 0-3-3L5.5 15.3 5 19Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" data-warehouse-fabric-movements="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Riwayat stok fabric" aria-label="Riwayat stok fabric"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`
                     : '',
             },
         ],
@@ -75,7 +85,7 @@ document.addEventListener('DOMContentLoaded', () => {
             paginate: { first: 'Pertama', last: 'Terakhir', next: 'Berikutnya', previous: 'Sebelumnya' },
         },
         columnDefs: [
-            { targets: [0, 11], orderable: false, searchable: false },
+            { targets: [0, 12], orderable: false, searchable: false },
             { targets: '_all', orderable: false },
         ],
         initComplete() {
@@ -141,6 +151,7 @@ document.addEventListener('DOMContentLoaded', () => {
             availableCount.textContent = formatNumber(data.summary.available_count);
             availableQty.textContent = formatNumber(data.summary.available_qty);
             exhaustedCount.textContent = formatNumber(data.summary.exhausted_count);
+            autoLots.textContent = formatNumber(data.summary.auto_lots);
             notice.classList.add('hidden');
         } catch (error) {
             showNotice(error.message);
@@ -153,6 +164,30 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!window.Swal) {
             showNotice('SweetAlert2 tidak tersedia untuk mengubah lokasi.');
             return;
+        }
+
+        async function completeAuto(button) {
+            const row = dataTable.row(button.closest('tr')).data();
+            if (!row || !window.Swal?.fire) return;
+            const result = await window.Swal.fire({
+                title: 'Lengkapi stok Fabric',
+                html: `<input id="auto-roll-no" class="swal2-input" placeholder="No. Roll" value="${escapeHtml(row.roll_no || '')}"><input id="auto-fabric-location" class="swal2-input" placeholder="Lokasi" value="${escapeHtml(row.location || '')}"><input id="auto-fabric-date" class="swal2-input" type="date">`,
+                showCancelButton: true,
+                confirmButtonText: 'Simpan',
+                cancelButtonText: 'Batal',
+                preConfirm: () => ({
+                    roll_no: document.getElementById('auto-roll-no').value || null,
+                    location: document.getElementById('auto-fabric-location').value || null,
+                    received_at: document.getElementById('auto-fabric-date').value || null,
+                }),
+            });
+            if (!result.isConfirmed) return;
+            try {
+                await requestJson(`${app.dataset.completeUrl}/${encodeURIComponent(row.id)}/complete-auto`, 'PUT', result.value);
+                await loadData();
+            } catch (error) {
+                showNotice(error.message);
+            }
         }
 
         const result = await window.Swal.fire({
@@ -228,6 +263,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const movementsButton = event.target.closest('[data-warehouse-fabric-movements]');
         if (movementsButton instanceof HTMLButtonElement) void openMovements(movementsButton);
+        const completeButton = event.target.closest('[data-warehouse-fabric-complete]');
+        if (completeButton instanceof HTMLButtonElement) void completeAuto(completeButton);
     });
     closeMovementsButton.addEventListener('click', closeMovements);
     movementsModal.addEventListener('click', (event) => {

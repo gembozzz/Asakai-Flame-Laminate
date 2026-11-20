@@ -74,6 +74,7 @@ class JoinFabricController extends Controller
             $validated['urgent'] ?? null,
             $validated['confirmation_revision'] ?? null,
             $validated['confirmation_schedule_version'] ?? null,
+            (bool) ($validated['auto_stock_confirmed'] ?? false),
         );
 
         return response()->json($result);

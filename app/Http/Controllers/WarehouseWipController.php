@@ -29,6 +29,7 @@ class WarehouseWipController extends Controller
     {
         $filters = $this->validatedFilters($request);
         $items = $this->filteredQuery($filters)
+            ->with('autoReference')
             ->orderByDesc('produced_at')
             ->orderByDesc('id')
             ->get()
@@ -43,6 +44,7 @@ class WarehouseWipController extends Controller
                 'available_rolls' => (clone $available)->count(),
                 'available_qty' => (float) (clone $available)->sum('qty_remaining'),
                 'exhausted_rolls' => WarehouseWip::query()->where('status', WarehouseWip::STATUS_ISSUED)->count(),
+                'auto_lots' => WarehouseWip::query()->where('source', WarehouseWip::SOURCE_AUTO_SCAN)->count(),
             ],
         ]);
     }
@@ -65,6 +67,32 @@ class WarehouseWipController extends Controller
             'message' => 'Lokasi WIP berhasil diperbarui.',
             'item' => $this->serializeWip($wip),
         ]);
+    }
+
+    public function completeAuto(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'location' => ['nullable', 'string', 'max:50'],
+            'produced_at' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        if (! collect($validated)->contains(fn ($value): bool => filled($value))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['auto' => 'Isi minimal satu data sebelum menyimpan pelengkapan.']);
+        }
+        $wip = DB::transaction(function () use ($id, $validated): WarehouseWip {
+            $wip = WarehouseWip::query()->lockForUpdate()->findOrFail($id);
+            abort_unless($wip->source === WarehouseWip::SOURCE_AUTO_SCAN, 422);
+            foreach (['location', 'produced_at'] as $field) {
+                if (($wip->{$field} === null || trim((string) $wip->{$field}) === '') && filled($validated[$field] ?? null)) {
+                    $wip->{$field} = $validated[$field];
+                }
+            }
+            $wip->completed_at = now();
+            $wip->save();
+
+            return $wip;
+        });
+
+        return response()->json(['message' => 'Data stok otomatis berhasil dilengkapi.', 'item' => $this->serializeWip($wip)]);
     }
 
     public function movements(int $id): JsonResponse
@@ -263,12 +291,16 @@ class WarehouseWipController extends Controller
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'status' => ['nullable', 'in:in_stock,issued'],
+            'source' => ['nullable', 'in:manual,auto_scan'],
             'stock' => ['nullable', 'in:available,empty,all'],
             'wip_code' => ['nullable', 'string', 'max:255'],
             'lot_production' => ['nullable', 'string', 'max:255'],
             'show_cancelled' => ['nullable', 'boolean'],
         ]);
         $hasLegacyFilters = $request->query->has('status') || ($validated['show_cancelled'] ?? false);
+        if (! isset($validated['stock']) && ($validated['source'] ?? null) === WarehouseWip::SOURCE_AUTO_SCAN) {
+            $validated['stock'] = 'all';
+        }
         $validated['stock'] ??= match ($validated['status'] ?? null) {
             WarehouseWip::STATUS_IN_STOCK => 'available',
             WarehouseWip::STATUS_ISSUED => 'empty',
@@ -303,7 +335,8 @@ class WarehouseWipController extends Controller
                 fn (Builder $query) => $query->where('status', $filters['status']),
             )
             ->when(isset($filters['wip_code']), fn (Builder $query) => $query->where('wip_code', $filters['wip_code']))
-            ->when(isset($filters['lot_production']), fn (Builder $query) => $query->where('lot_production', $filters['lot_production']));
+            ->when(isset($filters['lot_production']), fn (Builder $query) => $query->where('lot_production', $filters['lot_production']))
+            ->when(isset($filters['source']), fn (Builder $query) => $query->where('source', $filters['source']));
     }
 
     /**
@@ -321,6 +354,10 @@ class WarehouseWipController extends Controller
             'schwip_id' => $wip->schwip_id,
             'location' => $wip->location,
             'status' => $wip->status,
+            'source' => $wip->source,
+            'auto_ref' => $wip->auto_ref,
+            'auto_reference_label' => $wip->autoReference ? 'Join WIP Entry #'.$wip->autoReference->getKey() : null,
+            'completed_at' => $wip->completed_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i:s'),
             'produced_at' => $wip->produced_at?->timestamp,
             'produced_at_display' => $wip->produced_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') ?? '-',
             'is_partial' => (float) $wip->qty_remaining > 0 && (float) $wip->qty_remaining < (float) $wip->qty,

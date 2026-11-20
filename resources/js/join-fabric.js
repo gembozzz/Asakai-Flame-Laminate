@@ -221,7 +221,7 @@ function renderRow(item, canDelete, canUrgent, canManual) {
         `<span>${emptyValue(item.size_foam)}</span>`,
         `<span>${emptyValue(item.scrim)}</span>`,
         emptyValue(item.lot_fabric),
-        `<span class="tabular-nums">${item.qty_fabric == null ? (isTrial ? '-' : '') : formatNumber.format(item.qty_fabric)}</span>`,
+        `<span class="tabular-nums">${item.qty_fabric == null ? (isTrial ? '-' : '') : formatNumber.format(item.qty_fabric)}</span>${item.warehouse_auto_stock ? `<span title="Stok otomatis · Join #${escapeHtml(item.warehouse_auto_ref || '-')}" class="ml-1 inline-flex rounded-full bg-warning-50 px-1.5 py-0.5 text-[10px] font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">stok otomatis</span>` : ''}`,
         actions,
     ];
 
@@ -894,7 +894,13 @@ function initializeJoinFabric() {
         }
     };
 
-    const submitScan = async (barcode, confirmationType = null, urgent = null, confirmedSchedule = null) => {
+    const submitScan = async (
+        barcode,
+        confirmationType = null,
+        urgent = null,
+        confirmedSchedule = null,
+        autoStockConfirmed = false,
+    ) => {
         try {
             if (confirmationType === CONFIRMATION_URGENT) {
                 urgentSaveButton.disabled = true;
@@ -904,12 +910,34 @@ function initializeJoinFabric() {
                 schedule_code: schedule.prod_id,
                 barcode,
                 ...(confirmationType ? { confirmation_type: confirmationType } : {}),
+                ...(autoStockConfirmed ? { auto_stock_confirmed: true } : {}),
                 ...(urgent ? {
                     urgent,
                     confirmation_revision: confirmedSchedule?.revisi,
                     confirmation_schedule_version: confirmedSchedule?.schedule_version,
                 } : {}),
             });
+            if (result.confirmation_required === 'auto_stock_adjustment') {
+                if (!window.Swal?.fire) {
+                    throw new Error('SweetAlert2 tidak tersedia untuk konfirmasi penambahan stok otomatis.');
+                }
+                const confirmation = await window.Swal.fire({
+                    icon: 'warning',
+                    title: 'Stok warehouse kurang',
+                    text: result.message,
+                    showCancelButton: true,
+                    confirmButtonText: 'Lanjutkan',
+                    cancelButtonText: 'Batal',
+                    confirmButtonColor: '#f79009',
+                    reverseButtons: true,
+                });
+                if (confirmation.isConfirmed) {
+                    await submitScan(barcode, confirmationType, urgent, confirmedSchedule, true);
+                } else {
+                    showNotice('Scan dibatalkan; stok tidak berubah.', 'warning');
+                }
+                return;
+            }
             if (result.confirmation_required === CONFIRMATION_REPAIR) {
                 if (!canRepair) {
                     throw new Error('Hubungi supervisor untuk mengonfirmasi scan repair.');
@@ -989,7 +1017,8 @@ function initializeJoinFabric() {
                     return;
                 }
             }
-            showNotice(error.message, 'error', true);
+            const noticeType = error.message.includes('melebihi sisa stok') ? 'warning' : 'error';
+            showNotice(error.message, noticeType, true);
         } finally {
             if (!pendingUrgentBarcode) {
                 scanInput?.focus();

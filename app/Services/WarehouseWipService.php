@@ -17,6 +17,98 @@ use UnexpectedValueException;
 
 class WarehouseWipService
 {
+    public function createAutoScanRoll(
+        string $wipCode,
+        string $lot,
+        float $quantity,
+        string $autoKey,
+        Model $reference,
+        int $userId,
+    ): WarehouseWip {
+        $quantity = $this->validatedUsageQuantity($quantity);
+        $now = now();
+        $rollNo = (int) WarehouseWip::query()->where('wip_code', $wipCode)->max('roll_no') + 1;
+        $inserted = DB::table('warehouse_wips')->insertOrIgnore([
+            'wip_code' => $wipCode,
+            'sch_wip_id' => null,
+            'schwip_id' => null,
+            'wip_type' => 'REGULAR',
+            'roll_no' => $rollNo,
+            'qty' => $quantity,
+            'qty_remaining' => $quantity,
+            'lot_production' => $lot,
+            'location' => null,
+            'status' => WarehouseWip::STATUS_IN_STOCK,
+            'produced_at' => null,
+            'created_by' => $userId,
+            'source' => WarehouseWip::SOURCE_AUTO_SCAN,
+            'auto_created_at' => $now,
+            'auto_created_by' => $userId,
+            'auto_ref' => $reference->getKey(),
+            'auto_key' => $autoKey,
+            'completed_at' => null,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $wip = WarehouseWip::query()->where('auto_key', $autoKey)->lockForUpdate()->firstOrFail();
+
+        if ($inserted > 0) {
+            WarehouseWipMovement::query()->create([
+                'warehouse_wip_id' => $wip->getKey(),
+                'type' => WarehouseWipMovement::TYPE_IN,
+                'qty' => $quantity,
+                'qty_before' => 0,
+                'qty_after' => $quantity,
+                'reference_type' => $reference->getMorphClass(),
+                'reference_id' => $reference->getKey(),
+                'note' => 'Stok warehouse otomatis dari scan Join WIP.',
+                'user_id' => $userId,
+                'created_at' => $now,
+            ]);
+        }
+
+        return $wip;
+    }
+
+    public function addAutoScanQuantity(
+        WarehouseWip $wip,
+        float $quantity,
+        Model $reference,
+        string $autoKey,
+        int $userId,
+    ): WarehouseWip {
+        $quantity = $this->validatedUsageQuantity($quantity);
+
+        return DB::transaction(function () use ($wip, $quantity, $reference, $autoKey, $userId): WarehouseWip {
+            $lockedWip = WarehouseWip::query()->lockForUpdate()->findOrFail($wip->getKey());
+            $before = (float) $lockedWip->qty_remaining;
+            $after = round($before + $quantity, 2);
+            $lockedWip->qty = round((float) $lockedWip->qty + $quantity, 2);
+            $lockedWip->setRemainingQuantity($after);
+            $lockedWip->source = WarehouseWip::SOURCE_AUTO_SCAN;
+            $lockedWip->auto_created_at ??= now();
+            $lockedWip->auto_created_by ??= $userId;
+            $lockedWip->auto_ref ??= $reference->getKey();
+            $lockedWip->auto_key = $autoKey;
+            $lockedWip->save();
+
+            WarehouseWipMovement::query()->create([
+                'warehouse_wip_id' => $lockedWip->getKey(),
+                'type' => WarehouseWipMovement::TYPE_ADJUSTMENT,
+                'qty' => $quantity,
+                'qty_before' => $before,
+                'qty_after' => $after,
+                'reference_type' => $reference->getMorphClass(),
+                'reference_id' => $reference->getKey(),
+                'note' => 'Penambahan stok otomatis dari scan Join WIP.',
+                'user_id' => $userId,
+                'created_at' => now(),
+            ]);
+
+            return $lockedWip;
+        }, attempts: 3);
+    }
+
     /**
      * @return array{movements: Collection<int, WarehouseWipMovement>, shortage: float}
      */

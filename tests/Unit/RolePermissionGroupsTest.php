@@ -23,5 +23,9 @@ class RolePermissionGroupsTest extends TestCase
         $this->assertSame([
             'finish-good-summary.view',
         ], $permissionGroups['Warehouse Finish Good Summary']);
+        $this->assertSame([
+            'maketory.view',
+            'maketory.scan',
+        ], $permissionGroups['Maketory']);
     }
 }

@@ -254,6 +254,11 @@ class RoleController extends Controller
                 'join-fabric.repair',
             ],
 
+            'Maketory' => [
+                'maketory.view',
+                'maketory.scan',
+            ],
+
             'Foam Receiving' => [
                 'foam-receiving.view',
                 'foam-receiving.scan',

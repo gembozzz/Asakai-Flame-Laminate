@@ -478,7 +478,7 @@ class FabricWarehouseTest extends TestCase
         Excel::assertDownloaded('warehouse-fabric.xlsx', function (WarehouseFabricExport $export): bool {
             return $export->headings() === [
                 'No.', 'Fabric Code', 'Fabric', 'Color', 'Lot Production', 'No. Roll', 'Qty', 'Qty Sisa',
-                'Lokasi', 'Status', 'Tanggal Masuk', 'Aksi',
+                'Lokasi', 'Status', 'Tanggal Masuk', 'Aksi', 'Sumber',
             ];
         });
 

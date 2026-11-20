@@ -44,6 +44,9 @@ class WarehouseFoamExport extends DefaultValueBinder implements FromCollection, 
         if (isset($this->filters['status'])) {
             $query->where('status', $this->filters['status']);
         }
+        if (isset($this->filters['source'])) {
+            $query->where('source', $this->filters['source']);
+        }
 
         if (isset($this->filters['foam_code'])) {
             $query->where('foam_code', $this->filters['foam_code']);
@@ -74,6 +77,7 @@ class WarehouseFoamExport extends DefaultValueBinder implements FromCollection, 
             'Status',
             'Tanggal Masuk',
             'Aksi',
+            'Sumber',
         ];
     }
 
@@ -95,8 +99,9 @@ class WarehouseFoamExport extends DefaultValueBinder implements FromCollection, 
             $foam->lot_foaming,
             $foam->location,
             $foam->status === WarehouseFoam::STATUS_IN_STOCK ? 'In Stock' : 'Issued',
-            $foam->received_at->timezone('Asia/Jakarta')->format('d/m/Y H:i:s'),
+            $foam->received_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') ?? '',
             '',
+            $foam->source === WarehouseFoam::SOURCE_AUTO_SCAN ? 'Auto' : 'Manual',
         ];
     }
 

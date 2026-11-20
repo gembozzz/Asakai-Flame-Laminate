@@ -146,6 +146,7 @@ class JoinWipWorkflowTest extends TestCase
 
     public function test_shortage_policy_persists_or_rejects_and_selected_roll_must_be_sufficient(): void
     {
+        config(['warehouse.allow_auto_warehouse_on_scan' => false]);
         $rows = $this->createScheduleRows(1);
         $roll = $this->createRoll($rows[0]->wip_code, 30);
 
@@ -176,7 +177,10 @@ class JoinWipWorkflowTest extends TestCase
 
     public function test_defects_replace_per_entry_enforce_limits_and_calculate_good_meter(): void
     {
-        config(['warehouse.join_wip_require_stock' => false]);
+        config([
+            'warehouse.join_wip_require_stock' => false,
+            'warehouse.allow_auto_warehouse_on_scan' => false,
+        ]);
         $row = $this->createScheduleRows(1)[0];
         $response = $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
             'sch_join_wip_id' => $row->id,
@@ -220,6 +224,60 @@ class JoinWipWorkflowTest extends TestCase
         ])->assertUnprocessable()
             ->assertJsonValidationErrors('defects');
         $this->assertSame(2, DB::table('join_wip_entry_defects')->where('join_wip_entry_id', $entryId)->count());
+    }
+
+    public function test_missing_wip_lot_is_created_and_consumed_automatically(): void
+    {
+        config(['warehouse.allow_auto_warehouse_on_scan' => true]);
+        $row = $this->createScheduleRows(1)[0];
+
+        $response = $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
+            'sch_join_wip_id' => $row->id,
+            'actual_meter' => 50,
+            'lot_production' => 'LOT-AUTO',
+        ])->assertCreated();
+        $entryId = $response->json('entry_id');
+
+        $this->assertDatabaseHas('warehouse_wips', [
+            'wip_code' => $row->wip_code,
+            'lot_production' => 'LOT-AUTO',
+            'source' => 'auto_scan',
+            'qty' => 50,
+            'qty_remaining' => 0,
+            'auto_ref' => $entryId,
+        ]);
+        $this->assertSame(1, WarehouseWip::query()->where('source', 'auto_scan')->count());
+    }
+
+    public function test_wip_stock_shortage_requires_confirmation_then_adjusts_auto_stock(): void
+    {
+        config(['warehouse.allow_auto_warehouse_on_scan' => true]);
+        $row = $this->createScheduleRows(1)[0];
+        $roll = $this->createRoll($row->wip_code, 30);
+        $payload = [
+            'sch_join_wip_id' => $row->id,
+            'actual_meter' => 50,
+            'lot_production' => 'LOT-ADJUST',
+        ];
+
+        $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), $payload)
+            ->assertOk()
+            ->assertJsonPath('confirmation_required', 'auto_stock_adjustment');
+        $this->assertSame(30.0, (float) $roll->fresh()->qty_remaining);
+        $this->assertDatabaseCount('join_wip_entries', 0);
+
+        $response = $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
+            ...$payload,
+            'auto_stock_confirmed' => true,
+        ])->assertCreated();
+        $this->assertDatabaseHas('warehouse_wips', [
+            'wip_code' => $row->wip_code,
+            'lot_production' => 'LOT-ADJUST',
+            'source' => 'auto_scan',
+            'qty' => 20,
+            'qty_remaining' => 0,
+            'auto_ref' => $response->json('entry_id'),
+        ]);
     }
 
     public function test_cancel_reverses_stock_and_removes_defects_without_deleting_movement_history(): void
@@ -412,8 +470,14 @@ class JoinWipWorkflowTest extends TestCase
             $table->string('lot_production');
             $table->string('location')->nullable();
             $table->string('status')->default('in_stock');
-            $table->dateTime('produced_at');
+            $table->dateTime('produced_at')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
+            $table->string('source', 20)->default('manual');
+            $table->timestamp('auto_created_at')->nullable();
+            $table->unsignedBigInteger('auto_created_by')->nullable();
+            $table->unsignedBigInteger('auto_ref')->nullable();
+            $table->string('auto_key', 64)->nullable()->unique();
+            $table->timestamp('completed_at')->nullable();
             $table->timestamps();
         });
         Schema::create('warehouse_wip_movements', function (Blueprint $table): void {
