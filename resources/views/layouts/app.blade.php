@@ -11,6 +11,7 @@
     </title>
     <link rel="icon" href="{{ asset('assets/src/images/logo/asafl.png') }}">
     <link href="{{ asset('assets/style.css') }}" rel="stylesheet">
+    @stack('styles')
     @if (request()->routeIs('internal-reject', 'outflow-defect'))
     @vite(['resources/css/quality-form-modal.css'])
     @endif
@@ -194,13 +195,13 @@
                 class="sidebar-header flex items-center gap-2 pt-8 pb-7">
                 <a href="{{ route('dashboard') }}">
                     <span class="logo" :class="sidebarToggle ? 'hidden' : ''">
-                        <img class="dark:hidden w-24 h-auto object-contain"
+                        <img class="dark:hidden h-auto object-contain"
                             src="{{ asset('assets/src/images/logo/inoac.png') }}" alt="Logo" />
-                        <img class="hidden dark:block w-24 h-auto object-contain"
+                        <img class="hidden dark:block h-auto object-contain"
                             src="{{ asset('assets/src/images/logo/inoac.png') }}" alt="Logo" />
                     </span>
 
-                    <img class="logo-icon w-18 h-auto" :class="sidebarToggle ? 'lg:block' : 'hidden'"
+                    <img class="logo-icon h-auto" :class="sidebarToggle ? 'lg:block' : 'hidden'"
                         src="{{ asset('assets/src/images/logo/inoac.png') }}" alt="Logo" />
                 </a>
             </div>

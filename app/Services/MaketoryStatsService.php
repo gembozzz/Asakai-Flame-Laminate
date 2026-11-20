@@ -13,7 +13,7 @@ class MaketoryStatsService
     public function __construct(private readonly MaketoryProductionDay $productionDay) {}
 
     /**
-     * @return array{schedule: float, actual: float, achievement: float|string, production_date: string, unit: string}
+     * @return array{schedule: float, actual: float, achievement: float|string, production_date: string, unit: string, scan_count: int}
      */
     public function today(): array
     {
@@ -26,7 +26,7 @@ class MaketoryStatsService
     }
 
     /**
-     * @return array{schedule: float, actual: float, achievement: float|string, production_date: string, unit: string}
+     * @return array{schedule: float, actual: float, achievement: float|string, production_date: string, unit: string, scan_count: int}
      */
     public function forDate(CarbonImmutable $date): array
     {
@@ -46,6 +46,9 @@ class MaketoryStatsService
         $actual = (float) MaketoryScan::query()
             ->whereDate('scan_date', $date->toDateString())
             ->sum('qty');
+        $scanCount = MaketoryScan::query()
+            ->whereDate('scan_date', $date->toDateString())
+            ->count();
         $schedule = round($schedule, 2);
         $actual = round($actual, 2);
 
@@ -55,6 +58,7 @@ class MaketoryStatsService
             'achievement' => $schedule > 0 ? round($actual / $schedule * 100, 1) : '-',
             'production_date' => $date->toDateString(),
             'unit' => 'M',
+            'scan_count' => $scanCount,
         ];
     }
 }

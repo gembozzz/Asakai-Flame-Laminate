@@ -413,6 +413,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/maketory/stats', [MaketoryController::class, 'stats'])
         ->middleware('permission:maketory.view')
         ->name('maketory.stats');
+    Route::get('/maketory/records', [MaketoryController::class, 'records'])
+        ->middleware('permission:maketory.view')
+        ->name('maketory.records');
+    Route::get('/maketory/export', [MaketoryController::class, 'export'])
+        ->middleware('permission:maketory.view')
+        ->name('maketory.export');
     Route::post('/maketory/scan', [MaketoryController::class, 'scan'])
         ->middleware('permission:maketory.scan')
         ->name('maketory.scan');

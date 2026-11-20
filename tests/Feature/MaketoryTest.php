@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Events\MaketoryScanned;
 use App\Models\JoinFabricScan;
+use App\Models\ItemMaster;
 use App\Models\MaketoryScan;
 use App\Models\SchProd;
 use App\Models\SchProdHeader;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
+use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -35,6 +37,16 @@ class MaketoryTest extends TestCase
             $table->string('username')->nullable();
             $table->string('email')->unique();
             $table->string('password');
+            $table->timestamps();
+        });
+
+        Schema::create('item_masters', function (Blueprint $table): void {
+            $table->string('id_barang')->primary();
+            $table->string('model')->nullable();
+            $table->string('fabric_code')->nullable();
+            $table->string('fabric')->nullable();
+            $table->string('color')->nullable();
+            $table->string('ft')->nullable();
             $table->timestamps();
         });
 
@@ -85,19 +97,22 @@ class MaketoryTest extends TestCase
     {
         $user = $this->userWithPermissions('maketory.scan');
         $date = app(MaketoryProductionDay::class)->today()->toDateString();
-        $product = $this->createSchedule('join-valid', $date, 'Shift 1', 0, 0);
-        $this->createJoinScan($product, '2', '087-42', 40);
+        $product = $this->createSchedule('join-valid', $date, 'Shift 1', 0, 100);
+        $this->createJoinScan($product, '2', '129-25', 40);
         $before = $this->warehouseCounts();
-        $raw = '2|087-42|40';
+        $raw = '2|129-25|40';
 
         $this->actingAs($user)
             ->postJson('/maketory/scan', ['barcode' => $raw])
             ->assertOk()
             ->assertJsonPath('actual', 40)
+            ->assertJsonPath('achievement', 40)
             ->assertJsonPath('last_scan.fabric_id', '2')
-            ->assertJsonPath('last_scan.lot', '087-42')
+            ->assertJsonPath('last_scan.lot', '129-25')
             ->assertJsonPath('last_scan.qty', 40)
-            ->assertJsonPath('last_scan.unit', null);
+            ->assertJsonPath('last_scan.unit', null)
+            ->assertJsonPath('record.raw_code', $raw)
+            ->assertJsonPath('record.sequence_number', 1);
 
         $this->assertDatabaseCount('maketory_scans', 1);
         $this->assertSame($raw, MaketoryScan::query()->firstOrFail()->raw_code);
@@ -120,7 +135,7 @@ class MaketoryTest extends TestCase
         $this->assertDatabaseCount('maketory_scans', 1);
     }
 
-    public function test_scanner_page_requires_view_permission_and_shows_only_the_scanner_and_stats_card(): void
+    public function test_scanner_page_requires_view_permission_and_shows_the_finish_good_dashboard(): void
     {
         $this->actingAs($this->createUser())->get('/maketory')->assertForbidden();
 
@@ -129,14 +144,62 @@ class MaketoryTest extends TestCase
         $this->actingAs($user)
             ->get('/maketory')
             ->assertOk()
-            ->assertSee('Production Records')
+            ->assertSee('Maketory Finish Good')
+            ->assertSee('Scan Record')
+            ->assertSee('Schedule')
+            ->assertSee('Achievement')
             ->assertSee('id="maketory-scan-date"', false)
             ->assertSee('data-date-value="'.$today.'"', false)
             ->assertSee('data-max-date="'.$today.'"', false)
             ->assertSee('id="maketory-barcode"', false)
             ->assertSee('id="maketory-schedule"', false)
             ->assertSee('id="maketory-actual"', false)
-            ->assertSee('id="maketory-achievement"', false);
+            ->assertSee('id="maketory-achievement"', false)
+            ->assertSee('id="maketory-record-table"', false)
+            ->assertSee('id="maketory-id-filter"', false)
+            ->assertSee('JAM');
+    }
+
+    public function test_records_endpoint_returns_raw_qr_newest_first_with_stable_sequence_numbers(): void
+    {
+        $date = app(MaketoryProductionDay::class)->today()->toDateString();
+        $user = $this->userWithPermissions('maketory.view');
+        $this->createMaketoryScan($date, '2', 'LOT-1', 10, $date.' 08:15:00', $user);
+        $this->createMaketoryScan($date, '3', 'LOT-2', 20, $date.' 16:15:00', $user);
+        $this->createMaketoryScan($date, '4', 'LOT-3', 30, $date.' 01:15:00', $user);
+
+        $this->actingAs($user)
+            ->getJson('/maketory/records?scan_date='.$date)
+            ->assertOk()
+            ->assertJsonPath('schedule', 0)
+            ->assertJsonPath('actual', 60)
+            ->assertJsonPath('scan_count', 3)
+            ->assertJsonCount(3, 'records')
+            ->assertJsonPath('records.0.sequence_number', 3)
+            ->assertJsonPath('records.0.raw_code', '3|LOT-2|20')
+            ->assertJsonPath('records.0.scanned_at', '16:15:00')
+            ->assertJsonPath('records.2.sequence_number', 1)
+            ->assertJsonPath('records.2.raw_code', '4|LOT-3|30');
+    }
+
+    public function test_export_uses_selected_date_and_shift_filter(): void
+    {
+        Excel::fake();
+        $date = app(MaketoryProductionDay::class)->today()->toDateString();
+        $user = $this->userWithPermissions('maketory.view');
+        $this->createMaketoryScan($date, '2', 'LOT-1', 10, $date.' 08:15:00', $user);
+        $this->createMaketoryScan($date, '3', 'LOT-2', 20, $date.' 16:15:00', $user);
+
+        $this->actingAs($user)
+            ->get('/maketory/export?scan_date='.$date.'&shift=shift-1')
+            ->assertOk();
+
+        Excel::assertDownloaded('maketory-'.$date.'-shift-1.xlsx', function ($export): bool {
+            $rows = $export->collection();
+
+            return $rows->count() === 1
+                && $rows->first()['fabric_id'] === '2';
+        });
     }
 
     public function test_past_schedule_can_be_loaded_and_scanned_on_its_production_date(): void
@@ -383,6 +446,25 @@ class MaketoryTest extends TestCase
             'qty_fabric' => $qty,
             'scanned_at' => now(),
             'canceled_at' => $canceled ? now() : null,
+        ]);
+    }
+
+    private function createMaketoryScan(
+        string $date,
+        string $fabricId,
+        string $lot,
+        float $qty,
+        string $scannedAt,
+        User $user,
+    ): MaketoryScan {
+        return MaketoryScan::query()->create([
+            'scan_date' => $date,
+            'fabric_id' => $fabricId,
+            'lot' => $lot,
+            'qty' => $qty,
+            'raw_code' => $fabricId.'|'.$lot.'|'.$qty,
+            'scanned_by' => $user->getKey(),
+            'scanned_at' => CarbonImmutable::parse($scannedAt, 'Asia/Jakarta'),
         ]);
     }
 

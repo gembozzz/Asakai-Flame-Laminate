@@ -12,7 +12,7 @@ class MaketoryScanned implements ShouldBroadcastNow, ShouldDispatchAfterCommit
     use Dispatchable;
 
     /**
-     * @param array{schedule: float, actual: float, achievement: float|string, production_date: string, unit: string} $stats
+     * @param array{schedule: float, actual: float, achievement: float|string, production_date: string, unit: string, scan_count: int} $stats
      * @param array{id: int, fabric_id: string, lot: string, qty: float, unit: string|null} $lastScan
      */
     public function __construct(

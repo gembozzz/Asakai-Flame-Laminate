@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Events\MaketoryScanned;
+use App\Exports\MaketoryScanExport;
 use App\Models\JoinFabricScan;
 use App\Models\MaketoryScan;
+use App\Services\MaketoryRecordsService;
 use App\Services\MaketoryStatsService;
 use App\Support\JoinFabricScanType;
+use App\Support\MaketoryShift;
 use App\ValueObjects\JoinFabricBarcode;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
@@ -16,11 +19,17 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
 
 class MaketoryController extends Controller
 {
-    public function __construct(private readonly MaketoryStatsService $statsService) {}
+    public function __construct(
+        private readonly MaketoryStatsService $statsService,
+        private readonly MaketoryRecordsService $recordsService,
+        private readonly MaketoryShift $shiftResolver,
+    ) {}
 
     public function index(): View
     {
@@ -29,7 +38,39 @@ class MaketoryController extends Controller
         return view('production.maketory', [
             'stats' => $stats,
             'maxProductionDate' => $stats['production_date'],
+            'activeShift' => $this->shiftResolver->active(),
+            'realtimeEnabled' => config('broadcasting.default') === 'reverb',
         ]);
+    }
+
+    public function records(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'scan_date' => ['required', 'date_format:Y-m-d'],
+        ]);
+        $date = $this->selectedDate($validated['scan_date']);
+        $stats = $this->statsService->forDate($date);
+        $records = $this->recordsService->latest($date, null, $stats['scan_count']);
+
+        return response()->json([
+            ...$stats,
+            ...$records,
+        ]);
+    }
+
+    public function export(Request $request): BinaryFileResponse
+    {
+        $validated = $request->validate([
+            'scan_date' => ['required', 'date_format:Y-m-d'],
+            'shift' => ['nullable', 'string', 'in:all,'.implode(',', array_keys($this->shiftResolver->definitions()))],
+        ]);
+        $date = $this->selectedDate($validated['scan_date']);
+        $shift = $validated['shift'] ?? 'all';
+
+        return Excel::download(
+            new MaketoryScanExport($date, $shift),
+            'maketory-'.$date->toDateString().'-'.$shift.'.xlsx',
+        );
     }
 
     public function stats(Request $request): JsonResponse
@@ -97,6 +138,7 @@ class MaketoryController extends Controller
             'qty' => (float) $scan->qty,
             'unit' => $scan->unit,
         ];
+        $record = $this->recordsService->presentScan($scan, $stats['scan_count']);
 
         try {
             event(new MaketoryScanned($stats, $lastScan));
@@ -110,6 +152,7 @@ class MaketoryController extends Controller
         return response()->json([
             ...$stats,
             'last_scan' => $lastScan,
+            'record' => $record,
         ]);
     }
 
