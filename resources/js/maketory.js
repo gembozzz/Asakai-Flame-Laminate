@@ -181,6 +181,7 @@ document.addEventListener('DOMContentLoaded', () => {
             disableMobile: true,
             maxDate: scanDate.dataset.maxDate,
             onReady: (_, __, picker) => {
+                picker.calendarContainer?.classList.add('maketory-datepicker');
                 if (!picker.altInput) {
                     return;
                 }

@@ -189,7 +189,7 @@
            transition-all duration-300
            xl:static xl:z-auto xl:translate-x-0
            rtl:right-0 rtl:left-auto rtl:border-r-0 rtl:border-l
-           dark:border-gray-800 dark:bg-black" @click.outside="if (window.innerWidth < 1280) sidebarToggle = false">
+           dark:border-gray-800 dark:bg-gray-900" @click.outside="if (window.innerWidth < 1280) sidebarToggle = false">
             <!-- SIDEBAR HEADER -->
             <div :class="sidebarToggle ? 'justify-center' : 'justify-between'"
                 class="sidebar-header flex items-center gap-2 pt-8 pb-7">
@@ -1274,58 +1274,6 @@
                         </button>
                         <!-- Application nav menu button -->
 
-                        <!-- Application Title -->
-
-                        @php
-                        $dashboardAsakai = request()->routeIs(
-                        'dashboard',
-                        'dashboard.*',
-                        );
-                        $dataAsakai = request()->routeIs(
-                        'attendance',
-                        'attendance.*',
-                        'work-accident',
-                        'work-accident.*',
-                        'ppe',
-                        'ppe.*',
-                        'prod-achiev',
-                        'prod-achiev.*',
-                        'downtime',
-                        'downtime.*',
-                        'outflow-defect',
-                        'outflow-defect.*',
-                        'internal-reject',
-                        'internal-reject.*',
-                        'scrim-receiving.*'
-                        );
-                        @endphp
-
-                        @if ($dashboardAsakai)
-                        <div
-                            class="pointer-events-none absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 xl:block">
-                            <p style="font-size: 36px !important; line-height: 1.2;"
-                                class="font-semibold text-gray-800 dark:text-white whitespace-nowrap">
-                                Asakai Flame Laminate
-                            </p>
-                        </div>
-                        @elseif ($dataAsakai)
-                        <div
-                            class="pointer-events-none absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 xl:block">
-                            <p style="font-size: 18 px !important; line-height: 1.2;"
-                                class="font-semibold text-gray-800 dark:text-white whitespace-nowrap">
-                                Asakai Flame Laminate
-                            </p>
-                        </div>
-                        @else
-                        <div
-                            class="pointer-events-none absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 xl:block">
-                            <p style="font-size: 18px !important; line-height: 1.2;"
-                                class="font-semibold text-gray-800 dark:text-white whitespace-nowrap">
-                                Flame Laminate
-                            </p>
-                        </div>
-                        @endif
-
                     </div>
 
                     <div :class="menuToggle ? 'flex' : 'hidden'"
@@ -1419,6 +1367,21 @@
                         </div>
                         <!-- User Area -->
                     </div>
+                </div>
+                @php
+                    $dashboardAsakai = request()->routeIs('dashboard', 'dashboard.*');
+                    $dataAsakai = request()->routeIs(
+                        'attendance', 'attendance.*', 'work-accident', 'work-accident.*',
+                        'ppe', 'ppe.*', 'prod-achiev', 'prod-achiev.*', 'downtime', 'downtime.*',
+                        'outflow-defect', 'outflow-defect.*', 'internal-reject', 'internal-reject.*',
+                        'scrim-receiving.*'
+                    );
+                @endphp
+                <div class="pointer-events-none absolute inset-0 hidden items-center justify-center xl:flex">
+                    <p style="font-size: {{ $dashboardAsakai ? '36px' : '18px' }} !important; line-height: 1.2;"
+                        class="whitespace-nowrap font-semibold text-gray-800 dark:text-white">
+                        {{ $dashboardAsakai || $dataAsakai ? 'Asakai Flame Laminate' : 'Flame Laminate' }}
+                    </p>
                 </div>
             </header>
             <!-- ===== Header End ===== -->

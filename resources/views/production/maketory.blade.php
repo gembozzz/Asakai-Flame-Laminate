@@ -170,6 +170,78 @@
         color: #aab8ff;
     }
 
+    .dark #maketory-app .maketory-kpi-card::after {
+        opacity: .18;
+        background: linear-gradient(105deg, transparent 5%, rgba(255, 255, 255, .02) 30%, rgba(255, 255, 255, .28) 50%, rgba(255, 255, 255, .02) 70%, transparent 95%);
+    }
+
+    .dark .flatpickr-calendar.maketory-datepicker {
+        border-color: #344054;
+        background: #1d2939;
+        box-shadow: 0 10px 24px rgba(0, 0, 0, .35);
+        color: #d0d5dd;
+    }
+
+    .dark .flatpickr-calendar.maketory-datepicker.arrowTop::before {
+        border-bottom-color: #344054;
+    }
+
+    .dark .flatpickr-calendar.maketory-datepicker.arrowTop::after {
+        border-bottom-color: #1d2939;
+    }
+
+    .dark .flatpickr-calendar.maketory-datepicker .flatpickr-months,
+    .dark .flatpickr-calendar.maketory-datepicker .flatpickr-month,
+    .dark .flatpickr-calendar.maketory-datepicker .flatpickr-weekdays,
+    .dark .flatpickr-calendar.maketory-datepicker span.flatpickr-weekday {
+        background: #1d2939;
+        color: #d0d5dd;
+        fill: #d0d5dd;
+    }
+
+    .dark .flatpickr-calendar.maketory-datepicker .flatpickr-current-month input.cur-year,
+    .dark .flatpickr-calendar.maketory-datepicker .flatpickr-current-month .flatpickr-monthDropdown-months {
+        background: transparent;
+        color: #f2f4f7;
+    }
+
+    .dark .flatpickr-calendar.maketory-datepicker .flatpickr-day {
+        border-color: transparent;
+        color: #d0d5dd;
+    }
+
+    .dark .flatpickr-calendar.maketory-datepicker .flatpickr-day:hover,
+    .dark .flatpickr-calendar.maketory-datepicker .flatpickr-day:focus {
+        border-color: #344054;
+        background: #344054;
+    }
+
+    .dark .flatpickr-calendar.maketory-datepicker .flatpickr-day.today {
+        border-color: #465fff;
+    }
+
+    .dark .flatpickr-calendar.maketory-datepicker .flatpickr-day.selected,
+    .dark .flatpickr-calendar.maketory-datepicker .flatpickr-day.startRange,
+    .dark .flatpickr-calendar.maketory-datepicker .flatpickr-day.endRange {
+        border-color: #465fff;
+        background: #465fff;
+        color: #fff;
+    }
+
+    .dark .flatpickr-calendar.maketory-datepicker .flatpickr-day.prevMonthDay,
+    .dark .flatpickr-calendar.maketory-datepicker .flatpickr-day.nextMonthDay,
+    .dark .flatpickr-calendar.maketory-datepicker .flatpickr-day.flatpickr-disabled {
+        color: #667085;
+    }
+
+    .dark .flatpickr-calendar.maketory-datepicker .flatpickr-time,
+    .dark .flatpickr-calendar.maketory-datepicker .flatpickr-time input,
+    .dark .flatpickr-calendar.maketory-datepicker .flatpickr-time .flatpickr-am-pm {
+        border-color: #344054;
+        background: #1d2939;
+        color: #d0d5dd;
+    }
+
     #maketory-app .maketory-kpi-card:hover {
         z-index: 2;
         box-shadow: 0 8px 20px rgba(16, 24, 40, .12);
