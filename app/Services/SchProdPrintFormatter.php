@@ -108,6 +108,7 @@ class SchProdPrintFormatter
                 if (! $isTrial && $sizeFoam === '') {
                     $missingSizes[] = $foamCode ?: (string) ($item->id_barang ?: '(tanpa ID)');
                 }
+                $remark = $this->remarkWithRepair($item->remark, $item->repair_remark);
 
                 $rows->push([
                     'no' => $number,
@@ -129,7 +130,7 @@ class SchProdPrintFormatter
                     'meter' => $item->meter,
                     'roll' => $item->roll,
                     'act' => $this->formatActual($item->actual_meter),
-                    'remark' => (string) ($item->remark ?? ''),
+                    'remark' => $remark,
                     'is_break' => false,
                     'is_trial' => $isTrial,
                     'technical' => $this->technicalValues($item, false),
@@ -279,7 +280,9 @@ class SchProdPrintFormatter
             'roll' => $isBreak ? '' : $item->roll,
             'actual_meter' => $isBreak ? '' : $item->actual_meter,
             'actual_roll' => $isBreak ? '' : $item->actual_roll,
-            'remark' => $isBreak ? (string) ($item->break_label ?? '') : (string) ($item->remark ?? ''),
+            'remark' => $isBreak
+                ? (string) ($item->break_label ?? '')
+                : $this->remarkWithRepair($item->remark, $item->repair_remark),
             'product_uid' => $isBreak ? '' : (string) ($item->product_uid ?? ''),
             'potongan' => $isBreak ? '' : ($item->getAttribute('display_continuation') ? 'LANJUTAN' : ''),
             'join_wip_id' => $isBreak ? null : $item->joinWip?->id,
@@ -314,6 +317,14 @@ class SchProdPrintFormatter
         return abs($meter - round($meter)) < 0.00001
             ? (string) (int) round($meter)
             : number_format($meter, 1, '.', '');
+    }
+
+    private function remarkWithRepair(mixed $remark, mixed $repairRemark): string
+    {
+        $remark = trim((string) ($remark ?? ''));
+        $repairRemark = trim((string) ($repairRemark ?? ''));
+
+        return $repairRemark === '' ? $remark : trim($remark.' · '.$repairRemark, ' ·');
     }
 
     private function time(mixed $value): string

@@ -11,6 +11,8 @@
 <input id="join-fabric-csrf" type="hidden" value="{{ csrf_token() }}">
 <div id="join-fabric-config"
     data-scan-url="{{ route('join-fabric.scan') }}"
+    data-scan-check-url="{{ route('join-fabric.scan.check') }}"
+    data-repair-store-url="{{ route('join-fabric.scan.repair') }}"
     data-delete-url-template="{{ route('join-fabric.scans.destroy', ['scan' => '__SCAN_ID__']) }}"
     data-manual-store-url="{{ route('join-fabric.manual.store') }}"
     data-manual-update-url-template="{{ route('join-fabric.manual.update', ['scan' => '__SCAN_ID__']) }}"
@@ -20,7 +22,6 @@
     data-user-id="{{ auth()->id() }}"
     data-can-delete="{{ auth()->user()->can('join-fabric.scan-delete') ? '1' : '0' }}"
     data-can-manual="{{ auth()->user()->can('join-fabric.scan') ? '1' : '0' }}"
-    data-can-repair="{{ auth()->user()->can('join-fabric.repair') ? '1' : '0' }}"
     data-can-urgent="{{ auth()->user()->can('join-fabric.urgent') ? '1' : '0' }}"></div>
 <section id="schedule-scan-section"
     class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] sm:p-6">
@@ -78,18 +79,37 @@
             </div>
             @endcan
         </div>
+        <div class="mb-3 flex w-full flex-wrap items-end gap-3">
+            <div class="w-full max-w-xs">
+                <label for="join-fabric-status-filter" class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Status</label>
+                <select id="join-fabric-status-filter"
+                    class="h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                    <option value="all">Semua</option>
+                    <option value="normal">Normal</option>
+                    <option value="repair">Repair</option>
+                </select>
+            </div>
+            <p id="join-fabric-table-progress" class="mr-auto pb-2 text-xs text-gray-500 dark:text-gray-400">
+                Terscan 0 dari 0 slot · Sisa 0
+            </p>
+            <label for="join-fabric-show-empty-slots"
+                class="inline-flex cursor-pointer items-center gap-2 pb-2 text-xs text-gray-600 dark:text-gray-300">
+                <input id="join-fabric-show-empty-slots" type="checkbox"
+                    class="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500/20 dark:border-gray-600 dark:bg-gray-900">
+                <span>Tampilkan slot kosong</span>
+            </label>
+        </div>
         <div class="join-table-scroll min-w-0 rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
-            <table id="join-fabric-table" class="join-compact-table join-compact-table--main w-full whitespace-nowrap" data-datatable
-                data-datatable-page-length="50">
+            <table id="join-fabric-table" class="join-compact-table join-compact-table--main join-compact-table--fabric-main w-full whitespace-nowrap" data-datatable>
                 <colgroup>
-                    <col style="width: 3%"><col style="width: 5%"><col style="width: 5%"><col style="width: 15%">
-                    <col style="width: 18%"><col style="width: 8%"><col style="width: 3%"><col style="width: 7%">
-                    <col style="width: 6%"><col style="width: 4%"><col style="width: 12%"><col style="width: 4%">
-                    <col style="width: 10%">
+                    <col style="width: 4%"><col style="width: 4.5%"><col style="width: 5%"><col style="width: 9%">
+                    <col style="width: 9%"><col style="width: 6%"><col style="width: 4%"><col style="width: 6%">
+                    <col style="width: 6%"><col style="width: 5%"><col style="width: 7.5%"><col style="width: 5%">
+                    <col style="width: 23.5%"><col style="width: 6%">
                 </colgroup>
                 <thead>
                     <tr class="border-b border-gray-100 dark:border-gray-800">
-                        <th class="sticky left-0 z-20 bg-white px-5 py-3 text-left dark:bg-gray-900 sm:px-6">
+                        <th class="sticky left-0 z-20 min-w-[4.5rem] whitespace-nowrap bg-white px-3 py-3 text-left dark:bg-gray-900 sm:px-4">
                             <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p>
                         </th>
                         <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Jam</p></th>
@@ -102,7 +122,8 @@
                         <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Size Foam</p></th>
                         <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Scrim</p></th>
                         <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lot No</p></th>
-                        <th class="px-5 py-3 text-right sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty</p></th>
+                        <th class="min-w-[5.5rem] whitespace-nowrap px-3 py-3 text-center sm:px-4"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty</p></th>
+                        <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Remark</p></th>
                         <th class="sticky right-0 z-20 whitespace-nowrap bg-white px-5 py-3 text-center dark:bg-gray-900 sm:px-6">
                             <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aksi</p>
                         </th>

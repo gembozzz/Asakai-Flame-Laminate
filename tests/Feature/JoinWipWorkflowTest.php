@@ -14,7 +14,6 @@ use App\Models\WarehouseWipMovement;
 use App\Services\JoinWipDefectSummaryService;
 use App\Services\SchJoinWipStockAvailabilityService;
 use App\Support\ScheduleCode;
-use Database\Seeders\DefectTypeSeeder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +32,12 @@ class JoinWipWorkflowTest extends TestCase
         parent::setUp();
         URL::forceRootUrl('http://localhost');
         $this->createSchema();
-        app(DefectTypeSeeder::class)->run();
+        DefectType::query()->create([
+            'name' => 'curl',
+            'sort_order' => 1,
+            'is_active' => true,
+            'is_system' => true,
+        ]);
         $this->user = User::query()->create(['name' => 'Operator Join WIP']);
         $this->grant('join-wip.view', 'join-wip.entry', 'join-wip.defect', 'join-wip.delete', 'sch-join-wip.view');
     }

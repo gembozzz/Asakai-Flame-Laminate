@@ -63,6 +63,10 @@ class SchProdDisplayService
                 $actuals = $this->fabricActualsFor($item, $fabricActuals);
                 $row->setAttribute('actual_meter', $actuals['actual_meter']);
                 $row->setAttribute('actual_roll', $actuals['actual_roll']);
+                $row->setAttribute('repair_actual_meter', $actuals['repair_actual_meter']);
+                $row->setAttribute('repair_actual_roll', $actuals['repair_actual_roll']);
+                $row->setAttribute('repair_remark', $actuals['repair_remark']);
+                $row->setAttribute('repair_notes', $actuals['repair_notes']);
                 $row->setAttribute('fabric_actual_meter', $actuals['actual_meter']);
                 $row->setAttribute('fabric_actual_roll', $actuals['actual_roll']);
                 $row->setRelation('joinWip', null);
@@ -100,9 +104,17 @@ class SchProdDisplayService
                 : $this->storedFabricActuals($item);
             $actualMeter = $actuals['actual_meter'];
             $actualRoll = $actuals['actual_roll'];
+            $repairActualMeter = $actuals['repair_actual_meter'];
+            $repairActualRoll = $actuals['repair_actual_roll'];
+            $repairRemark = $actuals['repair_remark'];
+            $repairNotes = $actuals['repair_notes'];
             if ($isRepeatedUid) {
                 $actualMeter = null;
                 $actualRoll = null;
+                $repairActualMeter = null;
+                $repairActualRoll = null;
+                $repairRemark = null;
+                $repairNotes = '';
             }
 
             $segments = $item->segments->isNotEmpty()
@@ -122,10 +134,18 @@ class SchProdDisplayService
                 $row->setAttribute('roll', $segment['roll']);
                 $row->setAttribute('actual_meter', $actualMeter);
                 $row->setAttribute('actual_roll', $actualRoll);
+                $row->setAttribute('repair_actual_meter', $repairActualMeter);
+                $row->setAttribute('repair_actual_roll', $repairActualRoll);
+                $row->setAttribute('repair_remark', $repairRemark);
+                $row->setAttribute('repair_notes', $repairNotes);
                 $row->setAttribute('display_continuation', $index > 0);
                 if ($index > 0) {
                     $row->setAttribute('actual_meter', null);
                     $row->setAttribute('actual_roll', null);
+                    $row->setAttribute('repair_actual_meter', null);
+                    $row->setAttribute('repair_actual_roll', null);
+                    $row->setAttribute('repair_remark', null);
+                    $row->setAttribute('repair_notes', '');
                     $row->setAttribute('fabric_actual_roll', null);
                     $row->setAttribute('fabric_actual_meter', null);
                     $row->setRelation('joinWip', null);
@@ -141,6 +161,10 @@ class SchProdDisplayService
                 $row = clone $item;
                 $row->setAttribute('actual_meter', $actualMeter);
                 $row->setAttribute('actual_roll', $actualRoll);
+                $row->setAttribute('repair_actual_meter', $repairActualMeter);
+                $row->setAttribute('repair_actual_roll', $repairActualRoll);
+                $row->setAttribute('repair_remark', $repairRemark);
+                $row->setAttribute('repair_notes', $repairNotes);
                 $events[] = ['minute' => PHP_INT_MAX, 'priority' => 1, 'row' => $row];
             }
         }
@@ -175,6 +199,10 @@ class SchProdDisplayService
             : $this->storedFabricActuals($item);
         $actualMeter = $actuals['actual_meter'];
         $actualRoll = $actuals['actual_roll'];
+        $repairActualMeter = $actuals['repair_actual_meter'];
+        $repairActualRoll = $actuals['repair_actual_roll'];
+        $repairRemark = $actuals['repair_remark'];
+        $repairNotes = $actuals['repair_notes'];
         $actualShown = $uid === '' || ! isset($displayedProductUids[$uid]);
         if ($uid !== '') {
             $displayedProductUids[$uid] = true;
@@ -230,6 +258,10 @@ class SchProdDisplayService
                 $isContinuation = ! $actualShown || $sliceIndex > 0 || $segmentIndex > 0;
                 $row->setAttribute('actual_meter', $isContinuation ? null : $actualMeter);
                 $row->setAttribute('actual_roll', $isContinuation ? null : $actualRoll);
+                $row->setAttribute('repair_actual_meter', $isContinuation ? null : $repairActualMeter);
+                $row->setAttribute('repair_actual_roll', $isContinuation ? null : $repairActualRoll);
+                $row->setAttribute('repair_remark', $isContinuation ? null : $repairRemark);
+                $row->setAttribute('repair_notes', $isContinuation ? '' : $repairNotes);
                 $row->setAttribute('display_continuation', $isContinuation);
                 if ($isContinuation) {
                     $row->setAttribute('fabric_actual_roll', null);
@@ -308,33 +340,82 @@ class SchProdDisplayService
         }
 
         $hasScanType = Schema::hasColumn('join_fabric_scans', 'scan_type');
-        $regularCondition = $hasScanType
-            ? "scan_type = '".JoinFabricScanType::REGULAR."' AND "
-            : '';
+        $productionCondition = $hasScanType
+            ? "join_fabric_scans.scan_type = '".JoinFabricScanType::REGULAR."' AND "
+            : '1 = 1 AND ';
         $manualCondition = $hasScanType
-            ? "scan_type = '".JoinFabricScanType::MANUAL."' AND "
+            ? "join_fabric_scans.scan_type = '".JoinFabricScanType::MANUAL."' AND "
             : '1 = 0 AND ';
+        $hasRepairQuantity = Schema::hasColumn('join_fabric_scans', 'remark')
+            && Schema::hasColumn('join_fabric_scans', 'repair_qty');
+        $repairFlag = $hasRepairQuantity
+            ? ($hasScanType
+                ? "(join_fabric_scans.remark = 'repair' OR join_fabric_scans.scan_type = '".JoinFabricScanType::REPAIR."')"
+                : "join_fabric_scans.remark = 'repair'")
+            : ($hasScanType
+                ? "join_fabric_scans.scan_type = '".JoinFabricScanType::REPAIR."'"
+                : '1 = 0');
+        $repairQuantity = $hasRepairQuantity
+            ? 'COALESCE(join_fabric_scans.repair_qty, join_fabric_scans.qty_fabric)'
+            : 'join_fabric_scans.qty_fabric';
+        $repairCondition = $repairFlag.' AND ';
+        if ($hasRepairQuantity) {
+            $productionCondition .= "(join_fabric_scans.remark IS NULL OR join_fabric_scans.remark != 'repair') AND ";
+        }
 
-        return DB::table('join_fabric_scans')
+        $query = DB::table('join_fabric_scans')
             ->whereIn('product_uid', $uids)
             ->select('product_uid')
-            ->selectRaw("SUM(CASE WHEN {$regularCondition}canceled_at IS NULL THEN 1 ELSE 0 END) as regular_actual_roll")
-            ->selectRaw("COALESCE(SUM(CASE WHEN {$regularCondition}canceled_at IS NULL THEN qty_fabric ELSE 0 END), 0) as regular_actual_meter")
-            ->selectRaw("SUM(CASE WHEN {$manualCondition}canceled_at IS NULL THEN 1 ELSE 0 END) as manual_actual_roll")
-            ->selectRaw("COALESCE(SUM(CASE WHEN {$manualCondition}canceled_at IS NULL THEN qty_fabric ELSE 0 END), 0) as manual_actual_meter")
-            ->groupBy('product_uid')
-            ->get()
+            ->selectRaw("SUM(CASE WHEN {$productionCondition}join_fabric_scans.canceled_at IS NULL THEN 1 ELSE 0 END) as regular_actual_roll")
+            ->selectRaw("COALESCE(SUM(CASE WHEN {$productionCondition}join_fabric_scans.canceled_at IS NULL THEN join_fabric_scans.qty_fabric ELSE 0 END), 0) as regular_actual_meter")
+            ->selectRaw("SUM(CASE WHEN {$repairCondition}join_fabric_scans.canceled_at IS NULL THEN 1 ELSE 0 END) as repair_actual_roll")
+            ->selectRaw("COALESCE(SUM(CASE WHEN {$repairCondition}join_fabric_scans.canceled_at IS NULL THEN {$repairQuantity} ELSE 0 END), 0) as repair_actual_meter")
+            ->selectRaw("SUM(CASE WHEN {$manualCondition}join_fabric_scans.canceled_at IS NULL THEN 1 ELSE 0 END) as manual_actual_roll")
+            ->selectRaw("COALESCE(SUM(CASE WHEN {$manualCondition}join_fabric_scans.canceled_at IS NULL THEN join_fabric_scans.qty_fabric ELSE 0 END), 0) as manual_actual_meter")
+            ->groupBy('product_uid');
+        if (Schema::hasColumn('join_fabric_scans', 'deleted_at')) {
+            $query->whereNull('join_fabric_scans.deleted_at');
+        }
+
+        $repairNotes = collect();
+        if (Schema::hasColumn('join_fabric_scans', 'repair_note')) {
+            $notesQuery = DB::table('join_fabric_scans')
+                ->whereIn('product_uid', $uids)
+                ->whereRaw($repairFlag)
+                ->whereNull('canceled_at')
+                ->whereNotNull('repair_note')
+                ->where('repair_note', '!=', '')
+                ->orderBy('scanned_at')
+                ->orderBy('id');
+            if (Schema::hasColumn('join_fabric_scans', 'deleted_at')) {
+                $notesQuery->whereNull('deleted_at');
+            }
+            $repairNotes = $notesQuery->get(['product_uid', 'repair_note'])
+                ->groupBy('product_uid')
+                ->map(fn (Collection $notes): string => $notes->pluck('repair_note')->implode("\n"));
+        }
+
+        return $query->get()
             ->keyBy('product_uid')
-            ->map(fn (object $row): array => [
-                'regular_actual_roll' => (int) $row->regular_actual_roll,
-                'regular_actual_meter' => (float) $row->regular_actual_meter,
-                'manual_actual_roll' => (int) $row->manual_actual_roll,
-                'manual_actual_meter' => (float) $row->manual_actual_meter,
-            ]);
+            ->map(function (object $row) use ($repairNotes): array {
+                $repairActualRoll = (int) $row->repair_actual_roll;
+                $repairActualMeter = (float) $row->repair_actual_meter;
+
+                return [
+                    'regular_actual_roll' => (int) $row->regular_actual_roll,
+                    'regular_actual_meter' => (float) $row->regular_actual_meter,
+                    'repair_actual_roll' => $repairActualRoll,
+                    'repair_actual_meter' => $repairActualMeter,
+                    'repair_remark' => $this->formatRepairRemark($repairActualRoll, $repairActualMeter),
+                    'repair_notes' => (string) $repairNotes->get((string) $row->product_uid, ''),
+                    'manual_actual_roll' => (int) $row->manual_actual_roll,
+                    'manual_actual_meter' => (float) $row->manual_actual_meter,
+                ];
+            });
     }
 
     /**
-     * @return array{actual_meter: float|null, actual_roll: int|null}
+     * @return array{actual_meter: float|null, actual_roll: int|null, repair_actual_meter: float|null, repair_actual_roll: int|null, repair_remark: string|null, repair_notes: string}
      */
     private function fabricActualsFor(SchProd $item, ?Collection $fabricActuals): array
     {
@@ -351,11 +432,19 @@ class SchProdDisplayService
         return [
             'actual_meter' => $meter > 0 ? $meter : null,
             'actual_roll' => $roll > 0 ? $roll : null,
+            'repair_actual_meter' => ! $isTrial && (float) $actuals['repair_actual_meter'] > 0
+                ? (float) $actuals['repair_actual_meter']
+                : null,
+            'repair_actual_roll' => ! $isTrial && (int) $actuals['repair_actual_roll'] > 0
+                ? (int) $actuals['repair_actual_roll']
+                : null,
+            'repair_remark' => ! $isTrial ? $actuals['repair_remark'] : null,
+            'repair_notes' => ! $isTrial ? $actuals['repair_notes'] : '',
         ];
     }
 
     /**
-     * @return array{actual_meter: float|null, actual_roll: int|null}
+     * @return array{actual_meter: float|null, actual_roll: int|null, repair_actual_meter: float|null, repair_actual_roll: int|null, repair_remark: string|null, repair_notes: string}
      */
     private function storedFabricActuals(SchProd $item): array
     {
@@ -365,7 +454,24 @@ class SchProdDisplayService
         return [
             'actual_meter' => $meter > 0 ? $meter : null,
             'actual_roll' => $roll > 0 ? $roll : null,
+            'repair_actual_meter' => null,
+            'repair_actual_roll' => null,
+            'repair_remark' => null,
+            'repair_notes' => '',
         ];
+    }
+
+    private function formatRepairRemark(int $repairRolls, float $repairMeter): ?string
+    {
+        if ($repairRolls <= 0) {
+            return null;
+        }
+
+        $meter = rtrim(rtrim(number_format($repairMeter, 2, '.', ''), '0'), '.');
+
+        return $repairRolls === 1
+            ? "Repair {$meter} M"
+            : "Repair {$repairRolls}× · {$meter} M";
     }
 
     private function splitLegacyProduct(SchProd $item, array &$pauseKeys, array &$events): array

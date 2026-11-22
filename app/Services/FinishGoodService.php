@@ -7,6 +7,7 @@ use App\Models\JoinFabricScan;
 use App\Models\SchProd;
 use App\Models\SchProdHeader;
 use App\Models\WarehouseFinishGood;
+use App\Support\JoinFabricScanType;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -16,6 +17,9 @@ class FinishGoodService
     {
         return DB::transaction(function () use ($scan): ?WarehouseFinishGood {
             $scan = JoinFabricScan::query()->lockForUpdate()->findOrFail($scan->getKey());
+            if ($scan->remark === 'repair' || $scan->scan_type === JoinFabricScanType::REPAIR) {
+                return null;
+            }
             $existing = WarehouseFinishGood::withTrashed()
                 ->where('join_fabric_id', $scan->getKey())
                 ->first();
@@ -106,9 +110,13 @@ class FinishGoodService
             return;
         }
 
-        if ($finishGood->movements()->where('type', '!=', FinishGoodMovement::TYPE_RECEIPT)->exists()) {
+        if ($finishGood->movements()->whereNotIn('type', [
+            FinishGoodMovement::TYPE_RECEIPT,
+            FinishGoodMovement::TYPE_VOID,
+            FinishGoodMovement::TYPE_RESTORATION,
+        ])->exists()) {
             throw ValidationException::withMessages([
-                'scan' => "Join Fabric tidak dapat dibatalkan: {$finishGood->fg_code} sudah memiliki movement selain penerimaan.",
+                'scan' => "Join Fabric tidak dapat dibatalkan: {$finishGood->fg_code} memiliki movement stok yang tidak dapat dibatalkan.",
             ]);
         }
 

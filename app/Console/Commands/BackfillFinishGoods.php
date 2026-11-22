@@ -35,7 +35,11 @@ class BackfillFinishGoods extends Command
 
             return self::FAILURE;
         }
-        $query = $this->scheduleDateQuery(JoinFabricScan::query(), $from, $to);
+        $query = $this->scheduleDateQuery(
+            JoinFabricScan::query()->countedAsFinishedGood(),
+            $from,
+            $to,
+        );
         $total = (clone $query)->count();
         $pendingQuery = (clone $query)
             ->whereNull('canceled_at')

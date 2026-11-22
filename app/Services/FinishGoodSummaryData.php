@@ -11,7 +11,17 @@ class FinishGoodSummaryData
 {
     public function build(array $filters): array
     {
-        $rolls = app(FinishGoodReportData::class)->query($filters)->get();
+        $rolls = app(FinishGoodReportData::class)->query($filters)
+            ->where(function (Builder $query): void {
+                $query->whereNull('warehouse_finish_goods.join_fabric_id')
+                    ->orWhereHas('joinFabricScan', fn (Builder $scan): Builder => $scan
+                        ->whereIn('scan_type', [
+                            \App\Support\JoinFabricScanType::REGULAR,
+                            \App\Support\JoinFabricScanType::MANUAL,
+                        ])
+                        ->countedAsFinishedGood());
+            })
+            ->get();
         $movementQuery = $this->filteredMovements($filters);
 
         $available = $rolls->filter(
@@ -117,6 +127,18 @@ class FinishGoodSummaryData
     {
         return FinishGoodMovement::query()
             ->join('warehouse_finish_goods', 'warehouse_finish_goods.id', '=', 'finish_good_movements.finish_good_id')
+            ->leftJoin('join_fabric_scans', 'join_fabric_scans.id', '=', 'warehouse_finish_goods.join_fabric_id')
+            ->whereNull('warehouse_finish_goods.deleted_at')
+            ->where(function (Builder $query): void {
+                $query->whereNull('join_fabric_scans.id')
+                    ->orWhere(function (Builder $query): void {
+                        $query->where('join_fabric_scans.scan_type', '!=', \App\Support\JoinFabricScanType::REPAIR)
+                            ->where(function (Builder $query): void {
+                                $query->whereNull('join_fabric_scans.remark')
+                                    ->orWhere('join_fabric_scans.remark', '!=', 'repair');
+                            });
+                    });
+            })
             ->whereIn('finish_good_movements.type', [
                 FinishGoodMovement::TYPE_RECEIPT,
                 FinishGoodMovement::TYPE_SHIPMENT,

@@ -22,11 +22,7 @@ class JoinFabricScanRequest extends FormRequest
             'confirmation_type' => [
                 'nullable',
                 'string',
-                Rule::in([
-                    JoinFabricConfirmationType::REPAIR,
-                    JoinFabricConfirmationType::NEW_ROLL,
-                    JoinFabricConfirmationType::URGENT,
-                ]),
+                Rule::in([JoinFabricConfirmationType::URGENT]),
             ],
             'urgent' => ['nullable', 'array'],
             'urgent.rolls' => [

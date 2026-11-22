@@ -18,6 +18,10 @@ class FinishGoodMovement extends Model
 
     public const TYPE_VOID = 'void';
 
+    public const TYPE_REPAIR = 'repair';
+
+    public const TYPE_RESTORATION = 'restoration';
+
     public $timestamps = false;
 
     protected $fillable = [
@@ -31,6 +35,10 @@ class FinishGoodMovement extends Model
         'user_id',
         'notes',
         'created_at',
+        'repair_scan_id',
+        'repair_origin_fg_id',
+        'voided_at',
+        'voided_by',
     ];
 
     protected function casts(): array
@@ -40,6 +48,7 @@ class FinishGoodMovement extends Model
             'qty_before' => 'decimal:2',
             'qty_after' => 'decimal:2',
             'created_at' => 'datetime',
+            'voided_at' => 'datetime',
         ];
     }
 
@@ -62,5 +71,15 @@ class FinishGoodMovement extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function repairScan(): BelongsTo
+    {
+        return $this->belongsTo(JoinFabricScan::class, 'repair_scan_id');
+    }
+
+    public function voidedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'voided_by');
     }
 }

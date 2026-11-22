@@ -199,7 +199,8 @@ class MaketoryController extends Controller
     {
         return JoinFabricScan::query()
             ->whereNull('canceled_at')
-            ->whereIn('scan_type', [JoinFabricScanType::REGULAR, JoinFabricScanType::REPAIR])
+            ->where('scan_type', JoinFabricScanType::REGULAR)
+            ->countedAsFinishedGood()
             ->where('id_barang', $barcode->idBarang)
             ->where('lot_fabric', $barcode->lotFabric)
             ->where('qty_fabric', $barcode->quantity)

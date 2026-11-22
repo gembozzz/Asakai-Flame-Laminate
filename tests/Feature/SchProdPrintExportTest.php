@@ -43,18 +43,10 @@ class SchProdPrintExportTest extends TestCase
             $table->timestamp('received_at')->nullable();
             $table->timestamps();
         });
-        Schema::create('tricot_templates', function (Blueprint $table): void {
-            $table->id();
-            $table->string('match_type', 20);
-            $table->string('match_value');
-            $table->string('template', 255);
-            $table->timestamps();
-        });
     }
 
     protected function tearDown(): void
     {
-        Schema::dropIfExists('tricot_templates');
         Schema::dropIfExists('warehouse_foams');
         Schema::dropIfExists('item_masters');
 

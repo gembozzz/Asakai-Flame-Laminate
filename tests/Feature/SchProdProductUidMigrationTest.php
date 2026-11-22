@@ -56,6 +56,7 @@ class SchProdProductUidMigrationTest extends TestCase
             $table->timestamp('scanned_at');
             $table->decimal('qty_fabric', 10, 2);
             $table->string('id_barang');
+            $table->timestamp('deleted_at')->nullable();
         });
         Schema::create('sch_join_wips', function (Blueprint $table): void {
             $table->id();

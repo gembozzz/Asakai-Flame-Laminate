@@ -59,6 +59,15 @@ class JoinFabricMigrationTest extends TestCase
         $repairMigration->up();
         $manualUsageMigration = require database_path('migrations/2026_11_14_000001_add_manual_usage_notes_to_join_fabric_scans.php');
         $manualUsageMigration->up();
+        Schema::create('warehouse_finish_goods', function (Blueprint $table): void {
+            $table->id();
+        });
+        Schema::create('finish_good_movements', function (Blueprint $table): void {
+            $table->id();
+            $table->string('type', 16);
+        });
+        $scanTriggeredRepairMigration = require database_path('migrations/2026_11_20_000001_add_scan_triggered_join_fabric_repairs.php');
+        $scanTriggeredRepairMigration->up();
         $headerId = \Illuminate\Support\Facades\DB::table('sch_prod_headers')->insertGetId([
             'prod_id' => 'prod-migration-r0',
             'schedule_date' => '2026-10-28',
@@ -116,6 +125,20 @@ class JoinFabricMigrationTest extends TestCase
             'notes',
         ]));
         $this->assertContains(Schema::getColumnType('join_fabric_scans', 'qty_fabric'), ['decimal', 'numeric']);
+        $this->assertTrue(Schema::hasColumns('join_fabric_scans', [
+            'remark',
+            'repair_qty',
+            'repair_note',
+            'repair_seq',
+            'repair_of_scan_id',
+            'deleted_at',
+        ]));
+        $this->assertTrue(Schema::hasColumns('finish_good_movements', [
+            'repair_scan_id',
+            'repair_origin_fg_id',
+            'voided_at',
+            'voided_by',
+        ]));
         $slice = \Illuminate\Support\Facades\DB::table('sch_prod_slices')->first();
         $this->assertSame($headerId, (int) $slice->sch_prod_header_id);
         $this->assertSame($productId, (int) $slice->sch_prod_id);
@@ -127,6 +150,8 @@ class JoinFabricMigrationTest extends TestCase
         $versionMigration->down();
         $sliceMigration->down();
         $this->assertFalse(Schema::hasTable('sch_prod_slices'));
+        $scanTriggeredRepairMigration->down();
+        $this->assertFalse(Schema::hasColumn('join_fabric_scans', 'remark'));
         $manualUsageMigration->down();
         $this->assertFalse(Schema::hasColumn('join_fabric_scans', 'notes'));
         $repairMigration->down();

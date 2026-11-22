@@ -41,7 +41,11 @@ class WarehouseFinishGoodController extends Controller
         $finishGood = WarehouseFinishGood::query()->findOrFail($id);
         $movements = FinishGoodMovement::query()
             ->where('finish_good_id', $finishGood->getKey())
-            ->with('user:id,name')
+            ->with([
+                'user:id,name',
+                'voidedBy:id,name',
+                'repairScan.scheduleProduct.header',
+            ])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->get()
@@ -51,8 +55,10 @@ class WarehouseFinishGoodController extends Controller
                     FinishGoodMovement::TYPE_RECEIPT => 'Penerimaan',
                     FinishGoodMovement::TYPE_SHIPMENT => 'Pengiriman',
                     FinishGoodMovement::TYPE_ADJUSTMENT => 'Penyesuaian',
+                    FinishGoodMovement::TYPE_RESTORATION => 'Pemulihan',
                     FinishGoodMovement::TYPE_QUALITY_CHANGE => 'Ubah kualitas',
                     FinishGoodMovement::TYPE_VOID => 'Void',
+                    FinishGoodMovement::TYPE_REPAIR => 'REPAIR',
                     default => $movement->type,
                 },
                 'qty' => (float) $movement->qty,
@@ -63,6 +69,17 @@ class WarehouseFinishGoodController extends Controller
                 'user' => $movement->user?->name ?? '-',
                 'notes' => $movement->notes,
                 'created_at' => $movement->created_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') ?? '-',
+                'is_voided' => $movement->voided_at !== null,
+                'voided_by' => $movement->voidedBy?->name,
+                'join_scan_url' => $movement->type === FinishGoodMovement::TYPE_REPAIR
+                    && $movement->repairScan?->scheduleProduct?->header
+                    ? route('join-fabric.index', [
+                        'schedule_date' => $movement->repairScan->scheduleProduct->header->schedule_date->toDateString(),
+                        'shift' => $movement->repairScan->scheduleProduct->header->shift,
+                        'scan_id' => $movement->repairScan->getKey(),
+                    ])
+                    : null,
+                'join_scan_id' => $movement->repair_scan_id,
             ]);
 
         return response()->json([

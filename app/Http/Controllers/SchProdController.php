@@ -91,7 +91,8 @@ class SchProdController extends Controller
 
     public function store(SchProdScheduleRequest $request, SchProdScheduleService $service)
     {
-        $header = $service->create($request->validated(), $request->user()?->id);
+        $validated = $request->validated();
+        $header = $service->create($validated, $request->user()?->id);
 
         return redirect()->route('sch-prod')->with('success', 'Schedule produksi '.$header->prod_id.' berhasil dibuat.');
     }
@@ -207,7 +208,6 @@ class SchProdController extends Controller
                 ? max(0, $item->duration_minutes - $preparationTotal)
                 : $rows->flatMap(fn (SchProd $product): \Illuminate\Support\Collection => $product->segments)
                     ->sum('process_minutes');
-
             return [
             'production_type' => $item->production_type ?: 'regular',
             'id_barang' => $item->id_barang,
@@ -382,6 +382,8 @@ class SchProdController extends Controller
         return redirect()->route('sch-prod', ['show_archived' => 1])
             ->with('success', 'Schedule '.$prodId.' dan seluruh revisinya berhasil dihapus permanen.');
     }
+
+
 
     public function itemMasterList(Request $request, ItemMasterColumnFilter $columnFilter)
     {

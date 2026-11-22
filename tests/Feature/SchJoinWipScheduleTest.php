@@ -72,14 +72,6 @@ class SchJoinWipScheduleTest extends TestCase
             $table->timestamp('received_at')->nullable();
             $table->timestamps();
         });
-        Schema::create('tricot_templates', function (Blueprint $table): void {
-            $table->id();
-            $table->string('match_type', 20);
-            $table->string('match_value');
-            $table->string('template', 255);
-            $table->timestamps();
-        });
-
         Schema::create('sch_prod_headers', function (Blueprint $table): void {
             $table->id();
             $table->string('prod_id')->unique();
@@ -200,12 +192,25 @@ class SchJoinWipScheduleTest extends TestCase
             $table->uuid('product_uid')->nullable()->index();
             $table->json('product_snapshot')->nullable();
             $table->string('scan_type', 16)->default('regular');
+            $table->unsignedBigInteger('repair_of_scan_id')->nullable();
+            $table->string('repair_status', 16)->nullable();
+            $table->string('repair_resolution', 20)->nullable();
+            $table->string('repair_note')->nullable();
+            $table->timestamp('repair_marked_at')->nullable();
+            $table->unsignedBigInteger('repair_marked_by')->nullable();
+            $table->unsignedBigInteger('repair_rescheduled_to')->nullable();
+            $table->timestamp('repair_rescheduled_at')->nullable();
+            $table->unsignedBigInteger('repair_rescheduled_by')->nullable();
+            $table->date('repair_done_at')->nullable();
+            $table->unsignedBigInteger('repair_done_by')->nullable();
+            $table->unsignedBigInteger('repair_origin_id')->nullable();
             $table->string('id_barang')->nullable();
             $table->decimal('qty_fabric', 10, 2);
             $table->unsignedSmallInteger('slot_no')->nullable();
             $table->timestamp('scanned_at')->nullable();
             $table->timestamp('canceled_at')->nullable();
             $table->timestamps();
+            $table->timestamp('deleted_at')->nullable();
         });
 
         Schema::create('sch_join_wips', function (Blueprint $table): void {
@@ -301,7 +306,6 @@ class SchJoinWipScheduleTest extends TestCase
         Schema::dropIfExists('sch_join_wips');
         Schema::dropIfExists('sch_prods');
         Schema::dropIfExists('sch_prod_headers');
-        Schema::dropIfExists('tricot_templates');
         Schema::dropIfExists('warehouse_foams');
         Schema::dropIfExists('item_masters');
 

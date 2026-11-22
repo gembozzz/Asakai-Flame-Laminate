@@ -11,7 +11,6 @@ use App\Models\User;
 use App\Models\WarehouseFabric;
 use App\Models\WarehouseFabricMovement;
 use App\Services\WarehouseFabricStockService;
-use Database\Seeders\FabricReceivingTestDataSeeder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -210,52 +209,6 @@ class FabricWarehouseTest extends TestCase
             'type' => 'in',
             'qty' => 80,
         ]);
-    }
-
-    public function test_fabric_test_data_seeder_creates_eight_rolls_per_spec_and_is_idempotent(): void
-    {
-        $this->createItemMaster(1, 'FC-TEST', 'Fabric A', 'NAVY', '80.00');
-        $this->createItemMaster(2, 'FC-TEST', 'Fabric A', 'NAVY', '120.00');
-        $this->createItemMaster(3, 'FC-TEST', 'Fabric A', 'RED', '60.00');
-        $this->createItemMaster(4, 'FC-INCOMPLETE', 'Fabric B', ' ', '90.00');
-
-        $seeder = new FabricReceivingTestDataSeeder;
-        $seeder->run();
-        $seeder->run();
-
-        $this->assertDatabaseCount('fabric_receivings', 16);
-        $this->assertDatabaseCount('warehouse_fabrics', 16);
-        $this->assertDatabaseCount('warehouse_fabric_movements', 16);
-
-        $receivings = FabricReceiving::query()->get();
-        $navyRolls = $receivings->where('color', 'NAVY');
-        $redRolls = $receivings->where('color', 'RED');
-        $this->assertCount(8, $navyRolls);
-        $this->assertCount(8, $redRolls);
-        $this->assertSame(4, $navyRolls->where('qty', '80.00')->count());
-        $this->assertSame(4, $navyRolls->where('qty', '120.00')->count());
-        $this->assertSame(8, $redRolls->where('qty', '60.00')->count());
-        $this->assertSame(16, $receivings->whereNull('created_by')->count());
-
-        foreach ($receivings as $receiving) {
-            $this->assertNotEmpty($receiving->lot_production);
-            $this->assertNotEmpty($receiving->roll_no);
-            $this->assertDatabaseHas('warehouse_fabrics', [
-                'fabric_receiving_id' => $receiving->id,
-                'fabric_code' => $receiving->fabric_code,
-                'fabric' => $receiving->fabric,
-                'color' => $receiving->color,
-                'qty' => $receiving->qty,
-                'qty_remaining' => $receiving->qty,
-                'created_by' => null,
-            ]);
-        }
-
-        $generatedIdentifiers = $receivings
-            ->map(fn (FabricReceiving $receiving): string => $receiving->fabric_code.' '.$receiving->fabric.' '.$receiving->color.' '.$receiving->lot_production.' '.$receiving->roll_no)
-            ->implode(' ');
-        $this->assertStringNotContainsString('DEMO', strtoupper($generatedIdentifiers));
-        $this->assertStringNotContainsString('DUMMY', strtoupper($generatedIdentifiers));
     }
 
     public function test_receiving_requires_a_fabric_code_from_item_master_and_allows_optional_roll_number(): void

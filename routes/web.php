@@ -389,7 +389,11 @@ Route::middleware('auth')->group(function () {
     Route::prefix('production/join-fabric')->name('join-fabric.')->group(function (): void {
         Route::get('/', [JoinFabricController::class, 'index'])->middleware('permission:join-fabric.view')->name('index');
         Route::post('/resolve', [JoinFabricController::class, 'resolve'])->middleware('permission:join-fabric.view')->name('resolve');
+        Route::post('/scan/check', [JoinFabricController::class, 'checkDuplicate'])
+            ->middleware('permission:join-fabric.scan')->name('scan.check');
         Route::post('/scan', [JoinFabricController::class, 'scan'])->middleware('permission:join-fabric.scan')->name('scan');
+        Route::post('/scan/repair', [JoinFabricController::class, 'storeRepairScan'])
+            ->middleware('permission:join-fabric.scan')->name('scan.repair');
         Route::post('/manual', [JoinFabricController::class, 'storeManual'])
             ->middleware('permission:join-fabric.scan')->name('manual.store');
         Route::put('/manual/{scan}', [JoinFabricController::class, 'updateManual'])

@@ -327,8 +327,19 @@
                                                 -
                                                 @endif
                                             </td>
-                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
-                                                $item->production_type === 'trial' ? ($item->remark ?: '-') : $item->remark }}</td>
+                                            <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">
+                                                @if ($item->production_type === 'trial')
+                                                {{ $item->remark ?: '-' }}
+                                                @else
+                                                {{ $item->remark }}
+                                                @if (filled($item->repair_remark))
+                                                @if (filled($item->remark))
+                                                <span> · </span>
+                                                @endif
+                                                <span title="{{ $item->repair_notes }}" class="text-xs font-medium text-warning-700 dark:text-warning-300">{{ $item->repair_remark }}</span>
+                                                @endif
+                                                @endif
+                                            </td>
                                             @else
                                                 <td class="hidden px-3 py-1 text-sm"></td>
                                             <td class="px-3 py-1 text-sm"></td>

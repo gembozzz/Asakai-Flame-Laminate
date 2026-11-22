@@ -81,6 +81,7 @@ class JoinFabricSlotBuilder
             'target_roll' => 0,
             'actual_meter' => 0.0,
             'repair_roll' => 0,
+            'repair_meter' => 0.0,
             'trial_actual_roll' => 0,
             'trial_target_roll' => $trialProducts->sum(
                 fn (SchProd $product): int => max((int) $product->roll, 1),
@@ -99,44 +100,46 @@ class JoinFabricSlotBuilder
                 ->get();
         $manualHistory = $manualScans->map(fn (JoinFabricScan $scan): array => $this->manualEntryPayload($scan))->all();
         $manualScansByProduct = $manualScans->groupBy('product_uid');
-
         $headerIds = SchProdHeader::query()
             ->whereDate('schedule_date', $header->schedule_date->toDateString())
             ->whereRaw('LOWER(TRIM(shift)) = ?', [mb_strtolower(trim($header->shift))])
             ->pluck('id');
-        $repairs = JoinFabricScan::query()
+        $legacyRepairs = JoinFabricScan::query()
             ->whereIn('repair_header_id', $headerIds)
             ->where('scan_type', JoinFabricScanType::REPAIR)
             ->whereNull('canceled_at')
-            ->with('repairSource')
+            ->with(['user', 'repairSource.scheduleProduct.header'])
             ->orderBy('scanned_at')
+            ->orderBy('id')
             ->get();
-        $repairSourceIds = $repairs
-            ->pluck('repair_of_scan_id')
-            ->filter()
-            ->map(fn ($scanId): int => (int) $scanId)
-            ->unique()
-            ->flip();
-        $repairsByProduct = [];
+        $legacyRepairsByProduct = [];
         $unattachedRepairs = collect();
-        foreach ($repairs as $repair) {
+        $legacyRepairNumbers = [];
+        foreach ($legacyRepairs as $repair) {
+            $sourceProduct = $repair->repairSource?->scheduleProduct;
             $matchingProduct = $products->first(
                 fn (SchProd $product): bool => filled($repair->product_uid)
                     && $product->product_uid === $repair->product_uid,
             ) ?? $products->first(
+                fn (SchProd $product): bool => filled($sourceProduct?->product_uid)
+                    && $product->product_uid === $sourceProduct->product_uid,
+            ) ?? $products->first(
                 fn (SchProd $product): bool => $product->id_barang === $repair->id_barang,
             );
-
+            $sourceId = (string) ($repair->repair_of_scan_id ?: $repair->getKey());
+            $legacyRepairNumbers[$sourceId] = ($legacyRepairNumbers[$sourceId] ?? 0) + 1;
+            $repair->setAttribute(
+                'display_repair_seq',
+                $repair->repair_seq ?: $legacyRepairNumbers[$sourceId],
+            );
             if ($matchingProduct === null) {
                 $unattachedRepairs->push($repair);
-
                 continue;
             }
 
             $productKey = (string) ($matchingProduct->product_uid ?: 'row-'.$matchingProduct->getKey());
-            $repairsByProduct[$productKey][] = $repair;
+            $legacyRepairsByProduct[$productKey][] = $repair;
         }
-        $attachedRepairIds = [];
 
         foreach ($products as $product) {
             $totalSlots = max((int) $product->roll, 0);
@@ -144,17 +147,25 @@ class JoinFabricSlotBuilder
             $scanQuery = JoinFabricScan::query()
                 ->whereNull('canceled_at')
                 ->where('scan_type', JoinFabricScanType::REGULAR)
-                ->with(['user', 'warehouseFabric'])
+                ->with(['user', 'warehouseFabric', 'repairSource.scheduleProduct.header'])
                 ->orderBy('slot_no');
             $scans = $product->product_uid
                 ? $scanQuery->where('product_uid', $product->product_uid)->get()
                 : $scanQuery->where('sch_prod_id', $product->getKey())->get();
             $scansBySlot = $scans->keyBy('slot_no');
-            $actualRolls = $scansBySlot->count();
-            $actualMeter = (float) $scansBySlot->sum(fn ($scan): float => (float) $scan->qty_fabric);
+            $productKey = (string) ($product->product_uid ?: 'row-'.$product->getKey());
+            $productLegacyRepairs = collect($legacyRepairsByProduct[$productKey] ?? []);
+            $repairScans = $scans->filter(fn (JoinFabricScan $scan): bool => $scan->remark === 'repair');
+            $productionScans = $scans->reject(fn (JoinFabricScan $scan): bool => $scan->remark === 'repair');
+            $actualRolls = $productionScans->count();
+            $actualMeter = (float) $productionScans->sum(fn (JoinFabricScan $scan): float => (float) $scan->qty_fabric);
+            $repairRolls = $repairScans->count() + $productLegacyRepairs->count();
+            $repairMeter = (float) $repairScans->sum(fn (JoinFabricScan $scan): float => $scan->actualQuantity())
+                + (float) $productLegacyRepairs->sum(fn (JoinFabricScan $scan): float => $scan->actualQuantity());
+            $displaySlots = max($totalSlots, (int) $scans->max('slot_no'));
             $status = $totalSlots > 0 && $actualRolls >= $totalSlots ? 'Selesai' : 'Belum mulai';
 
-            for ($slotNo = 1; $slotNo <= $totalSlots; $slotNo++) {
+            for ($slotNo = 1; $slotNo <= $displaySlots; $slotNo++) {
                 $scan = $scansBySlot->get($slotNo);
                 $snapshot = $scan?->product_snapshot ?? [];
                 $slice = $productSlices->first(fn ($candidate): bool => (
@@ -162,6 +173,10 @@ class JoinFabricSlotBuilder
                     && (int) $candidate->slot_end >= $slotNo
                 ));
                 $isUrgent = $slice?->slice_type === SchProdSliceType::URGENT;
+                $repairSource = $scan?->remark === 'repair' ? $scan->repairSource : null;
+                $repairSourceProduct = $repairSource?->scheduleProduct;
+                $repairSourceHeader = $repairSourceProduct?->header;
+                $isRepair = $scan?->remark === 'repair';
                 $items[] = [
                     'row_key' => ($product->product_uid ?: $product->getKey()).'_'.$slotNo,
                     '_display_order' => ! $hasScheduleSlices
@@ -184,7 +199,15 @@ class JoinFabricSlotBuilder
                     'urgent_note' => $isUrgent ? $product->urgent_note : null,
                     'slot_no' => $slotNo,
                     'scan_id' => $scan?->getKey(),
-                    'has_repair' => $scan !== null && isset($repairSourceIds[$scan->getKey()]),
+                    'remark' => $isRepair ? 'repair' : null,
+                    'repair_qty' => $scan?->remark === 'repair' ? (float) $scan->repair_qty : null,
+                    'repair_note' => $scan?->repair_note,
+                    'repair_seq' => $scan?->repair_seq,
+                    'repair_of_scan_id' => $scan?->repair_of_scan_id,
+                    'repair_source_schedule_date' => $repairSourceHeader?->schedule_date?->toDateString(),
+                    'repair_source_no' => $repairSourceProduct?->no_urut,
+                    'repair_count' => $repairRolls,
+                    'repair_total_qty' => round($repairMeter, 2),
                     'scan_type' => JoinFabricScanType::REGULAR,
                     'warehouse_fabric_id' => $scan?->warehouse_fabric_id,
                     'warehouse_auto_stock' => $scan?->warehouseFabric?->source === 'auto_scan',
@@ -202,8 +225,10 @@ class JoinFabricSlotBuilder
                     'foam_code' => $snapshot['foam_code'] ?? $product->foam_code,
                     'scrim_code' => $snapshot['scrim_code'] ?? $product->scrim_code,
                     'scanned_at' => $scan?->scanned_at?->format('H:i:s'),
+                    '_scan_order' => $scan?->scanned_at?->getTimestamp(),
                     'lot_fabric' => $scan?->lot_fabric,
-                    'qty_fabric' => $scan ? (float) $scan->qty_fabric : null,
+                    'qty_fabric' => $scan ? $scan->actualQuantity() : null,
+                    'label_qty_fabric' => $scan ? (float) $scan->qty_fabric : null,
                     'product_actual_roll' => $actualRolls,
                     'product_actual_meter' => round($actualMeter, 2),
                     'product_target_roll' => $totalSlots,
@@ -211,23 +236,37 @@ class JoinFabricSlotBuilder
                     'filled' => $scan !== null,
                 ];
             }
-
-            $productKey = (string) ($product->product_uid ?: 'row-'.$product->getKey());
             $repairDisplayOrder = $productSlices->isEmpty()
-                ? PHP_INT_MAX
-                : (int) $productSlices->max('slice_order') + 0.9999;
-            foreach ($repairsByProduct[$productKey] ?? [] as $index => $repair) {
+                ? 100000 + ((int) $product->no_urut * 100) + $displaySlots + 0.5
+                : (int) $productSlices->max('slice_order') + 0.999;
+            foreach ($productLegacyRepairs as $index => $repair) {
                 $items[] = [
-                    ...$this->repairItem($repair, $product, $index + 1),
-                    '_display_order' => $repairDisplayOrder,
+                    ...$this->legacyRepairItem($repair, $product, $repairRolls, round($repairMeter, 2)),
+                    '_display_order' => $repairDisplayOrder + ($index / 10000),
+                    '_scan_order' => $repair->scanned_at?->getTimestamp(),
                 ];
-                $attachedRepairIds[$repair->getKey()] = true;
             }
 
             $summary['actual_roll'] += $actualRolls;
             $summary['target_roll'] += $totalSlots;
             $summary['actual_meter'] += $actualMeter;
+            $summary['repair_roll'] += $repairRolls;
+            $summary['repair_meter'] += $repairMeter;
         }
+
+        foreach ($unattachedRepairs as $index => $repair) {
+            $items[] = [
+                ...$this->legacyRepairItem($repair, null, $legacyRepairs->count(), (float) $legacyRepairs->sum(
+                    fn (JoinFabricScan $scan): float => $scan->actualQuantity(),
+                )),
+                '_display_order' => PHP_INT_MAX - 1000 + $index,
+                '_scan_order' => $repair->scanned_at?->getTimestamp(),
+            ];
+        }
+        $summary['repair_roll'] += $unattachedRepairs->count();
+        $summary['repair_meter'] += (float) $unattachedRepairs->sum(
+            fn (JoinFabricScan $scan): float => $scan->actualQuantity(),
+        );
 
         foreach ($trialProducts as $product) {
             $productKey = (string) ($product->product_uid ?: 'row-'.$product->getKey());
@@ -288,29 +327,30 @@ class JoinFabricSlotBuilder
             $summary['trial_actual_meter'] += $manualQty;
         }
 
-        $orphanRepairNumbers = [];
-        foreach ($unattachedRepairs as $repair) {
-            if (isset($attachedRepairIds[$repair->getKey()])) {
-                continue;
+        usort($items, static function (array $left, array $right): int {
+            $leftScanOrder = $left['_scan_order'] ?? null;
+            $rightScanOrder = $right['_scan_order'] ?? null;
+            if ($leftScanOrder !== null && $rightScanOrder !== null) {
+                return ($leftScanOrder <=> $rightScanOrder)
+                    ?: (($left['scan_id'] ?? 0) <=> ($right['scan_id'] ?? 0));
+            }
+            if ($leftScanOrder !== null) {
+                return -1;
+            }
+            if ($rightScanOrder !== null) {
+                return 1;
             }
 
-            $repairGroup = (string) ($repair->product_uid ?: 'scan-'.$repair->getKey());
-            $orphanRepairNumbers[$repairGroup] = ($orphanRepairNumbers[$repairGroup] ?? 0) + 1;
-            $items[] = [
-                ...$this->repairItem($repair, null, $orphanRepairNumbers[$repairGroup]),
-                '_display_order' => PHP_INT_MAX,
-            ];
-        }
-        usort($items, static fn (array $left, array $right): int => (
-            $left['_display_order'] <=> $right['_display_order']
-        ));
+            return $left['_display_order'] <=> $right['_display_order'];
+        });
         foreach ($items as &$item) {
             unset($item['_display_order']);
+            unset($item['_scan_order']);
         }
         unset($item);
 
-        $summary['repair_roll'] = $repairs->count();
         $summary['actual_meter'] = round($summary['actual_meter'] + $summary['trial_actual_meter'], 2);
+        $summary['repair_meter'] = round($summary['repair_meter'], 2);
         $summary['trial_actual_meter'] = round($summary['trial_actual_meter'], 2);
 
         return [
@@ -354,6 +394,18 @@ class JoinFabricSlotBuilder
             : (int) $previousSliceOrder + 0.999 + ((int) $trial->no_urut / 1000000);
     }
 
+    private function numberLabel(int $number, int $suffix): string
+    {
+        $letters = '';
+        while ($suffix > 0) {
+            $suffix--;
+            $letters = chr(97 + ($suffix % 26)).$letters;
+            $suffix = intdiv($suffix, 26);
+        }
+
+        return $number.$letters;
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -382,56 +434,58 @@ class JoinFabricSlotBuilder
     /**
      * @return array<string, mixed>
      */
-    private function repairItem(JoinFabricScan $repair, ?SchProd $product, int $number): array
-    {
+    private function legacyRepairItem(
+        JoinFabricScan $repair,
+        ?SchProd $product,
+        int $repairCount,
+        float $repairTotalQty,
+    ): array {
         $snapshot = $repair->product_snapshot ?? [];
-        $sourceSnapshot = $repair->repairSource?->product_snapshot ?? [];
+        $sourceProduct = $repair->repairSource?->scheduleProduct;
 
         return [
-            'row_key' => 'repair_'.$repair->getKey(),
-            'id' => null,
-            'product_id' => null,
-            'product_uid' => $repair->product_uid,
-            'no_urut' => null,
-            'repair_no' => $number,
+            'row_key' => 'legacy_repair_'.$repair->getKey(),
+            'id' => $product?->getKey(),
+            'product_id' => $product?->getKey(),
+            'product_uid' => $repair->product_uid ?: $product?->product_uid,
+            'no_urut' => $product?->no_urut,
+            'is_urgent' => false,
             'slot_no' => null,
             'scan_id' => $repair->getKey(),
+            'remark' => 'repair',
+            'repair_qty' => (float) ($repair->repair_qty ?? $repair->qty_fabric),
+            'repair_note' => null,
+            'repair_seq' => $repair->display_repair_seq,
+            'repair_of_scan_id' => $repair->repair_of_scan_id,
+            'repair_source_schedule_date' => $sourceProduct?->header?->schedule_date?->toDateString(),
+            'repair_source_no' => $sourceProduct?->no_urut,
+            'repair_count' => $repairCount,
+            'repair_total_qty' => round($repairTotalQty, 2),
             'scan_type' => JoinFabricScanType::REPAIR,
             'warehouse_fabric_id' => null,
+            'warehouse_auto_stock' => false,
+            'warehouse_auto_ref' => null,
             'id_barang' => $snapshot['id_barang'] ?? $repair->id_barang,
-            'customer' => $snapshot['customer'] ?? '',
-            'fabric_code' => $snapshot['fabric_code'] ?? '',
-            'fabric' => $snapshot['fabric'] ?? '',
-            'color' => $snapshot['color'] ?? '',
-            'ft' => $snapshot['ft'] ?? '',
-            'foam' => $snapshot['foam'] ?? '',
-            'size_foam' => $snapshot['size_foam'] ?? '',
-            'scrim' => ($snapshot['tricot'] ?? null)
-                ?: ($sourceSnapshot['tricot'] ?? null)
-                ?: ($product?->tricot ?? ''),
-            'wip_code' => $snapshot['wip_code'] ?? '',
-            'foam_code' => $snapshot['foam_code'] ?? '',
-            'scrim_code' => $snapshot['scrim_code'] ?? '',
+            'customer' => $snapshot['customer'] ?? $product?->customer ?? '',
+            'fabric_code' => $snapshot['fabric_code'] ?? $product?->fabric_code ?? '',
+            'fabric' => $snapshot['fabric'] ?? $product?->fabric ?? '',
+            'color' => $snapshot['color'] ?? $product?->color ?? '',
+            'ft' => $snapshot['ft'] ?? $product?->ft ?? '',
+            'foam' => $snapshot['foam'] ?? $product?->foam ?? '',
+            'size_foam' => $snapshot['size_foam'] ?? $product?->size_foam ?? '',
+            'scrim' => ($snapshot['tricot'] ?? null) ?: ($product?->tricot ?? ''),
+            'wip_code' => $snapshot['wip_code'] ?? $product?->wip_code ?? '',
+            'foam_code' => $snapshot['foam_code'] ?? $product?->foam_code ?? '',
+            'scrim_code' => $snapshot['scrim_code'] ?? $product?->scrim_code ?? '',
             'scanned_at' => $repair->scanned_at?->format('H:i:s'),
             'lot_fabric' => $repair->lot_fabric,
-            'qty_fabric' => (float) $repair->qty_fabric,
-            'product_actual_roll' => null,
-            'product_actual_meter' => null,
-            'product_target_roll' => null,
-            'status' => JoinFabricScanType::REPAIR,
+            'qty_fabric' => $repair->actualQuantity(),
+            'label_qty_fabric' => (float) $repair->qty_fabric,
+            'product_actual_roll' => 0,
+            'product_actual_meter' => 0.0,
+            'product_target_roll' => max((int) ($product?->roll ?? 0), 0),
+            'status' => 'Selesai',
             'filled' => true,
         ];
-    }
-
-    private function numberLabel(int $baseNumber, int $suffixIndex): string
-    {
-        $suffix = '';
-        while ($suffixIndex > 0) {
-            $suffixIndex--;
-            $suffix = chr(97 + ($suffixIndex % 26)).$suffix;
-            $suffixIndex = intdiv($suffixIndex, 26);
-        }
-
-        return $baseNumber.$suffix;
     }
 }

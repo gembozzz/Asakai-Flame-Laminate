@@ -135,7 +135,6 @@ class SchProdScheduleService
                 $validated['items'],
                 $allowUrgentRemoval,
             );
-
             return $this->saveRevision(
                 $validated,
                 $userId,

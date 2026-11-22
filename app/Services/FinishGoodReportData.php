@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\WarehouseFinishGood;
+use App\Support\JoinFabricScanType;
 use Illuminate\Database\Eloquent\Builder;
 
 class FinishGoodReportData
@@ -10,6 +11,18 @@ class FinishGoodReportData
     public function query(array $filters = []): Builder
     {
         return WarehouseFinishGood::query()
+            ->withCount(['movements as repair_count' => fn (Builder $query): Builder => $query
+                ->where('type', \App\Models\FinishGoodMovement::TYPE_REPAIR)
+                ->whereNull('voided_at')])
+            ->where(function (Builder $query): void {
+                $query->whereNull('warehouse_finish_goods.join_fabric_id')
+                    ->orWhereHas('joinFabricScan', fn (Builder $scan): Builder => $scan
+                        ->whereIn('scan_type', [
+                            JoinFabricScanType::REGULAR,
+                            JoinFabricScanType::MANUAL,
+                        ])
+                        ->countedAsFinishedGood());
+            })
             ->when(isset($filters['start_date']), fn (Builder $query) => $query->whereDate('production_date', '>=', $filters['start_date']))
             ->when(isset($filters['end_date']), fn (Builder $query) => $query->whereDate('production_date', '<=', $filters['end_date']))
             ->when(isset($filters['customer']), fn (Builder $query) => $query->where('customer', $filters['customer']))
@@ -59,6 +72,7 @@ class FinishGoodReportData
             'source_type' => $finishGood->source_type,
             'location' => $finishGood->location ?? '',
             'id' => $finishGood->getKey(),
+            'repair_count' => (int) ($finishGood->repair_count ?? 0),
             'sch_prod_id' => $finishGood->sch_prod_id,
             'no_id' => $finishGood->no_id,
             'no_setting' => $finishGood->no_setting,

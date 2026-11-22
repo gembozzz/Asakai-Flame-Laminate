@@ -1726,3 +1726,68 @@ table :is(th, td) * {
         min-width: 760px;
     }
 }
+
+.join-compact-table--main {
+    min-width: 1440px;
+}
+
+.join-compact-table--main > thead > tr > th:nth-child(1),
+.join-compact-table--main > tbody > tr > td:nth-child(1) {
+    min-width: 58px !important;
+}
+
+.join-compact-table--main > thead > tr > th:nth-child(12),
+.join-compact-table--main > tbody > tr > td:nth-child(12) {
+    min-width: 96px !important;
+    text-overflow: clip;
+    white-space: nowrap;
+    text-align: center;
+}
+
+.join-compact-table--main > thead > tr > th:nth-child(13),
+.join-compact-table--main > tbody > tr > td:nth-child(13) {
+    min-width: 190px !important;
+}
+
+.join-compact-table--main > thead > tr > th:nth-child(14),
+.join-compact-table--main > tbody > tr > td:nth-child(14) {
+    min-width: 176px !important;
+}
+
+.join-compact-table--fabric-main {
+    min-width: 0 !important;
+}
+
+.join-compact-table--fabric-main > thead > tr > th:nth-child(12),
+.join-compact-table--fabric-main > tbody > tr > td:nth-child(12) {
+    min-width: 4.5rem !important;
+}
+
+.join-compact-table--fabric-main > thead > tr > th:nth-child(13),
+.join-compact-table--fabric-main > tbody > tr > td:nth-child(13) {
+    min-width: 7rem !important;
+}
+
+.join-compact-table--fabric-main > thead > tr > th:nth-child(14),
+.join-compact-table--fabric-main > tbody > tr > td:nth-child(14) {
+    min-width: 3.75rem !important;
+}
+
+.join-compact-table--fabric-main > tbody > tr:not([data-history-detail-row]) > td:nth-child(13) {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+@media (min-width: 1024px) {
+    .join-compact-table--fabric-main > thead > tr > th,
+    .join-compact-table--fabric-main > tbody > tr:not([data-history-detail-row]) > td {
+        padding-right: 0.375rem !important;
+        padding-left: 0.375rem !important;
+    }
+}
+
+@media (max-width: 1023px) {
+    .join-compact-table--fabric-main {
+        min-width: 1180px !important;
+    }
+}

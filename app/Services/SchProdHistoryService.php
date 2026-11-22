@@ -27,14 +27,17 @@ class SchProdHistoryService
         $entries = $entriesQuery?->get() ?? collect();
         $activeEntries = $entries->whereNull('canceled_at');
         $activeScans = $scans->whereNull('canceled_at');
+        $productionScans = $activeScans->reject(fn (object $scan): bool => (
+            ($scan->remark ?? null) === 'repair' || ($scan->scan_type ?? null) === 'repair'
+        ));
 
         $joinWipActualMeter = max(
             (float) $activeEntries->sum('actual_meter'),
             (float) $wipRows->max('actual_meter'),
         );
         $joinWipActualRoll = (int) $wipRows->sum('actual_roll');
-        $fabricActualMeter = (float) $activeScans->sum('qty_fabric');
-        $fabricActualRoll = $activeScans->count();
+        $fabricActualMeter = (float) $productionScans->sum(fn (object $scan): float => (float) $scan->qty_fabric);
+        $fabricActualRoll = $productionScans->count();
         $activityCount = $this->countOtherActivities($uid, $productIds, $wipIds);
         $historyCount = $scans->count() + $entries->count() + $activityCount;
 
@@ -106,6 +109,9 @@ class SchProdHistoryService
     private function queryByUidOrIds(string $table, ?string $uid, array $ids, string $idColumn = 'sch_prod_id'): Builder
     {
         $query = DB::table($table);
+        if ($table === 'join_fabric_scans' && Schema::hasColumn($table, 'deleted_at')) {
+            $query->whereNull('deleted_at');
+        }
         if ($uid && Schema::hasColumn($table, 'product_uid')) {
             return $query->where('product_uid', $uid);
         }

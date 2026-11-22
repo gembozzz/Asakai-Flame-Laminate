@@ -7,12 +7,17 @@ const formatDate = new Intl.DateTimeFormat('id-ID', {
     month: 'long',
     year: 'numeric',
 });
-const HIGHLIGHT_TIMEOUT_MS = 1200;
-const TABLE_COLUMN_COUNT = 13;
-const ACTION_COLUMN_INDEX = 12;
-const TABLE_COLUMN_WIDTHS = ['3%', '5%', '5%', '15%', '18%', '8%', '3%', '7%', '6%', '4%', '12%', '4%', '10%'];
-const CONFIRMATION_REPAIR = 'repair';
-const CONFIRMATION_NEW_ROLL = 'new_roll';
+const formatRepairDate = (value) => {
+    if (!value) return '-';
+    const date = new Date(`${value}T00:00:00`);
+    return Number.isNaN(date.getTime())
+        ? String(value)
+        : new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' }).format(date);
+};
+const HIGHLIGHT_TIMEOUT_MS = 1500;
+const TABLE_COLUMN_COUNT = 14;
+const ACTION_COLUMN_INDEX = 13;
+const TABLE_COLUMN_WIDTHS = ['5%', '5%', '5%', '12%', '15%', '7%', '3%', '6%', '5%', '4%', '9%', '7%', '7%', '10%'];
 const CONFIRMATION_URGENT = 'urgent';
 let scanAudioContext = null;
 
@@ -143,39 +148,30 @@ function showNotice(message, type = 'error', playSound = false) {
     });
 }
 
-function renderRow(item, canDelete, canUrgent, canManual) {
-    const isRepair = item.scan_type === 'repair';
+function renderRow(item, rowNumber, canDelete, canUrgent, canManual) {
     const isTrial = item.is_trial === true;
     const isUrgent = item.is_urgent === true;
+    const isRepair = item.remark === 'repair';
+    const hasScanData = hasCompleteScanData(item);
+    const hasRepairScan = item.repair_qty !== null && item.repair_qty !== undefined;
     const urgentTitle = [
         item.urgent_created_by ? `oleh ${item.urgent_created_by}` : '',
         item.urgent_created_at || '',
         item.urgent_note || '',
     ].filter(Boolean).join(' · ');
-    const slotLabel = isRepair
-        ? `<span class="mr-1 font-semibold">${escapeHtml(`R${item.repair_no ?? ''}`)}</span>`
-        : (item.urgent_label
-            ? `<span class="mr-1 font-semibold text-error-700 dark:text-error-300">${escapeHtml(item.urgent_label)}</span>`
-            : `<span class="mr-1">${escapeHtml(item.no_urut ?? '')}</span>`);
-    const statusBadge = isRepair
-        ? '<span class="rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-semibold text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">REPAIR</span>'
-        : (isTrial
-            ? ''
-            : (isUrgent
-                ? `<span title="${escapeHtml(urgentTitle)}" class="rounded-full bg-error-50 px-2 py-0.5 text-[10px] font-semibold text-error-700 dark:bg-error-500/10 dark:text-error-300">URGENT</span>`
-                : ''));
+    const statusBadge = !isTrial && isUrgent
+        ? `<span title="${escapeHtml(urgentTitle)}" class="rounded-full bg-error-50 px-2 py-0.5 text-[10px] font-semibold text-error-700 dark:bg-error-500/10 dark:text-error-300">URGENT</span>`
+        : '';
     const trialBadge = isTrial
         ? '<span class="rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-semibold text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">Trial</span>'
         : '';
-    const sourceRepairBadge = !isRepair && item.has_repair
-        ? '<span title="Scan ini memiliki repair aktif" class="ml-1 rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-semibold text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">REPAIR</span>'
-        : '';
     const cancelButton = canDelete && item.scan_id
-        ? window.joinIconActionButton('trash', 'danger', isUrgent ? 'Batalkan produk urgent' : 'Batalkan scan kain', {
+        ? window.joinIconActionButton('trash', 'danger', isRepair ? 'Hapus scan repair' : (isUrgent ? 'Batalkan produk urgent' : 'Batalkan scan kain'), {
             class: 'cancel-fabric-scan',
             'data-scan-id': item.scan_id,
             'data-lot': item.lot_fabric,
             'data-urgent': isUrgent ? '1' : '0',
+            'data-repair': isRepair ? '1' : '0',
         })
         : '';
     const positionButton = canUrgent && isUrgent
@@ -208,9 +204,23 @@ function renderRow(item, canDelete, canUrgent, canManual) {
     const idCell = isTrial
         ? `<span>${itemId ? emptyValue(item.id_barang) : ''}${trialBadge}</span>`
         : `<span>${emptyValue(item.id_barang)}</span>`;
+    const repairTooltip = [
+        item.repair_note || '',
+        item.label_qty_fabric != null ? `label ${formatNumber.format(item.label_qty_fabric)} M` : '',
+    ].filter(Boolean).join(' · ');
+    const repairOrigin = hasRepairScan
+        ? `<span class="mt-1 block text-[10px] text-gray-500 dark:text-gray-400">repair ke-${escapeHtml(item.repair_seq || '?')} dari scan tgl ${escapeHtml(formatRepairDate(item.repair_source_schedule_date))}</span>`
+        : '';
+    const remarkCell = hasRepairScan
+        ? `<span title="${escapeHtml(repairTooltip)}" class="inline-flex whitespace-nowrap rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-semibold text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">REPAIR · ${formatNumber.format(Number(item.repair_qty) || 0)} M</span>${repairOrigin}`
+        : isRepair
+            ? '<span class="inline-flex whitespace-nowrap rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-semibold text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">REPAIR</span>'
+        : (!hasScanData
+                ? '<span class="text-xs text-gray-500 dark:text-gray-400" title="Slot schedule belum diisi">Slot kosong</span>'
+                : '');
 
     const row = [
-        `<span data-row-key="${escapeHtml(item.row_key)}" data-row-state="${item.filled ? 'filled' : 'empty'}">${slotLabel}${statusBadge}${sourceRepairBadge}</span>`,
+        `<span data-row-key="${escapeHtml(item.row_key)}" data-row-state="${hasScanData ? 'filled' : 'empty'}" data-repair-status="${isRepair ? 'repair' : 'normal'}" class="inline-block min-w-[2rem] whitespace-nowrap"><span data-row-number>${escapeHtml(rowNumber)}</span>${statusBadge}</span>`,
         `<span class="tabular-nums">${escapeHtml(isTrial ? (item.schedule_time || item.scanned_at || '') : (item.scanned_at || ''))}</span>`,
         idCell,
         `<span>${emptyValue(item.customer)}</span>`,
@@ -221,7 +231,8 @@ function renderRow(item, canDelete, canUrgent, canManual) {
         `<span>${emptyValue(item.size_foam)}</span>`,
         `<span>${emptyValue(item.scrim)}</span>`,
         emptyValue(item.lot_fabric),
-        `<span class="tabular-nums">${item.qty_fabric == null ? (isTrial ? '-' : '') : formatNumber.format(item.qty_fabric)}</span>${item.warehouse_auto_stock ? `<span title="Stok otomatis · Join #${escapeHtml(item.warehouse_auto_ref || '-')}" class="ml-1 inline-flex rounded-full bg-warning-50 px-1.5 py-0.5 text-[10px] font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">stok otomatis</span>` : ''}`,
+        `<span class="tabular-nums inline-block min-w-[3rem] whitespace-nowrap text-center">${item.qty_fabric == null ? (isTrial ? '-' : '') : formatNumber.format(item.qty_fabric)}</span>`,
+        `<span class="sr-only">${isRepair ? 'REPAIR' : 'NORMAL'}</span>${remarkCell}`,
         actions,
     ];
 
@@ -230,6 +241,12 @@ function renderRow(item, canDelete, canUrgent, canManual) {
     }
 
     return row;
+}
+
+function hasCompleteScanData(item) {
+    return [item.scanned_at, item.lot_fabric, item.qty_fabric].every((value) => (
+        value !== null && value !== undefined && String(value).trim() !== ''
+    ));
 }
 
 function initializeJoinFabric() {
@@ -277,9 +294,12 @@ function initializeJoinFabric() {
     const csrfToken = document.querySelector('#join-fabric-csrf')?.value || '';
     const canDelete = config.dataset.canDelete === '1';
     const canManual = config.dataset.canManual === '1';
-    const canRepair = config.dataset.canRepair === '1';
+    const statusFilter = document.querySelector('#join-fabric-status-filter');
+    const tableProgress = document.querySelector('#join-fabric-table-progress');
+    const showEmptySlotsToggle = document.querySelector('#join-fabric-show-empty-slots');
     const canUrgent = config.dataset.canUrgent === '1';
     const savedScheduleKey = `join-fabric-schedule:${config.dataset.userId}`;
+    const showEmptySlotsKey = `join-fabric-show-empty-slots:${config.dataset.userId}`;
 
     let schedule = null;
     let items = [];
@@ -295,6 +315,18 @@ function initializeJoinFabric() {
     let highlightedRowKey = null;
     let highlightTimer = null;
     let requestQueue = Promise.resolve();
+    let lastBarcode = '';
+    let lastBarcodeAt = 0;
+    let showEmptySlots = false;
+
+    try {
+        showEmptySlots = window.localStorage.getItem(showEmptySlotsKey) === '1';
+    } catch (error) {
+        console.warn('Preferensi slot kosong Join Fabric tidak dapat dibaca.', error);
+    }
+    if (showEmptySlotsToggle) {
+        showEmptySlotsToggle.checked = showEmptySlots;
+    }
 
     window.addEventListener('resize', () => {
         window.clearTimeout(columnAdjustTimer);
@@ -699,12 +731,30 @@ function initializeJoinFabric() {
             defaultContent: '',
             width: TABLE_COLUMN_WIDTHS[index],
         }));
+        event.detail.options.ordering = false;
+        event.detail.options.paging = false;
+        event.detail.options.searching = true;
+        event.detail.options.layout = {
+            topStart: null,
+            topEnd: null,
+            bottomStart: null,
+            bottomEnd: null,
+        };
         event.detail.options.columnDefs = [
             {
                 targets: 0,
                 orderable: false,
                 searchable: false,
-                createdCell: (cell) => cell.classList.add('sticky', 'left-0', 'z-10', 'bg-white', 'dark:bg-gray-900'),
+                createdCell: (cell) => cell.classList.add('sticky', 'left-0', 'z-10', 'whitespace-nowrap', 'bg-white', 'dark:bg-gray-900'),
+            },
+            {
+                targets: 11,
+                createdCell: (cell) => cell.classList.add('whitespace-nowrap', 'text-center', 'tabular-nums'),
+            },
+            {
+                targets: 12,
+                orderable: false,
+                searchable: true,
             },
             {
                 targets: ACTION_COLUMN_INDEX,
@@ -728,6 +778,10 @@ function initializeJoinFabric() {
                     ? ['bg-white', 'dark:bg-transparent']
                     : ['bg-gray-50/40', 'text-gray-400', 'dark:bg-white/[0.01]', 'dark:text-gray-500']),
             );
+            if (marker.dataset.repairStatus === 'repair') {
+                row.classList.remove('bg-white', 'dark:bg-transparent');
+                row.classList.add('bg-warning-50/70', 'dark:bg-warning-500/10');
+            }
             if (marker.dataset.rowKey === highlightedRowKey) {
                 row.classList.add('bg-success-50/70', 'dark:bg-success-500/10');
             }
@@ -736,6 +790,41 @@ function initializeJoinFabric() {
 
     table.addEventListener('datatable:initialized', (event) => {
         dataTable = event.detail.dataTable;
+        dataTable.on('draw', () => {
+            const filteredRows = dataTable.rows({ search: 'applied', order: 'applied' }).nodes().toArray();
+            filteredRows.forEach((row, index) => {
+                const number = row.cells[0]?.querySelector('[data-row-number]');
+                if (number) {
+                    number.textContent = String(index + 1);
+                }
+            });
+
+            const emptyCell = table.querySelector('.dt-empty, .dataTables_empty');
+            if (emptyCell && dataTable.rows().count() === 0) {
+                emptyCell.textContent = 'Belum ada item yang discan. Scan barcode kain untuk memulai.';
+            }
+        });
+        statusFilter?.addEventListener('change', () => {
+            if (!dataTable) {
+                return;
+            }
+            const patterns = {
+                all: '',
+                normal: '^NORMAL',
+                repair: '^REPAIR',
+            };
+            const selected = statusFilter.value;
+            dataTable.column(12).search(patterns[selected] ?? '', true, false).draw();
+        });
+        showEmptySlotsToggle?.addEventListener('change', () => {
+            showEmptySlots = showEmptySlotsToggle.checked;
+            try {
+                window.localStorage.setItem(showEmptySlotsKey, showEmptySlots ? '1' : '0');
+            } catch (error) {
+                console.warn('Preferensi slot kosong Join Fabric tidak dapat disimpan.', error);
+            }
+            drawItems();
+        });
         if (items.length > 0) {
             drawItems();
         }
@@ -746,7 +835,41 @@ function initializeJoinFabric() {
             return;
         }
 
-        scheduleSummary.textContent = `${schedule.prod_id} · ${schedule.shift} · Revisi ${schedule.revisi} · ${formatNumber.format(summary.product_count)} produk · Roll scan Regular: ${formatNumber.format(summary.actual_roll)} / ${formatNumber.format(summary.target_roll)} · Trial: ${formatNumber.format(summary.trial_actual_roll || 0)} / ${formatNumber.format(summary.trial_target_roll || 0)} roll · Total kain: ${formatNumber.format(summary.actual_meter)} m · Repair: ${formatNumber.format(summary.repair_roll || 0)} roll`;
+        const repairBreakdown = Number(summary.repair_meter) > 0
+            ? ` (catatan repair ${formatNumber.format(summary.repair_meter)} M)`
+            : '';
+        scheduleSummary.textContent = `${schedule.prod_id} · ${schedule.shift} · Revisi ${schedule.revisi} · ${formatNumber.format(summary.product_count)} produk · Aktual ${formatNumber.format(summary.actual_roll)} / ${formatNumber.format(summary.target_roll)} roll · Trial: ${formatNumber.format(summary.trial_actual_roll || 0)} / ${formatNumber.format(summary.trial_target_roll || 0)} roll · Aktual kain: ${formatNumber.format(summary.actual_meter)} M${repairBreakdown}`;
+    };
+
+    const updateTableProgress = () => {
+        if (!tableProgress || !summary) {
+            return;
+        }
+
+        const regularTarget = Math.max(Number(summary.target_roll) || 0, 0);
+        const trialTarget = Math.max(Number(summary.trial_target_roll) || 0, 0);
+        const totalSlots = regularTarget + trialTarget;
+        const regularSlots = new Set();
+        let trialScans = 0;
+
+        items.forEach((item) => {
+            if (!hasCompleteScanData(item)) {
+                return;
+            }
+            if (item.is_trial) {
+                trialScans += Math.max(Number(item.manual_entry_count) || 0, 1);
+                return;
+            }
+
+            const slotNo = Number(item.slot_no);
+            const productTarget = Number(item.product_target_roll);
+            if (Number.isInteger(slotNo) && slotNo > 0 && slotNo <= productTarget) {
+                regularSlots.add(`${item.product_uid || item.id}:${slotNo}`);
+            }
+        });
+
+        const scannedSlots = Math.min(totalSlots, regularSlots.size + Math.min(trialScans, trialTarget));
+        tableProgress.textContent = `Terscan ${formatNumber.format(scannedSlots)} dari ${formatNumber.format(totalSlots)} slot · Sisa ${formatNumber.format(Math.max(totalSlots - scannedSlots, 0))}`;
     };
 
     const updateScheduleHistory = () => {
@@ -769,7 +892,10 @@ function initializeJoinFabric() {
         }
 
         try {
-            const rows = items.map((item) => renderRow(item, canDelete, canUrgent, canManual));
+            const visibleItems = showEmptySlots
+                ? items
+                : items.filter((item) => hasCompleteScanData(item));
+            const rows = visibleItems.map((item, index) => renderRow(item, index + 1, canDelete, canUrgent, canManual));
             const headerCount = Array.from(table.tHead?.rows[0]?.cells ?? []).length;
             if (headerCount !== TABLE_COLUMN_COUNT || rows.some((row) => row.length !== headerCount)) {
                 throw new Error(`Skema tabel tidak cocok: ${headerCount} header dan ${rows[0]?.length ?? 0} sel data.`);
@@ -779,6 +905,11 @@ function initializeJoinFabric() {
             dataTable.rows.add(rows);
             dataTable.draw(false);
             dataTable.columns.adjust();
+            if (highlightedRowKey) {
+                const appliedRows = dataTable.rows({ search: 'applied', order: 'applied' }).nodes().toArray();
+                const highlightedRow = appliedRows.find((row) => row.dataset.rowKey === highlightedRowKey);
+                highlightedRow?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+            }
         } catch (error) {
             console.error('Gagal merender tabel Join Fabric.', error);
             showNotice(`Data tabel Join Fabric gagal ditampilkan: ${error.message}`, 'error');
@@ -810,6 +941,7 @@ function initializeJoinFabric() {
         window.clearTimeout(highlightTimer);
         drawItems();
         updateSummary();
+        updateTableProgress();
         updateScheduleHistory();
         if (highlightedRowKey) {
             highlightTimer = window.setTimeout(() => {
@@ -852,18 +984,34 @@ function initializeJoinFabric() {
             const date = new Date(`${schedule.schedule_date}T00:00:00`);
             scheduleHeading.textContent = formatDate.format(date);
             updateSummary();
+            updateTableProgress();
             updateScheduleHistory();
             scheduleSection.classList.add('hidden');
             scheduleContent.classList.remove('hidden');
-            scheduleEmpty.classList.toggle('hidden', items.length > 0);
-            tableContainer.classList.toggle('hidden', items.length === 0);
+            const targetSlotCount = Math.max(Number(summary.target_roll) || 0, 0)
+                + Math.max(Number(summary.trial_target_roll) || 0, 0);
+            const hasScannedRows = items.some((item) => hasCompleteScanData(item));
+            const hasScheduleRows = targetSlotCount > 0 || hasScannedRows;
+            scheduleEmpty.classList.toggle('hidden', hasScheduleRows);
+            tableContainer.classList.toggle('hidden', !hasScheduleRows);
             if (scanInput) {
-                scanInput.disabled = items.length === 0;
+                scanInput.disabled = targetSlotCount === 0;
             }
             if (scanSubmit) {
-                scanSubmit.disabled = items.length === 0;
+                scanSubmit.disabled = targetSlotCount === 0;
             }
             drawItems();
+            if (requestedScanId) {
+                const targetScan = items.find((item) => String(item.scan_id) === requestedScanId);
+                if (targetScan) {
+                    highlightedRowKey = targetScan.row_key;
+                    drawItems();
+                    window.setTimeout(() => {
+                        highlightedRowKey = null;
+                        drawItems();
+                    }, HIGHLIGHT_TIMEOUT_MS);
+                }
+            }
             const localDate = new Date();
             const today = [
                 localDate.getFullYear(),
@@ -892,6 +1040,96 @@ function initializeJoinFabric() {
             scheduleSubmit.disabled = false;
             scheduleSubmit.textContent = 'Buka Schedule';
         }
+    };
+
+    const processDuplicateLabel = async (barcode, result) => {
+        if (!window.Swal?.fire) {
+            throw new Error('SweetAlert2 tidak tersedia untuk konfirmasi label duplikat.');
+        }
+        if (result.anomaly || !result.finish_good) {
+            const message = 'Hasil Finish Good untuk label ini tidak ditemukan';
+            await window.Swal.fire({
+                icon: 'error',
+                title: message,
+                text: 'Tidak ada data yang disimpan. Hubungi administrator dan periksa log aplikasi.',
+                confirmButtonText: 'Tutup',
+            });
+            scanInput?.focus();
+            return;
+        }
+
+        const label = result.label;
+        const firstScan = result.previous_scans?.[0] || {};
+        const previousLines = (result.previous_scans || []).map((scan) => {
+            const detail = scan.type === 'repair' ? ` · repair ke-${scan.repair_seq}` : ' · normal';
+            const canceled = scan.canceled ? ' · dibatalkan' : '';
+            return `<li>${escapeHtml(scan.schedule_date || '-')} · ${escapeHtml(scan.schedule || '-')} · ${escapeHtml(scan.scanned_at || '-')} · ${escapeHtml(scan.user || '-')}${detail}${canceled}</li>`;
+        }).join('');
+        const nextRepair = Number(result.repair_count || 0) + 1;
+        const dialog = await window.Swal.fire({
+            icon: 'warning',
+            title: 'Label sudah pernah discan',
+            html: `<p class="text-sm text-gray-700 dark:text-gray-200">Label <strong>${escapeHtml(label.id_barang)}|${escapeHtml(label.lot)}|${formatNumber.format(label.qty)}</strong> sudah discan pada <strong>${escapeHtml(firstScan.schedule_date || '-')} / ${escapeHtml(firstScan.schedule || '-')}</strong> oleh <strong>${escapeHtml(firstScan.user || '-')}</strong>.</p><ul class="mt-3 list-disc space-y-1 pl-5 text-left text-xs text-gray-600 dark:text-gray-300">${previousLines}</ul>${result.repair_count ? `<p class="mt-3 text-xs text-gray-600 dark:text-gray-300">Catatan repair berikutnya: repair ke-${nextRepair}.</p>` : ''}`,
+            showDenyButton: true,
+            confirmButtonText: 'Ini item REPAIR',
+            denyButtonText: 'Kesalahan scan 2 kali',
+            confirmButtonColor: '#f79009',
+            denyButtonColor: '#667085',
+            reverseButtons: true,
+            focusDeny: true,
+            allowEscapeKey: true,
+            allowOutsideClick: true,
+        });
+
+        if (dialog.isDenied) {
+            showNotice('Scan dibatalkan; tidak ada data atau stok yang berubah.', 'warning');
+            scanInput?.focus();
+            return;
+        }
+        if (!dialog.isConfirmed) {
+            scanInput?.focus();
+            return;
+        }
+
+        const repairForm = await window.Swal.fire({
+            title: `Repair ke-${nextRepair}`,
+            html: `<p class="mb-3 text-left text-xs text-gray-600 dark:text-gray-300">Label ${escapeHtml(label.id_barang)} · ${escapeHtml(label.lot)} · ${formatNumber.format(label.qty)} M</p><label class="block text-left text-sm">Qty repair (M)<input id="join-fabric-repair-qty" type="number" min="0.01" max="${Number(label.qty)}" step="0.01" value="${Number(label.qty)}" class="swal2-input !mx-0 !mt-2 !w-full"></label><label class="mt-3 block text-left text-sm">Catatan repair<textarea id="join-fabric-repair-note" maxlength="2000" class="swal2-textarea !mx-0 !mt-2 !w-full" placeholder="Wajib, minimal 3 karakter"></textarea></label>`,
+            showCancelButton: true,
+            confirmButtonText: 'Simpan repair',
+            cancelButtonText: 'Batal',
+            confirmButtonColor: '#f79009',
+            cancelButtonColor: '#667085',
+            reverseButtons: true,
+            focusConfirm: false,
+            didOpen: () => document.querySelector('#join-fabric-repair-qty')?.focus(),
+            preConfirm: () => {
+                const qty = Number(document.querySelector('#join-fabric-repair-qty')?.value);
+                const note = document.querySelector('#join-fabric-repair-note')?.value.trim() || '';
+                if (!Number.isFinite(qty) || qty <= 0 || qty > Number(label.qty)) {
+                    window.Swal.showValidationMessage('Qty repair harus lebih dari 0 dan tidak boleh melebihi qty label.');
+                    return false;
+                }
+                if (note.length < 3) {
+                    window.Swal.showValidationMessage('Catatan repair wajib diisi minimal 3 karakter.');
+                    return false;
+                }
+
+                return { qty, note };
+            },
+        });
+        if (!repairForm.isConfirmed) {
+            scanInput?.focus();
+            return;
+        }
+
+        const saved = await requestJson(config.dataset.repairStoreUrl, 'POST', csrfToken, {
+            schedule_code: schedule.prod_id,
+            barcode,
+            repair_qty: repairForm.value.qty,
+            repair_note: repairForm.value.note,
+        });
+        applyResult(saved, false, true);
+        scanInput?.focus();
     };
 
     const submitScan = async (
@@ -938,35 +1176,6 @@ function initializeJoinFabric() {
                 }
                 return;
             }
-            if (result.confirmation_required === CONFIRMATION_REPAIR) {
-                if (!canRepair) {
-                    throw new Error('Hubungi supervisor untuk mengonfirmasi scan repair.');
-                }
-                const source = result.duplicate || {};
-                const sourceDescription = `${source.schedule_date || '-'}, ${source.shift || '-'}, ${source.schedule || 'jadwal sebelumnya'} (slot ${source.slot_no || '-'})`;
-                if (!window.Swal?.fire) {
-                    throw new Error('SweetAlert2 tidak tersedia untuk konfirmasi scan repair.');
-                }
-                const dialog = await window.Swal.fire({
-                    title: 'Barcode sudah pernah discan',
-                    text: `Scan asal: ${sourceDescription}. Apakah ini barang repair? Stok Warehouse tidak akan dikurangi lagi.`,
-                    icon: 'warning',
-                    showDenyButton: result.allow_new_roll === true,
-                    showCancelButton: true,
-                    confirmButtonText: 'Ya, repair',
-                    denyButtonText: 'Bukan repair, ini roll baru',
-                    cancelButtonText: 'Batal',
-                    confirmButtonColor: '#f04438',
-                    cancelButtonColor: '#667085',
-                    reverseButtons: true,
-                    focusCancel: true,
-                });
-                const choice = dialog.isConfirmed ? CONFIRMATION_REPAIR : (dialog.isDenied ? CONFIRMATION_NEW_ROLL : null);
-                if (choice) {
-                    await submitScan(barcode, choice);
-                }
-                return;
-            }
             if (result.confirmation_required === CONFIRMATION_URGENT) {
                 if (config.dataset.canUrgent !== '1') {
                     throw new Error('Hubungi supervisor untuk mencatat barang urgent.');
@@ -1008,6 +1217,22 @@ function initializeJoinFabric() {
                 closeUrgentModal();
             }
         } catch (error) {
+            if (error.message === 'Label sudah discan.') {
+                try {
+                    const duplicate = await requestJson(config.dataset.scanCheckUrl, 'POST', csrfToken, {
+                        schedule_code: schedule.prod_id,
+                        barcode,
+                    });
+                    if (duplicate.duplicate) {
+                        await processDuplicateLabel(barcode, duplicate);
+                    } else {
+                        showNotice(error.message, 'error');
+                    }
+                } catch (checkError) {
+                    showNotice(checkError.message, 'error');
+                }
+                return;
+            }
             if (confirmationType === CONFIRMATION_URGENT && pendingUrgentBarcode) {
                 urgentSaveButton.disabled = false;
                 urgentSaveButton.textContent = 'Simpan & Lanjutkan Scan';
@@ -1042,7 +1267,29 @@ function initializeJoinFabric() {
             scanInput.focus();
             return;
         }
-        enqueue(() => submitScan(barcode));
+        const now = Date.now();
+        if (barcode === lastBarcode && now - lastBarcodeAt < 1000) {
+            scanInput.focus();
+            return;
+        }
+        lastBarcode = barcode;
+        lastBarcodeAt = now;
+        enqueue(async () => {
+            try {
+                const duplicate = await requestJson(config.dataset.scanCheckUrl, 'POST', csrfToken, {
+                    schedule_code: schedule.prod_id,
+                    barcode,
+                });
+                if (duplicate.duplicate) {
+                    await processDuplicateLabel(barcode, duplicate);
+                    return;
+                }
+                await submitScan(barcode);
+            } catch (error) {
+                showNotice(error.message, 'error');
+                scanInput?.focus();
+            }
+        });
     };
 
     scheduleInput.addEventListener('keydown', (event) => {
@@ -1089,6 +1336,7 @@ function initializeJoinFabric() {
     });
 
     const query = new URLSearchParams(window.location.search);
+    const requestedScanId = query.get('scan_id');
     const urlIdentity = {
         schedule_date: query.get('schedule_date'),
         shift: query.get('shift'),
@@ -1198,9 +1446,11 @@ function initializeJoinFabric() {
             }
             const confirmation = await window.Swal.fire({
                 title: button.dataset.urgent === '1' ? 'Batalkan produk urgent?' : 'Batalkan scan kain?',
-                text: button.dataset.urgent === '1'
+                text: button.dataset.repair === '1'
+                    ? `Scan repair lot ${button.dataset.lot} dan catatan riwayatnya akan dibatalkan; stok tidak berubah.`
+                    : button.dataset.urgent === '1'
                     ? `Produk urgent ini akan dihapus dari jadwal. Semua scan urgent untuk produk ini dibatalkan dan stoknya dikembalikan, termasuk lot ${button.dataset.lot}.`
-                    : `Pemakaian lot ${button.dataset.lot} akan dibatalkan. Jika ini scan reguler, stok akan dikembalikan; scan repair tidak mengubah stok.`,
+                    : `Pemakaian lot ${button.dataset.lot} akan dibatalkan dan stok reguler dikembalikan.`,
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonText: 'Ya, batalkan',

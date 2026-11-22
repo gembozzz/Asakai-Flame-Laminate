@@ -31,7 +31,9 @@ return new class extends Migration
 
             if ($foreignKey) {
                 Schema::table('sch_wips', function (Blueprint $table) use ($foreignKey): void {
-                    $table->dropForeign($foreignKey['name']);
+                    $table->dropForeign(
+                        DB::getDriverName() === 'sqlite' ? $foreignKey['columns'] : $foreignKey['name'],
+                    );
                 });
             }
 
@@ -67,14 +69,33 @@ return new class extends Migration
         }
 
         if (Schema::hasColumn('sch_wip_headers', 'id')) {
-            Schema::table('sch_wip_headers', function (Blueprint $table): void {
-                $table->unsignedBigInteger('id')->change();
-            });
+            if (DB::getDriverName() === 'sqlite') {
+                Schema::create('sch_wip_headers_conversion', function (Blueprint $table): void {
+                    $table->string('wip_id')->primary();
+                    $table->date('schedule_date');
+                    $table->timestamps();
+                });
 
-            Schema::table('sch_wip_headers', function (Blueprint $table): void {
-                $table->dropPrimary();
-                $table->dropColumn('id');
-            });
+                DB::table('sch_wip_headers_conversion')->insertUsing(
+                    ['wip_id', 'schedule_date', 'created_at', 'updated_at'],
+                    DB::table('sch_wip_headers')->select(['wip_id', 'schedule_date', 'created_at', 'updated_at']),
+                );
+
+                Schema::drop('sch_wip_headers');
+                Schema::rename('sch_wip_headers_conversion', 'sch_wip_headers');
+                Schema::table('sch_wip_headers', function (Blueprint $table): void {
+                    $table->unique('schedule_date', 'sch_wip_headers_schedule_date_unique');
+                });
+            } else {
+                Schema::table('sch_wip_headers', function (Blueprint $table): void {
+                    $table->unsignedBigInteger('id')->change();
+                });
+
+                Schema::table('sch_wip_headers', function (Blueprint $table): void {
+                    $table->dropPrimary();
+                    $table->dropColumn('id');
+                });
+            }
         }
 
         Schema::table('sch_wip_headers', function (Blueprint $table): void {
@@ -98,7 +119,9 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('sch_wips', function (Blueprint $table): void {
-            $table->dropForeign('sch_wips_schwip_id_foreign');
+            $table->dropForeign(
+                DB::getDriverName() === 'sqlite' ? ['schwip_id'] : 'sch_wips_schwip_id_foreign',
+            );
             $table->unsignedBigInteger('new_schwip_id')->nullable()->after('schwip_id');
         });
 

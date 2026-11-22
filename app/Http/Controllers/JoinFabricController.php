@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\JoinFabricScanRequest;
+use App\Http\Requests\JoinFabricRepairScanRequest;
 use App\Http\Requests\JoinFabricManualUsageRequest;
 use App\Http\Requests\JoinFabricScheduleScanRequest;
 use App\Models\JoinFabricScan;
 use App\Services\JoinFabricScanService;
 use App\Services\JoinFabricManualUsageService;
+use App\Services\JoinFabricRepairScanService;
 use App\Services\JoinFabricScheduleResolver;
 use App\Services\JoinFabricSlotBuilder;
 use App\Services\JoinFabricUrgentScheduleService;
@@ -69,7 +71,6 @@ class JoinFabricController extends Controller
             $validated['barcode'],
             (int) $request->user()->getKey(),
             $validated['confirmation_type'] ?? null,
-            $request->user()->can('join-fabric.repair'),
             $request->user()->can('join-fabric.urgent'),
             $validated['urgent'] ?? null,
             $validated['confirmation_revision'] ?? null,
@@ -78,6 +79,35 @@ class JoinFabricController extends Controller
         );
 
         return response()->json($result);
+    }
+
+    public function checkDuplicate(
+        Request $request,
+        JoinFabricRepairScanService $repairScanService,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'schedule_code' => ['required', 'string', 'max:255'],
+            'barcode' => ['required', 'string', 'max:255'],
+        ]);
+        $header = $this->scheduleResolver->resolve($validated['schedule_code']);
+
+        return response()->json($repairScanService->check($header, $validated['barcode']));
+    }
+
+    public function storeRepairScan(
+        JoinFabricRepairScanRequest $request,
+        JoinFabricRepairScanService $repairScanService,
+    ): JsonResponse {
+        $validated = $request->validated();
+        $header = $this->scheduleResolver->resolve($validated['schedule_code']);
+
+        return response()->json($repairScanService->record(
+            $header,
+            $validated['barcode'],
+            (float) $validated['repair_qty'],
+            $validated['repair_note'],
+            (int) $request->user()->getKey(),
+        ));
     }
 
     public function destroy(Request $request, JoinFabricScan $scan): JsonResponse
@@ -174,4 +204,5 @@ class JoinFabricController extends Controller
             'revision_history' => app(SchProdRevisionHistoryService::class)->forHeader($header),
         ];
     }
+
 }

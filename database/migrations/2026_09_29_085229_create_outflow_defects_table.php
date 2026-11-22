@@ -13,7 +13,10 @@ return new class extends Migration
     {
         Schema::create('outflow_defects', function (Blueprint $table) {
             $table->id();
-            $table->foreign('id_barang')->references('id_barang')->on('item_masters')->cascadeOnUpdate()->restrictOnDelete();
+            $table->string('id_barang');
+            if (Schema::hasTable('item_masters')) {
+                $table->foreign('id_barang')->references('id_barang')->on('item_masters')->cascadeOnUpdate()->restrictOnDelete();
+            }
             $table->date('lot_production')->nullable();
             $table->date('finding_date');
             $table->foreignId('user_id')->constrained('users')->onDelete('cascade');

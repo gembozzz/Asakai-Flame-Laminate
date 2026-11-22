@@ -75,12 +75,16 @@ class MaketoryTest extends TestCase
             $table->unsignedBigInteger('sch_prod_id')->nullable();
             $table->unsignedBigInteger('repair_header_id')->nullable();
             $table->string('scan_type')->default('regular');
+            $table->unsignedBigInteger('repair_of_scan_id')->nullable();
+            $table->string('repair_status', 16)->nullable();
+            $table->string('repair_resolution', 20)->nullable();
             $table->string('id_barang', 50);
             $table->string('lot_fabric', 100);
             $table->decimal('qty_fabric', 10, 2);
             $table->timestamp('scanned_at');
             $table->timestamp('canceled_at')->nullable();
             $table->timestamps();
+            $table->timestamp('deleted_at')->nullable();
         });
 
         foreach (['warehouse_foams', 'warehouse_wips', 'warehouse_fabrics', 'warehouse_finish_goods'] as $tableName) {

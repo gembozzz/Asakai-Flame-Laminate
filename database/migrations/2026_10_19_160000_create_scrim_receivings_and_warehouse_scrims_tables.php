@@ -19,7 +19,7 @@ return new class extends Migration
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
             $table->index('scrim_code');
-            $table->index('lot_p    roduction');
+            $table->index('lot_production');
         });
 
         Schema::create('warehouse_scrims', function (Blueprint $table): void {

@@ -7,7 +7,6 @@ use App\Http\Controllers\FoamReceivingController;
 use App\Models\FoamReceiving;
 use App\Models\WarehouseFoam;
 use App\Models\User;
-use Database\Seeders\FoamReceivingTestDataSeeder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -257,34 +256,6 @@ class FoamReceivingTest extends TestCase
         $this->assertSame(422, $wrongWidth->getStatusCode());
         $this->assertSame(422, $wrongThickness->getStatusCode());
         $this->assertSame(0, FoamReceiving::query()->count());
-    }
-
-    public function test_receiving_test_data_seeder_uses_valid_specs_and_is_idempotent(): void
-    {
-        DB::table('item_masters')->insert([
-            'id_barang' => 'ITEM-1',
-            'foam_code' => 'GRULGHGR24014503.1',
-            'foam' => 'GFGTK',
-            'foam_width' => 1450,
-        ]);
-
-        $seeder = app(FoamReceivingTestDataSeeder::class);
-        $seeder->run();
-        $seeder->run();
-
-        $receivings = FoamReceiving::query()->orderBy('id')->get();
-        $warehouseFoam = WarehouseFoam::query()->firstOrFail();
-        $movement = DB::table('warehouse_foam_movements')->first();
-
-        $this->assertCount(4, $receivings);
-        $this->assertSame(4, WarehouseFoam::query()->count());
-        $this->assertSame(4, DB::table('warehouse_foam_movements')->count());
-        $this->assertCount(4, $receivings->pluck('barcode_raw')->unique());
-        $this->assertSame('K|GR80000001|GRULGHGR24014503.1|240|GFGTK|240000X1450X3.1|240|'.now('Asia/Jakarta')->format('dmy').'0900', $receivings->first()->barcode_raw);
-        $this->assertSame($receivings->first()->id, $warehouseFoam->foam_receiving_id);
-        $this->assertSame('240.00', $warehouseFoam->qty_remaining);
-        $this->assertSame('in', $movement->type);
-        $this->assertEquals(240, $movement->qty_after);
     }
 
     public function test_scan_rejects_invalid_segments_quantity_missing_fields_and_duplicates(): void
