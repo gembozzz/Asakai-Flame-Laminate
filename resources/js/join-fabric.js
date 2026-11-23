@@ -17,7 +17,7 @@ const formatRepairDate = (value) => {
 const HIGHLIGHT_TIMEOUT_MS = 1500;
 const TABLE_COLUMN_COUNT = 14;
 const ACTION_COLUMN_INDEX = 13;
-const TABLE_COLUMN_WIDTHS = ['5%', '5%', '5%', '12%', '15%', '7%', '3%', '6%', '5%', '4%', '9%', '7%', '7%', '10%'];
+const TABLE_COLUMN_WIDTHS = ['4%', '4.5%', '4.5%', '12%', '8%', '6%', '3%', '6%', '12.5%', '11.5%', '6%', '5%', '9%', '8%'];
 const CONFIRMATION_URGENT = 'urgent';
 let scanAudioContext = null;
 
@@ -261,7 +261,6 @@ function initializeJoinFabric() {
     const scheduleSubmit = document.querySelector('#schedule-submit');
     const scheduleContent = document.querySelector('#schedule-content');
     const scheduleHeading = document.querySelector('#schedule-heading');
-    const scheduleSummary = document.querySelector('#schedule-summary');
     const scheduleHistory = document.querySelector('#schedule-history');
     const urgentModal = document.querySelector('#urgent-product-modal');
     const manualModal = document.querySelector('#trial-manual-modal');
@@ -288,6 +287,10 @@ function initializeJoinFabric() {
     }
     const scheduleEmpty = document.querySelector('#schedule-empty');
     const tableContainer = document.querySelector('#schedule-table-container');
+    const tableScroll = table.closest('.join-table-scroll');
+    const contentArea = document.querySelector('.content-area');
+    const appHeader = contentArea?.querySelector(':scope > header');
+    const stickyControls = document.querySelector('#join-fabric-sticky-controls');
     const changeSchedule = document.querySelector('#change-schedule');
     const scanInput = document.querySelector('#fabric-barcode');
     const scanSubmit = document.querySelector('#fabric-scan-submit');
@@ -295,11 +298,20 @@ function initializeJoinFabric() {
     const canDelete = config.dataset.canDelete === '1';
     const canManual = config.dataset.canManual === '1';
     const statusFilter = document.querySelector('#join-fabric-status-filter');
+    const statusSegment = document.querySelector('[data-status-segment]');
     const tableProgress = document.querySelector('#join-fabric-table-progress');
     const showEmptySlotsToggle = document.querySelector('#join-fabric-show-empty-slots');
+    const showEmptySlotsSegment = document.querySelector('[data-empty-slots-segment]');
     const canUrgent = config.dataset.canUrgent === '1';
     const savedScheduleKey = `join-fabric-schedule:${config.dataset.userId}`;
     const showEmptySlotsKey = `join-fabric-show-empty-slots:${config.dataset.userId}`;
+    const stickyHeader = document.createElement('div');
+    const stickyHeaderTable = document.createElement('table');
+    stickyHeader.className = 'join-fabric-sticky-header';
+    stickyHeader.setAttribute('aria-hidden', 'true');
+    stickyHeaderTable.className = 'join-compact-table join-compact-table--main join-compact-table--fabric-main';
+    stickyHeader.append(stickyHeaderTable);
+    document.body.append(stickyHeader);
 
     let schedule = null;
     let items = [];
@@ -318,6 +330,111 @@ function initializeJoinFabric() {
     let lastBarcode = '';
     let lastBarcodeAt = 0;
     let showEmptySlots = false;
+    let stickyHeaderFrame = null;
+
+    const refreshStickyHeader = () => {
+        if (!table.tHead) {
+            return;
+        }
+
+        const colgroup = table.querySelector('colgroup')?.cloneNode(true);
+        const thead = table.tHead.cloneNode(true);
+        thead.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
+        stickyHeaderTable.replaceChildren(...[colgroup, thead].filter(Boolean));
+    };
+
+    const updateStickyHeader = () => {
+        stickyHeaderFrame = null;
+        if (!dataTable || !tableScroll || !table.tHead || scheduleContent.classList.contains('hidden')
+            || tableContainer.classList.contains('hidden')) {
+            stickyHeader.classList.remove('is-visible');
+            return;
+        }
+
+        const headerRect = table.tHead.getBoundingClientRect();
+        const tableRect = table.getBoundingClientRect();
+        const scrollRect = tableScroll.getBoundingClientRect();
+        const appHeaderBottom = appHeader?.getBoundingClientRect().bottom ?? 0;
+        stickyControls?.style.setProperty('--join-fabric-sticky-top', `${appHeaderBottom}px`);
+        const controlsRect = stickyControls?.getBoundingClientRect();
+        const controlsArePinned = controlsRect && controlsRect.top <= appHeaderBottom + 1;
+        const stickyTop = controlsArePinned
+            ? Math.max(appHeaderBottom, controlsRect.bottom)
+            : appHeaderBottom;
+        const headerHeight = headerRect.height;
+        if (headerRect.bottom > stickyTop || tableRect.bottom <= stickyTop + headerHeight) {
+            stickyHeader.classList.remove('is-visible');
+            return;
+        }
+
+        const sourceHeaders = [...table.tHead.rows[0].cells];
+        const stickyHeaders = [...(stickyHeaderTable.tHead?.rows[0]?.cells ?? [])];
+        const stickyColumns = [...(stickyHeaderTable.querySelector('colgroup')?.children ?? [])];
+        sourceHeaders.forEach((header, index) => {
+            const width = `${header.getBoundingClientRect().width}px`;
+            if (stickyHeaders[index]) stickyHeaders[index].style.width = width;
+            if (stickyColumns[index]) stickyColumns[index].style.width = width;
+        });
+
+        stickyHeader.style.top = `${stickyTop}px`;
+        stickyHeader.style.left = `${scrollRect.left}px`;
+        stickyHeader.style.width = `${scrollRect.width}px`;
+        stickyHeader.style.height = `${headerHeight}px`;
+        stickyHeaderTable.style.setProperty('width', `${tableRect.width}px`, 'important');
+        stickyHeaderTable.style.transform = `translateX(${tableRect.left - scrollRect.left}px)`;
+        stickyHeader.classList.add('is-visible');
+    };
+
+    const scheduleStickyHeaderUpdate = () => {
+        if (stickyHeaderFrame === null) {
+            stickyHeaderFrame = window.requestAnimationFrame(updateStickyHeader);
+        }
+    };
+
+    stickyHeader.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) {
+            return;
+        }
+        const cell = event.target.closest('th');
+        const index = cell ? [...cell.parentElement.cells].indexOf(cell) : -1;
+        if (index >= 0) {
+            table.tHead.rows[0].cells[index]?.click();
+        }
+    });
+    contentArea?.addEventListener('scroll', scheduleStickyHeaderUpdate, { passive: true });
+    tableScroll?.addEventListener('scroll', scheduleStickyHeaderUpdate, { passive: true });
+    window.addEventListener('scroll', scheduleStickyHeaderUpdate, { passive: true });
+    window.addEventListener('resize', scheduleStickyHeaderUpdate);
+
+    const updateStatusSegment = () => {
+        const buttons = [...(statusSegment?.querySelectorAll('[data-status-option]') ?? [])];
+        buttons.forEach((button) => {
+            const active = button.dataset.statusOption === statusFilter?.value;
+            button.setAttribute('aria-checked', String(active));
+            button.tabIndex = active ? 0 : -1;
+            button.classList.toggle('bg-brand-50', active);
+            button.classList.toggle('text-brand-600', active);
+            button.classList.toggle('dark:bg-brand-500/15', active);
+            button.classList.toggle('dark:text-brand-400', active);
+            button.classList.toggle('text-gray-500', !active);
+            button.classList.toggle('dark:text-gray-400', !active);
+        });
+    };
+
+    const updateShowEmptySlotsSegment = () => {
+        const buttons = [...(showEmptySlotsSegment?.querySelectorAll('[data-empty-slots-option]') ?? [])];
+        buttons.forEach((button) => {
+            const active = button.dataset.emptySlotsOption === (showEmptySlots ? '1' : '0');
+            button.setAttribute('aria-checked', String(active));
+            button.tabIndex = active ? 0 : -1;
+            button.classList.toggle('bg-brand-50', active);
+            button.classList.toggle('text-brand-600', active);
+            button.classList.toggle('dark:bg-brand-500/15', active);
+            button.classList.toggle('dark:text-brand-400', active);
+            button.classList.toggle('text-gray-500', !active);
+            button.classList.toggle('dark:text-gray-400', !active);
+        });
+    };
 
     try {
         showEmptySlots = window.localStorage.getItem(showEmptySlotsKey) === '1';
@@ -327,6 +444,43 @@ function initializeJoinFabric() {
     if (showEmptySlotsToggle) {
         showEmptySlotsToggle.checked = showEmptySlots;
     }
+    updateStatusSegment();
+    updateShowEmptySlotsSegment();
+    statusSegment?.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-status-option]');
+        if (!button || !statusFilter) return;
+
+        statusFilter.value = button.dataset.statusOption;
+        statusFilter.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    statusSegment?.addEventListener('keydown', (event) => {
+        const button = event.target.closest('[data-status-option]');
+        if (!button || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+
+        event.preventDefault();
+        const buttons = [...statusSegment.querySelectorAll('[data-status-option]')];
+        const currentIndex = buttons.indexOf(button);
+        const nextIndex = (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+        buttons[nextIndex].click();
+        buttons[nextIndex].focus();
+    });
+    showEmptySlotsSegment?.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-empty-slots-option]');
+        if (!button || !showEmptySlotsToggle) return;
+
+        showEmptySlotsToggle.checked = button.dataset.emptySlotsOption === '1';
+        showEmptySlotsToggle.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    showEmptySlotsSegment?.addEventListener('keydown', (event) => {
+        const button = event.target.closest('[data-empty-slots-option]');
+        if (!button || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+
+        event.preventDefault();
+        const buttons = [...showEmptySlotsSegment.querySelectorAll('[data-empty-slots-option]')];
+        const nextButton = buttons.find((option) => option !== button);
+        nextButton?.click();
+        nextButton?.focus();
+    });
 
     window.addEventListener('resize', () => {
         window.clearTimeout(columnAdjustTimer);
@@ -790,6 +944,8 @@ function initializeJoinFabric() {
 
     table.addEventListener('datatable:initialized', (event) => {
         dataTable = event.detail.dataTable;
+        refreshStickyHeader();
+        scheduleStickyHeaderUpdate();
         dataTable.on('draw', () => {
             const filteredRows = dataTable.rows({ search: 'applied', order: 'applied' }).nodes().toArray();
             filteredRows.forEach((row, index) => {
@@ -803,8 +959,11 @@ function initializeJoinFabric() {
             if (emptyCell && dataTable.rows().count() === 0) {
                 emptyCell.textContent = 'Belum ada item yang discan. Scan barcode kain untuk memulai.';
             }
+            refreshStickyHeader();
+            scheduleStickyHeaderUpdate();
         });
         statusFilter?.addEventListener('change', () => {
+            updateStatusSegment();
             if (!dataTable) {
                 return;
             }
@@ -818,6 +977,7 @@ function initializeJoinFabric() {
         });
         showEmptySlotsToggle?.addEventListener('change', () => {
             showEmptySlots = showEmptySlotsToggle.checked;
+            updateShowEmptySlotsSegment();
             try {
                 window.localStorage.setItem(showEmptySlotsKey, showEmptySlots ? '1' : '0');
             } catch (error) {
@@ -829,17 +989,6 @@ function initializeJoinFabric() {
             drawItems();
         }
     }, { once: true });
-
-    const updateSummary = () => {
-        if (!schedule || !summary) {
-            return;
-        }
-
-        const repairBreakdown = Number(summary.repair_meter) > 0
-            ? ` (catatan repair ${formatNumber.format(summary.repair_meter)} M)`
-            : '';
-        scheduleSummary.textContent = `${schedule.prod_id} · ${schedule.shift} · Revisi ${schedule.revisi} · ${formatNumber.format(summary.product_count)} produk · Aktual ${formatNumber.format(summary.actual_roll)} / ${formatNumber.format(summary.target_roll)} roll · Trial: ${formatNumber.format(summary.trial_actual_roll || 0)} / ${formatNumber.format(summary.trial_target_roll || 0)} roll · Aktual kain: ${formatNumber.format(summary.actual_meter)} M${repairBreakdown}`;
-    };
 
     const updateTableProgress = () => {
         if (!tableProgress || !summary) {
@@ -940,7 +1089,6 @@ function initializeJoinFabric() {
         highlightedRowKey = canceled || !result.item ? null : result.item.row_key;
         window.clearTimeout(highlightTimer);
         drawItems();
-        updateSummary();
         updateTableProgress();
         updateScheduleHistory();
         if (highlightedRowKey) {
@@ -983,7 +1131,6 @@ function initializeJoinFabric() {
             window.history.replaceState(null, '', `${window.location.pathname}?${query.toString()}`);
             const date = new Date(`${schedule.schedule_date}T00:00:00`);
             scheduleHeading.textContent = formatDate.format(date);
-            updateSummary();
             updateTableProgress();
             updateScheduleHistory();
             scheduleSection.classList.add('hidden');

@@ -15,6 +15,7 @@ class RolePermissionSeeder extends Seeder
 
         $permissions = [
             'dashboard.view',
+            'dashboard.production.view',
 
             'employee.view',
             'employee.create',
@@ -193,6 +194,7 @@ class RolePermissionSeeder extends Seeder
         // Supervisor
         $supervisor->givePermissionTo([
             'dashboard.view',
+            'dashboard.production.view',
 
             'employee.view',
 
@@ -230,6 +232,7 @@ class RolePermissionSeeder extends Seeder
         // Operator
         $operator->givePermissionTo([
             'dashboard.view',
+            'dashboard.production.view',
 
             'attendance.view',
             'attendance.create',

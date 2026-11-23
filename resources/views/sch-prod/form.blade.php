@@ -30,6 +30,7 @@
 <div class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
     <form method="POST" action="{{ $isRevision ? route('sch-prod.update', $rowId) : route('sch-prod.store') }}"
         id="sch-prod-form" data-stock-impact-url="{{ route('sch-prod.stock-impact-preview') }}"
+        data-import-url="{{ route('sch-prod.import') }}"
         data-source-prod-id="{{ $isRevision ? $header->prod_id : '' }}">
         @csrf
         <input type="hidden" name="_items_payload" value="">
@@ -112,6 +113,31 @@
                         @enderror
                     </div>
                     @endif
+                </div>
+            </section>
+
+            <section class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-900/40"
+                aria-label="Import schedule dari file">
+                <div>
+                    <p class="text-sm font-medium text-gray-800 dark:text-white/90">Import Schedule</p>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        Gunakan file Excel Schedule Production seperti hasil Unduh Excel. Isi tabel mulai baris 7;
+                        data regular dilengkapi dari Item Master, sedangkan baris break dilewati. Import menggantikan
+                        baris form dan dapat ditinjau sebelum disimpan. Tanggal dan shift mengikuti pilihan di atas.
+                    </p>
+                    <p id="sch-prod-import-status" class="mt-1 hidden whitespace-pre-line text-xs" role="status" aria-live="polite"></p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <a href="{{ route('sch-prod.import-template') }}"
+                        class="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">
+                        Unduh Template
+                    </a>
+                    <input id="sch-prod-import-file" type="file" accept=".xlsx,.xls" class="sr-only"
+                        aria-label="Pilih file Excel Schedule Production untuk import">
+                    <button id="sch-prod-import-button" type="button"
+                        class="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-3 py-2 text-sm font-medium text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60">
+                        Import Excel
+                    </button>
                 </div>
             </section>
 
@@ -494,6 +520,9 @@
     const validationErrors = @json($errors->getMessages());
     const error = document.getElementById('item-master-error');
     const itemMasterPicker = document.getElementById('item-master-picker-modal');
+    const importButton = document.getElementById('sch-prod-import-button');
+    const importFile = document.getElementById('sch-prod-import-file');
+    const importStatus = document.getElementById('sch-prod-import-status');
     const timeWarning = document.getElementById('sch-prod-time-warning');
     const summaryRegular = document.getElementById('sch-prod-summary-regular');
     const summaryTrial = document.getElementById('sch-prod-summary-trial');
@@ -1364,6 +1393,80 @@
     document.getElementById('add-sch-prod-row').addEventListener('click', () => {
         addRow();
         recalculateSchedule();
+    });
+    importButton.addEventListener('click', () => importFile.click());
+    importFile.addEventListener('change', async () => {
+        const file = importFile.files?.[0];
+        if (!file) return;
+
+        importButton.disabled = true;
+        importStatus.textContent = 'Memproses file import...';
+        importStatus.className = 'mt-1 whitespace-pre-line text-xs text-gray-500 dark:text-gray-400';
+
+        try {
+            const payload = new FormData();
+            payload.append('file', file);
+            payload.append('schedule_date', form.querySelector('[name="schedule_date"]').value);
+            const response = await fetch(form.dataset.importUrl, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': form.querySelector('[name="_token"]').value,
+                },
+                body: payload,
+            });
+            const result = await response.json();
+            if (!response.ok) {
+                const details = Array.isArray(result.errors)
+                    ? result.errors
+                    : Object.values(result.errors ?? {}).flat();
+                throw new Error(details.length ? details.join('\n') : result.message ?? 'File gagal diproses.');
+            }
+
+            const importedItems = Array.isArray(result.items) ? result.items : [];
+            if (importedItems.length === 0) {
+                throw new Error('File tidak berisi baris schedule yang dapat diimpor.');
+            }
+
+            const hasExistingData = [...rows.querySelectorAll('.sch-prod-row')].some((row) => (
+                [...row.querySelectorAll('[data-field]')].some((input) => (
+                    input.value.trim() !== ''
+                    && !(input.dataset.field === 'id_barang' && input.value === 'TRIAL')
+                ))
+            ));
+            if (hasExistingData) {
+                const confirmed = window.Swal?.fire
+                    ? (await window.Swal.fire({
+                        icon: 'warning',
+                        title: 'Ganti semua baris schedule?',
+                        text: `Import akan menggantikan baris saat ini dengan ${importedItems.length} baris dari file.`,
+                        showCancelButton: true,
+                        confirmButtonText: 'Ganti baris',
+                        cancelButtonText: 'Batal',
+                        reverseButtons: true,
+                    })).isConfirmed
+                    : window.confirm(`Import akan menggantikan semua baris dengan ${importedItems.length} baris dari file. Lanjutkan?`);
+                if (!confirmed) {
+                    importStatus.textContent = 'Import dibatalkan. Baris saat ini tidak berubah.';
+                    return;
+                }
+            }
+
+            rows.replaceChildren();
+            nextIndex = 0;
+            importedItems.forEach((item, index) => addRow(item, index));
+            updateItemInputNames();
+            recalculateSchedule();
+            importStatus.textContent = `${result.count ?? importedItems.length} baris berhasil dimuat. Tinjau data, lalu pilih Simpan Schedule.`;
+            importStatus.className = 'mt-1 whitespace-pre-line text-xs text-success-600 dark:text-success-400';
+        } catch (importError) {
+            console.error('Gagal mengimpor schedule dari file.', importError);
+            importStatus.textContent = importError.message || 'File gagal diproses. Periksa format dan isi file.';
+            importStatus.className = 'mt-1 whitespace-pre-line text-xs text-error-500';
+        } finally {
+            importButton.disabled = false;
+            importFile.value = '';
+        }
     });
     form.querySelector('[name="schedule_date"]').addEventListener('change', recalculateSchedule);
     rows.addEventListener('change', (event) => {

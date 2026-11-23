@@ -3,6 +3,7 @@
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DashboardRealtimeController;
 use App\Http\Controllers\DowntimeController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\FoamReceivingController;
@@ -50,6 +51,15 @@ Route::middleware('auth')->group(function () {
 
     Route::redirect('/', '/dashboard')->name('home');
     Route::get('/dashboard', [DashboardController::class, 'index'])->middleware('permission:dashboard.view')->name('dashboard');
+    Route::get('/dashboard/production', [DashboardRealtimeController::class, 'production'])
+        ->middleware('permission:dashboard.production.view')
+        ->name('dashboard.production.realtime');
+    Route::get('/dashboard/production/data', [DashboardRealtimeController::class, 'productionData'])
+        ->middleware('permission:dashboard.production.view')
+        ->name('dashboard.production.realtime.data');
+    Route::get('/dashboard/production/realtime/downtime', [DashboardController::class, 'productionDowntime'])
+        ->middleware('permission:dashboard.production.view')
+        ->name('dashboard.production.realtime.downtime');
     Route::get('/dashboard/chart/{chart}', [DashboardController::class, 'chart'])
         ->whereIn('chart', ['prod', 'flow', 'quality', 'acc', 'acc_summary'])
         ->name('dashboard.chart');
@@ -203,6 +213,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/sch-prod', [SchProdController::class, 'index'])->middleware('permission:sch-prod.view')->name('sch-prod');
     Route::get('/sch-prod/create', [SchProdController::class, 'create'])->middleware('permission:sch-prod.create')->name('sch-prod.create');
     Route::post('/sch-prod', [SchProdController::class, 'store'])->middleware('permission:sch-prod.create')->name('sch-prod.store');
+    Route::get('/sch-prod/import-template', [SchProdController::class, 'downloadImportTemplate'])->middleware('permission:sch-prod.create|sch-prod.edit')->name('sch-prod.import-template');
+    Route::post('/sch-prod/import', [SchProdController::class, 'importSchedule'])->middleware('permission:sch-prod.create|sch-prod.edit')->name('sch-prod.import');
     Route::post('/sch-prod/stock-impact-preview', [SchProdController::class, 'stockImpactPreview'])->middleware('permission:sch-prod.create|sch-prod.edit')->name('sch-prod.stock-impact-preview');
     Route::get('/sch-prod/export', [SchProdController::class, 'export'])->middleware('permission:sch-prod.view')->name('sch-prod.export');
     Route::get('/sch-prod/pdf', [SchProdController::class, 'exportPdf'])->middleware('permission:sch-prod.view')->name('sch-prod.pdf');

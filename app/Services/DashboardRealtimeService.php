@@ -1,0 +1,543 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\MaketoryScan;
+use App\Models\ItemMaster;
+use App\Models\SchProdHeader;
+use App\Support\MaketoryProductionDay;
+use App\Support\MaketoryShift;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+
+class DashboardRealtimeService
+{
+    public function __construct(
+        private readonly MaketoryProductionDay $productionDay,
+        private readonly MaketoryShift $shiftResolver,
+        private readonly SchProdDisplayService $displayService,
+        private readonly SchProdPrintFormatter $printFormatter,
+    ) {}
+
+    public function get(?string $date = null, ?string $shift = null): array
+    {
+        $timezone = (string) config('maketory.timezone', 'Asia/Jakarta');
+        $selectedDate = $date
+            ? CarbonImmutable::createFromFormat('Y-m-d', $date, $timezone)->startOfDay()
+            : $this->productionDay->today();
+
+        $headers = SchProdHeader::query()
+            ->whereDate('schedule_date', $selectedDate->toDateString())
+            ->whereNull('archived_at')
+            ->with(['items' => fn ($query) => $query
+                ->with(['joinWip', 'segments', 'slices.segments'])
+                ->orderBy('start_time')
+                ->orderBy('no_urut')])
+            ->get();
+
+        $availableShiftKeys = $headers->pluck('shift')->filter()->unique()->values();
+        $availableShifts = $availableShiftKeys->map(function ($key): array {
+            $key = (string) $key;
+            $definition = $this->shiftResolver->definitions()[$this->maketoryShiftKey($key)] ?? null;
+
+            return [
+                'key' => $key,
+                'label' => $definition['label'] ?? $key,
+            ];
+        })->sortBy('key')->values()->all();
+
+        $isToday = $selectedDate->toDateString() === $this->productionDay->today()->toDateString();
+        $selectedShift = $shift;
+        if (! is_string($selectedShift) || ! $availableShiftKeys->contains($selectedShift)) {
+            $active = $isToday ? $this->shiftResolver->active() : null;
+            $selectedShift = $active ? (string) $active['key'] : ($availableShiftKeys->first());
+            if ($selectedShift !== null && ! $availableShiftKeys->contains($selectedShift)) {
+                $selectedShift = $availableShiftKeys->first();
+            }
+        }
+
+        $header = $selectedShift === null
+            ? null
+            : $headers
+                ->where('shift', (string) $selectedShift)
+                ->sortByDesc('revisi')
+                ->sortByDesc('id')
+                ->first();
+
+        $cacheKey = 'production-realtime:'.($selectedDate->toDateString()).':'.($selectedShift ?? 'none').':'.($header?->revisi ?? 'none');
+        $ttl = max(1, (int) config('dashboard_realtime.cache_seconds', 5));
+
+        return Cache::remember($cacheKey, now()->addSeconds($ttl), function () use (
+            $selectedDate,
+            $selectedShift,
+            $availableShifts,
+            $header,
+            $timezone,
+        ): array {
+            if ($header === null) {
+                return [
+                    'meta' => [
+                        'tanggal' => $selectedDate->toDateString(),
+                        'shift' => null,
+                        'revisi' => null,
+                        'daftar_shift' => $availableShifts,
+                        'waktu_server' => CarbonImmutable::now($timezone)->toIso8601String(),
+                    ],
+                    'kpi' => [
+                        'target' => 0,
+                        'actual' => 0,
+                        'achievement' => 0,
+                        'gap' => 0,
+                        'scan_count' => 0,
+                        'last_scan' => null,
+                    ],
+                    'hourly' => ['kategori' => [], 'target' => [], 'actual' => []],
+                    'rows' => [],
+                    'totals' => ['meter' => 0, 'roll' => 0, 'act' => 0],
+                ];
+            }
+
+            $this->displayService->prepare(collect([$header]));
+            $schedule = $this->printFormatter->prepare(collect([$header]))->first();
+            $rows = array_values($schedule['rows']->all());
+
+            $target = (float) $schedule['total_meter'];
+            $actualQuery = MaketoryScan::query()->whereDate('scan_date', $selectedDate->toDateString());
+            $this->shiftResolver->filter($actualQuery, $this->maketoryShiftKey($selectedShift));
+            $actual = (float) (clone $actualQuery)->sum('qty');
+            $actual = round($actual, 2);
+            $scanCount = (clone $actualQuery)->count();
+            $lastScan = (clone $actualQuery)->orderByDesc('scanned_at')->first();
+
+            $achievement = $target > 0 ? round($actual / $target * 100, 1) : 0.0;
+            $gap = max(0.0, round($target - $actual, 2));
+
+            $definition = $this->shiftResolver->definitions()[
+                $this->maketoryShiftKey((string) $selectedShift)
+            ] ?? null;
+            $start = $definition['start'] ?? ($rows[0]['start'] ?? '07:00');
+            $finish = $definition['end'] ?? ($rows[array_key_last($rows)]['finish'] ?? $start);
+            [$categories, $targetByHour] = $this->hourlyTarget($rows, $start, $finish);
+            $actualByHour = $this->hourlyActual($selectedDate, (string) $selectedShift, $categories);
+
+            $actTotal = 0.0;
+            foreach ($rows as $row) {
+                if (is_numeric($row['act'] ?? null)) {
+                    $actTotal += (float) $row['act'];
+                }
+            }
+
+            return [
+                'meta' => [
+                    'tanggal' => $selectedDate->toDateString(),
+                    'shift' => (string) $selectedShift,
+                    'revisi' => (int) $header->revisi,
+                    'daftar_shift' => $availableShifts,
+                    'waktu_server' => CarbonImmutable::now($timezone)->toIso8601String(),
+                    'shift_label' => $definition['label'] ?? (string) $selectedShift,
+                    'revisions' => range(0, (int) $header->revisi),
+                    'date_label' => mb_strtoupper(CarbonImmutable::parse($selectedDate)->locale('id')->translatedFormat('l / d F Y'), 'UTF-8'),
+                ],
+                'kpi' => [
+                    'target' => round($target, 2),
+                    'actual' => $actual,
+                    'achievement' => $achievement,
+                    'gap' => $gap,
+                    'scan_count' => $scanCount,
+                    'last_scan' => $lastScan?->scanned_at?->toIso8601String(),
+                ],
+                'hourly' => [
+                    'kategori' => $categories,
+                    'target' => $targetByHour,
+                    'actual' => $actualByHour,
+                ],
+                'rows' => $rows,
+                'totals' => [
+                    'meter' => round($target, 2),
+                    'roll' => (int) $schedule['total_roll'],
+                    'act' => round($actTotal, 2),
+                ],
+            ];
+        });
+    }
+
+    public function production(?string $date = null): array
+    {
+        $timezone = (string) config('maketory.timezone', 'Asia/Jakarta');
+        $now = CarbonImmutable::now($timezone);
+        $selectedDate = $date
+            ? CarbonImmutable::createFromFormat('Y-m-d', $date, $timezone)->startOfDay()
+            : $this->productionDay->today();
+
+        $base = $this->get($selectedDate->toDateString(), null);
+        $meta = $base['meta'];
+        $shift = $meta['shift'];
+        $rows = $base['rows'];
+        $schedule = (float) $base['kpi']['target'];
+        $actualQuery = MaketoryScan::query()
+            ->whereDate('scan_date', $selectedDate->toDateString());
+        $actual = round((float) (clone $actualQuery)->sum('qty'), 2);
+        $achievement = $schedule > 0 ? round($actual / $schedule * 100, 1) : null;
+        $remaining = max(0.0, round($schedule - $actual, 2));
+
+        $scanModels = (clone $actualQuery)
+            ->orderByDesc('scanned_at')
+            ->orderByDesc('id')
+            ->get(['id', 'fabric_id', 'lot', 'qty', 'scanned_at']);
+
+        $itemMasters = ItemMaster::query()
+            ->whereIn('id_barang', $scanModels->pluck('fabric_id')->filter()->unique()->all())
+            ->get(['id_barang', 'customer', 'fabric', 'color', 'ft'])
+            ->keyBy('id_barang');
+
+        $recentScans = $scanModels->take(1)->map(function (MaketoryScan $scan) use ($itemMasters, $timezone): array {
+            $master = $itemMasters->get((string) $scan->fabric_id);
+            $scannedAt = CarbonImmutable::instance($scan->scanned_at)->setTimezone($timezone);
+
+            return [
+                'scan_id' => (int) $scan->getKey(),
+                'time' => $scannedAt->format('H:i:s'),
+                'id' => (string) $scan->fabric_id,
+                'lot' => (string) $scan->lot,
+                'qty' => (float) $scan->qty,
+                'customer' => (string) ($master?->customer ?? ''),
+                'fabric' => (string) ($master?->fabric ?? ''),
+                'color' => (string) ($master?->color ?? ''),
+                'ft' => (string) ($master?->ft ?? ''),
+            ];
+        })->values()->all();
+
+        $categories = $base['hourly']['kategori'];
+        $planByHour = $base['hourly']['target'];
+        $actualByHour = $this->hourlyActual($selectedDate, null, $categories);
+        $hourly = [];
+        $cumPlan = 0.0;
+        $cumActual = 0.0;
+        foreach ($categories as $index => $hour) {
+            $plan = (float) ($planByHour[$index] ?? 0);
+            $actualHour = $actualByHour[$index] === null ? null : (float) $actualByHour[$index];
+            $cumPlan += $plan;
+            $cumActual += $actualHour ?? 0;
+            $hourValue = str_pad((string) $hour, 2, '0', STR_PAD_LEFT).':00';
+            $status = 'gray';
+            $isCurrent = $selectedDate->toDateString() === $this->productionDay->today()->toDateString()
+                && (int) $now->format('H') === (int) $hour;
+
+            if ($actualHour !== null) {
+                $ratio = $plan > 0 ? $actualHour / $plan : 0;
+                $status = $ratio >= 1 ? 'green' : ($ratio >= 0.8 ? 'amber' : 'red');
+            } elseif ($plan <= 0) {
+                $status = 'gray';
+            }
+            $hourly[] = [
+                'hour' => $hourValue,
+                'plan' => round($plan, 2),
+                'actual' => $actualHour,
+                'cum_plan' => round($cumPlan, 2),
+                'cum_actual' => round($cumActual, 2),
+                'status' => $status,
+                'is_current' => $isCurrent,
+            ];
+        }
+
+        $planToNow = 0.0;
+        $isToday = $selectedDate->toDateString() === $this->productionDay->today()->toDateString();
+        if ($isToday) {
+            $currentMinute = (int) $now->format('H') * 60 + (int) $now->format('i');
+            foreach ($rows as $row) {
+                if (($row['is_break'] ?? false) || ! is_numeric($row['meter'] ?? null)) {
+                    continue;
+                }
+                $startMinute = $this->minute((string) ($row['start'] ?? ''));
+                $finishMinute = $this->minute((string) ($row['finish'] ?? ''));
+                if ($startMinute < 0 || $finishMinute < 0) {
+                    continue;
+                }
+                if ($finishMinute <= $startMinute) {
+                    $finishMinute += 1440;
+                }
+                $elapsedStart = max($startMinute, $startMinute);
+                $elapsedEnd = min($finishMinute, $currentMinute);
+                if ($elapsedEnd > $elapsedStart) {
+                    $planToNow += (float) $row['meter'] * ($elapsedEnd - $elapsedStart) / ($finishMinute - $startMinute);
+                }
+            }
+            $planToNow = round($planToNow, 2);
+        } else {
+            $planToNow = $schedule;
+        }
+
+        $actualByFabric = (clone $actualQuery)
+            ->selectRaw('fabric_id, SUM(qty) as qty')
+            ->groupBy('fabric_id')
+            ->get()
+            ->mapWithKeys(fn (object $item): array => [(string) $item->fabric_id => (float) $item->qty]);
+
+        $items = [];
+        $allocated = [];
+        $outsideActual = (clone $actualByFabric);
+        foreach ($rows as $index => $row) {
+            if ($row['is_break'] ?? false) {
+                $items[] = [
+                    'no' => '',
+                    'start' => (string) $row['start'],
+                    'finish' => (string) $row['finish'],
+                    'id' => '',
+                    'customer' => '',
+                    'fabric' => '',
+                    'color' => '',
+                    'ft' => '',
+                    'meter' => 0.0,
+                    'roll' => 0,
+                    'actual' => 0.0,
+                    'progress' => 0.0,
+                    'status' => 'Menunggu',
+                    'remark' => (string) ($row['remark'] ?? ''),
+                    'is_trial' => false,
+                    'is_break' => true,
+                ];
+                continue;
+            }
+
+            $fabricId = (string) ($row['id'] ?? '');
+            $isTrial = (bool) ($row['is_trial'] ?? false);
+            $target = is_numeric($row['meter'] ?? null) ? (float) $row['meter'] : 0.0;
+            if ($isTrial) {
+                $trialActual = $row['technical']['actual_meter'] ?? null;
+                $itemActual = is_numeric($trialActual)
+                    ? round(min($target, max(0.0, (float) $trialActual)), 2)
+                    : 0.0;
+            } else {
+                $remainingForId = max(0.0, (float) ($actualByFabric->get($fabricId) ?? 0)
+                    - (float) ($allocated[$fabricId] ?? 0));
+                $itemActual = round(min($target, $remainingForId), 2);
+                $allocated[$fabricId] = (float) ($allocated[$fabricId] ?? 0) + $itemActual;
+                $outsideActual->forget($fabricId);
+            }
+
+            $startMinute = $this->minute((string) ($row['start'] ?? ''));
+            $finishMinute = $this->minute((string) ($row['finish'] ?? ''));
+            $currentMinute = (int) $now->format('H') * 60 + (int) $now->format('i');
+            $status = 'Menunggu';
+            if ($target > 0 && $itemActual >= $target) {
+                $status = 'Selesai';
+            } elseif ($isToday && $startMinute >= 0 && $finishMinute >= 0
+                && (($startMinute <= $finishMinute && $currentMinute >= $startMinute && $currentMinute <= $finishMinute)
+                    || ($finishMinute < $startMinute && ($currentMinute >= $startMinute || $currentMinute <= $finishMinute)))) {
+                $status = 'Berjalan';
+            } elseif ($isToday && $finishMinute >= 0 && $currentMinute > ($finishMinute < $startMinute ? $finishMinute + 1440 : $finishMinute)
+                && $itemActual < $target) {
+                $status = 'Terlambat';
+            }
+
+            $items[] = [
+                'no' => (string) ($row['no'] ?? ''),
+                'start' => (string) ($row['start'] ?? ''),
+                'finish' => (string) ($row['finish'] ?? ''),
+                'id' => $fabricId,
+                'customer' => (string) ($row['customer'] ?? ''),
+                'fabric' => (string) ($row['fabric'] ?? ''),
+                'color' => (string) ($row['color'] ?? ''),
+                'ft' => (string) ($row['ft'] ?? ''),
+                'meter' => $target,
+                'roll' => (int) ($row['roll'] ?? 0),
+                'actual' => $itemActual,
+                'progress' => $target > 0 ? round(min(1, $itemActual / $target), 4) : 0,
+                'status' => $status,
+                'remark' => (string) ($row['remark'] ?? ''),
+                'is_trial' => $isTrial,
+                'is_break' => false,
+            ];
+        }
+
+        foreach ($outsideActual as $fabricId => $outsideQty) {
+            $outsideQty = (float) $outsideQty;
+            if ($outsideQty <= 0) continue;
+            $master = $itemMasters->get((string) $fabricId);
+            $items[] = [
+                'no' => '',
+                'start' => '',
+                'finish' => '',
+                'id' => (string) $fabricId,
+                'customer' => (string) ($master?->customer ?? ''),
+                'fabric' => (string) ($master?->fabric ?? ''),
+                'color' => (string) ($master?->color ?? ''),
+                'ft' => (string) ($master?->ft ?? ''),
+                'meter' => 0.0,
+                'roll' => 0,
+                'actual' => $outsideQty,
+                'progress' => 0.0,
+                'status' => 'Di luar schedule',
+                'remark' => 'Di luar schedule',
+                'is_trial' => false,
+                'is_break' => false,
+            ];
+        }
+
+        $byCustomer = collect($scanModels)->groupBy(function (MaketoryScan $scan) use ($itemMasters): string {
+            $master = $itemMasters->get((string) $scan->fabric_id);
+            return trim((string) ($master?->customer ?: 'Tidak diketahui'));
+        })->map(fn ($scans, $customer): array => [
+            'customer' => (string) $customer,
+            'meter' => (float) $scans->sum('qty'),
+        ])->sortByDesc('meter')->take(5)->values()->all();
+
+        $lastScanMinutes = $scanModels->isEmpty()
+            ? null
+            : max(0, (int) CarbonImmutable::now($timezone)->diffInMinutes(
+                CarbonImmutable::instance($scanModels->first()->scanned_at)->setTimezone($timezone),
+            ));
+
+        $counts = collect($items)->countBy('status');
+        return [
+            'server_time' => $now->format('Y-m-d H:i:s'),
+            'date' => $selectedDate->toDateString(),
+            'shift' => $meta['shift_label'] ?? ($shift ? (string) $shift : '-'),
+            'connection_ok' => true,
+            'kpi' => [
+                'schedule' => round($schedule, 2),
+                'actual' => round($actual, 2),
+                'achievement' => $achievement,
+                'remaining' => $remaining,
+                'plan_to_now' => $planToNow,
+                'delta_to_plan' => round($actual - $planToNow, 2),
+            ],
+            'hourly' => $hourly,
+            'recent_scans' => $recentScans,
+            'by_customer' => $byCustomer,
+            'last_scan_minutes_ago' => $lastScanMinutes,
+            'items' => $items,
+            'item_counts' => [
+                'Selesai' => (int) ($counts['Selesai'] ?? 0),
+                'Berjalan' => (int) ($counts['Berjalan'] ?? 0),
+                'Terlambat' => (int) ($counts['Terlambat'] ?? 0),
+                'Menunggu' => (int) ($counts['Menunggu'] ?? 0),
+            ],
+        ];
+    }
+
+    /**
+     * Hitung target per jam dengan membagi meter item secara proporsional per menit
+     * pada rentang Start-Finish. Pembulatan per bucket menggunakan sisa pada jam terakhir
+     * agar jumlah semua Target sama dengan total meter schedule.
+     */
+    public function hourlyTarget(array $rows, string $start, string $finish): array
+    {
+        $shiftStart = $this->minute($start);
+        $shiftEnd = $this->minute($finish);
+        if ($shiftEnd <= $shiftStart) {
+            $shiftEnd += 1440;
+        }
+
+        $scheduledRows = [];
+        $rangeEnd = $shiftEnd;
+        foreach ($rows as $row) {
+            if (($row['is_break'] ?? false) || ! is_numeric($row['meter'] ?? null)) {
+                continue;
+            }
+
+            $itemStart = $this->minute((string) ($row['start'] ?? ''));
+            $itemFinish = $this->minute((string) ($row['finish'] ?? ''));
+            if ($itemStart < 0 || $itemFinish < 0) {
+                continue;
+            }
+            if ($itemStart < $shiftStart) {
+                $itemStart += 1440;
+            }
+            if ($itemFinish <= $itemStart) {
+                $itemFinish += 1440;
+            }
+
+            $scheduledRows[] = [
+                'start' => $itemStart,
+                'finish' => $itemFinish,
+                'meter' => (float) $row['meter'],
+            ];
+            $rangeEnd = max($rangeEnd, $itemFinish);
+        }
+
+        $categories = [];
+        for ($minute = $shiftStart; $minute < $rangeEnd; $minute += 60) {
+            $categories[] = sprintf('%02d', intdiv($minute, 60) % 24);
+        }
+
+        $targets = array_fill(0, count($categories), 0.0);
+        foreach ($scheduledRows as $row) {
+            $itemStart = $row['start'];
+            $itemFinish = $row['finish'];
+            $duration = max(1, $itemFinish - $itemStart);
+            for ($index = 0; $index < count($categories); $index++) {
+                $bucketStart = $shiftStart + $index * 60;
+                $bucketFinish = $bucketStart + 60;
+                $overlap = max(0, min($itemFinish, $bucketFinish) - max($itemStart, $bucketStart));
+                if ($overlap > 0) {
+                    $targets[$index] += $row['meter'] * $overlap / $duration;
+                }
+            }
+        }
+
+        $total = (float) array_sum(array_map(fn ($value) => (float) $value, $targets));
+        $scheduleTotal = (float) array_sum(array_column($scheduledRows, 'meter'));
+        if (count($targets) > 0) {
+            $targets = array_map(fn ($value) => round((float) $value, 2), $targets);
+            $roundedTotal = (float) array_sum($targets);
+            $targets[count($targets) - 1] = round(
+                (float) $targets[count($targets) - 1] + ($scheduleTotal - $roundedTotal),
+                2,
+            );
+        }
+
+        return [$categories, $targets];
+    }
+
+    private function hourlyActual(CarbonImmutable $date, ?string $shift, array $categories): array
+    {
+        $actual = array_fill(0, count($categories), null);
+        $query = MaketoryScan::query()->whereDate('scan_date', $date->toDateString());
+        if ($shift !== null) {
+            $this->shiftResolver->filter($query, $this->maketoryShiftKey($shift));
+        }
+        $rows = $query->get(['qty', 'scanned_at']);
+
+        $indexByHour = [];
+        foreach ($categories as $index => $hour) {
+            $indexByHour[(int) $hour] = $index;
+        }
+        foreach ($rows as $row) {
+            $hour = (int) CarbonImmutable::parse($row->scanned_at, config('maketory.timezone', 'Asia/Jakarta'))->format('H');
+            $index = $indexByHour[$hour] ?? null;
+            if ($index !== null) {
+                $actual[$index] = round(((float) ($actual[$index] ?? 0)) + (float) $row->qty, 2);
+            }
+        }
+
+        return $actual;
+    }
+
+    private function maketoryShiftKey(string $shift): string
+    {
+        $shift = trim($shift);
+        if (str_starts_with($shift, 'shift-')) {
+            return $shift;
+        }
+        if (preg_match('/\b(\d+)\b/', $shift, $matches)) {
+            return 'shift-'.$matches[1];
+        }
+        foreach ($this->shiftResolver->definitions() as $key => $definition) {
+            if (mb_strtolower(trim((string) ($definition['label'] ?? ''))) === mb_strtolower($shift)) {
+                return (string) $key;
+            }
+        }
+        return 'shift-'.$shift;
+    }
+
+    private function minute(string $time): int
+    {
+        if (! preg_match('/^(\d{1,2}):(\d{2})/', trim($time), $matches)) {
+            return -1;
+        }
+
+        return ((int) $matches[1] * 60) + (int) $matches[2];
+    }
+}

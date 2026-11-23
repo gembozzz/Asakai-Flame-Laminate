@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\SchProdExport;
+use App\Exports\SchProdScheduleImportTemplateExport;
 use App\Http\Requests\SchProdScheduleRequest;
 use App\Models\ItemMaster;
 use App\Models\SchJoinWip;
@@ -22,7 +23,12 @@ use App\Support\ScheduleCode;
 use App\Support\ScheduleQrCode;
 use App\Support\SchProdSliceType;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use Yajra\DataTables\Facades\DataTables;
 
 class SchProdController extends Controller
@@ -93,7 +99,6 @@ class SchProdController extends Controller
     {
         $validated = $request->validated();
         $header = $service->create($validated, $request->user()?->id);
-
         return redirect()->route('sch-prod')->with('success', 'Schedule produksi '.$header->prod_id.' berhasil dibuat.');
     }
 
@@ -338,7 +343,6 @@ class SchProdController extends Controller
                 $revision,
                 (int) $request->user()?->getKey(),
             );
-
             return $revision;
         });
 
@@ -349,7 +353,6 @@ class SchProdController extends Controller
     {
         $row = SchProd::query()->with('header')->findOrFail($request->route('schProd'));
         $service->deleteRow($row);
-
         return redirect()->route('sch-prod')->with('success', 'Baris schedule berhasil dihapus.');
     }
 
@@ -357,7 +360,6 @@ class SchProdController extends Controller
     {
         $prodId = (string) $request->route('prodId');
         $service->archiveSchedule($prodId);
-
         return redirect()->route('sch-prod')
             ->with('success', 'Schedule '.$prodId.' berhasil diarsipkan. Riwayat dan data Join WIP serta Join Fabric tetap tersimpan.');
     }
@@ -369,7 +371,6 @@ class SchProdController extends Controller
             return redirect()->route('sch-prod', ['show_archived' => 1])
                 ->with('error', 'Sudah ada schedule aktif untuk tanggal dan shift ini.');
         }
-
         return redirect()->route('sch-prod')
             ->with('success', 'Schedule '.$prodId.' berhasil dipulihkan dari arsip.');
     }
@@ -455,6 +456,456 @@ class SchProdController extends Controller
             'qty_roll' => $item->qty_roll,
             'speed' => $item->speed,
         ]);
+    }
+
+    public function downloadImportTemplate()
+    {
+        return (new SchProdScheduleImportTemplateExport)->download();
+    }
+
+    public function importSchedule(Request $request)
+    {
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:10240'],
+            'schedule_date' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        $filePath = $validated['file']->getRealPath();
+        try {
+            $reader = IOFactory::createReaderForFile($filePath);
+            $reader->setReadDataOnly(true);
+            $workbook = $reader->load($filePath);
+        } catch (\PhpOffice\PhpSpreadsheet\Reader\Exception) {
+            return response()->json([
+                'message' => 'File Excel tidak dapat dibaca. Unduh template Schedule Produksi lalu coba kembali.',
+            ], 422);
+        }
+
+        try {
+            $sheet = $workbook->getSheetByName('SCHEDULE');
+            if (! $sheet instanceof Worksheet || ! $this->hasScheduleExportLayout($sheet)) {
+                return response()->json([
+                    'message' => 'Format sheet SCHEDULE tidak sesuai dengan file Excel Schedule Produksi.',
+                ], 422);
+            }
+
+            $lastRow = $sheet->getHighestDataRow();
+            if ($lastRow > 506) {
+                return response()->json([
+                    'message' => 'Maksimal 500 baris schedule dapat diimpor sekaligus.',
+                ], 422);
+            }
+
+            $normalizedRows = [];
+            for ($rowNumber = 7; $rowNumber <= $lastRow; $rowNumber++) {
+                if ($this->isScheduleTotalRow($sheet, $rowNumber)
+                    || $this->isScheduleTotalLabelRow($sheet, $rowNumber)) {
+                    continue;
+                }
+
+                $normalizedRows[] = [
+                    'row_number' => $rowNumber,
+                    'data' => $this->scheduleExportRow($sheet, $rowNumber),
+                ];
+            }
+        } finally {
+            $workbook->disconnectWorksheets();
+        }
+
+        $errors = [];
+        $itemIds = [];
+        foreach ($normalizedRows as &$importRow) {
+            $row = &$importRow['data'];
+            $rowNumber = $importRow['row_number'];
+            if (! $this->hasScheduleProductData($row)) {
+                continue;
+            }
+
+            $isTrial = mb_strtoupper((string) $row['id_barang']) === 'TRIAL'
+                || mb_strtoupper((string) $row['no_setting']) === 'TRIAL';
+            $row['production_type'] = $isTrial ? 'trial' : 'regular';
+            if ($isTrial && ! $row['id_barang']) {
+                $row['id_barang'] = 'TRIAL';
+            }
+            $row['process_minutes'] = $isTrial
+                ? $this->scheduleDuration($row['start_time'], $row['finish_time'])
+                : $this->scheduleWorkDuration(
+                    $row['start_time'],
+                    $row['finish_time'],
+                    $validated['schedule_date'] ?? null,
+                );
+
+            $validator = Validator::make($row, [
+                'production_type' => ['required', 'in:regular,trial'],
+                'id_barang' => ['nullable', 'string', 'max:255'],
+                'start_time' => ['nullable', 'date_format:H:i'],
+                'no_setting' => ['nullable', 'string', 'max:255'],
+                'customer' => ['nullable', 'string', 'max:255'],
+                'model' => ['nullable', 'string', 'max:255'],
+                'fabric_code' => ['nullable', 'string', 'max:255'],
+                'fabric' => ['nullable', 'string', 'max:255'],
+                'color' => ['nullable', 'string', 'max:255'],
+                'ft' => ['nullable', 'string', 'max:255'],
+                'foam' => ['nullable', 'string', 'max:255'],
+                'size_foam' => ['nullable', 'string', 'max:255'],
+                'tricot' => ['nullable', 'string', 'max:255'],
+                'wip_code' => ['nullable', 'string', 'max:255'],
+                'foam_code' => ['nullable', 'string', 'max:255'],
+                'foam_alt' => ['nullable', 'string', 'max:255'],
+                'scrim_code' => ['nullable', 'string', 'max:255'],
+                'qty_roll' => ['nullable', 'numeric', 'min:0'],
+                'speed' => ['nullable', 'numeric', 'min:0'],
+                'meter' => ['nullable', 'numeric', 'min:0'],
+                'roll' => ['nullable', 'integer', 'min:0'],
+                'preparation_menit' => ['nullable', 'integer', 'min:0'],
+                'process_minutes' => ['nullable', 'integer', 'min:0'],
+                'remark' => ['nullable', 'string', 'max:1000'],
+            ]);
+
+            if ($validator->fails()) {
+                foreach ($validator->errors()->all() as $message) {
+                    $errors[] = "Baris {$rowNumber}: {$message}";
+                }
+
+                continue;
+            }
+
+            if (! $row['id_barang']) {
+                $errors[] = "Baris {$rowNumber}: No. ID wajib diisi untuk item regular atau TRIAL untuk item trial.";
+
+                continue;
+            }
+
+            if ($row['production_type'] === 'trial' && ! $row['process_minutes']) {
+                $errors[] = "Baris {$rowNumber}: waktu Start dan Finish diperlukan untuk menghitung durasi trial.";
+
+                continue;
+            }
+
+            if ($row['production_type'] === 'regular') {
+                $itemIds[] = $row['id_barang'];
+            }
+        }
+        unset($importRow, $row);
+
+        if ($errors !== []) {
+            return response()->json([
+                'message' => 'Periksa data pada file impor.',
+                'errors' => $errors,
+            ], 422);
+        }
+
+        $itemMasters = ItemMaster::query()
+            ->whereIn('id_barang', array_unique($itemIds))
+            ->get()
+            ->keyBy('id_barang');
+
+        $items = [];
+        foreach ($normalizedRows as $importRow) {
+            $row = $importRow['data'];
+            $rowNumber = $importRow['row_number'];
+            if (! $this->hasScheduleProductData($row)) {
+                continue;
+            }
+
+            $productionType = $row['production_type'];
+            $itemMaster = $productionType === 'regular'
+                ? $itemMasters->get($this->importText($row['id_barang']))
+                : null;
+
+            if ($productionType === 'regular' && ! $itemMaster) {
+                $errors[] = "Baris {$rowNumber}: Item Master {$row['id_barang']} tidak ditemukan.";
+
+                continue;
+            }
+
+            $defaults = $itemMaster ? [
+                'id_barang' => $itemMaster->id_barang,
+                'no_setting' => $itemMaster->id_setting,
+                'customer' => $itemMaster->customer,
+                'model' => $itemMaster->model,
+                'fabric_code' => $itemMaster->fabric_code,
+                'fabric' => $itemMaster->fabric,
+                'color' => $itemMaster->color,
+                'ft' => $itemMaster->ft,
+                'foam' => $itemMaster->foam,
+                'size_foam' => $itemMaster->foam_width,
+                'tricot' => $itemMaster->backing,
+                'wip_code' => $itemMaster->wip_code,
+                'foam_code' => $itemMaster->foam_code,
+                'foam_alt' => $itemMaster->foam_alt,
+                'scrim_code' => $itemMaster->scrim_code,
+                'qty_roll' => $itemMaster->qty_roll,
+                'speed' => $itemMaster->speed,
+            ] : [
+                'id_barang' => 'TRIAL',
+                'no_setting' => 'TRIAL',
+            ];
+
+            $item = [
+                'production_type' => $productionType,
+                'start_time' => $row['start_time'],
+                'finish_time' => $row['finish_time'],
+                'process_minutes' => $row['process_minutes'],
+                'meter' => $row['meter'],
+                'roll' => $row['roll'],
+                'remark' => $row['remark'],
+            ];
+
+            foreach ([
+                'id_barang', 'no_setting', 'customer', 'model', 'fabric_code', 'fabric', 'color',
+                'ft', 'foam', 'size_foam', 'tricot', 'wip_code', 'foam_code', 'foam_alt',
+                'scrim_code', 'qty_roll', 'speed',
+            ] as $field) {
+                $value = $row[$field];
+                $item[$field] = $value === null || $value === ''
+                    ? ($defaults[$field] ?? null)
+                    : $value;
+            }
+
+            $item['preparation_menit'] = 0;
+            if ($productionType === 'regular' && $row['process_minutes'] !== null) {
+                $processDuration = $this->importProcessDuration($item, $row['process_minutes']);
+                $item['process_minutes'] = $processDuration;
+                $item['preparation_menit'] = max(0, $row['process_minutes'] - $processDuration);
+            }
+
+            $items[] = $item;
+        }
+
+        if ($errors !== []) {
+            return response()->json([
+                'message' => 'Periksa data pada file impor.',
+                'errors' => $errors,
+            ], 422);
+        }
+
+        if ($items === []) {
+            return response()->json([
+                'message' => 'Tidak ada baris schedule yang dapat diimpor.',
+            ], 422);
+        }
+
+        return response()->json([
+            'items' => $items,
+            'count' => count($items),
+        ]);
+    }
+
+    private function hasScheduleExportLayout(Worksheet $sheet): bool
+    {
+        $headers = [
+            'A5' => 'NO',
+            'B5' => 'PRODUCTION',
+            'D5' => 'NOID',
+            'E5' => 'NOSETTING',
+            'F5' => 'CUSTOMER',
+            'G5' => 'FABRIC',
+            'H5' => 'COLOR',
+            'I5' => 'FT',
+            'J5' => 'FOAM',
+            'K5' => 'SIZEFOAM',
+            'L5' => 'TRICOT',
+            'M5' => 'SCHEDULE',
+            'O5' => 'ACT',
+            'P5' => 'REMARK',
+            'B6' => 'START',
+            'C6' => 'FINISH',
+            'M6' => 'M',
+            'N6' => 'ROLL',
+        ];
+
+        foreach ($headers as $cell => $expected) {
+            $actual = mb_strtoupper((string) $sheet->getCell($cell)->getValue());
+            $actual = preg_replace('/[^A-Z0-9]/', '', $actual);
+            if ($actual !== $expected) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function scheduleExportRow(Worksheet $sheet, int $rowNumber): array
+    {
+        $text = fn (string $column): ?string => $this->importText(
+            $sheet->getCell($column.$rowNumber)->getFormattedValue(),
+        );
+
+        return [
+            'id_barang' => $text('D'),
+            'no_setting' => $text('E'),
+            'customer' => $text('F'),
+            'model' => null,
+            'fabric_code' => null,
+            'fabric' => $text('G'),
+            'color' => $text('H'),
+            'ft' => $text('I'),
+            'foam' => $text('J'),
+            'size_foam' => $text('K'),
+            'tricot' => $text('L'),
+            'meter' => $sheet->getCell('M'.$rowNumber)->getValue(),
+            'roll' => $sheet->getCell('N'.$rowNumber)->getValue(),
+            'start_time' => $this->normalizeImportTime(
+                $sheet->getCell('B'.$rowNumber)->getFormattedValue(),
+            ),
+            'finish_time' => $this->normalizeImportTime(
+                $sheet->getCell('C'.$rowNumber)->getFormattedValue(),
+            ),
+            'preparation_menit' => null,
+            'process_minutes' => null,
+            'wip_code' => null,
+            'foam_code' => null,
+            'foam_alt' => null,
+            'scrim_code' => null,
+            'qty_roll' => null,
+            'speed' => null,
+            'remark' => $text('P'),
+        ];
+    }
+
+    private function hasScheduleProductData(array $row): bool
+    {
+        foreach ([
+            'id_barang', 'no_setting', 'customer', 'fabric', 'color', 'ft', 'foam',
+            'size_foam', 'tricot', 'meter', 'roll',
+        ] as $field) {
+            if ($row[$field] !== null && $row[$field] !== '') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function isScheduleTotalRow(Worksheet $sheet, int $rowNumber): bool
+    {
+        return mb_strtoupper((string) $sheet->getCell('M'.($rowNumber + 1))->getFormattedValue()) === 'METER'
+            && mb_strtoupper((string) $sheet->getCell('N'.($rowNumber + 1))->getFormattedValue()) === 'ROLL'
+            && mb_strtoupper((string) $sheet->getCell('O'.($rowNumber + 1))->getFormattedValue()) === 'H';
+    }
+
+    private function isScheduleTotalLabelRow(Worksheet $sheet, int $rowNumber): bool
+    {
+        return mb_strtoupper((string) $sheet->getCell('M'.$rowNumber)->getFormattedValue()) === 'METER'
+            && mb_strtoupper((string) $sheet->getCell('N'.$rowNumber)->getFormattedValue()) === 'ROLL'
+            && mb_strtoupper((string) $sheet->getCell('O'.$rowNumber)->getFormattedValue()) === 'H';
+    }
+
+    private function scheduleDuration(?string $startTime, ?string $finishTime): ?int
+    {
+        if (! $startTime || ! $finishTime) {
+            return null;
+        }
+
+        [$startHour, $startMinute] = array_map('intval', explode(':', $startTime));
+        [$finishHour, $finishMinute] = array_map('intval', explode(':', $finishTime));
+        $duration = (($finishHour * 60 + $finishMinute) - ($startHour * 60 + $startMinute) + 1440) % 1440;
+
+        return $duration > 0 ? $duration : null;
+    }
+
+    private function scheduleWorkDuration(?string $startTime, ?string $finishTime, ?string $scheduleDate): ?int
+    {
+        $duration = $this->scheduleDuration($startTime, $finishTime);
+        if ($duration === null) {
+            return null;
+        }
+
+        [$startHour, $startMinute] = array_map('intval', explode(':', $startTime));
+        $start = $startHour * 60 + $startMinute;
+        $finish = $start + $duration;
+        $isFriday = $scheduleDate !== null && Carbon::parse($scheduleDate)->isFriday();
+        $pauseIntervals = [];
+
+        foreach (config('sch_prod.pauses', []) as $pause) {
+            $fridayOverride = $pause['friday'] ?? [];
+            unset($pause['friday']);
+            if ($isFriday) {
+                $pause = array_replace($pause, $fridayOverride);
+            }
+
+            [$pauseStartHour, $pauseStartMinute] = array_map('intval', explode(':', $pause['start']));
+            [$pauseEndHour, $pauseEndMinute] = array_map('intval', explode(':', $pause['end']));
+            $pauseStart = $pauseStartHour * 60 + $pauseStartMinute;
+            $pauseEnd = $pauseEndHour * 60 + $pauseEndMinute;
+
+            for ($dayOffset = 0; $dayOffset <= 1440; $dayOffset += 1440) {
+                $overlapStart = max($start, $pauseStart + $dayOffset);
+                $overlapEnd = min($finish, $pauseEnd + $dayOffset);
+                if ($overlapEnd > $overlapStart) {
+                    $pauseIntervals[] = [$overlapStart, $overlapEnd];
+                }
+            }
+        }
+
+        usort($pauseIntervals, static fn (array $left, array $right): int => $left[0] <=> $right[0]);
+        $pausedMinutes = 0;
+        $mergedStart = null;
+        $mergedEnd = null;
+        foreach ($pauseIntervals as [$pauseStart, $pauseEnd]) {
+            if ($mergedEnd === null || $pauseStart > $mergedEnd) {
+                if ($mergedStart !== null) {
+                    $pausedMinutes += $mergedEnd - $mergedStart;
+                }
+                $mergedStart = $pauseStart;
+                $mergedEnd = $pauseEnd;
+            } else {
+                $mergedEnd = max($mergedEnd, $pauseEnd);
+            }
+        }
+        if ($mergedStart !== null) {
+            $pausedMinutes += $mergedEnd - $mergedStart;
+        }
+
+        return max(0, $duration - $pausedMinutes);
+    }
+
+    private function importProcessDuration(array $item, int $templateWorkDuration): int
+    {
+        $isPositive = static fn ($value): bool => is_numeric($value) && (float) $value > 0;
+        $requiresManualProcess = trim((string) ($item['no_setting'] ?? '')) === ''
+            || ! $isPositive($item['qty_roll'] ?? null)
+            || ! $isPositive($item['meter'] ?? null)
+            || ! $isPositive($item['speed'] ?? null);
+
+        if ($requiresManualProcess) {
+            return $templateWorkDuration;
+        }
+
+        $meter = (int) round((float) $item['meter']);
+
+        return (int) ceil(max(1, ($meter / (float) $item['speed']) - 1e-9));
+    }
+
+    private function importText(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $value = trim((string) $value);
+
+        return $value === '' ? null : $value;
+    }
+
+    private function normalizeImportTime(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (is_numeric($value) && (float) $value >= 0 && (float) $value < 1) {
+            return ExcelDate::excelToDateTimeObject((float) $value)->format('H:i');
+        }
+
+        $value = trim((string) $value);
+        if (! preg_match('/^(\d{1,2}):([0-5]\d)(?::[0-5]\d)?$/', $value, $matches)
+            || (int) $matches[1] > 23) {
+            return $value;
+        }
+
+        return sprintf('%02d:%s', (int) $matches[1], $matches[2]);
     }
 
     public function export(Request $request)

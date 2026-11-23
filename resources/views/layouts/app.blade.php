@@ -211,6 +211,7 @@
                 <!-- Sidebar Menu -->
                 @php
                 $selectedMenu = match (true) {
+                request()->routeIs('dashboard.production.realtime') => 'Dashboard',
                 request()->routeIs('attendance') => 'Morality',
                 request()->routeIs('ppe', 'work-accident') => 'Safety',
                 request()->routeIs('prod-achiev', 'downtime', 'downtime.*') => 'Production A',
@@ -267,6 +268,22 @@
                                 </a>
                             </li>
                             <!-- Menu Item Dashboard -->
+                            @endcan
+                            @can('dashboard.production.view')
+                            <li>
+                                <a href="{{ route('dashboard.production.realtime') }}"
+                                    class="menu-item group {{ request()->routeIs('dashboard.production.realtime') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    <svg class="{{ request()->routeIs('dashboard.production.realtime') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                        width="24" height="24" viewBox="0 0 24 24" fill="none"
+                                        xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M4 13.25V19.75H20V13.25M7.25 16.75H7.26M10.25 16.75H10.26M13.25 16.75H13.26M16.25 16.75H16.26M7 11.5V8.5M12 11.5V6M17 11.5V9"
+                                            stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                                    </svg>
+                                    <span class="menu-item-text" :class="sidebarToggle ? 'xl:hidden' : ''">
+                                        Production Realtime
+                                    </span>
+                                </a>
+                            </li>
                             @endcan
                         </ul>
                     </div>
@@ -1175,7 +1192,7 @@
 
         <!-- ===== Content Area Start ===== -->
         <div
-            class="content-area relative flex flex-col flex-1 overflow-x-hidden overflow-y-auto {{ request()->routeIs('dashboard') ? 'dashboard-content-area' : '' }}">
+            class="content-area relative flex flex-col flex-1 overflow-x-hidden overflow-y-auto {{ request()->routeIs('dashboard') ? 'dashboard-content-area' : '' }} {{ request()->routeIs('dashboard.production.realtime') ? 'production-realtime-content-area' : '' }}">
             <!-- Small Device Overlay Start -->
             <div @click="sidebarToggle = false"
                 :class="sidebarToggle ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'"
@@ -1370,6 +1387,7 @@
                 </div>
                 @php
                     $dashboardAsakai = request()->routeIs('dashboard', 'dashboard.*');
+                    $productionRealtime = request()->routeIs('dashboard.production.realtime');
                     $dataAsakai = request()->routeIs(
                         'attendance', 'attendance.*', 'work-accident', 'work-accident.*',
                         'ppe', 'ppe.*', 'prod-achiev', 'prod-achiev.*', 'downtime', 'downtime.*',
@@ -1378,9 +1396,9 @@
                     );
                 @endphp
                 <div class="pointer-events-none absolute inset-0 hidden items-center justify-center xl:flex">
-                    <p style="font-size: {{ $dashboardAsakai ? '36px' : '18px' }} !important; line-height: 1.2;"
+                    <p style="font-size: {{ $dashboardAsakai && !$productionRealtime ? '36px' : '18px' }} !important; line-height: 1.2;"
                         class="whitespace-nowrap font-semibold text-gray-800 dark:text-white">
-                        {{ $dashboardAsakai || $dataAsakai ? 'Asakai Flame Laminate' : 'Flame Laminate' }}
+                        {{ $productionRealtime ? 'Flame Laminate' : ($dashboardAsakai || $dataAsakai ? 'Asakai Flame Laminate' : 'Flame Laminate') }}
                     </p>
                 </div>
             </header>

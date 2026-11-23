@@ -601,7 +601,7 @@
                             Schedule</p>
                         <p class="mt-4 flex min-w-0 items-baseline gap-1.5">
                             <span id="maketory-schedule" data-value="{{ $stats['schedule'] }}"
-                                class="maketory-kpi-value break-all text-5xl font-bold tabular-nums tracking-tight text-gray-900 dark:text-white/90 sm:text-6xl xl:text-7xl 2xl:text-8xl">{{
+                                class="maketory-kpi-value whitespace-nowrap text-4xl font-bold tabular-nums tracking-tight text-gray-900 dark:text-white/90 xl:text-6xl 2xl:text-8xl">{{
                                 rtrim(rtrim(number_format($stats['schedule'], 2, ',', '.'), '0'), ',') }}</span>
                             <span
                                 class="shrink-0 text-base font-semibold text-gray-500 dark:text-gray-400 sm:text-lg">M</span>
@@ -620,14 +620,14 @@
 
             <article
                 class="maketory-kpi-card maketory-kpi-card--actual relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-sm dark:border-gray-800 dark:bg-white/[0.03] sm:p-6">
-                <div class="flex items-start justify-between gap-3">
+                <div class="relative">
                     <div class="min-w-0">
                         <p
                             class="maketory-kpi-label text-sm font-semibold uppercase tracking-wider text-brand-700 dark:text-brand-400">
                             Actual</p>
                         <p class="mt-4 flex min-w-0 items-baseline gap-1.5">
                             <span id="maketory-actual" data-value="{{ $stats['actual'] }}"
-                                class="maketory-kpi-value break-all text-5xl font-bold tabular-nums tracking-tight text-brand-600 dark:text-brand-400 sm:text-6xl xl:text-7xl 2xl:text-8xl">{{
+                                class="maketory-kpi-value whitespace-nowrap text-4xl font-bold tabular-nums tracking-tight text-brand-600 dark:text-brand-400 xl:text-6xl 2xl:text-8xl">{{
                                 rtrim(rtrim(number_format($stats['actual'], 2, ',', '.'), '0'), ',') }}</span>
                             <span
                                 class="shrink-0 text-base font-semibold text-gray-500 dark:text-gray-400 sm:text-lg">M</span>
@@ -638,7 +638,7 @@
                             {{ number_format($stats['scan_count'], 0, ',', '.') }} scan tanggal ini
                         </p>
                     </div>
-                    <span class="maketory-kpi-icon-badge maketory-kpi-icon-badge--actual" aria-hidden="true">
+                    <span class="maketory-kpi-icon-badge maketory-kpi-icon-badge--actual absolute right-0 top-0" aria-hidden="true">
                         <i class="lni lni-bar-chart-4 maketory-kpi-icon"></i>
                     </span>
                 </div>
@@ -653,7 +653,7 @@
                             Achievement</p>
                         <p id="maketory-achievement"
                             data-value="{{ is_numeric($stats['achievement']) ? $stats['achievement'] : '' }}"
-                            class="maketory-kpi-value mt-4 break-all text-5xl font-bold tabular-nums tracking-tight sm:text-6xl xl:text-7xl 2xl:text-8xl {{ ! is_numeric($stats['achievement']) ? 'text-gray-700 dark:text-gray-200' : ($stats['achievement'] < 80 ? 'text-error-600 dark:text-error-400' : ($stats['achievement'] < 100 ? 'text-warning-700 dark:text-warning-400' : 'text-success-600 dark:text-success-400')) }}">
+                            class="maketory-kpi-value mt-4 whitespace-nowrap text-4xl font-bold tabular-nums tracking-tight xl:text-6xl 2xl:text-8xl {{ ! is_numeric($stats['achievement']) ? 'text-gray-700 dark:text-gray-200' : ($stats['achievement'] < 80 ? 'text-error-600 dark:text-error-400' : ($stats['achievement'] < 100 ? 'text-warning-700 dark:text-warning-400' : 'text-success-600 dark:text-success-400')) }}">
                             {{ is_numeric($stats['achievement']) ? number_format($stats['achievement'], 1, ',', '.') .
                             '%' : '-' }}</p>
                         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Actual / Schedule</p>

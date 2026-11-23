@@ -1758,14 +1758,41 @@ table :is(th, td) * {
     min-width: 0 !important;
 }
 
+.join-compact-table--fabric-main > thead > tr > th:nth-child(1),
+.join-compact-table--fabric-main > tbody > tr > td:nth-child(1) {
+    min-width: 3.25rem !important;
+}
+
+.join-compact-table--fabric-main > thead > tr > th:nth-child(2),
+.join-compact-table--fabric-main > tbody > tr > td:nth-child(2),
+.join-compact-table--fabric-main > thead > tr > th:nth-child(3),
+.join-compact-table--fabric-main > tbody > tr > td:nth-child(3) {
+    min-width: 3.5rem !important;
+}
+
+.join-compact-table--fabric-main > thead > tr > th:nth-child(9),
+.join-compact-table--fabric-main > tbody > tr > td:nth-child(9) {
+    min-width: 7rem !important;
+}
+
+.join-compact-table--fabric-main > thead > tr > th:nth-child(10),
+.join-compact-table--fabric-main > tbody > tr > td:nth-child(10) {
+    min-width: 6rem !important;
+}
+
+.join-compact-table--fabric-main > thead > tr > th:nth-child(11),
+.join-compact-table--fabric-main > tbody > tr > td:nth-child(11) {
+    min-width: 4rem !important;
+}
+
 .join-compact-table--fabric-main > thead > tr > th:nth-child(12),
 .join-compact-table--fabric-main > tbody > tr > td:nth-child(12) {
-    min-width: 4.5rem !important;
+    min-width: 4.25rem !important;
 }
 
 .join-compact-table--fabric-main > thead > tr > th:nth-child(13),
 .join-compact-table--fabric-main > tbody > tr > td:nth-child(13) {
-    min-width: 7rem !important;
+    min-width: 6rem !important;
 }
 
 .join-compact-table--fabric-main > thead > tr > th:nth-child(14),
@@ -1776,6 +1803,50 @@ table :is(th, td) * {
 .join-compact-table--fabric-main > tbody > tr:not([data-history-detail-row]) > td:nth-child(13) {
     overflow-wrap: anywhere;
     white-space: normal;
+}
+
+.join-fabric-sticky-controls {
+    position: sticky;
+    z-index: 34;
+    top: var(--join-fabric-sticky-top, 0px);
+    background: #fff;
+}
+
+.dark .join-fabric-sticky-controls {
+    background: #101828;
+}
+
+.join-fabric-sticky-header {
+    position: fixed;
+    z-index: 35;
+    display: none;
+    overflow: hidden;
+    pointer-events: auto;
+    border-bottom: 1px solid #eaecf0;
+    background: #f9fafb;
+    box-shadow: 0 2px 4px rgb(16 24 40 / 8%);
+}
+
+.join-fabric-sticky-header.is-visible {
+    display: block;
+}
+
+.join-fabric-sticky-header table {
+    margin: 0;
+    table-layout: fixed;
+    border-spacing: 0;
+}
+
+.join-fabric-sticky-header th {
+    position: static !important;
+    height: auto !important;
+    background: #f9fafb !important;
+}
+
+.dark .join-fabric-sticky-header,
+.dark .join-fabric-sticky-header th {
+    border-color: #344054;
+    background: #1d2939 !important;
 }
 
 @media (min-width: 1024px) {

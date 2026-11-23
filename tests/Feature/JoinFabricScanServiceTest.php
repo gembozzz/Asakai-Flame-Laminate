@@ -897,7 +897,7 @@ class JoinFabricScanServiceTest extends TestCase
         $this->assertSame(['5a', '5b', '5c'], $urgentLabels);
         $orderedItems = app(JoinFabricSlotBuilder::class)->build($movedHeader->fresh())['items'];
         $this->assertSame(
-            [5, 6, 7, '5a', '5b'],
+            [5, '5a', '5b', '5c', 6],
             collect($orderedItems)
                 ->slice(4, 5)
                 ->map(fn (array $item): int|string => $item['urgent_label'] ?? $item['no_urut'])
@@ -1171,6 +1171,24 @@ class JoinFabricScanServiceTest extends TestCase
         $this->assertNull($viewModel['items'][0]['qty_fabric']);
         $this->assertSame(8, $viewModel['summary']['target_roll']);
         $this->assertSame(1, $viewModel['summary']['product_count']);
+    }
+
+    public function test_slot_builder_keeps_regular_and_trial_rows_in_schedule_order_after_scan(): void
+    {
+        $header = $this->createSchedule();
+        $this->createProduct($header, 'AF-81', 1, 1);
+        $trial = $this->createProduct($header, 'AF-TRIAL', 0, 2);
+        $trial->update(['production_type' => 'trial']);
+        $this->createProduct($header, 'AF-82', 1, 3);
+        $this->createWarehouseRoll('SCHEDULE-ORDER-LOT', 30, now());
+        $this->scanService->scan($header, 'AF-82|SCHEDULE-ORDER-LOT|10', $this->operator->id);
+
+        $viewModel = (new JoinFabricSlotBuilder)->build($header);
+
+        $this->assertSame(
+            ['AF-81', 'AF-TRIAL', 'AF-82'],
+            array_column($viewModel['items'], 'id_barang'),
+        );
     }
 
     public function test_trial_manual_usage_is_visible_editable_and_canceled_without_changing_stock(): void

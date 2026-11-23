@@ -43,7 +43,7 @@ function scanErrorMessage(payload) {
         || 'Scan gagal diproses.';
 }
 
-function setCount(element, value, formatter = formatNumber, animate = false) {
+function setCount(element, value, formatter = formatNumber, animate = false, suffix = '') {
     const previous = Number(element.dataset.value || 0);
     const currentAnimation = numberAnimations.get(element);
     if (currentAnimation) {
@@ -54,7 +54,7 @@ function setCount(element, value, formatter = formatNumber, animate = false) {
     element.dataset.value = String(value);
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (!animate || value <= previous || reduceMotion) {
-        element.textContent = formatter.format(value);
+        element.textContent = `${formatter.format(value)}${suffix}`;
         return;
     }
 
@@ -63,11 +63,11 @@ function setCount(element, value, formatter = formatNumber, animate = false) {
     const tick = (now) => {
         const progress = Math.min((now - start) / duration, 1);
         const easedProgress = 1 - ((1 - progress) ** 3);
-        element.textContent = formatter.format(previous + ((value - previous) * easedProgress));
+        element.textContent = `${formatter.format(previous + ((value - previous) * easedProgress))}${suffix}`;
         if (progress < 1) {
             numberAnimations.set(element, requestAnimationFrame(tick));
         } else {
-            element.textContent = formatter.format(value);
+            element.textContent = `${formatter.format(value)}${suffix}`;
             numberAnimations.delete(element);
         }
     };
@@ -144,8 +144,7 @@ function updateStats(stats, animate = false) {
         achievement.dataset.value = '';
         achievement.textContent = '-';
     } else {
-        setCount(achievement, achievementValue, formatPercent, animate);
-        achievement.textContent = `${formatPercent.format(achievementValue)}%`;
+        setCount(achievement, achievementValue, formatPercent, animate, '%');
     }
 
     progressFill.className = `h-full rounded-full transition-[width] duration-500 ${progressColor.join(' ')}`;

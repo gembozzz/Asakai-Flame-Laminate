@@ -225,7 +225,6 @@ class JoinFabricSlotBuilder
                     'foam_code' => $snapshot['foam_code'] ?? $product->foam_code,
                     'scrim_code' => $snapshot['scrim_code'] ?? $product->scrim_code,
                     'scanned_at' => $scan?->scanned_at?->format('H:i:s'),
-                    '_scan_order' => $scan?->scanned_at?->getTimestamp(),
                     'lot_fabric' => $scan?->lot_fabric,
                     'qty_fabric' => $scan ? $scan->actualQuantity() : null,
                     'label_qty_fabric' => $scan ? (float) $scan->qty_fabric : null,
@@ -243,7 +242,6 @@ class JoinFabricSlotBuilder
                 $items[] = [
                     ...$this->legacyRepairItem($repair, $product, $repairRolls, round($repairMeter, 2)),
                     '_display_order' => $repairDisplayOrder + ($index / 10000),
-                    '_scan_order' => $repair->scanned_at?->getTimestamp(),
                 ];
             }
 
@@ -260,7 +258,6 @@ class JoinFabricSlotBuilder
                     fn (JoinFabricScan $scan): float => $scan->actualQuantity(),
                 )),
                 '_display_order' => PHP_INT_MAX - 1000 + $index,
-                '_scan_order' => $repair->scanned_at?->getTimestamp(),
             ];
         }
         $summary['repair_roll'] += $unattachedRepairs->count();
@@ -327,25 +324,11 @@ class JoinFabricSlotBuilder
             $summary['trial_actual_meter'] += $manualQty;
         }
 
-        usort($items, static function (array $left, array $right): int {
-            $leftScanOrder = $left['_scan_order'] ?? null;
-            $rightScanOrder = $right['_scan_order'] ?? null;
-            if ($leftScanOrder !== null && $rightScanOrder !== null) {
-                return ($leftScanOrder <=> $rightScanOrder)
-                    ?: (($left['scan_id'] ?? 0) <=> ($right['scan_id'] ?? 0));
-            }
-            if ($leftScanOrder !== null) {
-                return -1;
-            }
-            if ($rightScanOrder !== null) {
-                return 1;
-            }
-
-            return $left['_display_order'] <=> $right['_display_order'];
-        });
+        usort($items, static fn (array $left, array $right): int => (
+            $left['_display_order'] <=> $right['_display_order']
+        ));
         foreach ($items as &$item) {
             unset($item['_display_order']);
-            unset($item['_scan_order']);
         }
         unset($item);
 

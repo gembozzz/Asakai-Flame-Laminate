@@ -77,7 +77,6 @@ class JoinFabricController extends Controller
             $validated['confirmation_schedule_version'] ?? null,
             (bool) ($validated['auto_stock_confirmed'] ?? false),
         );
-
         return response()->json($result);
     }
 
@@ -100,21 +99,20 @@ class JoinFabricController extends Controller
     ): JsonResponse {
         $validated = $request->validated();
         $header = $this->scheduleResolver->resolve($validated['schedule_code']);
-
-        return response()->json($repairScanService->record(
+        $result = $repairScanService->record(
             $header,
             $validated['barcode'],
             (float) $validated['repair_qty'],
             $validated['repair_note'],
             (int) $request->user()->getKey(),
-        ));
+        );
+        return response()->json($result);
     }
 
     public function destroy(Request $request, JoinFabricScan $scan): JsonResponse
     {
-        return response()->json(
-            $this->scanService->cancel($scan, (int) $request->user()->getKey()),
-        );
+        $result = $this->scanService->cancel($scan, (int) $request->user()->getKey());
+        return response()->json($result);
     }
 
     public function storeManual(JoinFabricManualUsageRequest $request): JsonResponse
@@ -122,14 +120,15 @@ class JoinFabricController extends Controller
         $validated = $request->validated();
         $header = $this->scheduleResolver->resolve($validated['schedule_code']);
 
-        return response()->json($this->manualUsageService->create(
+        $result = $this->manualUsageService->create(
             $header,
             $validated['product_uid'],
             $validated['lot_fabric'],
             (float) $validated['qty_fabric'],
             $validated['notes'] ?? null,
             (int) $request->user()->getKey(),
-        ));
+        );
+        return response()->json($result);
     }
 
     public function updateManual(JoinFabricManualUsageRequest $request, JoinFabricScan $scan): JsonResponse
@@ -137,7 +136,7 @@ class JoinFabricController extends Controller
         $validated = $request->validated();
         $header = $this->scheduleResolver->resolve($validated['schedule_code']);
 
-        return response()->json($this->manualUsageService->update(
+        $result = $this->manualUsageService->update(
             $header,
             $scan,
             $validated['product_uid'],
@@ -145,14 +144,14 @@ class JoinFabricController extends Controller
             (float) $validated['qty_fabric'],
             $validated['notes'] ?? null,
             (int) $request->user()->getKey(),
-        ));
+        );
+        return response()->json($result);
     }
 
     public function destroyManual(Request $request, JoinFabricScan $scan): JsonResponse
     {
-        return response()->json(
-            $this->manualUsageService->cancel($scan, (int) $request->user()->getKey()),
-        );
+        $result = $this->manualUsageService->cancel($scan, (int) $request->user()->getKey());
+        return response()->json($result);
     }
 
     public function moveUrgentPosition(
@@ -194,6 +193,7 @@ class JoinFabricController extends Controller
             'manual_history' => $viewModel['manual_history'],
         ]);
     }
+
 
     private function scheduleHistory(\App\Models\SchProdHeader $header): array
     {

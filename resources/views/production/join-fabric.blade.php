@@ -41,20 +41,21 @@
 </section>
 
 <section id="schedule-content"
-    class="mt-6 hidden overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
-    <div class="flex flex-wrap items-start justify-between gap-3 px-5 py-4 sm:px-6 sm:py-5">
+    class="mt-6 hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
+    <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3 sm:px-6">
         <div>
             <h3 id="schedule-heading" class="text-lg font-semibold capitalize text-gray-800 dark:text-white/90"></h3>
-            <p id="schedule-summary" class="mt-1 text-sm text-gray-500 dark:text-gray-400"></p>
+        </div>
+        <div class="flex items-center gap-2">
             <button id="schedule-history" type="button" data-revision-history="[]"
-                class="mt-2 hidden rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">
+                class="hidden rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">
                 Lihat riwayat
             </button>
+            <button id="change-schedule" type="button"
+                class="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">
+                Ganti Schedule
+            </button>
         </div>
-        <button id="change-schedule" type="button"
-            class="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">
-            Ganti Schedule
-        </button>
     </div>
 
     <div id="schedule-empty"
@@ -63,49 +64,79 @@
     </div>
 
     <div id="schedule-table-container" class="hidden min-w-0 px-5 pb-5 sm:px-6 sm:pb-6">
-        <div id="join-fabric-scan-toolbar" class="mb-4 w-full max-w-[26rem]">
-            @can('join-fabric.scan')
-            <div class="flex items-end gap-2">
-                <div class="min-w-0 flex-1">
-                    <label for="fabric-barcode" class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Scan Barcode Kain</label>
-                    <input id="fabric-barcode" name="barcode" type="text" autocomplete="off" disabled
-                        placeholder="Scan barcode kain di sini…"
-                        class="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 disabled:cursor-not-allowed disabled:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:disabled:bg-gray-800">
+        <div id="join-fabric-sticky-controls" class="join-fabric-sticky-controls">
+            <div id="join-fabric-scan-toolbar" class="mb-4 w-full max-w-[26rem]">
+                @can('join-fabric.scan')
+                <div class="flex items-end gap-2">
+                    <div class="min-w-0 flex-1">
+                        <label for="fabric-barcode" class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Scan Barcode Kain</label>
+                        <input id="fabric-barcode" name="barcode" type="text" autocomplete="off" disabled
+                            placeholder="Scan barcode kain di sini…"
+                            class="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 disabled:cursor-not-allowed disabled:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:disabled:bg-gray-800">
+                    </div>
+                    <button id="fabric-scan-submit" type="button" disabled
+                        class="inline-flex h-10 shrink-0 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50">
+                        Scan
+                    </button>
                 </div>
-                <button id="fabric-scan-submit" type="button" disabled
-                    class="inline-flex h-10 shrink-0 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50">
-                    Scan
-                </button>
+                @endcan
             </div>
-            @endcan
-        </div>
-        <div class="mb-3 flex w-full flex-wrap items-end gap-3">
-            <div class="w-full max-w-xs">
-                <label for="join-fabric-status-filter" class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Status</label>
-                <select id="join-fabric-status-filter"
-                    class="h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                    <option value="all">Semua</option>
-                    <option value="normal">Normal</option>
-                    <option value="repair">Repair</option>
-                </select>
+            <div class="mb-3 flex w-full flex-wrap items-end gap-3">
+                <div class="inline-flex max-w-full shrink-0 items-center gap-2">
+                    <span id="join-fabric-status-label"
+                        class="whitespace-nowrap text-xs font-medium text-gray-700 dark:text-gray-300">Status</span>
+                    <div class="flex h-9 w-56 max-w-full items-center rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-gray-700 dark:bg-gray-800"
+                        role="radiogroup" aria-labelledby="join-fabric-status-label" data-status-segment>
+                        <button type="button" data-status-option="all" role="radio" aria-checked="true" tabindex="0"
+                            class="inline-flex h-8 flex-1 items-center justify-center rounded-md px-2 text-xs font-medium text-gray-500 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-gray-400 dark:hover:bg-white/5">
+                            Semua
+                        </button>
+                        <button type="button" data-status-option="normal" role="radio" aria-checked="false" tabindex="-1"
+                            class="inline-flex h-8 flex-1 items-center justify-center rounded-md px-2 text-xs font-medium text-gray-500 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-gray-400 dark:hover:bg-white/5">
+                            Normal
+                        </button>
+                        <button type="button" data-status-option="repair" role="radio" aria-checked="false" tabindex="-1"
+                            class="inline-flex h-8 flex-1 items-center justify-center rounded-md px-2 text-xs font-medium text-gray-500 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-gray-400 dark:hover:bg-white/5">
+                            Repair
+                        </button>
+                    </div>
+                    <select id="join-fabric-status-filter" class="sr-only" tabindex="-1" aria-hidden="true">
+                        <option value="all">Semua</option>
+                        <option value="normal">Normal</option>
+                        <option value="repair">Repair</option>
+                    </select>
+                </div>
+                <div class="inline-flex max-w-full shrink-0 items-center gap-2">
+                    <span id="join-fabric-empty-slots-label"
+                        class="whitespace-nowrap text-xs font-medium text-gray-700 dark:text-gray-300">Slot kosong</span>
+                    <div class="flex h-9 w-56 max-w-full items-center rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-gray-700 dark:bg-gray-800"
+                        role="radiogroup" aria-labelledby="join-fabric-empty-slots-label"
+                        data-empty-slots-segment>
+                        <button type="button" data-empty-slots-option="0" role="radio" aria-checked="true" tabindex="0"
+                            class="inline-flex h-8 flex-1 items-center justify-center rounded-md px-2 text-xs font-medium text-gray-500 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-gray-400 dark:hover:bg-white/5">
+                            Sembunyikan
+                        </button>
+                        <button type="button" data-empty-slots-option="1" role="radio" aria-checked="false" tabindex="-1"
+                            class="inline-flex h-8 flex-1 items-center justify-center rounded-md px-2 text-xs font-medium text-gray-500 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-gray-400 dark:hover:bg-white/5">
+                            Tampilkan
+                        </button>
+                    </div>
+                    <input id="join-fabric-show-empty-slots" type="checkbox" class="sr-only" tabindex="-1" aria-hidden="true">
+                </div>
+                <div class="ml-auto flex min-w-0 flex-1 justify-end">
+                    <p id="join-fabric-table-progress" class="whitespace-nowrap pb-2 text-right text-xs text-gray-500 dark:text-gray-400">
+                        Terscan 0 dari 0 slot · Sisa 0
+                    </p>
+                </div>
             </div>
-            <p id="join-fabric-table-progress" class="mr-auto pb-2 text-xs text-gray-500 dark:text-gray-400">
-                Terscan 0 dari 0 slot · Sisa 0
-            </p>
-            <label for="join-fabric-show-empty-slots"
-                class="inline-flex cursor-pointer items-center gap-2 pb-2 text-xs text-gray-600 dark:text-gray-300">
-                <input id="join-fabric-show-empty-slots" type="checkbox"
-                    class="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500/20 dark:border-gray-600 dark:bg-gray-900">
-                <span>Tampilkan slot kosong</span>
-            </label>
         </div>
         <div class="join-table-scroll min-w-0 rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
             <table id="join-fabric-table" class="join-compact-table join-compact-table--main join-compact-table--fabric-main w-full whitespace-nowrap" data-datatable>
                 <colgroup>
-                    <col style="width: 4%"><col style="width: 4.5%"><col style="width: 5%"><col style="width: 9%">
-                    <col style="width: 9%"><col style="width: 6%"><col style="width: 4%"><col style="width: 6%">
-                    <col style="width: 6%"><col style="width: 5%"><col style="width: 7.5%"><col style="width: 5%">
-                    <col style="width: 23.5%"><col style="width: 6%">
+                    <col style="width: 4%"><col style="width: 4.5%"><col style="width: 4.5%"><col style="width: 12%">
+                    <col style="width: 8%"><col style="width: 6%"><col style="width: 3%"><col style="width: 6%">
+                    <col style="width: 12.5%"><col style="width: 11.5%"><col style="width: 6%"><col style="width: 5%">
+                    <col style="width: 9%"><col style="width: 8%">
                 </colgroup>
                 <thead>
                     <tr class="border-b border-gray-100 dark:border-gray-800">
