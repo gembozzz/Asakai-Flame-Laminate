@@ -29,6 +29,7 @@ export default defineConfig({
                 'resources/js/warehouse-finish-good-summary.js',
                 'resources/js/join-wip.js',
                 'resources/js/join-fabric.js',
+                'resources/js/production-scan-report.js',
                 'resources/js/maketory.js',
             ],
             refresh: true,

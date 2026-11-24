@@ -3,9 +3,46 @@
 @section('title', 'Join Fabric | Asakai Flame Laminate')
 
 @section('content')
-<div class="mb-6">
-    <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">Join Fabric</h2>
-    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Scan schedule lalu scan barcode kain untuk mencatat pemakaian kain.</p>
+<div class="join-fabric-page-heading mb-6">
+    <div class="join-fabric-page-intro">
+        <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">Join Fabric</h2>
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Scan schedule lalu scan barcode kain untuk mencatat pemakaian kain.</p>
+    </div>
+    <div class="join-fabric-page-summary">
+        <div id="join-fabric-pic-summary" class="join-fabric-achievement-card join-fabric-achievement-card--pic join-fabric-pic-summary hidden" aria-live="polite">
+            <p class="join-fabric-achievement-label">PIC / Operator</p>
+            <div class="join-fabric-pic-scroll">
+                <table class="join-fabric-pic-table">
+                    <thead>
+                        <tr><th scope="col">PIC</th><th scope="col">Scan</th></tr>
+                    </thead>
+                    <tbody id="join-fabric-pic-rows">
+                        <tr><td colspan="2">Belum ada scan</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div id="join-fabric-achievement-cards" class="join-fabric-achievement-cards hidden" aria-live="polite">
+            <article class="join-fabric-achievement-card join-fabric-achievement-card--schedule">
+                <p class="join-fabric-achievement-label">Schedule</p>
+                <p id="join-fabric-achievement-schedule" class="join-fabric-achievement-value">-</p>
+                <p class="join-fabric-achievement-sub">Target produksi</p>
+            </article>
+            <article class="join-fabric-achievement-card join-fabric-achievement-card--actual">
+                <p class="join-fabric-achievement-label">Aktual</p>
+                <p id="join-fabric-achievement-actual" class="join-fabric-achievement-value">-</p>
+                <p class="join-fabric-achievement-sub">Pemakaian kain</p>
+            </article>
+            <article class="join-fabric-achievement-card join-fabric-achievement-card--achievement">
+                <p class="join-fabric-achievement-label">Achievement</p>
+                <p id="join-fabric-achievement-value" class="join-fabric-achievement-value">-</p>
+                <div class="join-fabric-achievement-progress" role="progressbar"
+                    aria-label="Achievement Join Fabric" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <span id="join-fabric-achievement-bar"></span>
+                </div>
+            </article>
+        </div>
+    </div>
 </div>
 
 <input id="join-fabric-csrf" type="hidden" value="{{ csrf_token() }}">
@@ -29,7 +66,7 @@
         <div class="w-full sm:max-w-xl">
             <label for="schedule-code" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Scan QR Schedule</label>
             <input id="schedule-code" name="schedule_code" type="text" autofocus autocomplete="off"
-                placeholder="Scan atau masukkan kode schedule, contoh prod-261023-shift-1-bd0f53-r2"
+                placeholder="Scan atau masukkan kode schedule, contoh PS1-261124-R0"
                 class="h-12 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-base text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
                 data-resolve-url="{{ route('join-fabric.resolve') }}" required>
         </div>

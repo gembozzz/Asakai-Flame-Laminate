@@ -14,7 +14,8 @@ class SchProdTimeCalculator
     public function calculate(array $items, ?string $scheduleDate = null): array
     {
         $startMinute = $this->minute((string) config('sch_prod.start_time', '07:30'));
-        $overtimeEnd = $this->minute((string) config('sch_prod.overtime_end', '18:00'));
+        $configuredOvertimeEnd = $this->minute((string) config('sch_prod.overtime_end', '18:00'));
+        $overtimeEnd = $configuredOvertimeEnd + $this->urgentOvertimeMinutes($items);
         $isFriday = $scheduleDate !== null && Carbon::parse($scheduleDate)->isFriday();
         $configuredPauses = collect(config('sch_prod.pauses', []))
             ->map(function (array $pause) use ($isFriday): array {
@@ -47,7 +48,7 @@ class SchProdTimeCalculator
                 $cursor = $manual['finish_minute'];
                 $previousProductFinish = $manual['finish_minute'];
                 $blockedStatus = null;
-                $overtime = $overtime || $manual['finish_minute'] > $overtimeEnd;
+                $overtime = $overtime || $manual['finish_minute'] > $configuredOvertimeEnd;
 
                 foreach ($configuredPauses as $pause) {
                     if ($manual['start_minute'] < $pause['end_minute']
@@ -186,6 +187,7 @@ class SchProdTimeCalculator
 
         $lastFinish = collect($products)->pluck('finish_time')->filter()->last();
         $lastFinishMinute = $this->minuteOrNull($lastFinish);
+        $overtime = $overtime || ($lastFinishMinute !== null && $lastFinishMinute > $configuredOvertimeEnd);
         foreach ($configuredPauses as $index => $pause) {
             $previousPause = $configuredPauses[$index - 1] ?? null;
             $showWithPrevious = ($pause['show_with_previous'] ?? false)
@@ -214,6 +216,39 @@ class SchProdTimeCalculator
             'finish_time' => $lastFinish,
             'overtime' => $overtime,
         ];
+    }
+
+    private function urgentOvertimeMinutes(array $items): int
+    {
+        $extension = 0;
+        foreach ($items as $item) {
+            if (! filter_var($item['is_urgent'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                continue;
+            }
+
+            if (($item['production_type'] ?? 'regular') === 'trial') {
+                $processMinutes = max(0, (int) ($item['process_minutes'] ?? 0));
+            } elseif ($this->requiresManualProcess($item)) {
+                $processMinutes = max(0, (int) ($item['process_minutes'] ?? 0));
+            } else {
+                $meter = $item['meter'] ?? null;
+                $speed = $item['speed'] ?? null;
+                $processMinutes = is_numeric($meter) && (float) $meter > 0
+                    && is_numeric($speed) && (float) $speed > 0
+                    ? $this->safeCeil((float) $meter / (float) $speed)
+                    : 0;
+            }
+
+            $preparation = is_array($item['preparation_segments'] ?? null)
+                ? array_sum(array_map(
+                    static fn ($minutes): int => max(0, (int) $minutes),
+                    $item['preparation_segments'],
+                ))
+                : max(0, (int) ($item['preparation_menit'] ?? 0));
+            $extension += $processMinutes + $preparation;
+        }
+
+        return $extension;
     }
 
     /**

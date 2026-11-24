@@ -6,6 +6,7 @@ use App\Models\SchJoinWip;
 use App\Models\SchProd;
 use App\Models\SchProdHeader;
 use App\Models\SchProdSlice;
+use App\Support\ScheduleShift;
 use App\Support\SchProdSliceType;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -343,8 +344,11 @@ class SchProdScheduleService
             ->lockForUpdate();
         $latestRevision = (clone $latestHeaders)->max('revisi');
         $revision = $latestRevision === null ? 0 : (int) $latestRevision + 1;
-        $shiftSlug = (Str::slug($shift) ?: 'shift').'-'.substr(sha1(mb_strtolower($shift)), 0, 6);
-        $prodId = 'prod-'.str_replace('-', '', substr($date, 2, 8)).'-'.$shiftSlug.'-r'.$revision;
+        $shiftIndex = array_search($shift, ScheduleShift::OPTIONS, true);
+        if ($shiftIndex === false) {
+            throw new \LogicException('Shift schedule produksi tidak valid.');
+        }
+        $prodId = 'PS'.($shiftIndex + 1).'-'.str_replace('-', '', substr($date, 2, 8)).'-R'.$revision;
 
         $header = SchProdHeader::query()->create([
             'prod_id' => $prodId,

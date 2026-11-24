@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\JoinFabricScan;
 use App\Models\WarehouseFabric;
 use App\Models\WarehouseFabricMovement;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -362,6 +363,130 @@ class WarehouseFabricStockService
 
             return $reversals;
         }, attempts: 3);
+    }
+
+    public function cleanupCanceledScanStock(JoinFabricScan $scan, int $userId): bool
+    {
+        if ($scan->warehouse_fabric_id === null) {
+            return false;
+        }
+
+        return DB::transaction(function () use ($scan, $userId): bool {
+            $roll = WarehouseFabric::query()
+                ->lockForUpdate()
+                ->find($scan->warehouse_fabric_id);
+
+            if ($roll === null) {
+                return false;
+            }
+
+            $hasActiveScans = JoinFabricScan::query()
+                ->where('warehouse_fabric_id', $roll->getKey())
+                ->whereNull('canceled_at')
+                ->exists();
+            if ($hasActiveScans) {
+                return false;
+            }
+
+            $adjustments = WarehouseFabricMovement::query()
+                ->where('warehouse_fabric_id', $roll->getKey())
+                ->where('type', WarehouseFabricMovement::TYPE_ADJUSTMENT)
+                ->where('note', 'Penambahan stok otomatis dari scan Join Fabric.')
+                ->where('reference_type', $scan->getMorphClass())
+                ->whereIn('reference_id', JoinFabricScan::query()->whereNotNull('canceled_at')->select('id'))
+                ->whereNotExists(function ($query): void {
+                    $query->selectRaw('1')
+                        ->from('warehouse_fabric_movements as reversals')
+                        ->whereColumn('reversals.reverses_movement_id', 'warehouse_fabric_movements.id')
+                        ->where('reversals.type', WarehouseFabricMovement::TYPE_REVERSE);
+                })
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->get();
+
+            $adjustmentTotal = (float) $adjustments->sum('qty');
+            if ($adjustmentTotal > (float) $roll->qty_remaining) {
+                return false;
+            }
+
+            foreach ($adjustments as $adjustment) {
+                $before = (float) $roll->qty_remaining;
+                $after = round($before - (float) $adjustment->qty, 2);
+                $roll->qty = round((float) $roll->qty - (float) $adjustment->qty, 2);
+                $roll->setRemainingQuantity($after);
+                $roll->save();
+
+                WarehouseFabricMovement::query()->create([
+                    'warehouse_fabric_id' => $roll->getKey(),
+                    'type' => WarehouseFabricMovement::TYPE_REVERSE,
+                    'qty' => $adjustment->qty,
+                    'qty_before' => $before,
+                    'qty_after' => $after,
+                    'reference_type' => $adjustment->reference_type,
+                    'reference_id' => $adjustment->reference_id,
+                    'reverses_movement_id' => $adjustment->getKey(),
+                    'note' => 'Pembatalan penambahan stok otomatis dari scan Join Fabric.',
+                    'user_id' => $userId,
+                    'created_at' => now(),
+                ]);
+            }
+
+            $autoAdjustmentReversed = $adjustments->isNotEmpty();
+            $roll->refresh();
+            if (! $this->canDeleteAutoCreatedRoll($roll, $scan)) {
+                return $autoAdjustmentReversed;
+            }
+
+            $roll->delete();
+
+            return true;
+        }, attempts: 3);
+    }
+
+    private function canDeleteAutoCreatedRoll(WarehouseFabric $roll, JoinFabricScan $scan): bool
+    {
+        if (
+            $roll->source !== WarehouseFabric::SOURCE_AUTO_SCAN
+            || $roll->fabric_receiving_id !== null
+            || $roll->auto_ref === null
+            || abs((float) $roll->qty_remaining - (float) $roll->qty) > 0.000001
+        ) {
+            return false;
+        }
+
+        $originWasCanceled = (int) $roll->auto_ref === (int) $scan->getKey()
+            || JoinFabricScan::withTrashed()
+                ->whereKey($roll->auto_ref)
+                ->whereNotNull('canceled_at')
+                ->exists();
+        if (! $originWasCanceled) {
+            return false;
+        }
+
+        $hasAutoCreationMovement = WarehouseFabricMovement::query()
+            ->where('warehouse_fabric_id', $roll->getKey())
+            ->where('type', WarehouseFabricMovement::TYPE_IN)
+            ->where('reference_type', $scan->getMorphClass())
+            ->where('reference_id', $roll->auto_ref)
+            ->where('note', 'Stok warehouse otomatis dari scan Join Fabric.')
+            ->exists();
+        if (! $hasAutoCreationMovement) {
+            return false;
+        }
+
+        return ! WarehouseFabricMovement::query()
+            ->where('warehouse_fabric_id', $roll->getKey())
+            ->where('type', WarehouseFabricMovement::TYPE_IN)
+            ->where(function ($query) use ($roll, $scan): void {
+                $query->where(function ($query) use ($roll): void {
+                    $query->whereNull('reference_id')
+                        ->orWhere('reference_id', '!=', $roll->auto_ref);
+                })->orWhere(function ($query) use ($scan): void {
+                    $query->whereNull('reference_type')
+                        ->orWhere('reference_type', '!=', $scan->getMorphClass());
+                });
+            })
+            ->exists();
     }
 
     private function lockedRolls(string $fabricCode, string $color, float $requested, ?int $onlyRollId): Collection

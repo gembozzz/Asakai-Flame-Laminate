@@ -482,30 +482,40 @@ class SchProdController extends Controller
         }
 
         try {
-            $sheet = $workbook->getSheetByName('SCHEDULE');
-            if (! $sheet instanceof Worksheet || ! $this->hasScheduleExportLayout($sheet)) {
+            $sheet = null;
+            $layout = null;
+            foreach ($workbook->getWorksheetIterator() as $candidate) {
+                $candidateLayout = $this->scheduleImportLayout($candidate);
+                if ($candidateLayout !== null) {
+                    $sheet = $candidate;
+                    $layout = $candidateLayout;
+                    break;
+                }
+            }
+
+            if (! $sheet instanceof Worksheet || $layout === null) {
                 return response()->json([
                     'message' => 'Format sheet SCHEDULE tidak sesuai dengan file Excel Schedule Produksi.',
                 ], 422);
             }
 
             $lastRow = $sheet->getHighestDataRow();
-            if ($lastRow > 506) {
+            if ($lastRow > $layout['first_data_row'] + 499) {
                 return response()->json([
                     'message' => 'Maksimal 500 baris schedule dapat diimpor sekaligus.',
                 ], 422);
             }
 
             $normalizedRows = [];
-            for ($rowNumber = 7; $rowNumber <= $lastRow; $rowNumber++) {
-                if ($this->isScheduleTotalRow($sheet, $rowNumber)
-                    || $this->isScheduleTotalLabelRow($sheet, $rowNumber)) {
+            for ($rowNumber = $layout['first_data_row']; $rowNumber <= $lastRow; $rowNumber++) {
+                if ($this->isScheduleTotalRow($sheet, $rowNumber, $layout['columns'])
+                    || $this->isScheduleTotalLabelRow($sheet, $rowNumber, $layout['columns'])) {
                     continue;
                 }
 
                 $normalizedRows[] = [
                     'row_number' => $rowNumber,
-                    'data' => $this->scheduleExportRow($sheet, $rowNumber),
+                    'data' => $this->scheduleImportRow($sheet, $rowNumber, $layout['columns']),
                 ];
             }
         } finally {
@@ -692,65 +702,137 @@ class SchProdController extends Controller
         ]);
     }
 
-    private function hasScheduleExportLayout(Worksheet $sheet): bool
+    private function scheduleImportLayout(Worksheet $sheet): ?array
     {
-        $headers = [
-            'A5' => 'NO',
-            'B5' => 'PRODUCTION',
-            'D5' => 'NOID',
-            'E5' => 'NOSETTING',
-            'F5' => 'CUSTOMER',
-            'G5' => 'FABRIC',
-            'H5' => 'COLOR',
-            'I5' => 'FT',
-            'J5' => 'FOAM',
-            'K5' => 'SIZEFOAM',
-            'L5' => 'TRICOT',
-            'M5' => 'SCHEDULE',
-            'O5' => 'ACT',
-            'P5' => 'REMARK',
-            'B6' => 'START',
-            'C6' => 'FINISH',
-            'M6' => 'M',
-            'N6' => 'ROLL',
+        $layouts = [
+            [
+                'first_data_row' => 7,
+                'headers' => [
+                    'A5' => 'NO',
+                    'B5' => 'PRODUCTION',
+                    'D5' => 'NOID',
+                    'E5' => 'NOSETTING',
+                    'F5' => 'CUSTOMER',
+                    'G5' => 'FABRIC',
+                    'H5' => 'COLOR',
+                    'I5' => 'FT',
+                    'J5' => 'FOAM',
+                    'K5' => 'SIZEFOAM',
+                    'L5' => 'TRICOT',
+                    'M5' => 'SCHEDULE',
+                    'O5' => 'ACT',
+                    'P5' => 'REMARK',
+                    'B6' => 'START',
+                    'C6' => 'FINISH',
+                    'M6' => 'M',
+                    'N6' => 'ROLL',
+                ],
+                'columns' => [
+                    'id_barang' => 'D',
+                    'no_setting' => 'E',
+                    'customer' => 'F',
+                    'fabric' => 'G',
+                    'color' => 'H',
+                    'ft' => 'I',
+                    'foam' => 'J',
+                    'size_foam' => 'K',
+                    'tricot' => 'L',
+                    'meter' => 'M',
+                    'roll' => 'N',
+                    'start_time' => 'B',
+                    'finish_time' => 'C',
+                    'speed' => null,
+                    'remark' => 'P',
+                ],
+            ],
+            [
+                'first_data_row' => 9,
+                'headers' => [
+                    'B6' => 'NO',
+                    'C6' => 'PRODUCTION',
+                    'E6' => 'NOID',
+                    'F6' => 'NOSETTING',
+                    'G6' => 'CUSTOMER',
+                    'H6' => 'FABRIC',
+                    'I6' => 'COLOR',
+                    'J6' => 'FT',
+                    'K6' => 'FOAM',
+                    'L6' => 'SIZEFOAM',
+                    'M6' => 'TRICOT',
+                    'N6' => 'SCHEDULE',
+                    'P6' => 'SPEED',
+                    'Q6' => 'TIMEMINUTE',
+                    'V6' => 'REMARK',
+                    'C7' => 'START',
+                    'D7' => 'FINISH',
+                    'N7' => 'M',
+                    'O7' => 'ROLL',
+                    'P7' => 'MTRMNT',
+                    'Q7' => 'PROS',
+                ],
+                'columns' => [
+                    'id_barang' => 'E',
+                    'no_setting' => 'F',
+                    'customer' => 'G',
+                    'fabric' => 'H',
+                    'color' => 'I',
+                    'ft' => 'J',
+                    'foam' => 'K',
+                    'size_foam' => 'L',
+                    'tricot' => 'M',
+                    'meter' => 'N',
+                    'roll' => 'O',
+                    'start_time' => 'C',
+                    'finish_time' => 'D',
+                    'speed' => 'P',
+                    'remark' => 'V',
+                ],
+            ],
         ];
 
-        foreach ($headers as $cell => $expected) {
-            $actual = mb_strtoupper((string) $sheet->getCell($cell)->getValue());
-            $actual = preg_replace('/[^A-Z0-9]/', '', $actual);
-            if ($actual !== $expected) {
-                return false;
+        foreach ($layouts as $layout) {
+            foreach ($layout['headers'] as $cell => $expected) {
+                $actual = mb_strtoupper((string) $sheet->getCell($cell)->getValue());
+                $actual = preg_replace('/[^A-Z0-9]/', '', $actual);
+                if ($actual !== $expected) {
+                    continue 2;
+                }
             }
+
+            return $layout;
         }
 
-        return true;
+        return null;
     }
 
-    private function scheduleExportRow(Worksheet $sheet, int $rowNumber): array
+    private function scheduleImportRow(Worksheet $sheet, int $rowNumber, array $columns): array
     {
-        $text = fn (string $column): ?string => $this->importText(
-            $sheet->getCell($column.$rowNumber)->getFormattedValue(),
-        );
+        $text = fn (string $field): ?string => $columns[$field] === null
+            ? null
+            : $this->importText($sheet->getCell($columns[$field].$rowNumber)->getFormattedValue());
+        $number = fn (string $field): mixed => $columns[$field] === null
+            ? null
+            : $this->importNumeric($sheet->getCell($columns[$field].$rowNumber)->getFormattedValue());
 
         return [
-            'id_barang' => $text('D'),
-            'no_setting' => $text('E'),
-            'customer' => $text('F'),
+            'id_barang' => $text('id_barang'),
+            'no_setting' => $text('no_setting'),
+            'customer' => $text('customer'),
             'model' => null,
             'fabric_code' => null,
-            'fabric' => $text('G'),
-            'color' => $text('H'),
-            'ft' => $text('I'),
-            'foam' => $text('J'),
-            'size_foam' => $text('K'),
-            'tricot' => $text('L'),
-            'meter' => $sheet->getCell('M'.$rowNumber)->getValue(),
-            'roll' => $sheet->getCell('N'.$rowNumber)->getValue(),
+            'fabric' => $text('fabric'),
+            'color' => $text('color'),
+            'ft' => $text('ft'),
+            'foam' => $text('foam'),
+            'size_foam' => $text('size_foam'),
+            'tricot' => $text('tricot'),
+            'meter' => $number('meter'),
+            'roll' => $number('roll'),
             'start_time' => $this->normalizeImportTime(
-                $sheet->getCell('B'.$rowNumber)->getFormattedValue(),
+                $sheet->getCell($columns['start_time'].$rowNumber)->getFormattedValue(),
             ),
             'finish_time' => $this->normalizeImportTime(
-                $sheet->getCell('C'.$rowNumber)->getFormattedValue(),
+                $sheet->getCell($columns['finish_time'].$rowNumber)->getFormattedValue(),
             ),
             'preparation_menit' => null,
             'process_minutes' => null,
@@ -759,8 +841,8 @@ class SchProdController extends Controller
             'foam_alt' => null,
             'scrim_code' => null,
             'qty_roll' => null,
-            'speed' => null,
-            'remark' => $text('P'),
+            'speed' => $number('speed'),
+            'remark' => $text('remark'),
         ];
     }
 
@@ -778,18 +860,16 @@ class SchProdController extends Controller
         return false;
     }
 
-    private function isScheduleTotalRow(Worksheet $sheet, int $rowNumber): bool
+    private function isScheduleTotalRow(Worksheet $sheet, int $rowNumber, array $columns): bool
     {
-        return mb_strtoupper((string) $sheet->getCell('M'.($rowNumber + 1))->getFormattedValue()) === 'METER'
-            && mb_strtoupper((string) $sheet->getCell('N'.($rowNumber + 1))->getFormattedValue()) === 'ROLL'
-            && mb_strtoupper((string) $sheet->getCell('O'.($rowNumber + 1))->getFormattedValue()) === 'H';
+        return mb_strtoupper((string) $sheet->getCell($columns['meter'].($rowNumber + 1))->getFormattedValue()) === 'METER'
+            && mb_strtoupper((string) $sheet->getCell($columns['roll'].($rowNumber + 1))->getFormattedValue()) === 'ROLL';
     }
 
-    private function isScheduleTotalLabelRow(Worksheet $sheet, int $rowNumber): bool
+    private function isScheduleTotalLabelRow(Worksheet $sheet, int $rowNumber, array $columns): bool
     {
-        return mb_strtoupper((string) $sheet->getCell('M'.$rowNumber)->getFormattedValue()) === 'METER'
-            && mb_strtoupper((string) $sheet->getCell('N'.$rowNumber)->getFormattedValue()) === 'ROLL'
-            && mb_strtoupper((string) $sheet->getCell('O'.$rowNumber)->getFormattedValue()) === 'H';
+        return mb_strtoupper((string) $sheet->getCell($columns['meter'].$rowNumber)->getFormattedValue()) === 'METER'
+            && mb_strtoupper((string) $sheet->getCell($columns['roll'].$rowNumber)->getFormattedValue()) === 'ROLL';
     }
 
     private function scheduleDuration(?string $startTime, ?string $finishTime): ?int
@@ -887,6 +967,18 @@ class SchProdController extends Controller
         $value = trim((string) $value);
 
         return $value === '' ? null : $value;
+    }
+
+    private function importNumeric(mixed $value): mixed
+    {
+        $value = $this->importText($value);
+        if ($value === null || ! is_numeric($value)) {
+            return $value;
+        }
+
+        $number = (float) $value;
+
+        return floor($number) === $number ? (int) $number : $number;
     }
 
     private function normalizeImportTime(mixed $value): ?string
@@ -1006,7 +1098,7 @@ class SchProdController extends Controller
 
             return [
                 $productionCode => [
-                    'join_wip' => str_starts_with(mb_strtolower($productionCode), 'prod-')
+                    'join_wip' => ScheduleCode::isProduction($productionCode)
                         ? ScheduleQrCode::dataUri(ScheduleCode::toJoinWip($productionCode))
                         : null,
                     'join_fabric' => ScheduleQrCode::dataUri($productionCode),

@@ -12,6 +12,7 @@ use App\Http\Controllers\InternalRejectController;
 use App\Http\Controllers\JoinFoamController;
 use App\Http\Controllers\JoinWipController;
 use App\Http\Controllers\JoinFabricController;
+use App\Http\Controllers\ProductionScanReportController;
 use App\Http\Controllers\MaketoryController;
 use App\Http\Controllers\ItemMasterController;
 use App\Http\Controllers\OutflowDefectController;
@@ -241,14 +242,14 @@ Route::middleware('auth')->group(function () {
     Route::get('/sch-wip/create', [SchWipController::class, 'create'])->middleware('permission:sch-wip.create')->name('sch-wip.create');
     Route::post('/sch-wip', [SchWipController::class, 'store'])->middleware('permission:sch-wip.create')->name('sch-wip.store');
     Route::post('/sch-wip/stock-preview', [SchWipController::class, 'stockPreview'])->middleware('permission:sch-wip.create|sch-wip.edit')->name('sch-wip.stock-preview');
-    Route::get('/sch-wip/{header}/export', [SchWipController::class, 'export'])->middleware('permission:sch-wip.export')->where('header', 'wip-[A-Za-z0-9-]+')->name('sch-wip.export');
-    Route::get('/sch-wip/{header}/pdf', [SchWipController::class, 'exportPdf'])->middleware('permission:sch-wip.export')->where('header', 'wip-[A-Za-z0-9-]+')->name('sch-wip.pdf');
+    Route::get('/sch-wip/{header}/export', [SchWipController::class, 'export'])->middleware('permission:sch-wip.export')->where('header', '(?:wip-|PWS[1-2]-)[A-Za-z0-9-]+')->name('sch-wip.export');
+    Route::get('/sch-wip/{header}/pdf', [SchWipController::class, 'exportPdf'])->middleware('permission:sch-wip.export')->where('header', '(?:wip-|PWS[1-2]-)[A-Za-z0-9-]+')->name('sch-wip.pdf');
     Route::get('/sch-wip/scrim-search', [SchWipController::class, 'scrimSearch'])->middleware('permission:sch-wip.create|sch-wip.edit')->name('sch-wip.scrim-search');
-    Route::delete('/sch-wip/schedule/{header}', [SchWipController::class, 'archiveSchedule'])->middleware('permission:sch-wip.delete')->where('header', 'wip-[A-Za-z0-9-]+')->name('sch-wip.schedule.archive');
-    Route::post('/sch-wip/schedule/{header}/restore', [SchWipController::class, 'restoreSchedule'])->middleware('permission:sch-wip.delete')->where('header', 'wip-[A-Za-z0-9-]+')->name('sch-wip.schedule.restore');
-    Route::delete('/sch-wip/schedule/{header}/permanent-delete', [SchWipController::class, 'permanentlyDeleteSchedule'])->middleware('permission:sch-wip.delete')->where('header', 'wip-[A-Za-z0-9-]+')->name('sch-wip.schedule.permanent-delete');
-    Route::get('/sch-wip/schedule/{header}/edit', [SchWipController::class, 'editSchedule'])->middleware('permission:sch-wip.edit')->where('header', 'wip-[A-Za-z0-9-]+')->name('sch-wip.schedule.edit');
-    Route::put('/sch-wip/schedule/{header}', [SchWipController::class, 'updateSchedule'])->middleware('permission:sch-wip.edit')->where('header', 'wip-[A-Za-z0-9-]+')->name('sch-wip.schedule.update');
+    Route::delete('/sch-wip/schedule/{header}', [SchWipController::class, 'archiveSchedule'])->middleware('permission:sch-wip.delete')->where('header', '(?:wip-|PWS[1-2]-)[A-Za-z0-9-]+')->name('sch-wip.schedule.archive');
+    Route::post('/sch-wip/schedule/{header}/restore', [SchWipController::class, 'restoreSchedule'])->middleware('permission:sch-wip.delete')->where('header', '(?:wip-|PWS[1-2]-)[A-Za-z0-9-]+')->name('sch-wip.schedule.restore');
+    Route::delete('/sch-wip/schedule/{header}/permanent-delete', [SchWipController::class, 'permanentlyDeleteSchedule'])->middleware('permission:sch-wip.delete')->where('header', '(?:wip-|PWS[1-2]-)[A-Za-z0-9-]+')->name('sch-wip.schedule.permanent-delete');
+    Route::get('/sch-wip/schedule/{header}/edit', [SchWipController::class, 'editSchedule'])->middleware('permission:sch-wip.edit')->where('header', '(?:wip-|PWS[1-2]-)[A-Za-z0-9-]+')->name('sch-wip.schedule.edit');
+    Route::put('/sch-wip/schedule/{header}', [SchWipController::class, 'updateSchedule'])->middleware('permission:sch-wip.edit')->where('header', '(?:wip-|PWS[1-2]-)[A-Za-z0-9-]+')->name('sch-wip.schedule.update');
     Route::get('/item-masters/wip-list', [SchWipController::class, 'wipList'])->middleware('permission:sch-wip.create|sch-wip.edit')->name('item-masters.wip-list');
     Route::get('/item-masters/{wipCode}', [SchWipController::class, 'itemMaster'])->middleware('permission:sch-wip.create|sch-wip.edit')->name('item-masters.show');
     Route::get('/sch-wip/{schWip}/edit', [SchWipController::class, 'edit'])->middleware('permission:sch-wip.edit')->name('sch-wip.edit');
@@ -257,6 +258,42 @@ Route::middleware('auth')->group(function () {
 
     // join-foam
     Route::get('/production/join-foam', [JoinFoamController::class, 'index'])->middleware('permission:join-foam.view|join-foam.track')->name('join-foam');
+    Route::get('/reports/join-fabric', [ProductionScanReportController::class, 'index'])
+        ->defaults('process', 'join-fabric')
+        ->middleware('permission:join-fabric.view')
+        ->name('reports.join-fabric.index');
+    Route::get('/reports/join-fabric/data', [ProductionScanReportController::class, 'data'])
+        ->defaults('process', 'join-fabric')
+        ->middleware('permission:join-fabric.view')
+        ->name('reports.join-fabric.data');
+    Route::get('/reports/join-fabric/options', [ProductionScanReportController::class, 'options'])
+        ->defaults('process', 'join-fabric')
+        ->middleware('permission:join-fabric.view')
+        ->name('reports.join-fabric.options');
+    Route::get('/reports/join-wip', [ProductionScanReportController::class, 'index'])
+        ->defaults('process', 'join-wip')
+        ->middleware('permission:join-wip.view')
+        ->name('reports.join-wip.index');
+    Route::get('/reports/join-wip/data', [ProductionScanReportController::class, 'data'])
+        ->defaults('process', 'join-wip')
+        ->middleware('permission:join-wip.view')
+        ->name('reports.join-wip.data');
+    Route::get('/reports/join-wip/options', [ProductionScanReportController::class, 'options'])
+        ->defaults('process', 'join-wip')
+        ->middleware('permission:join-wip.view')
+        ->name('reports.join-wip.options');
+    Route::get('/reports/join-foam', [ProductionScanReportController::class, 'index'])
+        ->defaults('process', 'join-foam')
+        ->middleware('permission:join-foam.view|join-foam.track')
+        ->name('reports.join-foam.index');
+    Route::get('/reports/join-foam/data', [ProductionScanReportController::class, 'data'])
+        ->defaults('process', 'join-foam')
+        ->middleware('permission:join-foam.view|join-foam.track')
+        ->name('reports.join-foam.data');
+    Route::get('/reports/join-foam/options', [ProductionScanReportController::class, 'options'])
+        ->defaults('process', 'join-foam')
+        ->middleware('permission:join-foam.view|join-foam.track')
+        ->name('reports.join-foam.options');
     Route::post('/production/join-foam/schedule', [JoinFoamController::class, 'schedule'])->middleware('permission:join-foam.view')->name('join-foam.schedule');
     Route::get('/production/join-foam/tracking/schedules', [JoinFoamController::class, 'trackingSchedules'])->middleware('permission:join-foam.track')->name('join-foam.track.schedules');
     Route::get('/production/join-foam/tracking/{schedule}/export', [JoinFoamController::class, 'trackingExport'])->middleware('permission:join-foam.track')->where('schedule', 'wip-[A-Za-z0-9-]+')->name('join-foam.track.export');

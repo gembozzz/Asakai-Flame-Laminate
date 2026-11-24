@@ -58,7 +58,7 @@ const filterParams = (state, exceptColumn = null) => {
         if (column === exceptColumn || values.length === 0) {
             continue;
         }
-        values.forEach((value) => params.append(`filters[${column}][]`, value));
+        values.forEach((value) => params.append(`${state.filterParam}[${column}][]`, value));
     }
 
     return params;
@@ -239,6 +239,13 @@ const fetchOptions = async (state) => {
     params.set('column', state.activeColumn);
     params.set('option_search', search);
     params.set('global_search', state.dataTable.search());
+    Object.entries(state.optionsParams?.() || {}).forEach(([key, value]) => {
+        if (Array.isArray(value)) {
+            value.forEach((item) => params.append(key, String(item)));
+        } else {
+            params.set(key, String(value ?? ''));
+        }
+    });
 
     state.message.textContent = 'Memuat pilihan...';
     state.message.className = 'datatable-filter-message';
@@ -262,7 +269,7 @@ const fetchOptions = async (state) => {
         state.visibleOptions = result.values || [];
         renderOptions(state);
         if (result.truncated) {
-            state.message.textContent = 'Menampilkan 500 nilai pertama. Persempit dengan pencarian.';
+            state.message.textContent = 'Hasil dibatasi. Persempit dengan pencarian.';
             state.message.className = 'datatable-filter-message is-warning';
         } else if (state.visibleOptions.length === 0) {
             state.message.textContent = 'Tidak ada nilai yang cocok.';
@@ -586,20 +593,25 @@ const attachFilterUi = (table, dataTable) => {
     window.addEventListener('resize', () => positionPanel(state));
 };
 
-export const configureColumnFilters = (table, options) => {
+export const configureColumnFilters = (table, options, filterOptions = {}) => {
     if (!(table instanceof HTMLTableElement) || !table.hasAttribute('data-datatable-filterable')) {
         return;
     }
 
-    table.querySelectorAll('thead th').forEach((header) => {
-        header.dataset.dtOrder = 'disable';
-    });
+    const preserveOrdering = table.hasAttribute('data-datatable-allow-order');
+    if (!preserveOrdering) {
+        table.querySelectorAll('thead th').forEach((header) => {
+            header.dataset.dtOrder = 'disable';
+        });
+    }
 
     const state = {
         table,
         filters: new Map(),
         headers: [],
         optionsUrl: table.dataset.datatableFilterOptions,
+        filterParam: table.dataset.datatableFilterParam || 'filters',
+        optionsParams: filterOptions.optionsParams,
         serverSide: Boolean(table.dataset.datatableAjax),
         dataTable: null,
         panel: null,
@@ -614,7 +626,9 @@ export const configureColumnFilters = (table, options) => {
         chipsContainer: null,
     };
     tableStates.set(table, state);
-    options.ordering = false;
+    if (!preserveOrdering) {
+        options.ordering = false;
+    }
     if (state.serverSide) {
         const ajaxOptions = typeof options.ajax === 'object' ? options.ajax : {};
         const existingData = ajaxOptions.data;
@@ -627,9 +641,28 @@ export const configureColumnFilters = (table, options) => {
                 } else if (existingData && typeof existingData === 'object') {
                     Object.assign(request, existingData);
                 }
-                request.filters = Object.fromEntries(state.filters);
+                request[state.filterParam] = Object.fromEntries(state.filters);
             },
         };
+    }
+};
+
+export const resetColumnFilters = (table, shouldReload = true) => {
+    const state = tableStates.get(table);
+    if (!state) {
+        return;
+    }
+
+    state.filters.clear();
+    if (state.panel) {
+        closePanel(state);
+    }
+    if (!state.dataTable) {
+        return;
+    }
+    updateAllFilterButtons(state);
+    if (shouldReload) {
+        reloadTable(state);
     }
 };
 

@@ -223,10 +223,37 @@
 }
 .dark .production-chart-panel h3 { color:#d0d5dd; }
 #productionHourlyChart,
-#productionCumulativeChart { flex:1; min-height:0; }
+#productionHourlyAreaChart { flex:1; min-height:0; }
 .production-chart-error { color:#b42318; font-size:.72rem; }
-.production-side { min-height:0; display:grid; grid-template-rows:minmax(0,1fr); gap:.65rem; }
+.production-side { min-height:0; display:grid; grid-template-rows:minmax(0,.65fr) minmax(0,1.35fr); gap:.65rem; }
 .production-side article { padding:.7rem 1rem; }
+.production-running-card { display:flex; flex-direction:column; justify-content:center; gap:.3rem; }
+.production-running-card .dash-head { margin:0; flex-wrap:wrap; }
+.production-running-item { margin:0; color:#344054; font-size:.8rem; font-weight:600; }
+.dark .production-running-item { color:#eaecf0; }
+.production-running-progress { height:5px; overflow:hidden; border-radius:999px; background:#eaecf0; }
+.production-running-progress span { display:block; width:100%; height:100%; transform:scaleX(0); transform-origin:left; background:#465fff; transition:transform .35s ease; }
+.dark .production-running-progress { background:#344054; }
+.production-late-tag { display:inline-flex; align-self:flex-start; border-radius:999px; padding:.12rem .45rem; color:#b42318; background:#fef3f2; font-size:.65rem; font-weight:600; }
+.dark .production-late-tag { color:#fda29b; background:#3b1514; }
+.production-estimate-tag,
+.production-scan-stale-tag { display:inline-flex; align-items:center; border-radius:999px; padding:.12rem .4rem; color:#7a2e0e; background:#fef0c7; font-size:.62rem; font-weight:600; }
+.production-scan-stale-tag { color:#475467; background:#f2f4f7; }
+.dark .production-estimate-tag { color:#fedf89; background:#533c1b; }
+.dark .production-scan-stale-tag { color:#d0d5dd; background:#344054; }
+.production-missed-summary { margin:0; color:#667085; font-size:.68rem; }
+.dark .production-missed-summary { color:#d0d5dd; }
+.production-scheduled-item { margin:0; color:#b54708; font-size:.68rem; }
+.dark .production-scheduled-item { color:#fec84b; }
+.production-line-position { display:inline-flex; align-items:center; width:fit-content; border:1px solid #d0d5dd; border-radius:999px; padding:.25rem .55rem; color:#475467; background:#f9fafb; font-size:.7rem; font-weight:600; }
+.production-schedule-head > .production-line-position { margin-left:auto; }
+.production-line-position[data-state="late"] { border-color:#fecdca; color:#b42318; background:#fef3f2; }
+.production-line-position[data-state="ahead"] { border-color:#abefc6; color:#027a48; background:#ecfdf3; }
+.production-line-position[data-state="on-time"] { border-color:#abefc6; color:#027a48; background:#ecfdf3; }
+.dark .production-line-position { border-color:#344054; color:#d0d5dd; background:#1d2939; }
+.dark .production-line-position[data-state="late"] { border-color:#55160c; color:#fda29b; background:#3b1514; }
+.dark .production-line-position[data-state="ahead"],
+.dark .production-line-position[data-state="on-time"] { border-color:#05603a; color:#a6f4c5; background:#054f31; }
 .production-side .production-downtime-card { grid-column:auto; }
 .production-realtime-downtime-card { min-height:0; }
 .production-realtime-downtime-card > .dash-head { gap:.45rem; }
@@ -324,8 +351,21 @@
 .production-schedule-head { display:flex; align-items:center; justify-content:space-between; gap:.5rem; flex-shrink:0; }
 .production-item-counts { display:flex; gap:.35rem; flex-wrap:wrap; }
 .production-item-counts span { border:1px solid #e4e7ec; border-radius:999px; padding:.25rem .55rem; font-size:.72rem; color:#667085; }
+.production-item-counts .production-missed-count { border-color:#d0d5dd; color:#475467; background:#f2f4f7; }
+.dark .production-item-counts .production-missed-count { border-color:#475467; color:#d0d5dd; background:#344054; }
 .production-table-scroller { flex:1; min-height:0; overflow:auto; margin-top:.45rem; border:1px solid #d0d5dd; }
-.production-table { width:100%; table-layout:fixed; border-collapse:separate; border-spacing:0; font-size:.72rem; }
+.production-table { width:100%; min-width:980px; table-layout:fixed; border-collapse:separate; border-spacing:0; font-size:.72rem; }
+.production-col-number { width:4%; }
+.production-col-time { width:10%; }
+.production-col-id { width:7%; }
+.production-col-customer { width:14%; }
+.production-col-fabric { width:13%; }
+.production-col-color { width:9%; }
+.production-col-ft { width:5%; }
+.production-col-target,
+.production-col-actual { width:9%; }
+.production-col-progress { width:11%; }
+.production-col-status { width:9%; }
 .production-table th,
 .production-table td {
     height:2.15rem;
@@ -338,21 +378,43 @@
 .production-table th { position:sticky; top:0; z-index:3; background:#f9fafb; font-weight:600; color:#344054; }
 .dark .production-table th { background:#101828; color:#d0d5dd; border-color:#344054; }
 .dark .production-table td { border-color:#344054; }
-.production-table tr.is-sequence-complete td { background:rgba(18,183,106,.12); }
+.production-table tr.is-sequence-complete td { background:rgba(18,183,106,.11); }
 .production-table tr.is-sequence-active td { background:rgba(70,95,255,.12); }
 .production-table tr.is-sequence-active td:first-child { box-shadow:inset 3px 0 #465fff; }
-.production-table tr.is-sequence-waiting td { background:rgba(247,144,9,.13); }
+.production-table tr.is-late td { background:rgba(217,45,32,.08); }
+.production-table tr.is-missed td { background:rgba(152,162,179,.08); }
+.production-table tr.is-missed td:first-child { box-shadow:inset 2px 0 rgba(102,112,133,.4); }
+.production-table tr.is-waiting td { background:rgba(247,144,9,.11); }
 .production-table tr.is-dimmed { color:#98a2b3; }
 .production-table tr.is-break { background:#f2f4f7; color:#667085; }
+.production-table tr.is-schedule-position td:first-child::before {
+    content:"";
+    position:absolute;
+    left:0;
+    top:.12rem;
+    bottom:.12rem;
+    border-left:2px dashed #dc6803;
+}
 .dark .production-table tr.is-sequence-complete td { background:rgba(18,183,106,.18); }
 .dark .production-table tr.is-sequence-active td { background:rgba(70,95,255,.2); }
-.dark .production-table tr.is-sequence-waiting td { background:rgba(247,144,9,.18); }
+.dark .production-table tr.is-late td { background:rgba(217,45,32,.08); }
+.dark .production-table tr.is-missed td { background:rgba(152,162,179,.09); }
+.dark .production-table tr.is-missed td:first-child { box-shadow:inset 2px 0 rgba(152,162,179,.45); }
+.dark .production-table tr.is-waiting td { background:rgba(247,144,9,.14); }
 .dark .production-table tr.is-break { background:#1d2939; color:#98a2b3; }
+.production-table-time-note { display:block; color:#027a48; font-size:.58rem; line-height:1.15; white-space:normal; }
+.production-table-time-note.is-schedule-mismatch { color:#b54708; }
+.production-table-time-note.production-late-note { display:inline-flex; border-radius:999px; padding:.08rem .35rem; color:#b42318; background:#fef3f2; }
+.production-table-time-note.production-missed-note { color:#667085; font-size:.6rem; }
+.dark .production-table-time-note { color:#a6f4c5; }
+.dark .production-table-time-note.is-schedule-mismatch { color:#fec84b; }
+.dark .production-table-time-note.production-late-note { color:#fda29b; background:#3b1514; }
 .production-status { display:inline-flex; border-radius:999px; padding:.12rem .45rem; font-size:.68rem; }
 .production-status-selesai { background:#6ce9a6; color:#054f31; }
 .production-status-berjalan { background:#a4bcfd; color:#252f68; }
 .production-status-terlambat,
 .production-status-di-luar-schedule { background:#fda29b; color:#7a271a; }
+.production-status-terlewat { background:#e4c7c7; color:#572a2a; }
 .production-status-menunggu { background:#fedf89; color:#7a2e0e; }
 .production-status-trial {
     border:1px solid #dc6803;
@@ -364,7 +426,8 @@
 .dark .production-status-berjalan { background:#252f68; color:#d1e0ff; }
 .dark .production-status-terlambat,
 .dark .production-status-di-luar-schedule { background:#55160c; color:#fda29b; }
-.dark .production-status-menunggu { background:#7a2e0e; color:#fedf89; }
+.dark .production-status-terlewat { background:#493235; color:#f2c8ce; }
+.dark .production-status-menunggu { background:#533c1b; color:#fedf89; }
 .dark .production-status-trial { border-color:#f79009; background:#b54708; color:#ffdfab; }
 .production-progress-cell { display:grid; grid-template-columns:minmax(30px,1fr) 38px; gap:.35rem; align-items:center; }
 .production-progress-cell span:first-child { height:4px; background:#eaecf0; border-radius:99px; overflow:hidden; }

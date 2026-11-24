@@ -374,6 +374,60 @@ class ItemMasterFormTest extends TestCase
         ]);
     }
 
+    public function test_import_skips_trailing_rows_with_formulas_that_return_empty_values(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'item-master-empty-formulas-');
+        rename($path, $path .= '.xlsx');
+        $workbook = new Spreadsheet;
+        $sheet = $workbook->getActiveSheet();
+        $sheet->fromArray([
+            ['id_barang', 'customer', 'fabric'],
+            ['123465', 'Customer', 'Fabric'],
+        ]);
+        for ($row = 3; $row <= 7; $row++) {
+            $sheet->setCellValue("B{$row}", '=""');
+            $sheet->setCellValue("C{$row}", '=""');
+        }
+        $sheet->setCellValue('B8', '   ');
+        (new Xlsx($workbook))->save($path);
+        $workbook->disconnectWorksheets();
+
+        try {
+            $import = new ItemMasterImport;
+            Excel::import($import, $path);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame(1, $import->count);
+        $this->assertDatabaseHas('item_masters', [
+            'id_barang' => '123465',
+            'customer' => 'Customer',
+            'fabric' => 'Fabric',
+        ]);
+        $this->assertDatabaseCount('item_masters', 1);
+    }
+
+    public function test_import_treats_hyphen_as_empty_for_optional_numeric_columns(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'item-master-dash-number-');
+        rename($path, $path .= '.csv');
+
+        try {
+            file_put_contents($path, "id_barang,customer,scrim_width\n123466,Customer,-\n");
+            $import = new ItemMasterImport;
+            Excel::import($import, $path);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame(1, $import->count);
+        $this->assertDatabaseHas('item_masters', [
+            'id_barang' => '123466',
+            'scrim_width' => null,
+        ]);
+    }
+
     public function test_import_uses_only_the_worksheet_with_item_master_headings(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'item-master-multi-sheet-');

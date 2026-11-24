@@ -49,6 +49,10 @@ class DashboardRealtimeTest extends TestCase
         $this->assertArrayHasKey('recent_scans', $data);
         $this->assertArrayHasKey('by_customer', $data);
         $this->assertArrayHasKey('items', $data);
+        $this->assertArrayHasKey('item_counts', $data);
+        $this->assertArrayHasKey('line_status', $data);
+        $this->assertArrayHasKey('line_activity', $data);
+        $this->assertArrayHasKey('running_item', $data);
         $this->assertSame([], $data['items']);
     }
 
@@ -141,6 +145,94 @@ class DashboardRealtimeTest extends TestCase
         ));
     }
 
+    public function test_production_scan_allocation_uses_nearest_schedule_window_for_duplicate_ids(): void
+    {
+        $date = app(MaketoryProductionDay::class)->today()->toDateString();
+        $header = SchProdHeader::query()->create([
+            'prod_id' => 'nearest-time-dashboard-schedule',
+            'schedule_date' => $date,
+            'shift' => 'Shift 1',
+            'revisi' => 0,
+        ]);
+        foreach ([
+            ['no' => 1, 'start' => '08:00:00', 'finish' => '09:00:00'],
+            ['no' => 2, 'start' => '09:00:00', 'finish' => '10:00:00'],
+        ] as $row) {
+            SchProd::query()->create([
+                'schprod_id' => $header->prod_id,
+                'no_urut' => $row['no'],
+                'row_type' => 'product',
+                'production_type' => 'regular',
+                'id_barang' => 'DUPLICATE-ID',
+                'customer' => 'Customer',
+                'fabric' => 'Repeated Fabric',
+                'start_time' => $row['start'],
+                'finish_time' => $row['finish'],
+                'meter' => 100,
+                'roll' => 1,
+            ]);
+        }
+        MaketoryScan::query()->create([
+            'scan_date' => $date,
+            'fabric_id' => 'DUPLICATE-ID',
+            'lot' => 'NEAREST-LOT',
+            'qty' => 50,
+            'raw_code' => 'DUPLICATE-ID|NEAREST-LOT|50',
+            'scanned_at' => CarbonImmutable::parse($date.' 09:15:00', 'Asia/Jakarta'),
+        ]);
+
+        $originalMode = config('dashboard.allocation_mode');
+        try {
+            config(['dashboard.allocation_mode' => 'nearest_time']);
+            $nearest = app(DashboardRealtimeService::class)->production($date);
+            $nearestItems = collect($nearest['items'])->where('is_production')->values();
+
+            $this->assertSame('nearest_time', $nearest['allocation_mode']);
+            $this->assertSame(0.0, $nearestItems[0]['actual']);
+            $this->assertSame(50.0, $nearestItems[1]['actual']);
+            $this->assertSame('2', $nearest['running_item']['no']);
+            $this->assertSame('Terlewat', $nearestItems[0]['status']);
+            $this->assertSame($nearestItems->count(), array_sum($nearest['item_counts']));
+
+            config(['dashboard.allocation_mode' => 'fifo']);
+            $fifo = app(DashboardRealtimeService::class)->production($date);
+            $fifoItems = collect($fifo['items'])->where('is_production')->values();
+
+            $this->assertSame('fifo', $fifo['allocation_mode']);
+            $this->assertSame(50.0, $fifoItems[0]['actual']);
+            $this->assertSame(0.0, $fifoItems[1]['actual']);
+            $this->assertSame('1', $fifo['running_item']['no']);
+        } finally {
+            config(['dashboard.allocation_mode' => $originalMode]);
+        }
+    }
+
+    public function test_production_reports_stale_scan_using_configured_threshold(): void
+    {
+        $date = app(MaketoryProductionDay::class)->today()->toDateString();
+        MaketoryScan::query()->create([
+            'scan_date' => $date,
+            'fabric_id' => 'UNSCHEDULED-ID',
+            'lot' => 'STALE-LOT',
+            'qty' => 1,
+            'raw_code' => 'UNSCHEDULED-ID|STALE-LOT|1',
+            'scanned_at' => CarbonImmutable::now('Asia/Jakarta')->subMinutes(45),
+        ]);
+        $originalThreshold = config('dashboard.stale_scan_minutes');
+
+        try {
+            config(['dashboard.stale_scan_minutes' => 30]);
+            $stale = app(DashboardRealtimeService::class)->production($date);
+            $this->assertTrue($stale['scan_is_stale']);
+
+            config(['dashboard.stale_scan_minutes' => 60]);
+            $freshEnough = app(DashboardRealtimeService::class)->production($date);
+            $this->assertFalse($freshEnough['scan_is_stale']);
+        } finally {
+            config(['dashboard.stale_scan_minutes' => $originalThreshold]);
+        }
+    }
+
     public function test_production_realtime_page_renders_its_downtime_endpoint_config(): void
     {
         $permission = Permission::findOrCreate('dashboard.production.view', 'web');
@@ -158,10 +250,16 @@ class DashboardRealtimeTest extends TestCase
             ->assertDontSee('today schedule production', false)
             ->assertSee('Flame Laminate', false)
             ->assertDontSee('id="productionClock"', false)
-            ->assertSee('Latest FG Production', false)
+            ->assertSee('Produksi Terkini', false)
             ->assertSee('ID Barang', false)
             ->assertSee('Customer', false)
             ->assertSee('Aktual', false)
+            ->assertSee('id="productionRunningCard"', false)
+            ->assertSee('id="productionRunningEstimate"', false)
+            ->assertSee('id="productionLastScanStale"', false)
+            ->assertSee('id="productionMissedSummary"', false)
+            ->assertSee('Terlewat 0 · 0 M', false)
+            ->assertSee('id="productionLineStatus"', false)
             ->assertDontSee('id="productionWarnings"', false)
             ->assertSee('id="production-realtime-config"', false)
             ->assertSee('title="Tampilkan slide sebelumnya"', false)

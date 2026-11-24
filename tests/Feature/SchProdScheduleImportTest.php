@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\URL;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
@@ -102,6 +103,40 @@ class SchProdScheduleImportTest extends TestCase
         $schedule = app(SchProdTimeCalculator::class)->calculate($response->json('items'), '2026-11-23');
         $this->assertSame('07:30', $schedule['products'][0]['start_time']);
         $this->assertSame('07:45', $schedule['products'][0]['finish_time']);
+
+        $this->assertSame(0, SchProdHeader::query()->count());
+    }
+
+    public function test_production_schedule_layout_can_be_imported_from_a_date_named_sheet(): void
+    {
+        ItemMaster::query()->create([
+            'id_barang' => '674',
+            'id_setting' => '135',
+            'customer' => 'Sample Customer',
+            'qty_roll' => 80,
+            'speed' => 35,
+        ]);
+        $this->actingAs($this->userWithSchedulePermission());
+        URL::forceRootUrl('http://localhost');
+
+        $response = $this->postJson(route('sch-prod.import'), [
+            'schedule_date' => '2026-11-24',
+            'file' => $this->productionScheduleUpload(),
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('count', 1)
+            ->assertJsonPath('items.0.id_barang', '674')
+            ->assertJsonPath('items.0.no_setting', '135')
+            ->assertJsonPath('items.0.customer', 'LINE TO LINE')
+            ->assertJsonPath('items.0.fabric', 'TIARA IP86')
+            ->assertJsonPath('items.0.start_time', '07:30')
+            ->assertJsonPath('items.0.speed', 35)
+            ->assertJsonPath('items.0.meter', 330)
+            ->assertJsonPath('items.0.roll', 11)
+            ->assertJsonPath('items.0.remark', 'SAMPLE REMARK')
+            ->assertJsonPath('items.0.process_minutes', 10)
+            ->assertJsonPath('items.0.preparation_menit', 11);
 
         $this->assertSame(0, SchProdHeader::query()->count());
     }
@@ -200,6 +235,77 @@ class SchProdScheduleImportTest extends TestCase
         }
 
         return UploadedFile::fake()->createWithContent('schedule.xlsx', $contents);
+    }
+
+    private function productionScheduleUpload(): UploadedFile
+    {
+        $workbook = new Spreadsheet;
+        $sheet = $workbook->getActiveSheet();
+        $sheet->setTitle('24');
+        foreach ([
+            'B6' => 'NO',
+            'C6' => 'PRODUCTION',
+            'E6' => 'NO.ID',
+            'F6' => 'NO. SETTING',
+            'G6' => 'CUSTOMER',
+            'H6' => 'FABRIC',
+            'I6' => 'COLOR',
+            'J6' => 'FT',
+            'K6' => 'FOAM',
+            'L6' => 'SIZE FOAM',
+            'M6' => 'TRICOT',
+            'N6' => 'SCHEDULE',
+            'P6' => 'SPEED',
+            'Q6' => 'TIME (MINUTE)',
+            'V6' => 'REMARK',
+            'C7' => 'START',
+            'D7' => 'FINISH',
+            'N7' => 'M',
+            'O7' => 'ROLL',
+            'P7' => '(MTR/MNT)',
+            'Q7' => 'PROS.',
+            'C9' => '07:00',
+            'D9' => '07:15',
+            'O9' => '=IFERROR(1/0," ")',
+            'P9' => '=IFERROR(1/0," ")',
+            'B11' => 1,
+            'C11' => '07:30',
+            'D11' => '07:51',
+            'E11' => 674,
+            'F11' => 135,
+            'G11' => 'LINE TO LINE',
+            'H11' => 'TIARA IP86',
+            'I11' => 'BLUE BLACK',
+            'J11' => 2,
+            'K11' => 'ULQ GR',
+            'L11' => '180000X1530X03.4 MM',
+            'N11' => '=300+30',
+            'O11' => '=ROUNDUP(N11/30,0)',
+            'P11' => '=35',
+            'Q11' => 10,
+            'V11' => 'SAMPLE REMARK',
+            'N20' => 8443,
+            'O20' => 251,
+            'N21' => 'Meter',
+            'O21' => 'Roll',
+        ] as $cell => $value) {
+            $sheet->setCellValue($cell, $value);
+        }
+        $sheet->mergeCells('N6:O6');
+
+        $temporaryPath = tempnam(sys_get_temp_dir(), 'production-schedule-import-');
+        $this->assertNotFalse($temporaryPath);
+
+        try {
+            (new Xlsx($workbook))->save($temporaryPath);
+            $contents = file_get_contents($temporaryPath);
+            $this->assertIsString($contents);
+        } finally {
+            $workbook->disconnectWorksheets();
+            unlink($temporaryPath);
+        }
+
+        return UploadedFile::fake()->createWithContent('production-schedule.xlsx', $contents);
     }
 
     private function userWithSchedulePermission(): User

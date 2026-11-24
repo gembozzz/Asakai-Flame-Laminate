@@ -152,6 +152,8 @@ function renderRow(item, rowNumber, canDelete, canUrgent, canManual) {
     const isTrial = item.is_trial === true;
     const isUrgent = item.is_urgent === true;
     const isRepair = item.remark === 'repair';
+    const hasScheduleNumber = item.display_no_urut !== null && item.display_no_urut !== undefined;
+    const displayNumber = hasScheduleNumber ? item.display_no_urut : rowNumber;
     const hasScanData = hasCompleteScanData(item);
     const hasRepairScan = item.repair_qty !== null && item.repair_qty !== undefined;
     const urgentTitle = [
@@ -159,8 +161,8 @@ function renderRow(item, rowNumber, canDelete, canUrgent, canManual) {
         item.urgent_created_at || '',
         item.urgent_note || '',
     ].filter(Boolean).join(' · ');
-    const statusBadge = !isTrial && isUrgent
-        ? `<span title="${escapeHtml(urgentTitle)}" class="rounded-full bg-error-50 px-2 py-0.5 text-[10px] font-semibold text-error-700 dark:bg-error-500/10 dark:text-error-300">URGENT</span>`
+    const urgentRemark = !isTrial && isUrgent
+        ? `<span title="${escapeHtml(urgentTitle)}" class="text-xs text-gray-600 dark:text-gray-400">URGENT</span>`
         : '';
     const trialBadge = isTrial
         ? '<span class="rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-semibold text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">Trial</span>'
@@ -211,16 +213,17 @@ function renderRow(item, rowNumber, canDelete, canUrgent, canManual) {
     const repairOrigin = hasRepairScan
         ? `<span class="mt-1 block text-[10px] text-gray-500 dark:text-gray-400">repair ke-${escapeHtml(item.repair_seq || '?')} dari scan tgl ${escapeHtml(formatRepairDate(item.repair_source_schedule_date))}</span>`
         : '';
-    const remarkCell = hasRepairScan
+    const remarkContent = hasRepairScan
         ? `<span title="${escapeHtml(repairTooltip)}" class="inline-flex whitespace-nowrap rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-semibold text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">REPAIR · ${formatNumber.format(Number(item.repair_qty) || 0)} M</span>${repairOrigin}`
         : isRepair
             ? '<span class="inline-flex whitespace-nowrap rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-semibold text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">REPAIR</span>'
         : (!hasScanData
                 ? '<span class="text-xs text-gray-500 dark:text-gray-400" title="Slot schedule belum diisi">Slot kosong</span>'
                 : '');
+    const remarkCell = [urgentRemark, remarkContent].filter(Boolean).join(' ');
 
     const row = [
-        `<span data-row-key="${escapeHtml(item.row_key)}" data-row-state="${hasScanData ? 'filled' : 'empty'}" data-repair-status="${isRepair ? 'repair' : 'normal'}" class="inline-block min-w-[2rem] whitespace-nowrap"><span data-row-number>${escapeHtml(rowNumber)}</span>${statusBadge}</span>`,
+        `<span data-row-key="${escapeHtml(item.row_key)}" data-row-state="${hasScanData ? 'filled' : 'empty'}" data-repair-status="${isRepair ? 'repair' : 'normal'}" class="inline-block min-w-[2rem] whitespace-nowrap"><span data-row-number${hasScheduleNumber ? ' data-schedule-number="true"' : ''}>${escapeHtml(displayNumber)}</span></span>`,
         `<span class="tabular-nums">${escapeHtml(isTrial ? (item.schedule_time || item.scanned_at || '') : (item.scanned_at || ''))}</span>`,
         idCell,
         `<span>${emptyValue(item.customer)}</span>`,
@@ -300,6 +303,14 @@ function initializeJoinFabric() {
     const statusFilter = document.querySelector('#join-fabric-status-filter');
     const statusSegment = document.querySelector('[data-status-segment]');
     const tableProgress = document.querySelector('#join-fabric-table-progress');
+    const picSummary = document.querySelector('#join-fabric-pic-summary');
+    const picRows = document.querySelector('#join-fabric-pic-rows');
+    const achievementCards = document.querySelector('#join-fabric-achievement-cards');
+    const achievementSchedule = document.querySelector('#join-fabric-achievement-schedule');
+    const achievementActual = document.querySelector('#join-fabric-achievement-actual');
+    const achievementValue = document.querySelector('#join-fabric-achievement-value');
+    const achievementProgress = document.querySelector('.join-fabric-achievement-progress');
+    const achievementBar = document.querySelector('#join-fabric-achievement-bar');
     const showEmptySlotsToggle = document.querySelector('#join-fabric-show-empty-slots');
     const showEmptySlotsSegment = document.querySelector('[data-empty-slots-segment]');
     const canUrgent = config.dataset.canUrgent === '1';
@@ -950,7 +961,7 @@ function initializeJoinFabric() {
             const filteredRows = dataTable.rows({ search: 'applied', order: 'applied' }).nodes().toArray();
             filteredRows.forEach((row, index) => {
                 const number = row.cells[0]?.querySelector('[data-row-number]');
-                if (number) {
+                if (number && number.dataset.scheduleNumber !== 'true') {
                     number.textContent = String(index + 1);
                 }
             });
@@ -1019,6 +1030,64 @@ function initializeJoinFabric() {
 
         const scannedSlots = Math.min(totalSlots, regularSlots.size + Math.min(trialScans, trialTarget));
         tableProgress.textContent = `Terscan ${formatNumber.format(scannedSlots)} dari ${formatNumber.format(totalSlots)} slot · Sisa ${formatNumber.format(Math.max(totalSlots - scannedSlots, 0))}`;
+    };
+
+    const updateAchievementCard = () => {
+        if (!achievementCards || !summary || !achievementSchedule || !achievementActual
+            || !achievementValue || !achievementProgress || !achievementBar) {
+            return;
+        }
+
+        const scheduleMeter = Math.max(Number(summary.target_meter) || 0, 0);
+        const actualMeter = Math.max(Number(summary.actual_meter) || 0, 0);
+        const achievement = scheduleMeter > 0 ? actualMeter / scheduleMeter * 100 : null;
+        const progress = achievement === null ? 0 : Math.min(100, achievement);
+
+        achievementSchedule.textContent = `${formatNumber.format(scheduleMeter)} m`;
+        achievementActual.textContent = `${formatNumber.format(actualMeter)} m`;
+        achievementValue.textContent = achievement === null ? '-' : `${formatNumber.format(achievement)}%`;
+        achievementBar.style.transform = `scaleX(${progress / 100})`;
+        achievementProgress.setAttribute('aria-valuenow', String(progress));
+        achievementCards.classList.remove('hidden');
+    };
+
+    const updatePicSummary = () => {
+        if (!picSummary || !picRows || !summary) {
+            return;
+        }
+
+        const picCounts = new Map();
+        const addScan = (name) => {
+            const pic = String(name ?? '').trim();
+            if (pic) {
+                picCounts.set(pic, (picCounts.get(pic) ?? 0) + 1);
+            }
+        };
+        items.forEach((item) => {
+            if (item.is_trial) {
+                (item.manual_entries ?? []).forEach((entry) => addScan(entry.user));
+            } else if (item.scan_id) {
+                addScan(item.scan_user);
+            }
+        });
+
+        picRows.replaceChildren();
+        const rows = [...picCounts.entries()].sort(([leftName, leftCount], [rightName, rightCount]) => (
+            rightCount - leftCount || leftName.localeCompare(rightName)
+        ));
+        if (rows.length === 0) {
+            const row = picRows.insertRow();
+            const cell = row.insertCell();
+            cell.colSpan = 2;
+            cell.textContent = 'Belum ada scan';
+        } else {
+            rows.forEach(([name, count]) => {
+                const row = picRows.insertRow();
+                row.insertCell().textContent = name;
+                row.insertCell().textContent = formatNumber.format(count);
+            });
+        }
+        picSummary.classList.remove('hidden');
     };
 
     const updateScheduleHistory = () => {
@@ -1090,6 +1159,8 @@ function initializeJoinFabric() {
         window.clearTimeout(highlightTimer);
         drawItems();
         updateTableProgress();
+        updateAchievementCard();
+        updatePicSummary();
         updateScheduleHistory();
         if (highlightedRowKey) {
             highlightTimer = window.setTimeout(() => {
@@ -1132,6 +1203,8 @@ function initializeJoinFabric() {
             const date = new Date(`${schedule.schedule_date}T00:00:00`);
             scheduleHeading.textContent = formatDate.format(date);
             updateTableProgress();
+            updateAchievementCard();
+            updatePicSummary();
             updateScheduleHistory();
             scheduleSection.classList.add('hidden');
             scheduleContent.classList.remove('hidden');
@@ -1464,6 +1537,8 @@ function initializeJoinFabric() {
         schedule = null;
         items = [];
         summary = null;
+        picSummary?.classList.add('hidden');
+        achievementCards?.classList.add('hidden');
         window.localStorage.removeItem(savedScheduleKey);
         window.history.replaceState(null, '', window.location.pathname);
         if (scanInput) {

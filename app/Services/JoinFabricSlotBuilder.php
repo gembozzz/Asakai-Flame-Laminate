@@ -79,6 +79,9 @@ class JoinFabricSlotBuilder
             'product_count' => $allProducts->count(),
             'actual_roll' => 0,
             'target_roll' => 0,
+            'target_meter' => round((float) $allProducts->sum(
+                fn (SchProd $product): float => max((float) $product->meter, 0),
+            ), 2),
             'actual_meter' => 0.0,
             'repair_roll' => 0,
             'repair_meter' => 0.0,
@@ -190,6 +193,11 @@ class JoinFabricSlotBuilder
                     'product_id' => $product->getKey(),
                     'product_uid' => $product->product_uid,
                     'no_urut' => $slotNumbers[$product->product_uid.':'.$slotNo] ?? $slotNo,
+                    'display_no_urut' => $hasScheduleSlices
+                        ? ($isUrgent
+                            ? ($urgentLabels[$slice->getKey()] ?? null)
+                            : ($slotNumbers[$product->product_uid.':'.$slotNo] ?? null))
+                        : null,
                     'is_urgent' => $isUrgent,
                     'urgent_label' => $isUrgent ? ($urgentLabels[$slice->getKey()] ?? null) : null,
                     'anchor_product_uid' => $isUrgent ? $slice->anchor_product_uid : null,
@@ -225,6 +233,7 @@ class JoinFabricSlotBuilder
                     'foam_code' => $snapshot['foam_code'] ?? $product->foam_code,
                     'scrim_code' => $snapshot['scrim_code'] ?? $product->scrim_code,
                     'scanned_at' => $scan?->scanned_at?->format('H:i:s'),
+                    'scan_user' => $scan?->user?->name,
                     'lot_fabric' => $scan?->lot_fabric,
                     'qty_fabric' => $scan ? $scan->actualQuantity() : null,
                     'label_qty_fabric' => $scan ? (float) $scan->qty_fabric : null,

@@ -36,14 +36,14 @@ class JoinWipController extends Controller
         ]);
         $code = mb_strtolower(trim($validated['schedule_code']));
 
-        if (str_starts_with($code, 'prod-')) {
+        if (ScheduleCode::isProduction($code)) {
             return response()->json(['message' => 'Ini QR Schedule Produksi. Gunakan QR Join WIP.'], 422);
         }
-        if (! str_starts_with($code, 'jwip-')) {
-            return response()->json(['message' => 'Kode QR harus berawalan jwip-.'], 422);
+        if (! ScheduleCode::isJoinWip($code)) {
+            return response()->json(['message' => 'Kode QR harus berformat PJWS1/PJWS2 atau kode lama jwip-.'], 422);
         }
 
-        $productionCode = ScheduleCode::toProduction($code);
+        $productionCode = mb_strtolower(ScheduleCode::toProduction($code));
         $header = SchProdHeader::query()->whereRaw('LOWER(TRIM(prod_id)) = ?', [$productionCode])->first();
         if (! $header) {
             return response()->json(['message' => 'Schedule Join WIP tidak ditemukan.'], 404);

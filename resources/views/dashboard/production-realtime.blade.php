@@ -99,7 +99,7 @@
                                     <button type="button" class="production-chart-tab is-active" data-chart="0"
                                         aria-pressed="true">Per Jam</button>
                                     <button type="button" class="production-chart-tab" data-chart="1"
-                                        aria-pressed="false">Kumulatif</button>
+                                        aria-pressed="false">Area Per Jam</button>
                                 </div>
                             </div>
                             <div id="productionChartError" class="production-chart-error" hidden></div>
@@ -110,14 +110,38 @@
                                     <div id="productionHourlyChart"></div>
                                 </section>
                                 <section class="production-chart-panel" data-chart-panel="1" aria-hidden="true">
-                                    <h3>Output Kumulatif</h3>
-                                    <div id="productionCumulativeChart"></div>
+                                    <h3>Output Per Jam (Area)</h3>
+                                    <div id="productionHourlyAreaChart"></div>
                                 </section>
                             </div>
                         </article>
                     </div>
 
                     <aside class="production-side">
+                        <article id="productionRunningCard"
+                            class="dash-card production-running-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                            <div class="dash-head">
+                                <h2 class="dash-title">Sedang berjalan</h2>
+                                <span id="productionRunningStatus" class="production-status production-status-menunggu">
+                                    Memuat...
+                                </span>
+                                <span id="productionRunningEstimate" class="production-estimate-tag"
+                                    title="Belum ada scan hari ini" hidden>perkiraan</span>
+                            </div>
+                            <p id="productionRunningItem" class="production-running-item">Memuat posisi produksi...</p>
+                            <div class="production-running-progress" role="progressbar"
+                                aria-label="Progres item berjalan" aria-valuemin="0" aria-valuemax="100"
+                                aria-valuenow="0">
+                                <span id="productionRunningProgress"></span>
+                            </div>
+                            <span id="productionRunningLate" class="production-late-tag" hidden></span>
+                            <span id="productionLastScanStale" class="production-scan-stale-tag" hidden></span>
+                            <p id="productionMissedSummary" class="production-missed-summary" hidden></p>
+                            <p id="productionScheduledItem" class="production-scheduled-item" hidden></p>
+                            <p id="productionLineStatusCard" class="production-line-position" data-state="empty">
+                                Memuat posisi produksi...
+                            </p>
+                        </article>
                         <article
                             class="dash-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
                             <div class="dash-head">
@@ -161,12 +185,29 @@
                         <div id="productionItemCounts" class="production-item-counts">
                             <span>Selesai 0</span>
                             <span>Berjalan 0</span>
+                            <span>Terlewat 0 · 0 M</span>
                             <span>Terlambat 0</span>
                             <span>Menunggu 0</span>
                         </div>
+                        <span id="productionLineStatus" class="production-line-position" data-state="empty">
+                            Memuat posisi produksi...
+                        </span>
                     </div>
                     <div id="productionTableScroller" class="production-table-scroller">
                         <table class="production-table">
+                            <colgroup>
+                                <col class="production-col-number">
+                                <col class="production-col-time">
+                                <col class="production-col-id">
+                                <col class="production-col-customer">
+                                <col class="production-col-fabric">
+                                <col class="production-col-color">
+                                <col class="production-col-ft">
+                                <col class="production-col-target">
+                                <col class="production-col-actual">
+                                <col class="production-col-progress">
+                                <col class="production-col-status">
+                            </colgroup>
                             <thead>
                                 <tr>
                                     <th>No</th>
@@ -202,21 +243,11 @@
             <button type="button" class="deck-tab production-slide-tab on" data-slide="0"
                 aria-controls="productionOutputSlide" aria-pressed="true" aria-label="Tampilkan slide Output Per Jam"
                 title="Tampilkan grafik output per jam">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M3 3v18h18" />
-                    <path d="M8 16v-4M13 16V6M18 16v-7" />
-                </svg>
                 <span class="tab-fill"></span><span class="tab-text">Output Per Jam</span>
             </button>
             <button type="button" class="deck-tab production-slide-tab" data-slide="1"
                 aria-controls="productionScheduleSlide" aria-pressed="false"
                 aria-label="Tampilkan slide Jadwal Produksi" title="Tampilkan tabel jadwal produksi">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="3" y="5" width="18" height="16" rx="2" />
-                    <path d="M16 3v4M8 3v4M3 10h18M8 14h2M14 14h2M8 17h2" />
-                </svg>
                 <span class="tab-fill"></span><span class="tab-text">Jadwal Produksi</span>
             </button>
         </div>
@@ -268,7 +299,8 @@
                 <path d="M8 21h8M12 17v4" />
             </svg>
         </button>
-        <div id="productionControlNotice" class="production-control-notice" role="status" aria-live="polite" hidden></div>
+        <div id="productionControlNotice" class="production-control-notice" role="status" aria-live="polite" hidden>
+        </div>
     </nav>
     <div id="dashboardSoundPopover" class="dashboard-sound-popover" role="dialog" aria-label="Pengaturan suara" hidden>
         <label class="dashboard-sound-switch">

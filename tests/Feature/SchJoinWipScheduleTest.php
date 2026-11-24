@@ -327,6 +327,7 @@ class SchJoinWipScheduleTest extends TestCase
 
         $this->assertSame(0, $header->revisi);
         $this->assertSame('Shift 1', $header->shift);
+        $this->assertSame('PS1-261022-R0', $header->prod_id);
         $this->assertSame('FABRIC-CODE-1', $production->fabric_code);
         $this->assertSame($production->id, $joinWip->sch_prod_id);
         $this->assertSame('WIP-001', $joinWip->wip_code);
@@ -335,6 +336,14 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertEqualsWithDelta(124, $joinWip->meter, 0.000001);
         $this->assertSame(124, (int) $production->meter);
         $this->assertSame(2, $joinWip->roll);
+
+        $revision = app(SchProdScheduleService::class)->create($data, null);
+        $this->assertSame('PS1-261022-R1', $revision->prod_id);
+
+        $shiftTwoData = $this->scheduleData();
+        $shiftTwoData['shift'] = 'Shift 2';
+        $shiftTwo = app(SchProdScheduleService::class)->create($shiftTwoData, null);
+        $this->assertSame('PS2-261022-R0', $shiftTwo->prod_id);
     }
 
     public function test_production_schedule_shift_is_restricted_to_the_supported_values(): void

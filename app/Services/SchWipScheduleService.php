@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\SchWip;
 use App\Models\SchWipHeader;
 use App\Models\WarehouseWip;
+use App\Support\ScheduleShift;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -145,8 +146,10 @@ class SchWipScheduleService
             ->lockForUpdate();
         $latestRevision = (clone $headers)->max('revisi');
         $revision = $latestRevision === null ? 0 : (int) $latestRevision + 1;
-        $shiftSlug = Str::slug((string) $shift) ?: 'shift';
-        $wipId = 'wip-'.str_replace('-', '', substr($date, 2, 8)).'-'.$shiftSlug.'-r'.$revision;
+        $shiftIndex = array_search($shift, ScheduleShift::OPTIONS, true);
+        $wipId = $shiftIndex === false
+            ? 'wip-'.str_replace('-', '', substr($date, 2, 8)).'-'.(Str::slug((string) $shift) ?: 'shift').'-r'.$revision
+            : 'PWS'.($shiftIndex + 1).'-'.str_replace('-', '', substr($date, 2, 8)).'-R'.$revision;
 
         $header = new SchWipHeader;
         $header->forceFill([

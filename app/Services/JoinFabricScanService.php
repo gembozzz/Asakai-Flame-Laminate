@@ -336,8 +336,9 @@ class JoinFabricScanService
                     ->orderBy('id')
                     ->lockForUpdate()
                     ->get();
+                $autoStockCanceled = false;
                 foreach ($activeScans as $activeScan) {
-                    $this->cancelScanRecord($activeScan, $userId);
+                    $autoStockCanceled = $this->cancelScanRecord($activeScan, $userId) || $autoStockCanceled;
                 }
 
                 $header = app(JoinFabricUrgentScheduleService::class)->removeUrgent(
@@ -348,7 +349,9 @@ class JoinFabricScanService
                 $viewModel = $this->slotBuilder->build($header);
 
                 return [
-                    'message' => 'Produk urgent dibatalkan, scan terkait dibatalkan, dan stok dikembalikan.',
+                    'message' => $autoStockCanceled
+                        ? 'Produk urgent dibatalkan, scan terkait dibatalkan, dan stok warehouse otomatis juga dibatalkan.'
+                        : 'Produk urgent dibatalkan, scan terkait dibatalkan, dan stok dikembalikan.',
                     'item' => null,
                     'items' => $viewModel['items'],
                     'summary' => $viewModel['summary'],
@@ -361,7 +364,7 @@ class JoinFabricScanService
                 ->whereKey($scanSnapshot->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
-            $this->cancelScanRecord($lockedScan, $userId);
+            $autoStockCanceled = $this->cancelScanRecord($lockedScan, $userId);
 
             $product = null;
             if ($isLegacyRepair) {
@@ -397,7 +400,9 @@ class JoinFabricScanService
 
             return [
                 'message' => $lockedScan->wasChanged('canceled_at')
-                    ? 'Scan kain berhasil dibatalkan.'
+                    ? ($autoStockCanceled
+                        ? 'Scan kain berhasil dibatalkan dan stok warehouse otomatis juga dibatalkan.'
+                        : 'Scan kain berhasil dibatalkan.')
                     : 'Scan kain sebelumnya sudah dibatalkan.',
                 'item' => collect($viewModel['items'])->first(
                     fn (array $item): bool => (int) ($item['scan_id'] ?? 0) === (int) $lockedScan->getKey(),
@@ -410,10 +415,10 @@ class JoinFabricScanService
         });
     }
 
-    private function cancelScanRecord(JoinFabricScan $scan, int $userId): void
+    private function cancelScanRecord(JoinFabricScan $scan, int $userId): bool
     {
         if ($scan->canceled_at !== null) {
-            return;
+            return false;
         }
 
         $isRepair = $scan->scan_type === JoinFabricScanType::REPAIR || $scan->remark === 'repair';
@@ -458,6 +463,10 @@ class JoinFabricScanService
             'canceled_at' => now(),
             'canceled_by' => $userId,
         ])->save();
+
+        return ! $isRepair && $scan->warehouse_fabric_id !== null
+            ? $this->stockService->cleanupCanceledScanStock($scan, $userId)
+            : false;
     }
 
     public function refreshTotals(SchProd $product): void

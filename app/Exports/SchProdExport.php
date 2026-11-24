@@ -225,7 +225,7 @@ class SchProdExport
             $signatureDrawing->setCoordinates('A'.$signatureStart);
         }
         if ($schedule && $header) {
-            if (str_starts_with(mb_strtolower((string) $header->prod_id), 'prod-')) {
+            if (ScheduleCode::isProduction((string) $header->prod_id)) {
                 $joinWipDrawing = new Drawing;
                 $joinWipDrawing->setName('QR Join WIP '.$header->prod_id);
                 $joinWipCode = ScheduleCode::toJoinWip((string) $header->prod_id);

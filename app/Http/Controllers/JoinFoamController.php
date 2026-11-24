@@ -12,6 +12,7 @@ use App\Models\WarehouseScrim;
 use App\Services\WarehouseFoamStockService;
 use App\Services\WarehouseScrimStockService;
 use App\Services\WarehouseWipService;
+use App\Support\ScheduleCode;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -36,7 +37,7 @@ class JoinFoamController extends Controller
             'schedule_code' => ['required', 'string', 'max:255'],
         ]);
         $scheduleCode = mb_strtolower(trim($validated['schedule_code']));
-        if (str_starts_with($scheduleCode, 'jwip-')) {
+        if (ScheduleCode::isJoinWip($scheduleCode)) {
             return response()->json(['message' => 'Ini QR Join WIP. Gunakan halaman Join WIP.'], 422);
         }
 
@@ -236,7 +237,7 @@ class JoinFoamController extends Controller
         }
 
         $scheduleCode = mb_strtolower(trim($validated['schedule_code']));
-        if (str_starts_with($scheduleCode, 'jwip-')) {
+        if (ScheduleCode::isJoinWip($scheduleCode)) {
             return response()->json(['message' => 'Ini QR Join WIP. Gunakan halaman Join WIP.'], 422);
         }
         $header = SchWipHeader::query()

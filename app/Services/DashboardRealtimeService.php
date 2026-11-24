@@ -18,6 +18,7 @@ class DashboardRealtimeService
         private readonly MaketoryShift $shiftResolver,
         private readonly SchProdDisplayService $displayService,
         private readonly SchProdPrintFormatter $printFormatter,
+        private readonly DashboardProductionPosition $productionPosition,
     ) {}
 
     public function get(?string $date = null, ?string $shift = null): array
@@ -274,8 +275,19 @@ class DashboardRealtimeService
             ->get()
             ->mapWithKeys(fn (object $item): array => [(string) $item->fabric_id => (float) $item->qty]);
 
+        $allocationMode = (string) config('dashboard.allocation_mode', 'nearest_time');
+        if (! in_array($allocationMode, ['fifo', 'nearest_time'], true)) {
+            throw new \InvalidArgumentException('Mode alokasi dashboard tidak didukung: '.$allocationMode);
+        }
+        $allocation = $this->allocateMaketoryScans(
+            $rows,
+            $scanModels->reverse()->values(),
+            $selectedDate,
+            $timezone,
+            $allocationMode,
+        );
+
         $items = [];
-        $allocated = [];
         $outsideActual = (clone $actualByFabric);
         foreach ($rows as $index => $row) {
             if ($row['is_break'] ?? false) {
@@ -296,6 +308,7 @@ class DashboardRealtimeService
                     'remark' => (string) ($row['remark'] ?? ''),
                     'is_trial' => false,
                     'is_break' => true,
+                    'is_production' => false,
                 ];
                 continue;
             }
@@ -309,26 +322,8 @@ class DashboardRealtimeService
                     ? round(min($target, max(0.0, (float) $trialActual)), 2)
                     : 0.0;
             } else {
-                $remainingForId = max(0.0, (float) ($actualByFabric->get($fabricId) ?? 0)
-                    - (float) ($allocated[$fabricId] ?? 0));
-                $itemActual = round(min($target, $remainingForId), 2);
-                $allocated[$fabricId] = (float) ($allocated[$fabricId] ?? 0) + $itemActual;
+                $itemActual = round((float) ($allocation['actuals'][$index] ?? 0), 2);
                 $outsideActual->forget($fabricId);
-            }
-
-            $startMinute = $this->minute((string) ($row['start'] ?? ''));
-            $finishMinute = $this->minute((string) ($row['finish'] ?? ''));
-            $currentMinute = (int) $now->format('H') * 60 + (int) $now->format('i');
-            $status = 'Menunggu';
-            if ($target > 0 && $itemActual >= $target) {
-                $status = 'Selesai';
-            } elseif ($isToday && $startMinute >= 0 && $finishMinute >= 0
-                && (($startMinute <= $finishMinute && $currentMinute >= $startMinute && $currentMinute <= $finishMinute)
-                    || ($finishMinute < $startMinute && ($currentMinute >= $startMinute || $currentMinute <= $finishMinute)))) {
-                $status = 'Berjalan';
-            } elseif ($isToday && $finishMinute >= 0 && $currentMinute > ($finishMinute < $startMinute ? $finishMinute + 1440 : $finishMinute)
-                && $itemActual < $target) {
-                $status = 'Terlambat';
             }
 
             $items[] = [
@@ -344,10 +339,11 @@ class DashboardRealtimeService
                 'roll' => (int) ($row['roll'] ?? 0),
                 'actual' => $itemActual,
                 'progress' => $target > 0 ? round(min(1, $itemActual / $target), 4) : 0,
-                'status' => $status,
+                'status' => 'Menunggu',
                 'remark' => (string) ($row['remark'] ?? ''),
                 'is_trial' => $isTrial,
                 'is_break' => false,
+                'is_production' => $fabricId !== '',
             ];
         }
 
@@ -372,6 +368,7 @@ class DashboardRealtimeService
                 'remark' => 'Di luar schedule',
                 'is_trial' => false,
                 'is_break' => false,
+                'is_production' => false,
             ];
         }
 
@@ -385,11 +382,31 @@ class DashboardRealtimeService
 
         $lastScanMinutes = $scanModels->isEmpty()
             ? null
-            : max(0, (int) CarbonImmutable::now($timezone)->diffInMinutes(
-                CarbonImmutable::instance($scanModels->first()->scanned_at)->setTimezone($timezone),
-            ));
+            : (int) CarbonImmutable::instance($scanModels->first()->scanned_at)
+                ->setTimezone($timezone)
+                ->diffInMinutes($now, true);
+        $staleScanThreshold = max(0, (int) config('dashboard.stale_scan_minutes', 30));
+        $isCurrentDate = $selectedDate->toDateString() === $this->productionDay->today()->toDateString();
+        $rowKeys = array_keys($rows);
+        $latestScannedItemIndex = $allocation['latest_row_key'] === null
+            ? null
+            : array_search($allocation['latest_row_key'], $rowKeys, true);
+        if ($latestScannedItemIndex === false) {
+            $latestScannedItemIndex = null;
+        }
 
-        $counts = collect($items)->countBy('status');
+        $productionState = $this->productionPosition->resolve(
+            $items,
+            $selectedDate,
+            $this->productionDay->today(),
+            $now,
+            $actual,
+            $latestScannedItemIndex,
+            $scanModels->isNotEmpty(),
+            max(0, (int) config('dashboard.next_item_tolerance_min', 15)),
+        );
+        $items = $productionState['items'];
+
         return [
             'server_time' => $now->format('Y-m-d H:i:s'),
             'date' => $selectedDate->toDateString(),
@@ -407,13 +424,18 @@ class DashboardRealtimeService
             'recent_scans' => $recentScans,
             'by_customer' => $byCustomer,
             'last_scan_minutes_ago' => $lastScanMinutes,
+            'scan_is_stale' => $isCurrentDate
+                && $lastScanMinutes !== null
+                && $lastScanMinutes > $staleScanThreshold,
+            'allocation_mode' => $allocationMode,
             'items' => $items,
-            'item_counts' => [
-                'Selesai' => (int) ($counts['Selesai'] ?? 0),
-                'Berjalan' => (int) ($counts['Berjalan'] ?? 0),
-                'Terlambat' => (int) ($counts['Terlambat'] ?? 0),
-                'Menunggu' => (int) ($counts['Menunggu'] ?? 0),
-            ],
+            'item_counts' => $productionState['item_counts'],
+            'missed_meters' => $productionState['missed_meters'],
+            'running_item' => $productionState['running_item'],
+            'schedule_position' => $productionState['schedule_position'],
+            'schedule_now_time' => $productionState['schedule_now_time'],
+            'line_status' => $productionState['line_status'],
+            'line_activity' => $productionState['line_activity'],
         ];
     }
 
@@ -489,6 +511,135 @@ class DashboardRealtimeService
         }
 
         return [$categories, $targets];
+    }
+
+    /**
+     * @return array{actuals: array<int|string, float>, latest_row_key: int|string|null}
+     */
+    private function allocateMaketoryScans(
+        array $rows,
+        Collection $scans,
+        CarbonImmutable $scheduleDate,
+        string $timezone,
+        string $mode,
+    ): array {
+        $intervals = $this->scheduleIntervals($rows);
+        $candidatesById = [];
+        $actuals = [];
+        $order = 0;
+
+        foreach ($rows as $rowKey => $row) {
+            $id = (string) ($row['id'] ?? '');
+            $target = is_numeric($row['meter'] ?? null) ? max(0.0, (float) $row['meter']) : 0.0;
+            if (($row['is_break'] ?? false)
+                || ($row['is_trial'] ?? false)
+                || trim($id) === ''
+                || $target <= 0
+                || ($row['override_state'] ?? null) === 'skipped') {
+                continue;
+            }
+
+            $actuals[$rowKey] = 0.0;
+            $candidatesById[$id][] = [
+                'row_key' => $rowKey,
+                'target' => $target,
+                'interval' => $intervals[$rowKey] ?? null,
+                'order' => $order++,
+            ];
+        }
+
+        $latestRowKey = null;
+        $dayStart = $scheduleDate->startOfDay();
+        foreach ($scans as $scan) {
+            $id = (string) $scan->fabric_id;
+            $remaining = max(0.0, (float) $scan->qty);
+            if ($remaining <= 0 || ! isset($candidatesById[$id])) {
+                continue;
+            }
+
+            $scannedAt = $scan->scanned_at
+                ? CarbonImmutable::instance($scan->scanned_at)->setTimezone($timezone)
+                : CarbonImmutable::parse((string) $scan->scan_date, $timezone);
+            $scanMinute = ($scannedAt->getTimestamp() - $dayStart->getTimestamp()) / 60;
+
+            while ($remaining > 0.000001) {
+                $available = array_values(array_filter(
+                    $candidatesById[$id],
+                    fn (array $candidate): bool => $actuals[$candidate['row_key']]
+                        < $candidate['target'] - 0.000001,
+                ));
+                if ($available === []) {
+                    break;
+                }
+
+                if ($mode === 'nearest_time') {
+                    usort($available, function (array $left, array $right) use ($scanMinute): int {
+                        $distance = $this->intervalDistance($scanMinute, $left['interval'])
+                            <=> $this->intervalDistance($scanMinute, $right['interval']);
+
+                        return $distance !== 0 ? $distance : $left['order'] <=> $right['order'];
+                    });
+                }
+
+                $candidate = $available[0];
+                $rowKey = $candidate['row_key'];
+                $capacity = $candidate['target'] - $actuals[$rowKey];
+                $allocated = min($remaining, $capacity);
+                $actuals[$rowKey] += $allocated;
+                $remaining -= $allocated;
+                $latestRowKey = $rowKey;
+            }
+        }
+
+        return ['actuals' => $actuals, 'latest_row_key' => $latestRowKey];
+    }
+
+    /**
+     * @return array<int|string, array{start: int, finish: int}>
+     */
+    private function scheduleIntervals(array $rows): array
+    {
+        $intervals = [];
+        $previousStart = null;
+
+        foreach ($rows as $rowKey => $row) {
+            $rawStart = $this->minute((string) ($row['start'] ?? ''));
+            $rawFinish = $this->minute((string) ($row['finish'] ?? ''));
+            if ($rawStart < 0 || $rawFinish < 0) {
+                continue;
+            }
+
+            $start = $rawStart;
+            while ($previousStart !== null && $start < $previousStart) {
+                $start += 1440;
+            }
+            $finish = $rawFinish + intdiv($start, 1440) * 1440;
+            if ($finish < $start) {
+                $finish += 1440;
+            }
+            $intervals[$rowKey] = ['start' => $start, 'finish' => $finish];
+            $previousStart = $start;
+        }
+
+        return $intervals;
+    }
+
+    /**
+     * @param array{start: int, finish: int}|null $interval
+     */
+    private function intervalDistance(float $minute, ?array $interval): float
+    {
+        if ($interval === null) {
+            return INF;
+        }
+        if ($minute < $interval['start']) {
+            return $interval['start'] - $minute;
+        }
+        if ($minute > $interval['finish']) {
+            return $minute - $interval['finish'];
+        }
+
+        return 0.0;
     }
 
     private function hourlyActual(CarbonImmutable $date, ?string $shift, array $categories): array

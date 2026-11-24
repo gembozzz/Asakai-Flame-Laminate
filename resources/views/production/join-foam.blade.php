@@ -22,7 +22,7 @@
             <label for="schedule-code" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Scan QR
                 Schedule</label>
             <input id="schedule-code" name="schedule_code" type="text" autofocus autocomplete="off"
-                placeholder="Scan atau masukkan kode schedule, contoh wip-261014"
+                placeholder="Scan atau masukkan kode schedule, contoh PWS1-261124-R0"
                 class="h-12 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-base text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
                 required>
         </div>

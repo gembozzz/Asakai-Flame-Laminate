@@ -1495,6 +1495,264 @@ table :is(th, td) * {
     overscroll-behavior-x: contain;
 }
 
+.join-fabric-page-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+}
+
+.join-fabric-page-intro {
+    min-width: 0;
+}
+
+.join-fabric-page-summary {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    width: min(100%, 40rem);
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+.join-fabric-pic-summary {
+    width: min(100%, 9.5rem);
+    min-width: 0;
+    flex: 1 1 9.5rem;
+    padding: 0.45rem 0.6rem;
+}
+
+.join-fabric-pic-summary.hidden {
+    display: none;
+}
+
+.join-fabric-pic-scroll {
+    max-height: 4.25rem;
+    overflow-y: auto;
+}
+
+.join-fabric-pic-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 0.65rem;
+    line-height: 1.2;
+}
+
+.join-fabric-pic-table th,
+.join-fabric-pic-table td {
+    padding: 0.18rem 0.25rem;
+    border-bottom: 1px solid #eaecf0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.join-fabric-pic-table th {
+    position: sticky;
+    top: 0;
+    background: #f9fafb;
+    color: #667085;
+    font-weight: 600;
+    text-align: left;
+}
+
+.join-fabric-pic-table th:last-child,
+.join-fabric-pic-table td:last-child {
+    width: 2.5rem;
+    text-align: right;
+}
+
+.dark .join-fabric-pic-table th {
+    background: #1d2939;
+    color: #d0d5dd;
+}
+
+.dark .join-fabric-pic-table th,
+.dark .join-fabric-pic-table td {
+    border-color: #344054;
+    color: #eaecf0;
+}
+
+.join-fabric-achievement-cards {
+    display: grid;
+    flex: 3 1 28.5rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    width: min(100%, 28.5rem);
+    min-width: 0;
+}
+
+.join-fabric-achievement-cards.hidden {
+    display: none;
+}
+
+@media (max-width: 1023px) {
+    .join-fabric-page-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .join-fabric-page-summary {
+        align-self: flex-end;
+    }
+}
+
+@media (max-width: 639px) {
+    .join-fabric-page-summary {
+        width: 100%;
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .join-fabric-pic-summary,
+    .join-fabric-achievement-cards {
+        width: 100%;
+        max-width: none;
+        flex: none;
+    }
+}
+
+.join-fabric-achievement-card {
+    position: relative;
+    min-width: 0;
+    min-height: 5rem;
+    overflow: hidden;
+    padding: 0.45rem 0.6rem;
+    border: 1px solid #fedf89;
+    border-left: 4px solid #dc6803;
+    border-radius: 0.75rem;
+    background: linear-gradient(110deg, #fef0c7 0%, #fffaeb 55%, #fff 100%);
+    box-shadow: 0 4px 12px rgb(16 24 40 / 8%);
+}
+
+.join-fabric-achievement-card--schedule {
+    border-color: #dbeafe;
+    border-left-color: #465fff;
+    background: linear-gradient(110deg, #eef4ff 0%, #f8faff 55%, #fff 100%);
+}
+
+.join-fabric-achievement-card--actual {
+    border-color: #a6f4c5;
+    border-left-color: #039855;
+    background: linear-gradient(110deg, #dcfae6 0%, #f0fdf4 55%, #fff 100%);
+}
+
+.join-fabric-achievement-card--pic {
+    border-color: #d9d6fe;
+    border-left-color: #6938ef;
+    background: linear-gradient(110deg, #f4f3ff 0%, #fafaff 55%, #fff 100%);
+}
+
+.join-fabric-achievement-label {
+    margin: 0;
+    color: #93370d;
+    font-size: 0.78rem;
+}
+
+.join-fabric-achievement-value {
+    margin: 0.1rem 0 0;
+    color: #93370d;
+    font-size: clamp(1.2rem, 2vw, 1.7rem);
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    line-height: 1.1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.join-fabric-achievement-sub {
+    margin: 0.1rem 0 0;
+    color: #7a2e0e;
+    font-size: 0.65rem;
+    line-height: 1.2;
+}
+
+.join-fabric-achievement-card--schedule .join-fabric-achievement-label,
+.join-fabric-achievement-card--schedule .join-fabric-achievement-value {
+    color: #2536a8;
+}
+
+.join-fabric-achievement-card--actual .join-fabric-achievement-label,
+.join-fabric-achievement-card--actual .join-fabric-achievement-value {
+    color: #05603a;
+}
+
+.join-fabric-achievement-card--pic .join-fabric-achievement-label {
+    color: #5925dc;
+}
+
+.join-fabric-achievement-progress {
+    width: 100%;
+    height: 3px;
+    margin-top: 0.3rem;
+    overflow: hidden;
+    border-radius: 99px;
+    background: #eaecf0;
+}
+
+.join-fabric-achievement-progress span {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 0.6s ease-out;
+    background: #dc6803;
+}
+
+.dark .join-fabric-achievement-card--schedule {
+    border-color: #465fff;
+    background: linear-gradient(110deg, #20295c 0%, #182044 58%, #101828 100%);
+}
+
+.dark .join-fabric-achievement-card--actual {
+    border-color: #039855;
+    background: linear-gradient(110deg, #174d38 0%, #12352a 58%, #101828 100%);
+}
+
+.dark .join-fabric-achievement-card--pic {
+    border-color: #6938ef;
+    background: linear-gradient(110deg, #312e68 0%, #24214d 58%, #101828 100%);
+}
+
+.dark .join-fabric-achievement-card--achievement {
+    border-color: #dc6803;
+    background: linear-gradient(110deg, #593515 0%, #3d2b1b 58%, #101828 100%);
+}
+
+.dark .join-fabric-achievement-card--schedule .join-fabric-achievement-label,
+.dark .join-fabric-achievement-card--schedule .join-fabric-achievement-value {
+    color: #d4ddff;
+}
+
+.dark .join-fabric-achievement-card--actual .join-fabric-achievement-label,
+.dark .join-fabric-achievement-card--actual .join-fabric-achievement-value {
+    color: #a6f4c5;
+}
+
+.dark .join-fabric-achievement-card--pic .join-fabric-achievement-label {
+    color: #d9d6fe;
+}
+
+.dark .join-fabric-achievement-card--achievement .join-fabric-achievement-label,
+.dark .join-fabric-achievement-card--achievement .join-fabric-achievement-value {
+    color: #fedf89;
+}
+
+.dark .join-fabric-achievement-sub {
+    color: #ffdfab;
+}
+
+.dark .join-fabric-achievement-card--schedule .join-fabric-achievement-sub {
+    color: #b4c6fc;
+}
+
+.dark .join-fabric-achievement-card--actual .join-fabric-achievement-sub {
+    color: #a6f4c5;
+}
+
 .join-compact-table {
     width: 100% !important;
     min-width: 0;

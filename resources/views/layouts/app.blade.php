@@ -221,6 +221,7 @@
                 request()->routeIs('join-foam', 'join-foam.*', 'join-wip', 'join-wip.*',
                 'join-fabric', 'join-fabric.*', 'maketory', 'maketory.*') => 'Production',
                 request()->routeIs('foam-receiving.*', 'scrim-receiving.*', 'fabric-receiving.*') => 'Receiving',
+                request()->routeIs('reports.join-fabric.*', 'reports.join-wip.*', 'reports.join-foam.*') => 'Report',
                 request()->routeIs('warehouse-foam.summary.*') => 'Summary',
                 request()->routeIs('warehouse-wip.summary.*') => 'Summary',
                 request()->routeIs('warehouse-scrim.summary.*') => 'Summary',
@@ -981,7 +982,8 @@
 
                     <!-- Menu Group 5-->
                     @canany(['warehouse-foam-summary.view', 'warehouse-scrim-summary.view',
-                    'warehouse-fabric-summary.view', 'warehouse-wip-summary.view', 'finish-good-summary.view'])
+                    'warehouse-fabric-summary.view', 'warehouse-wip-summary.view', 'finish-good-summary.view',
+                    'join-fabric.view', 'join-wip.view', 'join-foam.view', 'join-foam.track'])
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
                             <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">REPORT</span>
@@ -1063,6 +1065,59 @@
                                     </ul>
                                 </div>
                             </li>
+                            @canany(['join-fabric.view', 'join-wip.view', 'join-foam.view', 'join-foam.track'])
+                            <li>
+                                <a href="#" @click.prevent="selected = (selected === 'Report' ? '' : 'Report')"
+                                    class="menu-item group {{ $selectedMenu === 'Report' ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    <svg class="{{ $selectedMenu === 'Report' ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                        width="24" height="24" viewBox="0 0 24 24" fill="none"
+                                        xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M4 19V5m0 14h16M8 15l3-4 3 2 5-6" stroke="currentColor"
+                                            stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                                    </svg>
+                                    <span class="menu-item-text" :class="sidebarToggle ? 'xl:hidden' : ''">
+                                        Report
+                                    </span>
+                                    <svg class="menu-item-arrow absolute right-2.5 top-1/2 -translate-y-1/2 stroke-current"
+                                        :class="[selected === 'Report' ? 'menu-item-arrow-active' : 'menu-item-arrow-inactive', sidebarToggle ? 'lg:hidden' : '']"
+                                        width="20" height="20" viewBox="0 0 20 20" fill="none"
+                                        xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M4.79175 7.39584L10.0001 12.6042L15.2084 7.39585" stroke="currentColor"
+                                            stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                                    </svg>
+                                </a>
+                                <div class="overflow-hidden transform translate"
+                                    :class="selected === 'Report' ? 'block' : 'hidden'">
+                                    <ul :class="sidebarToggle ? 'xl:hidden' : 'flex'"
+                                        class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
+                                        @can('join-fabric.view')
+                                        <li>
+                                            <a href="{{ route('reports.join-fabric.index') }}"
+                                                class="menu-item group {{ request()->routeIs('reports.join-fabric.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Join Fabric
+                                            </a>
+                                        </li>
+                                        @endcan
+                                        @can('join-wip.view')
+                                        <li>
+                                            <a href="{{ route('reports.join-wip.index') }}"
+                                                class="menu-item group {{ request()->routeIs('reports.join-wip.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Join WIP
+                                            </a>
+                                        </li>
+                                        @endcan
+                                        @canany(['join-foam.view', 'join-foam.track'])
+                                        <li>
+                                            <a href="{{ route('reports.join-foam.index') }}"
+                                                class="menu-item group {{ request()->routeIs('reports.join-foam.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Join Foam
+                                            </a>
+                                        </li>
+                                        @endcanany
+                                    </ul>
+                                </div>
+                            </li>
+                            @endcanany
                         </ul>
                     </div>
                     @endcanany

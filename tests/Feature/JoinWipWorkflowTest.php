@@ -80,6 +80,15 @@ class JoinWipWorkflowTest extends TestCase
             ->postJson(route('join-wip.schedule'), ['schedule_code' => 'prod-261025-shift-1-bd0f53-r3'])
             ->assertUnprocessable()
             ->assertJsonPath('message', 'Ini QR Schedule Produksi. Gunakan QR Join WIP.');
+        $this->actingAs($this->user)
+            ->postJson(route('join-wip.schedule'), ['schedule_code' => 'PS1-261025-R3'])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Ini QR Schedule Produksi. Gunakan QR Join WIP.');
+
+        $this->assertSame('jwip-261025-shift-1-bd0f53-r3', ScheduleCode::toJoinWip('prod-261025-shift-1-bd0f53-r3'));
+        $this->assertSame('prod-261025-shift-1-bd0f53-r3', ScheduleCode::toProduction('jwip-261025-shift-1-bd0f53-r3'));
+        $this->assertSame('PJWS1-261124-R0', ScheduleCode::toJoinWip('PS1-261124-R0'));
+        $this->assertSame('PS1-261124-R0', ScheduleCode::toProduction('PJWS1-261124-R0'));
 
         $this->actingAs($this->user)
             ->postJson(route('join-wip.schedule'), ['schedule_code' => ScheduleCode::toJoinWip($old->prod_id)])
@@ -93,14 +102,28 @@ class JoinWipWorkflowTest extends TestCase
 
         $this->assertSame('http://localhost/join-wip', route('join-wip'));
         $this->assertSame('http://localhost/production/join-wip', route('join-wip.index'));
-        $this->assertSame('jwip-261025-shift-1-bd0f53-r3', ScheduleCode::toJoinWip('prod-261025-shift-1-bd0f53-r3'));
-        $this->assertSame('prod-261025-shift-1-bd0f53-r3', ScheduleCode::toProduction('jwip-261025-shift-1-bd0f53-r3'));
 
         $foamResponse = app(JoinFoamController::class)->schedule(Request::create('/production/join-foam/schedule', 'POST', [
             'schedule_code' => 'jwip-261025-shift-1-bd0f53-r3',
         ]));
         $this->assertSame(422, $foamResponse->getStatusCode());
         $this->assertSame('Ini QR Join WIP. Gunakan halaman Join WIP.', $foamResponse->getData(true)['message']);
+    }
+
+    public function test_new_production_code_is_resolved_from_its_join_wip_qr(): void
+    {
+        SchProdHeader::query()->create([
+            'prod_id' => 'PS1-261124-R0',
+            'schedule_date' => '2026-11-24',
+            'shift' => 'Shift 1',
+            'revisi' => 0,
+        ]);
+
+        $this->actingAs($this->user)
+            ->postJson(route('join-wip.schedule'), ['schedule_code' => 'PJWS1-261124-R0'])
+            ->assertOk()
+            ->assertJsonPath('schedule.code', 'PJWS1-261124-R0')
+            ->assertJsonPath('schedule.production_code', 'PS1-261124-R0');
     }
 
     public function test_actual_consumes_fifo_across_rolls_and_accumulates_actual(): void

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Exports\SchWipExport;
+use App\Http\Controllers\JoinFoamController;
 use App\Http\Controllers\SchWipController;
 use App\Models\ItemMaster;
 use App\Models\SchWip;
@@ -308,7 +309,7 @@ class SchWipScheduleTest extends TestCase
         $this->assertCount(2, session('stockWarning.items'));
         $this->assertSame(1, SchWipHeader::count());
         $this->assertSame(2, SchWip::count());
-        $this->assertSame('wip-261013-shift-1-r0', SchWipHeader::first()->wip_id);
+        $this->assertSame('PWS1-261013-R0', SchWipHeader::first()->wip_id);
         $this->assertDatabaseHas('sch_wips', [
             'wip_code' => 'WIP-001',
             'meter' => '480.000',
@@ -323,12 +324,25 @@ class SchWipScheduleTest extends TestCase
             'scrim_width' => '1500',
             'wip_ft' => 'FT-01',
         ]);
-        $this->assertSame('wip-261013-shift-1-r0', SchWip::first()->schwip_id);
+        $this->assertSame('PWS1-261013-R0', SchWip::first()->schwip_id);
         $this->assertSame(2, SchWipHeader::first()->items()->count());
         $this->assertDatabaseHas('sch_wips', [
             'wip_code' => 'WIP-001',
             'meter' => '240.000',
         ]);
+
+        $joinFoamResponse = app(JoinFoamController::class)->schedule(Request::create(
+            '/production/join-foam/schedule',
+            'POST',
+            ['schedule_code' => 'PWS1-261013-R0'],
+        ));
+        $this->assertSame(200, $joinFoamResponse->getStatusCode());
+        $joinWipResponse = app(JoinFoamController::class)->schedule(Request::create(
+            '/production/join-foam/schedule',
+            'POST',
+            ['schedule_code' => 'PJWS1-261013-R0'],
+        ));
+        $this->assertSame(422, $joinWipResponse->getStatusCode());
     }
 
     public function test_store_creates_a_new_revision_for_an_existing_date_and_shift(): void
@@ -352,8 +366,8 @@ class SchWipScheduleTest extends TestCase
         $headers = SchWipHeader::query()->orderBy('revisi')->get();
         $this->assertSame([0, 1], $headers->pluck('revisi')->all());
         $this->assertSame([
-            'wip-261022-shift-1-r0',
-            'wip-261022-shift-1-r1',
+            'PWS1-261022-R0',
+            'PWS1-261022-R1',
         ], $headers->pluck('wip_id')->all());
         $this->assertSame(['240.000', '240.000'], SchWip::query()->orderBy('id')->pluck('meter')->all());
 
@@ -363,7 +377,7 @@ class SchWipScheduleTest extends TestCase
         $this->assertSame('240.000', $latestHeaders->first()->items->sole()->meter);
     }
 
-    public function test_schedule_wip_supports_two_shifts_per_date_and_preserves_legacy_ids(): void
+    public function test_schedule_wip_uses_new_ids_and_preserves_legacy_ids(): void
     {
         $this->createItemMaster();
         foreach (['Shift 1', 'Shift 2'] as $shift) {
@@ -379,7 +393,7 @@ class SchWipScheduleTest extends TestCase
         }
 
         $this->assertSame(
-            ['wip-261020-shift-1-r0', 'wip-261020-shift-2-r0'],
+            ['PWS1-261020-R0', 'PWS2-261020-R0'],
             SchWipHeader::query()->orderBy('shift')->pluck('wip_id')->all(),
         );
         $legacyHeader = SchWipHeader::create(['schedule_date' => '2026-10-21']);
@@ -387,10 +401,10 @@ class SchWipScheduleTest extends TestCase
         $this->assertSame('wip-261021', $legacyHeader->wip_id);
 
         $newExportRoute = app('router')->getRoutes()->match(
-            Request::create('/sch-wip/wip-261020-shift-1/export', 'GET'),
+            Request::create('/sch-wip/PWS1-261020-R0/export', 'GET'),
         );
         $newPdfRoute = app('router')->getRoutes()->match(
-            Request::create('/sch-wip/wip-261020-shift-1/pdf', 'GET'),
+            Request::create('/sch-wip/PWS1-261020-R0/pdf', 'GET'),
         );
         $this->assertSame('sch-wip.export', $newExportRoute->getName());
         $this->assertContains('permission:sch-wip.export', $newExportRoute->middleware());
@@ -1604,7 +1618,7 @@ class SchWipScheduleTest extends TestCase
 
         $this->assertNull(session('stockWarning'));
         $this->assertSame(
-            'Revisi jadwal WIP wip-261015-shift-1-r1 berhasil disimpan.',
+            'Revisi jadwal WIP PWS1-261015-R1 berhasil disimpan.',
             session('success'),
         );
     }

@@ -24,7 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let playing = true;
     let tv = params.get('tv') === '1';
     let hourlyChart = null;
-    let cumulativeChart = null;
+    let hourlyAreaChart = null;
     let currentData = null;
     let liveData = null;
     let currentDowntime = null;
@@ -147,7 +147,20 @@ document.addEventListener('DOMContentLoaded', () => {
             is_trial: false,
             is_break: false,
         }];
-        demo.item_counts = { Selesai: 0, Berjalan: 1, Terlambat: 0, Menunggu: 0 };
+        demo.item_counts = { Selesai: 0, Berjalan: 1, Terlewat: 0, Terlambat: 0, Menunggu: 0, Ditunda: 0 };
+        demo.missed_meters = 0;
+        demo.scan_is_stale = false;
+        demo.running_item = demo.items[0];
+        demo.schedule_position = {
+            no: '1',
+            id: 'DEMO-705',
+            fabric: 'FLAME LAMINATE',
+            start: '07:00',
+            finish: '15:00',
+            is_running: true,
+        };
+        demo.line_status = { state: 'on-time', label: 'Sesuai jadwal' };
+        demo.line_activity = { type: 'running', label: 'Sedang berjalan' };
         demo.recent_scans = [];
         demo.last_scan_minutes_ago = null;
         demo.by_customer = [{ customer: 'CUSTOMER DEMO', meter: 0 }];
@@ -611,7 +624,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
     }
 
-    function cumulativeChartOptions(data) {
+    function hourlyAreaChartOptions(data) {
         return {
             chart: {
                 type: 'area',
@@ -623,8 +636,8 @@ document.addEventListener('DOMContentLoaded', () => {
             },
             theme: { mode: isDark() ? 'dark' : 'light' },
             series: [
-                { name: 'Kumulatif Schedule', data: data.hourly.map(row => row.cum_plan) },
-                { name: 'Kumulatif Aktual', data: data.hourly.map(row => row.cum_actual) },
+                { name: 'Schedule per Jam', data: data.hourly.map(row => row.plan) },
+                { name: 'Aktual per Jam', data: data.hourly.map(row => row.actual) },
             ],
             colors: ['#465fff', '#12b76a'],
             dataLabels: { enabled: false },
@@ -637,7 +650,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 labels: { style: { colors: isDark() ? '#98a2b3' : '#667085', fontSize: '14px' } },
             },
             yaxis: {
-                title: { text: 'Meter Kumulatif', style: { color: isDark() ? '#98a2b3' : '#667085' } },
+                title: { text: 'Meter per Jam', style: { color: isDark() ? '#98a2b3' : '#667085' } },
                 labels: { formatter: value => formatNumber(value) },
             },
             annotations: { xaxis: currentHourAnnotation(data) },
@@ -677,23 +690,26 @@ document.addEventListener('DOMContentLoaded', () => {
             hourlyChart.updateOptions({ annotations: options.annotations }, false, false, false)
                 .catch(error => console.error('Gagal memperbarui penanda grafik per jam', error));
         }
-        if (!cumulativeChart) {
-            cumulativeChart = new ApexCharts(document.getElementById('productionCumulativeChart'), cumulativeChartOptions(data));
-            cumulativeChart.render().catch(error => {
+        if (!hourlyAreaChart) {
+            hourlyAreaChart = new ApexCharts(
+                document.getElementById('productionHourlyAreaChart'),
+                hourlyAreaChartOptions(data),
+            );
+            hourlyAreaChart.render().catch(error => {
                 console.error(error);
                 document.getElementById('productionChartError').hidden = false;
-                document.getElementById('productionChartError').textContent = 'Grafik kumulatif gagal dimuat.';
+                document.getElementById('productionChartError').textContent = 'Grafik area per jam gagal dimuat.';
             });
         } else {
-            const options = cumulativeChartOptions(data);
-            const previousSeries = context.previousData?.hourly?.map(row => [row.cum_plan, row.cum_actual]) || [];
-            const nextSeries = data.hourly.map(row => [row.cum_plan, row.cum_actual]);
+            const options = hourlyAreaChartOptions(data);
+            const previousSeries = context.previousData?.hourly?.map(row => [row.plan, row.actual]) || [];
+            const nextSeries = data.hourly.map(row => [row.plan, row.actual]);
             if (JSON.stringify(previousSeries) !== JSON.stringify(nextSeries)) {
-                cumulativeChart.updateSeries(options.series, dashboardFx.mode === 'full' && !document.hidden)
-                    .catch(error => console.error('Gagal memperbarui grafik kumulatif', error));
+                hourlyAreaChart.updateSeries(options.series, dashboardFx.mode === 'full' && !document.hidden)
+                    .catch(error => console.error('Gagal memperbarui grafik area per jam', error));
             }
-            cumulativeChart.updateOptions({ annotations: options.annotations }, false, false, false)
-                .catch(error => console.error('Gagal memperbarui penanda grafik kumulatif', error));
+            hourlyAreaChart.updateOptions({ annotations: options.annotations }, false, false, false)
+                .catch(error => console.error('Gagal memperbarui penanda grafik area per jam', error));
         }
     }
 
@@ -703,7 +719,7 @@ document.addEventListener('DOMContentLoaded', () => {
             xaxis: currentHourAnnotation(currentData),
             points: [...celebratedHourAnnotations(currentData), ...scanPulseAnnotations(currentData)],
         };
-        const cumulativeAnnotations = { xaxis: annotations.xaxis };
+        const hourlyAreaAnnotations = { xaxis: annotations.xaxis };
         const hourlyUpdate = hourlyChart?.updateOptions({ annotations }, false, false, false);
         if (scanPulsePending && hourlyUpdate) {
             scanPulsePending = false;
@@ -716,31 +732,31 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             hourlyUpdate?.catch(error => console.error('Gagal memperbarui penanda grafik per jam', error));
         }
-        cumulativeChart?.updateOptions({ annotations: cumulativeAnnotations }, false, false, false)
-            .catch(error => console.error('Gagal memperbarui penanda grafik kumulatif', error));
+        hourlyAreaChart?.updateOptions({ annotations: hourlyAreaAnnotations }, false, false, false)
+            .catch(error => console.error('Gagal memperbarui penanda grafik area per jam', error));
     }
 
     function renderActiveChart() {
         if (!currentData?.hourly.length) return;
 
         const chartElement = document.getElementById(
-            activeChart === 0 ? 'productionHourlyChart' : 'productionCumulativeChart',
+            activeChart === 0 ? 'productionHourlyChart' : 'productionHourlyAreaChart',
         );
-        const previousChart = activeChart === 0 ? hourlyChart : cumulativeChart;
+        const previousChart = activeChart === 0 ? hourlyChart : hourlyAreaChart;
         const options = activeChart === 0
             ? hourlyChartOptions(currentData)
-            : cumulativeChartOptions(currentData);
+            : hourlyAreaChartOptions(currentData);
         const chart = new ApexCharts(chartElement, options);
 
         previousChart?.destroy();
         if (activeChart === 0) hourlyChart = chart;
-        else cumulativeChart = chart;
+        else hourlyAreaChart = chart;
 
         chart.render().catch(error => {
             console.error('Gagal menganimasikan grafik Production Realtime', error);
             document.getElementById('productionChartError').hidden = false;
             document.getElementById('productionChartError').textContent =
-                activeChart === 0 ? 'Grafik per jam gagal dimuat.' : 'Grafik kumulatif gagal dimuat.';
+                activeChart === 0 ? 'Grafik per jam gagal dimuat.' : 'Grafik area per jam gagal dimuat.';
         });
     }
 
@@ -755,8 +771,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const animations = chartAnimations();
         hourlyChart?.updateOptions({ chart: { animations } }, false, false, false)
             .catch(error => console.error('Gagal mengubah animasi grafik per jam', error));
-        cumulativeChart?.updateOptions({ chart: { animations } }, false, false, false)
-            .catch(error => console.error('Gagal mengubah animasi grafik kumulatif', error));
+        hourlyAreaChart?.updateOptions({ chart: { animations } }, false, false, false)
+            .catch(error => console.error('Gagal mengubah animasi grafik area per jam', error));
         updateCurrentAnnotations();
     });
 
@@ -1010,22 +1026,6 @@ document.addEventListener('DOMContentLoaded', () => {
         return [item.no, item.id, item.start, item.finish].join('|');
     }
 
-    function sequenceStates(items) {
-        let activeAssigned = false;
-        return items.map(item => {
-            if (item.is_break || item.status === 'Di luar schedule') return null;
-            if (item.status === 'Selesai') return 'complete';
-
-            const target = Number(item.meter) || 0;
-            if (target <= 0) return null;
-            if ((Number(item.actual) || 0) >= target) return 'complete';
-            if (activeAssigned) return 'waiting';
-
-            activeAssigned = true;
-            return 'active';
-        });
-    }
-
     function scrollToScheduleAnchor() {
         const scroller = document.getElementById('productionTableScroller');
         if (!scroller || !runningRowElement) return;
@@ -1046,32 +1046,33 @@ document.addEventListener('DOMContentLoaded', () => {
         const previousItems = new Map(
             (context.previousData?.items || []).map(item => [scheduleItemKey(item), item]),
         );
-        const states = sequenceStates(data.items);
         const previousRunningKey = runningItemKey;
         let nextRunningKey = null;
         let nextRunningRow = null;
         body.replaceChildren();
-        data.items.forEach((item, index) => {
+        data.items.forEach(item => {
             const key = scheduleItemKey(item);
             const previousItem = previousItems.get(key);
-            const sequenceState = states[index];
             const tr = document.createElement('tr');
             tr.dataset.itemKey = key;
-            if (sequenceState === 'active') {
+            if (item.is_running) {
                 tr.classList.add('is-running');
                 tr.classList.add('is-sequence-active');
                 nextRunningKey = key;
                 nextRunningRow = tr;
-            } else if (sequenceState === 'complete') {
+            } else if (item.status === 'Selesai') {
                 tr.classList.add('is-sequence-complete');
-            } else if (sequenceState === 'waiting') {
-                tr.classList.add('is-sequence-waiting');
+            } else if (item.status === 'Terlewat') {
+                tr.classList.add('is-missed');
+            } else if (item.status === 'Terlambat') {
+                tr.classList.add('is-late');
+            } else if (item.status === 'Menunggu' && !item.is_break) {
+                tr.classList.add('is-waiting');
             }
+            if (item.is_schedule_now && !item.is_running) tr.classList.add('is-schedule-position');
             if (item.is_break) tr.classList.add('is-break');
 
-            const displayStatus = sequenceState === 'active'
-                ? 'Berjalan'
-                : sequenceState === 'complete' ? 'Selesai' : item.status;
+            const displayStatus = item.status;
             const statusClass = 'production-status-' + displayStatus.toLowerCase().replaceAll(' ', '-');
             const progress = Math.round((item.progress || 0) * 100);
             const progressChanged = previousItem
@@ -1079,9 +1080,32 @@ document.addEventListener('DOMContentLoaded', () => {
                 && dashboardFx.isFull();
             const progressStart = progressChanged ? 0 : progress / 100;
             const displayStatusText = displayStatus === 'Selesai' ? '✓ ' + displayStatus : displayStatus;
+            const scheduleNote = item.is_schedule_now
+                ? (item.is_running
+                    ? item.schedule_note
+                    : 'Jadwal sekarang ' + (data.schedule_now_time || '') + ' · ' + item.schedule_note)
+                : '';
+            const timeDetails = [
+                scheduleNote
+                    ? '<small class="production-table-time-note' + (item.is_running ? '' : ' is-schedule-mismatch')
+                        + '">' + escapeHtml(scheduleNote) + '</small>'
+                    : '',
+                item.is_running && item.late_by
+                    ? '<small class="production-table-time-note production-late-note">Lewat jadwal '
+                        + escapeHtml(item.late_by) + '</small>'
+                    : '',
+                item.status === 'Terlewat'
+                    ? '<small class="production-table-time-note production-missed-note">kurang '
+                        + escapeHtml(formatNumber(Math.max(0, (Number(item.meter) || 0) - (Number(item.actual) || 0))))
+                        + ' M</small>'
+                    : '',
+            ].filter(Boolean).join('');
+            const estimateTag = item.is_estimated
+                ? '<small class="production-estimate-tag" title="Belum ada scan hari ini">perkiraan</small>'
+                : '';
             const cells = [
                 item.no,
-                item.is_break ? item.start + '–' + item.finish : item.start + '–' + item.finish,
+                '<span>' + escapeHtml(item.start + '–' + item.finish) + '</span>' + timeDetails,
                 item.is_trial ? '<span class="production-status production-status-trial">TRIAL</span>' : escapeHtml(item.id),
                 escapeHtml(item.customer),
                 escapeHtml(item.fabric),
@@ -1090,7 +1114,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 formatNumber(item.meter),
                 formatNumber(item.actual),
                 '<div class="production-progress-cell"><span><i style="transform:scaleX(' + progressStart + ')"></i></span><span>' + progress + '%</span></div>',
-                '<span class="production-status ' + statusClass + '">' + escapeHtml(displayStatusText) + '</span>',
+                '<span class="production-status ' + statusClass + '">' + escapeHtml(displayStatusText) + '</span>'
+                    + estimateTag,
             ];
             cells.forEach((html, index) => {
                 const td = document.createElement('td');
@@ -1131,18 +1156,86 @@ document.addEventListener('DOMContentLoaded', () => {
         if (activeSlide === 1 && anchorChanged) requestAnimationFrame(scrollToScheduleAnchor);
 
         const counts = data.item_counts;
-        const displayCounts = { ...counts };
-        const activeItem = data.items.find((item, index) => states[index] === 'active');
-        if (activeItem && activeItem.status !== 'Berjalan') {
-            const previousStatus = activeItem.status;
-            displayCounts[previousStatus] = Math.max(0, Number(displayCounts[previousStatus] || 0) - 1);
-            displayCounts.Berjalan = Number(displayCounts.Berjalan || 0) + 1;
-        }
+        const countChips = [
+            '<span>Selesai ' + counts.Selesai + '</span>',
+            '<span>Berjalan ' + counts.Berjalan + '</span>',
+            '<span class="production-missed-count">Terlewat ' + counts.Terlewat + ' · '
+                + formatNumber(data.missed_meters || 0) + ' M</span>',
+            '<span>Terlambat ' + counts.Terlambat + '</span>',
+            '<span>Menunggu ' + counts.Menunggu + '</span>',
+        ];
+        if (counts.Ditunda > 0) countChips.push('<span>Ditunda ' + counts.Ditunda + '</span>');
         document.getElementById('productionItemCounts').innerHTML =
-            '<span>Selesai ' + displayCounts.Selesai + '</span>' +
-            '<span>Berjalan ' + displayCounts.Berjalan + '</span>' +
-            '<span>Terlambat ' + displayCounts.Terlambat + '</span>' +
-            '<span>Menunggu ' + displayCounts.Menunggu + '</span>';
+            countChips.join('');
+    }
+
+    function renderProductionPosition(data) {
+        const status = data.line_status || { state: 'empty', label: 'Posisi produksi tidak tersedia' };
+        const lineStatusElements = [
+            document.getElementById('productionLineStatus'),
+            document.getElementById('productionLineStatusCard'),
+        ];
+        lineStatusElements.forEach(element => {
+            element.textContent = status.label;
+            element.dataset.state = status.state;
+        });
+
+        const runningItem = data.running_item || data.items.find(item => item.is_running) || null;
+        const runningStatus = document.getElementById('productionRunningStatus');
+        const runningLabel = document.getElementById('productionRunningItem');
+        const progressTrack = document.querySelector('.production-running-progress');
+        const progressFill = document.getElementById('productionRunningProgress');
+        const lateTag = document.getElementById('productionRunningLate');
+        const estimateTag = document.getElementById('productionRunningEstimate');
+        const staleScanTag = document.getElementById('productionLastScanStale');
+        const missedSummary = document.getElementById('productionMissedSummary');
+        const scheduledItem = document.getElementById('productionScheduledItem');
+
+        if (runningItem) {
+            const itemLabel = runningItem.fabric || runningItem.id || '-';
+            const progress = Math.max(0, Math.min(100, Math.round((Number(runningItem.progress) || 0) * 100)));
+            runningStatus.textContent = 'Berjalan';
+            runningStatus.className = 'production-status production-status-berjalan';
+            runningLabel.textContent = 'No ' + runningItem.no + ' · ' + itemLabel
+                + ' · ' + runningItem.start + '-' + runningItem.finish;
+            lateTag.hidden = !runningItem.late_by;
+            lateTag.textContent = runningItem.late_by ? 'Lewat jadwal ' + runningItem.late_by : '';
+            estimateTag.hidden = !runningItem.is_estimated;
+            progressTrack.setAttribute('aria-valuenow', String(progress));
+            progressFill.style.transform = 'scaleX(' + (progress / 100) + ')';
+        } else {
+            const activity = data.line_activity || { type: 'waiting', label: 'Menunggu item berikutnya' };
+            runningStatus.textContent = activity.type === 'break' ? 'Non-produksi' : 'Tidak ada item berjalan';
+            runningStatus.className = 'production-status production-status-menunggu';
+            runningLabel.textContent = activity.label;
+            progressTrack.setAttribute('aria-valuenow', '0');
+            progressFill.style.transform = 'scaleX(0)';
+            lateTag.hidden = true;
+            lateTag.textContent = '';
+            estimateTag.hidden = true;
+        }
+
+        const counts = data.item_counts || {};
+        const missedCount = Number(counts.Terlewat) || 0;
+        missedSummary.hidden = missedCount === 0;
+        missedSummary.textContent = missedCount > 0
+            ? missedCount + ' item terlewat (' + formatNumber(data.missed_meters || 0) + ' M)'
+            : '';
+        const staleMinutes = Number(data.last_scan_minutes_ago);
+        staleScanTag.hidden = !data.scan_is_stale || !Number.isFinite(staleMinutes);
+        staleScanTag.textContent = staleScanTag.hidden
+            ? ''
+            : 'Scan terakhir ' + formatNumber(staleMinutes) + ' mnt lalu';
+
+        const position = data.schedule_position;
+        if (position && !position.is_running) {
+            scheduledItem.hidden = false;
+            scheduledItem.textContent = 'Jadwal sekarang: No ' + position.no + ' · '
+                + (position.fabric || position.id || '-') + ' · ' + position.start + '-' + position.finish;
+        } else {
+            scheduledItem.hidden = true;
+            scheduledItem.textContent = '';
+        }
     }
 
     function escapeHtml(value) {
@@ -1238,6 +1331,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderCharts(data, context);
         renderRecent(data, context);
         renderTable(data, context);
+        renderProductionPosition(data);
 
         document.getElementById('productionScheduleDate').textContent =
             'Tanggal ' + new Intl.DateTimeFormat('id-ID', { dateStyle: 'full', timeZone: timezone }).format(new Date(data.date + 'T00:00:00'));
@@ -1284,11 +1378,25 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function countDemoItems(data) {
-        const counts = { Selesai: 0, Berjalan: 0, Terlambat: 0, Menunggu: 0 };
+        const counts = { Selesai: 0, Berjalan: 0, Terlewat: 0, Terlambat: 0, Menunggu: 0, Ditunda: 0 };
+        let missedMeters = 0;
         data.items.forEach(item => {
-            if (Object.prototype.hasOwnProperty.call(counts, item.status)) counts[item.status] += 1;
+            if (item.is_production !== false && !item.is_break
+                && item.status !== 'Di luar schedule'
+                && Object.prototype.hasOwnProperty.call(counts, item.status)) {
+                counts[item.status] += 1;
+                if (item.status === 'Terlewat') {
+                    missedMeters += Math.max(0, (Number(item.meter) || 0) - (Number(item.actual) || 0));
+                }
+            }
+            item.is_running = item.status === 'Berjalan';
         });
         data.item_counts = counts;
+        data.missed_meters = Math.round(missedMeters * 100) / 100;
+        data.running_item = data.items.find(item => item.is_running) || null;
+        if (data.running_item) {
+            data.line_activity = { type: 'running', label: 'Sedang berjalan' };
+        }
     }
 
     function addDemoActual(data, amount) {
@@ -1798,8 +1906,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const animations = { enabled: false };
             hourlyChart?.updateOptions({ chart: { animations } }, false, false, false)
                 .catch(error => console.error('Gagal menghentikan animasi grafik per jam', error));
-            cumulativeChart?.updateOptions({ chart: { animations } }, false, false, false)
-                .catch(error => console.error('Gagal menghentikan animasi grafik kumulatif', error));
+            hourlyAreaChart?.updateOptions({ chart: { animations } }, false, false, false)
+                .catch(error => console.error('Gagal menghentikan animasi grafik area per jam', error));
             updateCurrentAnnotations();
             return;
         }
@@ -1889,6 +1997,6 @@ document.addEventListener('DOMContentLoaded', () => {
         dataController?.abort();
         downtimeController?.abort();
         hourlyChart?.destroy();
-        cumulativeChart?.destroy();
+        hourlyAreaChart?.destroy();
     });
 });

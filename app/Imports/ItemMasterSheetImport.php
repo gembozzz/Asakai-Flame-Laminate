@@ -6,10 +6,11 @@ use App\Models\ItemMaster;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\SkipsEmptyRows;
 use Maatwebsite\Excel\Concerns\ToCollection;
+use Maatwebsite\Excel\Concerns\WithCalculatedFormulas;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Maatwebsite\Excel\Concerns\WithValidation;
 
-class ItemMasterSheetImport implements SkipsEmptyRows, ToCollection, WithHeadingRow, WithValidation
+class ItemMasterSheetImport implements SkipsEmptyRows, ToCollection, WithCalculatedFormulas, WithHeadingRow, WithValidation
 {
     public int $count;
 
@@ -23,6 +24,36 @@ class ItemMasterSheetImport implements SkipsEmptyRows, ToCollection, WithHeading
     public function headingRow(): int
     {
         return $this->headingRow;
+    }
+
+    public function isEmptyWhen(array $row): bool
+    {
+        foreach ($row as $value) {
+            if ($value !== null && (! is_string($value) || trim($value) !== '')) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public function prepareForValidation(array $row, int $index): array
+    {
+        foreach ([
+            'foam_width',
+            'scrim_width',
+            'qtyroll_mtr',
+            'qty_roll_mtr',
+            'qty_roll',
+            'speed',
+            'speed_mmenit',
+        ] as $column) {
+            if (array_key_exists($column, $row)) {
+                $row[$column] = $this->cleanOptionalNumber($row[$column]);
+            }
+        }
+
+        return $row;
     }
 
     public function collection(Collection $rows): void
@@ -42,12 +73,12 @@ class ItemMasterSheetImport implements SkipsEmptyRows, ToCollection, WithHeading
                     'wip_code' => $this->clean($row['wip_code'] ?? null),
                     'foam_code' => $this->clean($row['foam_code'] ?? null),
                     'foam_alt' => $this->clean($row['foam_alt'] ?? null),
-                    'foam_width' => $this->clean($row['foam_width'] ?? null),
+                    'foam_width' => $this->cleanOptionalNumber($row['foam_width'] ?? null),
                     'scrim_code' => $this->clean($row['scrim_code'] ?? null),
-                    'scrim_width' => $this->clean($row['scrim_width'] ?? null),
+                    'scrim_width' => $this->cleanOptionalNumber($row['scrim_width'] ?? null),
                     'id_setting' => $this->clean($row['id_settings'] ?? $row['id_setting'] ?? null),
-                    'qty_roll' => $this->clean($row['qtyroll_mtr'] ?? $row['qty_roll_mtr'] ?? $row['qty_roll'] ?? null),
-                    'speed' => $this->clean($row['speed_mmenit'] ?? $row['speed'] ?? null),
+                    'qty_roll' => $this->cleanOptionalNumber($row['qtyroll_mtr'] ?? $row['qty_roll_mtr'] ?? $row['qty_roll'] ?? null),
+                    'speed' => $this->cleanOptionalNumber($row['speed_mmenit'] ?? $row['speed'] ?? null),
                 ],
             );
 
@@ -108,5 +139,12 @@ class ItemMasterSheetImport implements SkipsEmptyRows, ToCollection, WithHeading
         $fabricCode = $this->clean($value);
 
         return $fabricCode === null ? null : (trim($fabricCode) ?: null);
+    }
+
+    private function cleanOptionalNumber($value): ?string
+    {
+        $number = $this->clean($value);
+
+        return $number === '-' ? null : $number;
     }
 }

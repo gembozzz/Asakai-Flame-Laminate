@@ -68,7 +68,7 @@ class JoinFabricUrgentScheduleService
             ]);
         }
 
-        $payloadItems = $products->map(fn (Collection $rows): array => $this->scheduleItem($rows))
+        $payloadItems = $products->map(fn (Collection $rows): array => $this->scheduleItem($rows, $header))
             ->values()
             ->all();
         $anchorUid = $parameters['anchor_product_uid'] ?? null;
@@ -80,6 +80,7 @@ class JoinFabricUrgentScheduleService
             ...array_fill_keys(self::SNAPSHOT_FIELDS, null),
             'production_type' => 'regular',
             'id_barang' => $item->id_barang,
+            'no_setting' => $item->id_setting ?: '-',
             'customer' => $item->customer,
             'model' => $item->model,
             'fabric_code' => $item->fabric_code,
@@ -152,6 +153,54 @@ class JoinFabricUrgentScheduleService
         return $nextHeader->fresh();
     }
 
+    public function recalculate(SchProdHeader $header, ?int $userId = null): SchProdHeader
+    {
+        return DB::transaction(function () use ($header, $userId): SchProdHeader {
+            $latestHeader = SchProdHeader::query()
+                ->whereDate('schedule_date', $header->schedule_date->toDateString())
+                ->where('shift', $header->shift)
+                ->orderByDesc('revisi')
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->firstOrFail();
+            if (
+                (int) $latestHeader->getKey() !== (int) $header->getKey()
+                || (int) $latestHeader->schedule_version !== (int) $header->schedule_version
+            ) {
+                throw ValidationException::withMessages([
+                    'schedule_code' => 'Jadwal sudah berubah. Muat ulang sebelum menghitung ulang.',
+                ]);
+            }
+
+            $products = $this->groupedProducts($latestHeader);
+            if ($products->every(fn (Collection $rows): bool => ! (bool) $rows->first()->is_urgent)) {
+                throw ValidationException::withMessages([
+                    'schedule_code' => 'Jadwal ini tidak memiliki item urgent untuk dihitung ulang.',
+                ]);
+            }
+
+            $placements = $this->urgentPlacements($products);
+            foreach ($placements as $placement) {
+                $this->assertValidAnchor($products, $placement['anchor_uid'], (int) $placement['anchor_slot']);
+            }
+            $sourceLineNumbers = $this->baseLineNumbers($products);
+            $nextHeader = $this->scheduleService->revise($latestHeader, [
+                'schedule_date' => $latestHeader->schedule_date->toDateString(),
+                'shift' => $latestHeader->shift,
+                'base_revision' => (int) $latestHeader->revisi,
+                'base_schedule_version' => (int) $latestHeader->schedule_version,
+                'revision_reason' => 'Koreksi kalkulasi durasi dan perpanjangan item urgent.',
+                'items' => $products->map(
+                    fn (Collection $rows): array => $this->scheduleItem($rows, $latestHeader),
+                )->values()->all(),
+            ], $userId, true);
+
+            $this->rebuildSlices($nextHeader, $placements, $userId, $sourceLineNumbers);
+
+            return $nextHeader->fresh();
+        });
+    }
+
     public function movePosition(
         SchProdHeader $header,
         string $urgentProductUid,
@@ -214,7 +263,9 @@ class JoinFabricUrgentScheduleService
                 'base_revision' => (int) $header->revisi,
                 'base_schedule_version' => (int) $header->schedule_version,
                 'revision_reason' => 'Perubahan posisi produk urgent.',
-                'items' => $products->map(fn (Collection $rows): array => $this->scheduleItem($rows))
+                'items' => $products->map(
+                    fn (Collection $rows): array => $this->scheduleItem($rows, $header),
+                )
                     ->values()
                     ->all(),
             ], $userId);
@@ -263,7 +314,7 @@ class JoinFabricUrgentScheduleService
             $sourceLineNumbers = $this->baseLineNumbers($products);
             $items = $products
                 ->reject(fn (Collection $rows, string $uid): bool => $uid === $urgentProductUid)
-                ->map(fn (Collection $rows): array => $this->scheduleItem($rows))
+                ->map(fn (Collection $rows): array => $this->scheduleItem($rows, $latestHeader))
                 ->values()
                 ->all();
             $nextHeader = $this->scheduleService->revise($latestHeader, [
@@ -423,7 +474,7 @@ class JoinFabricUrgentScheduleService
     private function rebuildSlices(
         SchProdHeader $header,
         Collection $urgentPlacements,
-        int $userId,
+        ?int $userId,
         Collection $sourceLineNumbers,
     ): void {
         $products = $header->products()->with('slices')->orderBy('no_urut')->orderBy('id')->get();
@@ -548,7 +599,7 @@ class JoinFabricUrgentScheduleService
     private function persistSlices(
         SchProdHeader $header,
         array $specs,
-        int $userId,
+        ?int $userId,
         ?Collection $sourceLineNumbers = null,
     ): void {
         $productIds = $header->products()->pluck('id');
@@ -723,6 +774,7 @@ class JoinFabricUrgentScheduleService
         $timeline = [];
         $trialIndex = 0;
         $trials = $trialRows->values();
+        $processMinutesBySpec = $this->manualProcessMinutesBySpec($specs);
 
         foreach ($specs as $specIndex => $spec) {
             while (
@@ -748,16 +800,24 @@ class JoinFabricUrgentScheduleService
                     ],
                 ];
             }
+            $item = [
+                'meter' => $spec['meter'],
+                'roll' => $spec['roll'],
+                'speed' => $spec['product']->speed,
+                'preparation_menit' => $spec['preparation_minutes'],
+                'preparation_segments' => [$spec['preparation_minutes']],
+                'is_urgent' => (bool) $spec['product']->is_urgent,
+            ];
+            if (array_key_exists($specIndex, $processMinutesBySpec)) {
+                $item['process_minutes'] = $processMinutesBySpec[$specIndex];
+                $item['no_setting'] = $spec['product']->no_setting;
+                $item['qty_roll'] = $spec['product']->qty_roll;
+            }
+
             $timeline[] = [
                 'type' => 'slice',
                 'spec_index' => $specIndex,
-                'item' => [
-                    'meter' => $spec['meter'],
-                    'roll' => $spec['roll'],
-                    'speed' => $spec['product']->speed,
-                    'preparation_menit' => $spec['preparation_minutes'],
-                    'preparation_segments' => [$spec['preparation_minutes']],
-                ],
+                'item' => $item,
             ];
         }
 
@@ -785,6 +845,93 @@ class JoinFabricUrgentScheduleService
         return $timeline;
     }
 
+    /**
+     * @param array<int, array{product: SchProd, meter: float, roll: int, preparation_minutes: int}> $specs
+     * @return array<int, int>
+     */
+    private function manualProcessMinutesBySpec(array $specs): array
+    {
+        $minutesBySpec = [];
+        $specsByProduct = collect($specs)->groupBy(
+            fn (array $spec): int => (int) $spec['product']->getKey(),
+            true,
+        );
+
+        foreach ($specsByProduct as $productSpecs) {
+            $product = $productSpecs->first()['product'];
+            if (! is_numeric($product->duration_minutes)) {
+                continue;
+            }
+
+            $processMinutes = max(
+                0,
+                (int) $product->duration_minutes - (int) $productSpecs->sum('preparation_minutes'),
+            );
+            if ($processMinutes === 0) {
+                continue;
+            }
+
+            $weights = $productSpecs->map(fn (array $spec): float => max((float) $spec['meter'], 0));
+            if ($weights->sum() <= 0) {
+                $weights = $productSpecs->map(fn (array $spec): float => max((int) $spec['roll'], 0));
+            }
+            if ($weights->sum() <= 0) {
+                $weights = $productSpecs->map(fn (): float => 1);
+            }
+
+            $allocations = [];
+            if ($processMinutes < $productSpecs->count()) {
+                foreach ($productSpecs->keys() as $specIndex) {
+                    $allocations[$specIndex] = 1;
+                }
+            }
+
+            if ($allocations !== []) {
+                foreach ($allocations as $specIndex => $minutes) {
+                    $minutesBySpec[$specIndex] = $minutes;
+                }
+
+                continue;
+            }
+
+            foreach ($productSpecs as $specIndex => $spec) {
+                $allocation = (int) floor($processMinutes * $weights->get($specIndex) / $weights->sum());
+                $allocations[$specIndex] = $allocation;
+            }
+
+            if ($processMinutes >= $productSpecs->count()) {
+                foreach ($allocations as $specIndex => $allocation) {
+                    if ($allocation > 0) {
+                        continue;
+                    }
+
+                    $donorIndex = null;
+                    foreach ($allocations as $candidateIndex => $candidateMinutes) {
+                        if ($candidateMinutes > 1
+                            && ($donorIndex === null || $candidateMinutes > $allocations[$donorIndex])) {
+                            $donorIndex = $candidateIndex;
+                        }
+                    }
+                    if ($donorIndex === null) {
+                        break;
+                    }
+
+                    $allocations[$donorIndex]--;
+                    $allocations[$specIndex]++;
+                }
+            }
+
+            $allocatedMinutes = array_sum($allocations);
+            $lastSpecIndex = $productSpecs->keys()->last();
+            $allocations[$lastSpecIndex] += max(0, $processMinutes - $allocatedMinutes);
+            foreach ($allocations as $specIndex => $minutes) {
+                $minutesBySpec[$specIndex] = $minutes;
+            }
+        }
+
+        return $minutesBySpec;
+    }
+
     private function anchorNumber(SchProdHeader $header, ?string $anchorUid): int
     {
         if ($anchorUid === null) {
@@ -803,7 +950,7 @@ class JoinFabricUrgentScheduleService
             ->groupBy(fn (SchProd $row): string => (string) ($row->product_uid ?: 'row-'.$row->getKey()));
     }
 
-    private function scheduleItem(Collection $rows): array
+    private function scheduleItem(Collection $rows, SchProdHeader $header): array
     {
         $item = $rows->first();
         $preparation = (int) $rows->sum('preparation_menit');
@@ -811,10 +958,23 @@ class JoinFabricUrgentScheduleService
         $urgentSlice = $slices->first(fn (SchProdSlice $slice): bool => $slice->slice_type === SchProdSliceType::URGENT);
         $meter = $item->production_type === 'trial' ? $item->meter : $rows->sum('meter');
         $roll = $item->production_type === 'trial' ? $item->roll : $rows->sum('roll');
+        $duration = $item->duration_minutes ?? $this->historicalManualDuration($item, $header);
+        $snapshotChanged = false;
+        $snapshot = array_combine(
+            self::SNAPSHOT_FIELDS,
+            array_map(fn (string $field): mixed => $item->{$field}, self::SNAPSHOT_FIELDS),
+        );
+        if ($item->is_urgent && blank($snapshot['no_setting'])) {
+            $noSetting = ItemMaster::query()
+                ->whereKey($item->id_barang)
+                ->value('id_setting') ?: '-';
+            $snapshotChanged = $snapshot['no_setting'] !== $noSetting;
+            $snapshot['no_setting'] = $noSetting;
+        }
 
         return [
             'production_type' => $item->production_type ?: 'regular',
-            ...array_combine(self::SNAPSHOT_FIELDS, array_map(fn (string $field): mixed => $item->{$field}, self::SNAPSHOT_FIELDS)),
+            ...$snapshot,
             'product_uid' => $item->product_uid,
             'no_urut' => $item->no_urut,
             'start_time' => $item->production_type === 'trial' && $item->start_time
@@ -823,10 +983,10 @@ class JoinFabricUrgentScheduleService
             'finish_time' => $item->production_type === 'trial' && $item->finish_time
                 ? substr((string) $item->finish_time, 0, 5)
                 : null,
-            'process_minutes' => $item->production_type === 'trial'
-                ? max(0, (int) $item->duration_minutes - $preparation)
+            'process_minutes' => $duration !== null
+                ? max(0, (int) $duration - $preparation)
                 : null,
-            'duration_minutes' => $item->production_type === 'trial' ? $item->duration_minutes : null,
+            'duration_minutes' => $duration,
             'meter' => $meter,
             'total_meter' => $meter,
             'roll' => $roll,
@@ -838,7 +998,33 @@ class JoinFabricUrgentScheduleService
             'urgent_note' => $item->urgent_note,
             'anchor_product_uid' => $urgentSlice?->anchor_product_uid,
             'anchor_slot_no' => $urgentSlice?->anchor_slot_no,
+            'confirm_history_change' => $snapshotChanged,
         ];
+    }
+
+    private function historicalManualDuration(SchProd $item, SchProdHeader $header): ?int
+    {
+        $positive = static fn ($value): bool => is_numeric($value) && (float) $value > 0;
+        $requiresManualTime = $item->production_type === 'trial'
+            || blank($item->no_setting)
+            || ! $positive($item->qty_roll)
+            || ! $positive($item->meter)
+            || ! $positive($item->speed);
+        if (! $requiresManualTime || blank($item->product_uid)) {
+            return null;
+        }
+
+        $duration = DB::table('sch_prods as old_items')
+            ->join('sch_prod_headers as old_headers', 'old_items.schprod_id', '=', 'old_headers.prod_id')
+            ->where('old_items.product_uid', $item->product_uid)
+            ->whereNotNull('old_items.duration_minutes')
+            ->whereDate('old_headers.schedule_date', $header->schedule_date->toDateString())
+            ->where('old_headers.shift', $header->shift)
+            ->where('old_headers.revisi', '<', $header->revisi)
+            ->orderByDesc('old_headers.revisi')
+            ->value('old_items.duration_minutes');
+
+        return is_numeric($duration) ? (int) $duration : null;
     }
 
     private function assertValidAnchor(Collection $products, ?string $uid, int $slot): void
