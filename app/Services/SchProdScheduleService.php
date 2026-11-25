@@ -67,6 +67,7 @@ class SchProdScheduleService
         ?int $userId,
         bool $allowUrgent = false,
         bool $allowUrgentRemoval = false,
+        bool $deferScheduleSlices = false,
     ): SchProdHeader {
         return DB::transaction(function () use (
             $source,
@@ -74,6 +75,7 @@ class SchProdScheduleService
             $userId,
             $allowUrgent,
             $allowUrgentRemoval,
+            $deferScheduleSlices,
         ): SchProdHeader {
             $lockedSource = SchProdHeader::query()
                 ->with(['products.joinWip'])
@@ -131,9 +133,11 @@ class SchProdScheduleService
             $preserveRegularNumbers = ! $orderChanged && ($allowUrgent || $sourceProducts->contains(
                 fn (SchProd $product): bool => (bool) $product->is_urgent,
             ));
+            $sourceHistories = [];
             $this->assertRevisionChangesAllowed(
                 $sourceProducts,
                 $validated['items'],
+                $sourceHistories,
                 $allowUrgentRemoval,
             );
             return $this->saveRevision(
@@ -143,6 +147,8 @@ class SchProdScheduleService
                 $allowUrgent,
                 $preserveRegularNumbers,
                 $lockedSource->archived_at !== null,
+                $sourceHistories,
+                $deferScheduleSlices,
             );
         });
     }
@@ -335,6 +341,8 @@ class SchProdScheduleService
         bool $allowUrgent = false,
         bool $preserveRegularNumbers = false,
         bool $archived = false,
+        array $sourceHistories = [],
+        bool $deferScheduleSlices = false,
     ): SchProdHeader {
         $date = $validated['schedule_date'];
         $shift = trim($validated['shift']);
@@ -464,57 +472,67 @@ class SchProdScheduleService
             if ($item['production_type'] === 'trial') {
                 $this->joinWipSync->sync($row);
                 $source = $sourceProducts?->get($item['product_uid']);
-                if ($source && $this->historyService->summary($source)['has_history']) {
-                    $this->recordProductChanges($source, $item, $prodId, $userId);
+                if ($source && $this->hasProductAuditChanges($source, $item)) {
+                    $history = $sourceHistories[$source->product_uid] ?? $this->historyService->summary($source);
+                    if ($history['has_history']) {
+                        $this->recordProductChanges($source, $item, $prodId, $userId);
+                    }
                 }
 
                 continue;
             }
 
-            $slice = SchProdSlice::query()->create([
-                'sch_prod_header_id' => $header->getKey(),
-                'sch_prod_id' => $row->getKey(),
-                'product_uid' => $row->product_uid,
-                'slice_order' => $index + 1,
-                'base_no_urut' => $row->no_urut,
-                'slot_start' => 1,
-                'slot_end' => max((int) $row->roll, 1),
-                'slice_type' => $isUrgent ? SchProdSliceType::URGENT : SchProdSliceType::REGULAR,
-                'anchor_product_uid' => $item['anchor_product_uid'] ?? null,
-                'anchor_slot_no' => $item['anchor_slot_no'] ?? null,
-                'meter' => $row->meter,
-                'roll' => $row->roll,
-                'preparation_minutes' => $row->preparation_menit,
-                'start_time' => $time['start_time'],
-                'finish_time' => $time['finish_time'],
-                'time_status' => $time['time_status'],
-                'created_by' => $userId,
-            ]);
-            $row->segments()->createMany(array_map(
-                static fn (array $segment): array => [
-                    ...$segment,
-                    'sch_prod_slice_id' => $slice->getKey(),
-                ],
-                $time['segments'],
-            ));
+            if (! $deferScheduleSlices) {
+                $slice = SchProdSlice::query()->create([
+                    'sch_prod_header_id' => $header->getKey(),
+                    'sch_prod_id' => $row->getKey(),
+                    'product_uid' => $row->product_uid,
+                    'slice_order' => $index + 1,
+                    'base_no_urut' => $row->no_urut,
+                    'slot_start' => 1,
+                    'slot_end' => max((int) $row->roll, 1),
+                    'slice_type' => $isUrgent ? SchProdSliceType::URGENT : SchProdSliceType::REGULAR,
+                    'anchor_product_uid' => $item['anchor_product_uid'] ?? null,
+                    'anchor_slot_no' => $item['anchor_slot_no'] ?? null,
+                    'meter' => $row->meter,
+                    'roll' => $row->roll,
+                    'preparation_minutes' => $row->preparation_menit,
+                    'start_time' => $time['start_time'],
+                    'finish_time' => $time['finish_time'],
+                    'time_status' => $time['time_status'],
+                    'created_by' => $userId,
+                ]);
+                $row->segments()->createMany(array_map(
+                    static fn (array $segment): array => [
+                        ...$segment,
+                        'sch_prod_slice_id' => $slice->getKey(),
+                    ],
+                    $time['segments'],
+                ));
+            }
             $this->joinWipSync->sync($row);
             $source = $sourceProducts?->get($item['product_uid']);
-            if ($source && $this->historyService->summary($source)['has_history']) {
-                $this->recordProductChanges($source, $item, $prodId, $userId);
+            if ($source && $this->hasProductAuditChanges($source, $item)) {
+                $history = $sourceHistories[$source->product_uid] ?? $this->historyService->summary($source);
+                if ($history['has_history']) {
+                    $this->recordProductChanges($source, $item, $prodId, $userId);
+                }
             }
         }
 
-        foreach ($schedule['pauses'] as $pause) {
-            $header->items()->create([
-                'no_urut' => null,
-                'row_type' => 'break',
-                'break_label' => $pause['label'],
-                'start_time' => $pause['start_time'],
-                'finish_time' => $pause['finish_time'],
-                'time_status' => 'scheduled',
-                'id_barang' => null,
-                'created_by' => $userId,
-            ]);
+        if (! $deferScheduleSlices) {
+            foreach ($schedule['pauses'] as $pause) {
+                $header->items()->create([
+                    'no_urut' => null,
+                    'row_type' => 'break',
+                    'break_label' => $pause['label'],
+                    'start_time' => $pause['start_time'],
+                    'finish_time' => $pause['finish_time'],
+                    'time_status' => 'scheduled',
+                    'id_barang' => null,
+                    'created_by' => $userId,
+                ]);
+            }
         }
 
         $this->moveJoinWipEntriesToRevision($header);
@@ -563,6 +581,7 @@ class SchProdScheduleService
     private function assertRevisionChangesAllowed(
         Collection $sourceProducts,
         array $items,
+        array &$sourceHistories,
         bool $allowUrgentRemoval = false,
     ): void {
         $submittedUids = collect($items)
@@ -571,12 +590,11 @@ class SchProdScheduleService
             ->flip();
 
         foreach ($sourceProducts as $uid => $source) {
-            $history = $this->historyService->summary($source);
-            if ($history['has_history'] && ! $submittedUids->has((string) $uid)) {
-                if ($allowUrgentRemoval && (bool) $source->is_urgent) {
-                    continue;
-                }
-
+            if ($submittedUids->has((string) $uid) || ($allowUrgentRemoval && (bool) $source->is_urgent)) {
+                continue;
+            }
+            $sourceHistories[$uid] = $this->historyService->summary($source);
+            if ($sourceHistories[$uid]['has_history']) {
                 throw ValidationException::withMessages([
                     'items' => "Item ID {$source->id_barang} sudah punya riwayat: tidak dapat dihapus.",
                 ]);
@@ -596,15 +614,25 @@ class SchProdScheduleService
                 ]);
             }
 
-            $history = $this->historyService->summary($source);
+            if (! $this->hasProductAuditChanges($source, $item)) {
+                continue;
+            }
+
+            $roll = $this->plannedRoll($item);
+            $snapshotChanged = collect(self::SNAPSHOT_FIELDS)->contains(
+                fn (string $field): bool => $this->normalized($source->{$field}) !== $this->normalized(
+                    $field === 'production_type' ? ($item[$field] ?? 'regular') : ($item[$field] ?? null),
+                ),
+            );
+            $remainsTrial = $source->production_type === 'trial'
+                && ($item['production_type'] ?? 'regular') === 'trial';
+            $sourceHistories[$uid] ??= $this->historyService->summary($source);
+            $history = $sourceHistories[$uid];
             if (! $history['has_history']) {
                 continue;
             }
 
-            $remainsTrial = $source->production_type === 'trial'
-                && ($item['production_type'] ?? 'regular') === 'trial';
             if (! $remainsTrial) {
-                $roll = $this->plannedRoll($item);
                 if ($roll === null || $roll < $history['used_roll']) {
                     throw ValidationException::withMessages([
                         "items.$index.total_roll" => "Roll tidak boleh di bawah {$history['used_roll']} yang sudah di-scan.",
@@ -612,11 +640,6 @@ class SchProdScheduleService
                 }
             }
 
-            $snapshotChanged = collect(self::SNAPSHOT_FIELDS)->contains(
-                fn (string $field): bool => $this->normalized($source->{$field}) !== $this->normalized(
-                    $field === 'production_type' ? ($item[$field] ?? 'regular') : ($item[$field] ?? null),
-                ),
-            );
             if ($snapshotChanged && ! filter_var($item['confirm_history_change'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
                 throw ValidationException::withMessages([
                     "items.$index.confirm_history_change" => 'Perubahan ID barang atau detail snapshot memerlukan konfirmasi.',
@@ -665,6 +688,20 @@ class SchProdScheduleService
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+    }
+
+    private function hasProductAuditChanges(SchProd $source, array $item): bool
+    {
+        foreach (self::AUDIT_FIELDS as $field) {
+            $newValue = $field === 'production_type'
+                ? ($item[$field] ?? 'regular')
+                : ($item[$field] ?? null);
+            if ($this->normalized($source->{$field}) !== $this->normalized($newValue)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function normalized(mixed $value): string

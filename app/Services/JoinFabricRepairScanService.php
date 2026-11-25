@@ -211,15 +211,20 @@ class JoinFabricRepairScanService
 
             $this->scanService->refreshTotals($product);
             $viewModel = $this->slotBuilder->build($header);
+            $updatedItems = array_values(array_filter(
+                $viewModel['items'],
+                fn (array $item): bool => filled($product->product_uid)
+                    ? ($item['product_uid'] ?? null) === $product->product_uid
+                    : (int) ($item['id'] ?? 0) === (int) $product->getKey(),
+            ));
 
             return [
                 'message' => 'Scan repair berhasil dicatat.',
-                'item' => collect($viewModel['items'])->first(
+                'item' => collect($updatedItems)->first(
                     fn (array $item): bool => (int) ($item['scan_id'] ?? 0) === (int) $scan->getKey(),
                 ),
-                'items' => $viewModel['items'],
+                'updated_items' => $updatedItems,
                 'summary' => $viewModel['summary'],
-                'manual_history' => $viewModel['manual_history'],
                 'schedule' => [
                     'prod_id' => $header->prod_id,
                     'schedule_date' => $header->schedule_date->format('Y-m-d'),
@@ -233,21 +238,31 @@ class JoinFabricRepairScanService
 
     private function matchingScans(JoinFabricBarcode $barcode, bool $lock = false): Collection
     {
-        $query = JoinFabricScan::query()
+        $candidateQuery = JoinFabricScan::query()
             ->where('scan_type', '!=', JoinFabricScanType::MANUAL)
             ->where('id_barang', $barcode->idBarang)
             ->where('qty_fabric', $barcode->quantity)
-            ->with(['user:id,name', 'scheduleProduct.header', 'repairHeader'])
+            ->whereNull('canceled_at')
             ->orderBy('scanned_at')
-            ->orderBy('id');
+            ->orderBy('id')
+            ->select(['id', 'lot_fabric']);
         if ($lock) {
-            $query->lockForUpdate();
+            $candidateQuery->lockForUpdate();
         }
-
-        return $query->get()
+        $matchingIds = $candidateQuery->get()
             ->filter(fn (JoinFabricScan $scan): bool => $this->normalizeLot($scan->lot_fabric)
                 === $this->normalizeLot($barcode->lotFabric))
-            ->values();
+            ->pluck('id');
+        if ($matchingIds->isEmpty()) {
+            return new Collection();
+        }
+
+        return JoinFabricScan::query()
+            ->whereKey($matchingIds)
+            ->with(['user:id,name', 'scheduleProduct.header', 'repairHeader'])
+            ->orderBy('scanned_at')
+            ->orderBy('id')
+            ->get();
     }
 
     /**

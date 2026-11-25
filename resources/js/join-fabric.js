@@ -885,6 +885,42 @@ function initializeJoinFabric() {
         if (event.target === manualModal) closeManualModal();
     });
 
+    const styleJoinFabricRow = (row) => {
+        const marker = row.querySelector('[data-row-key]');
+        if (!marker) {
+            return;
+        }
+
+        row.dataset.rowKey = marker.dataset.rowKey;
+        row.classList.remove(
+            'bg-white',
+            'dark:bg-transparent',
+            'bg-gray-50/40',
+            'text-gray-400',
+            'dark:bg-white/[0.01]',
+            'dark:text-gray-500',
+            'bg-warning-50/70',
+            'dark:bg-warning-500/10',
+            'bg-success-50/70',
+            'dark:bg-success-500/10',
+        );
+        row.classList.add(
+            'border-b',
+            'border-gray-100',
+            'dark:border-gray-800',
+            ...(marker.dataset.rowState === 'filled'
+                ? ['bg-white', 'dark:bg-transparent']
+                : ['bg-gray-50/40', 'text-gray-400', 'dark:bg-white/[0.01]', 'dark:text-gray-500']),
+        );
+        if (marker.dataset.repairStatus === 'repair') {
+            row.classList.remove('bg-white', 'dark:bg-transparent');
+            row.classList.add('bg-warning-50/70', 'dark:bg-warning-500/10');
+        }
+        if (marker.dataset.rowKey === highlightedRowKey) {
+            row.classList.add('bg-success-50/70', 'dark:bg-success-500/10');
+        }
+    };
+
     table.addEventListener('datatable:configuring', (event) => {
         const headers = Array.from(table.tHead?.rows[0]?.cells ?? []);
         if (headers.length !== TABLE_COLUMN_COUNT) {
@@ -928,29 +964,7 @@ function initializeJoinFabric() {
                 createdCell: (cell) => cell.classList.add('sticky', 'right-0', 'z-10', 'bg-white', 'dark:bg-gray-900'),
             },
         ];
-        event.detail.options.createdRow = (row) => {
-            const marker = row.querySelector('[data-row-key]');
-            if (!marker) {
-                return;
-            }
-
-            row.dataset.rowKey = marker.dataset.rowKey;
-            row.classList.add(
-                'border-b',
-                'border-gray-100',
-                'dark:border-gray-800',
-                ...(marker.dataset.rowState === 'filled'
-                    ? ['bg-white', 'dark:bg-transparent']
-                    : ['bg-gray-50/40', 'text-gray-400', 'dark:bg-white/[0.01]', 'dark:text-gray-500']),
-            );
-            if (marker.dataset.repairStatus === 'repair') {
-                row.classList.remove('bg-white', 'dark:bg-transparent');
-                row.classList.add('bg-warning-50/70', 'dark:bg-warning-500/10');
-            }
-            if (marker.dataset.rowKey === highlightedRowKey) {
-                row.classList.add('bg-success-50/70', 'dark:bg-success-500/10');
-            }
-        };
+        event.detail.options.createdRow = styleJoinFabricRow;
     });
 
     table.addEventListener('datatable:initialized', (event) => {
@@ -1134,8 +1148,132 @@ function initializeJoinFabric() {
         }
     };
 
+    const drawUpdatedItems = (updatedItems, removedRowKeys = []) => {
+        if (!dataTable) {
+            drawItems();
+            return;
+        }
+
+        const updatedByKey = new Map(updatedItems.map((item) => [item.row_key, item]));
+        const removedKeys = new Set(removedRowKeys);
+        const visibleItems = showEmptySlots
+            ? items
+            : items.filter((item) => hasCompleteScanData(item));
+        const visibleByKey = new Map(visibleItems.map((item, index) => [
+            item.row_key,
+            { item, rowNumber: index + 1 },
+        ]));
+        const updatedKeys = new Set();
+        const rowsToRemove = [];
+        const rowsToStyle = [];
+        const rowsToAdd = [];
+
+        dataTable.rows({ search: 'none' }).every(function () {
+            const rowData = this.data();
+            const rowKey = rowData?.[0]?.match(/data-row-key="([^"]*)"/)?.[1];
+            if (removedKeys.has(rowKey)) {
+                rowsToRemove.push(this);
+                return;
+            }
+
+            const visibleRow = visibleByKey.get(rowKey);
+            if (!visibleRow) {
+                if (updatedByKey.has(rowKey)) {
+                    rowsToRemove.push(this);
+                }
+                return;
+            }
+
+            this.data(renderRow(visibleRow.item, visibleRow.rowNumber, canDelete, canUrgent, canManual));
+            updatedKeys.add(rowKey);
+            rowsToStyle.push(this);
+        });
+
+        rowsToRemove.forEach((row) => row.remove());
+        updatedItems.forEach((item) => {
+            const visibleRow = visibleByKey.get(item.row_key);
+            if (visibleRow && !updatedKeys.has(item.row_key)) {
+                rowsToAdd.push(renderRow(visibleRow.item, visibleRow.rowNumber, canDelete, canUrgent, canManual));
+            }
+        });
+        if (rowsToAdd.length > 0) {
+            dataTable.rows.add(rowsToAdd);
+        }
+
+        dataTable.draw(false);
+        dataTable.columns.adjust();
+        rowsToStyle.forEach((row) => {
+            const node = row.node();
+            if (node) {
+                styleJoinFabricRow(node);
+            }
+        });
+        if (highlightedRowKey) {
+            const appliedRows = dataTable.rows({ search: 'applied', order: 'applied' }).nodes().toArray();
+            const highlightedRow = appliedRows.find((row) => row.dataset.rowKey === highlightedRowKey);
+            highlightedRow?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+        }
+    };
+
+    const drawOrderedItems = (updatedItems) => {
+        if (!dataTable) {
+            drawItems();
+            return;
+        }
+
+        const updatedByKey = new Map(updatedItems.map((item) => [item.row_key, item]));
+        const currentRowsByKey = new Map();
+        dataTable.rows({ search: 'none' }).every(function () {
+            const rowData = this.data();
+            const rowKey = rowData?.[0]?.match(/data-row-key="([^"]*)"/)?.[1];
+            if (rowKey) {
+                currentRowsByKey.set(rowKey, rowData);
+            }
+        });
+
+        const visibleItems = showEmptySlots
+            ? items
+            : items.filter((item) => hasCompleteScanData(item));
+        const rows = visibleItems.map((item, index) => (
+            updatedByKey.has(item.row_key) || !currentRowsByKey.has(item.row_key)
+                ? renderRow(item, index + 1, canDelete, canUrgent, canManual)
+                : currentRowsByKey.get(item.row_key)
+        ));
+
+        dataTable.clear();
+        dataTable.rows.add(rows);
+        dataTable.draw(false);
+        dataTable.columns.adjust();
+        if (highlightedRowKey) {
+            const appliedRows = dataTable.rows({ search: 'applied', order: 'applied' }).nodes().toArray();
+            const highlightedRow = appliedRows.find((row) => row.dataset.rowKey === highlightedRowKey);
+            highlightedRow?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+        }
+    };
+
     const applyResult = (result, canceled = false, scanned = false) => {
-        items = result.items;
+        const isPartialUpdate = Array.isArray(result.updated_items);
+        const removedRowKeys = Array.isArray(result.removed_row_keys) ? result.removed_row_keys : [];
+        const orderedRowKeys = Array.isArray(result.ordered_row_keys) ? result.ordered_row_keys : null;
+        if (Array.isArray(result.items)) {
+            items = result.items;
+        } else if (isPartialUpdate) {
+            const removedKeys = new Set(removedRowKeys);
+            const updatedByKey = new Map(result.updated_items.map((item) => [item.row_key, item]));
+            items = items
+                .filter((item) => !removedKeys.has(item.row_key))
+                .map((item) => updatedByKey.get(item.row_key) || item);
+            const existingKeys = new Set(items.map((item) => item.row_key));
+            result.updated_items.forEach((item) => {
+                if (!existingKeys.has(item.row_key)) {
+                    items.push(item);
+                }
+            });
+            if (orderedRowKeys) {
+                const itemsByKey = new Map(items.map((item) => [item.row_key, item]));
+                items = orderedRowKeys.map((rowKey) => itemsByKey.get(rowKey)).filter(Boolean);
+            }
+        }
         summary = result.summary;
         const previousRevision = schedule?.revisi;
         let revisionChanged = false;
@@ -1145,7 +1283,11 @@ function initializeJoinFabric() {
         if (result.schedule) {
             revisionChanged = previousRevision !== undefined
                 && Number(previousRevision) !== Number(result.schedule.revisi);
-            schedule = result.schedule;
+            schedule = {
+                ...schedule,
+                ...result.schedule,
+                revision_history: result.schedule.revision_history ?? schedule?.revision_history ?? [],
+            };
             scheduleInput.value = schedule.prod_id;
             const identity = {
                 schedule_date: schedule.schedule_date,
@@ -1157,15 +1299,29 @@ function initializeJoinFabric() {
         }
         highlightedRowKey = canceled || !result.item ? null : result.item.row_key;
         window.clearTimeout(highlightTimer);
-        drawItems();
+        if (orderedRowKeys) {
+            drawOrderedItems(result.updated_items);
+        } else if (isPartialUpdate) {
+            drawUpdatedItems(result.updated_items, removedRowKeys);
+        } else {
+            drawItems();
+        }
         updateTableProgress();
         updateAchievementCard();
         updatePicSummary();
         updateScheduleHistory();
         if (highlightedRowKey) {
+            const rowKey = highlightedRowKey;
             highlightTimer = window.setTimeout(() => {
                 highlightedRowKey = null;
-                drawItems();
+                dataTable.rows().nodes().toArray().forEach((row) => {
+                    const marker = row.querySelector('[data-row-key]');
+                    if (marker?.dataset.rowKey !== rowKey) {
+                        return;
+                    }
+
+                    styleJoinFabricRow(row);
+                });
             }, HIGHLIGHT_TIMEOUT_MS);
         }
         showNotice(
@@ -1494,22 +1650,7 @@ function initializeJoinFabric() {
         }
         lastBarcode = barcode;
         lastBarcodeAt = now;
-        enqueue(async () => {
-            try {
-                const duplicate = await requestJson(config.dataset.scanCheckUrl, 'POST', csrfToken, {
-                    schedule_code: schedule.prod_id,
-                    barcode,
-                });
-                if (duplicate.duplicate) {
-                    await processDuplicateLabel(barcode, duplicate);
-                    return;
-                }
-                await submitScan(barcode);
-            } catch (error) {
-                showNotice(error.message, 'error');
-                scanInput?.focus();
-            }
-        });
+        enqueue(() => submitScan(barcode));
     };
 
     scheduleInput.addEventListener('keydown', (event) => {

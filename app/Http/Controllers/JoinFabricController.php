@@ -188,9 +188,12 @@ class JoinFabricController extends Controller
                 'schedule_version' => $header->schedule_version,
                 ...$this->scheduleHistory($header),
             ],
-            'items' => $viewModel['items'],
+            'updated_items' => array_values(array_filter(
+                $viewModel['items'],
+                fn (array $item): bool => (bool) ($item['is_urgent'] ?? false),
+            )),
+            'ordered_row_keys' => array_column($viewModel['items'], 'row_key'),
             'summary' => $viewModel['summary'],
-            'manual_history' => $viewModel['manual_history'],
         ]);
     }
 

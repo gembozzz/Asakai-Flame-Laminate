@@ -53,7 +53,6 @@ class JoinFabricUrgentScheduleService
         int $userId,
     ): SchProdHeader {
         $products = $this->groupedProducts($header);
-        $urgentPlacements = $this->urgentPlacements($products);
         $this->assertValidAnchor(
             $products,
             $parameters['anchor_product_uid'] ?? null,
@@ -112,6 +111,17 @@ class JoinFabricUrgentScheduleService
         $insertIndex = $anchorUid === null
             ? 0
             : $products->keys()->search($anchorUid) + 1;
+        if ($anchorUid !== null) {
+            foreach ($payloadItems as $index => $payloadItem) {
+                if (
+                    ($payloadItem['is_urgent'] ?? false)
+                    && ($payloadItem['anchor_product_uid'] ?? null) === $anchorUid
+                    && (int) ($payloadItem['anchor_slot_no'] ?? -1) === $anchorSlot
+                ) {
+                    $insertIndex = $index + 1;
+                }
+            }
+        }
         array_splice($payloadItems, $insertIndex, 0, [$urgentItem]);
         $urgentReasonNote = trim((string) ($parameters['note'] ?? ''));
         $nextHeader = $this->scheduleService->revise($header, [
@@ -125,7 +135,7 @@ class JoinFabricUrgentScheduleService
                 1000,
             ),
             'items' => $payloadItems,
-        ], $userId, true);
+        ], $userId, true, false, true);
 
         $newUrgent = $nextHeader->products()
             ->where('is_urgent', true)
@@ -133,6 +143,7 @@ class JoinFabricUrgentScheduleService
             ->orderByDesc('id')
             ->firstOrFail();
         $sourceLineNumbers = $this->baseLineNumbers($products);
+        $urgentPlacements = $this->urgentPlacements($products);
         $urgentPlacements->put($newUrgent->product_uid, [
             'anchor_uid' => $anchorUid,
             'anchor_slot' => $anchorSlot,
@@ -193,7 +204,7 @@ class JoinFabricUrgentScheduleService
                 'items' => $products->map(
                     fn (Collection $rows): array => $this->scheduleItem($rows, $latestHeader),
                 )->values()->all(),
-            ], $userId, true);
+            ], $userId, true, false, true);
 
             $this->rebuildSlices($nextHeader, $placements, $userId, $sourceLineNumbers);
 
@@ -268,7 +279,7 @@ class JoinFabricUrgentScheduleService
                 )
                     ->values()
                     ->all(),
-            ], $userId);
+            ], $userId, false, false, true);
 
             $this->rebuildSlices($nextHeader, $placements, $userId, $sourceLineNumbers);
             JoinFabricUrgentLog::query()->create([
@@ -324,7 +335,7 @@ class JoinFabricUrgentScheduleService
                 'base_schedule_version' => (int) $latestHeader->schedule_version,
                 'revision_reason' => 'Pembatalan produk urgent ID '.$urgent->id_barang.'.',
                 'items' => $items,
-            ], $userId, true, true);
+            ], $userId, true, true, true);
 
             $this->rebuildSlices($nextHeader, $placements, $userId, $sourceLineNumbers);
             JoinFabricUrgentLog::query()->create([
@@ -603,6 +614,16 @@ class JoinFabricUrgentScheduleService
         ?Collection $sourceLineNumbers = null,
     ): void {
         $productIds = $header->products()->pluck('id');
+        $anchorUids = collect($specs)
+            ->pluck('anchor_product_uid')
+            ->filter()
+            ->unique()
+            ->values();
+        $anchorNumbers = $anchorUids->isEmpty()
+            ? collect()
+            : $header->products()
+                ->whereIn('product_uid', $anchorUids)
+                ->pluck('no_urut', 'product_uid');
         SchProdSegment::query()->whereIn('sch_prod_id', $productIds)->delete();
         SchProdSlice::query()->where('sch_prod_header_id', $header->getKey())->delete();
         $timeline = $this->scheduleTimeline(
@@ -628,7 +649,7 @@ class JoinFabricUrgentScheduleService
                 'product_uid' => $product->product_uid,
                 'slice_order' => $index + 1,
                 'base_no_urut' => $spec['slice_type'] === SchProdSliceType::URGENT
-                    ? $this->anchorNumber($header, $spec['anchor_product_uid'])
+                    ? (int) ($anchorNumbers->get($spec['anchor_product_uid']) ?? 0)
                     : ($sourceLineNumbers?->get($product->product_uid) ?? $product->no_urut),
                 'slot_start' => $spec['slot_start'],
                 'slot_end' => $spec['slot_end'],
@@ -930,15 +951,6 @@ class JoinFabricUrgentScheduleService
         }
 
         return $minutesBySpec;
-    }
-
-    private function anchorNumber(SchProdHeader $header, ?string $anchorUid): int
-    {
-        if ($anchorUid === null) {
-            return 0;
-        }
-
-        return (int) ($header->products()->where('product_uid', $anchorUid)->value('no_urut') ?? 0);
     }
 
     private function groupedProducts(SchProdHeader $header): Collection

@@ -14,6 +14,7 @@ use App\ValueObjects\JoinFabricBarcode;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Validation\ValidationException;
 
 class JoinFabricScanService
@@ -67,6 +68,7 @@ class JoinFabricScanService
                     'barcode' => 'Label sudah discan.',
                 ]);
             }
+            $activeSlotNumbers = $this->activeSlotNumbers($matchingProducts);
 
             if ($confirmationType === JoinFabricConfirmationType::URGENT) {
                 if (! $canUrgent) {
@@ -97,15 +99,20 @@ class JoinFabricScanService
                 ]);
             }
 
-            if ($matchingProducts->isEmpty()) {
+            $hasUrgentProduct = $matchingProducts->contains(
+                fn (SchProd $candidate): bool => (bool) $candidate->is_urgent,
+            );
+            $requiresUrgentConfirmation = $matchingProducts->isEmpty()
+                || (
+                    $hasUrgentProduct
+                    && $this->allProductsForItemAreFull($matchingProducts, $activeSlotNumbers)
+                );
+            if ($confirmationType === null && $requiresUrgentConfirmation) {
                 if (! $canUrgent) {
                     throw ValidationException::withMessages([
-                        'barcode' => 'Hubungi supervisor untuk mencatat barang di luar jadwal.',
-                    ]);
-                }
-                if ($confirmationType !== null) {
-                    throw ValidationException::withMessages([
-                        'barcode' => 'Item Master urgent sudah masuk jadwal atau jadwal telah berubah. Scan ulang.',
+                        'barcode' => $matchingProducts->isEmpty()
+                            ? 'Hubungi supervisor untuk mencatat barang di luar jadwal.'
+                            : 'Hubungi supervisor untuk menambah slot produk urgent.',
                     ]);
                 }
                 if ((float) $itemMaster->qty_roll <= 0 || (float) $itemMaster->speed <= 0) {
@@ -113,10 +120,14 @@ class JoinFabricScanService
                         'barcode' => 'Item Master harus memiliki Qty/Roll dan Speed positif untuk dijadwalkan sebagai urgent.',
                     ]);
                 }
+                $products->loadMissing('slices');
+
                 return [
                     'confirmation_required' => JoinFabricConfirmationType::URGENT,
                     'barcode' => $barcode->raw,
-                    'message' => "ID {$barcode->idBarang} tidak ada di jadwal. Apakah ini barang urgent?",
+                    'message' => $matchingProducts->isEmpty()
+                        ? "ID {$barcode->idBarang} tidak ada di jadwal. Apakah ini barang urgent?"
+                        : "Slot urgent untuk ID {$barcode->idBarang} sudah penuh. Tambahkan item urgent baru?",
                     'item_master' => [
                         'id_barang' => $itemMaster->id_barang,
                         'customer' => $itemMaster->customer,
@@ -147,28 +158,13 @@ class JoinFabricScanService
                 }
             }
 
-            if ($confirmationType === null && $this->allProductsForItemAreFull($matchingProducts)) {
-                $urgentProduct = $matchingProducts->first(fn (SchProd $candidate): bool => (bool) $candidate->is_urgent);
-                if ($urgentProduct !== null) {
-                    if (! $canUrgent) {
-                        throw ValidationException::withMessages([
-                            'barcode' => 'Hubungi supervisor untuk menambah slot produk urgent.',
-                        ]);
-                    }
-                    app(JoinFabricUrgentScheduleService::class)->addRoll($lockedHeader, $urgentProduct, $userId);
-                    $lockedHeader = $lockedHeader->fresh();
-                    $products = $this->lockProducts($lockedHeader);
-                    $matchingProducts = $this->findProductsByItem($products, $barcode->idBarang);
-                }
-            }
-
-            $product = $this->findProductWithOpenSlot($products, $barcode->idBarang);
+            $product = $this->findProductWithOpenSlot($products, $barcode->idBarang, $activeSlotNumbers);
             if ($product === null) {
                 throw ValidationException::withMessages([
                     'barcode' => 'Baris schedule tidak ditemukan. Muat ulang schedule.',
                 ]);
             }
-            $slotNo = $this->findNextSlot($product);
+            $slotNo = $this->findNextSlot($product, $activeSlotNumbers);
             $allowAutoWarehouse = (bool) config('warehouse.allow_auto_warehouse_on_scan', true);
             $warehouseRoll = null;
             $adjustmentRoll = null;
@@ -287,17 +283,31 @@ class JoinFabricScanService
 
             $this->refreshTotals($product);
             $viewModel = $this->slotBuilder->build($lockedHeader);
+            $updatedItems = $this->itemsForProduct($viewModel, $product);
 
-            return [
+            $result = [
                 'message' => $autoWarehouseCreated
                     ? "Lot {$barcode->lotFabric} belum ada di warehouse, dibuat otomatis (terpakai). Scan kain berhasil dicatat."
                     : 'Scan kain berhasil dicatat.',
-                'item' => $this->findSlotItem($viewModel, (int) $product->getKey(), $slotNo),
-                'items' => $viewModel['items'],
+                'item' => collect($updatedItems)->first(
+                    fn (array $item): bool => (int) $item['slot_no'] === $slotNo,
+                ),
                 'summary' => $viewModel['summary'],
-                'manual_history' => $viewModel['manual_history'],
-                'schedule' => $this->schedulePayload($lockedHeader),
+                'schedule' => $this->schedulePayload(
+                    $lockedHeader,
+                    $confirmationType === JoinFabricConfirmationType::URGENT,
+                ),
             ];
+            if ($confirmationType === JoinFabricConfirmationType::URGENT) {
+                $result = [
+                    ...$result,
+                    ...$this->revisionItemUpdates($viewModel, $product),
+                ];
+            } else {
+                $result['updated_items'] = $updatedItems;
+            }
+
+            return $result;
         });
     }
 
@@ -315,6 +325,7 @@ class JoinFabricScanService
             }
             $isLegacyRepair = $scanSnapshot->scan_type === JoinFabricScanType::REPAIR;
             $isRepair = $isLegacyRepair || $scanSnapshot->remark === 'repair';
+            $slotNo = (int) ($scanSnapshot->slot_no ?? $scanSnapshot->canceled_slot_no);
             $productSnapshot = $isLegacyRepair ? null : SchProd::query()->findOrFail($scanSnapshot->sch_prod_id);
             $sourceHeader = $isLegacyRepair
                 ? SchProdHeader::query()->findOrFail($scanSnapshot->repair_header_id)
@@ -353,10 +364,9 @@ class JoinFabricScanService
                         ? 'Produk urgent dibatalkan, scan terkait dibatalkan, dan stok warehouse otomatis juga dibatalkan.'
                         : 'Produk urgent dibatalkan, scan terkait dibatalkan, dan stok dikembalikan.',
                     'item' => null,
-                    'items' => $viewModel['items'],
                     'summary' => $viewModel['summary'],
-                    'manual_history' => $viewModel['manual_history'],
-                    'schedule' => $this->schedulePayload($header),
+                        ...$this->revisionItemUpdates($viewModel),
+                    'schedule' => $this->schedulePayload($header, true),
                 ];
             }
 
@@ -397,6 +407,23 @@ class JoinFabricScanService
                 $this->refreshTotals($product);
             }
             $viewModel = $this->slotBuilder->build($header);
+            if ($product !== null && ! $isLegacyRepair) {
+                $updatedItems = $this->itemsForProduct($viewModel, $product);
+
+                return [
+                    'message' => $lockedScan->wasChanged('canceled_at')
+                        ? ($autoStockCanceled
+                            ? 'Scan kain berhasil dibatalkan dan stok warehouse otomatis juga dibatalkan.'
+                            : 'Scan kain berhasil dibatalkan.')
+                        : 'Scan kain sebelumnya sudah dibatalkan.',
+                    'item' => collect($updatedItems)->first(
+                        fn (array $item): bool => (int) $item['slot_no'] === $slotNo,
+                    ),
+                    'updated_items' => $updatedItems,
+                    'summary' => $viewModel['summary'],
+                    'schedule' => $this->schedulePayload($header),
+                ];
+            }
 
             return [
                 'message' => $lockedScan->wasChanged('canceled_at')
@@ -500,7 +527,6 @@ class JoinFabricScanService
             ->where('schprod_id', $header->prod_id)
             ->where('row_type', 'product')
             ->where('production_type', 'regular')
-            ->with('slices')
             ->orderBy('no_urut')
             ->orderBy('id')
             ->lockForUpdate()
@@ -509,10 +535,18 @@ class JoinFabricScanService
 
     private function rejectTrialBarcode(SchProdHeader $header, string $itemId): void
     {
-        $scheduleProducts = SchProd::query()
+        $scheduleProductsQuery = SchProd::query()
             ->where('schprod_id', $header->prod_id)
-            ->where('row_type', 'product')
-            ->get(['id_barang', 'production_type']);
+            ->where('row_type', 'product');
+        if (mb_strtoupper(trim($itemId)) === 'TRIAL') {
+            $scheduleProductsQuery->where(function (Builder $query) use ($itemId): void {
+                $query->where('id_barang', $itemId)
+                    ->orWhere('production_type', 'trial');
+            });
+        } else {
+            $scheduleProductsQuery->where('id_barang', $itemId);
+        }
+        $scheduleProducts = $scheduleProductsQuery->get(['id_barang', 'production_type']);
         $productionTypes = $scheduleProducts
             ->where('id_barang', $itemId)
             ->map(fn (SchProd $product): string => $product->production_type ?: 'regular');
@@ -538,9 +572,10 @@ class JoinFabricScanService
             ->where('scan_type', '!=', JoinFabricScanType::MANUAL)
             ->where('id_barang', $barcode->idBarang)
             ->where('qty_fabric', $barcode->quantity)
+            ->whereNull('canceled_at')
             ->orderBy('id')
             ->lockForUpdate()
-            ->get()
+            ->get(['id', 'lot_fabric'])
             ->filter(fn (JoinFabricScan $scan): bool => $this->normalizeLot($scan->lot_fabric) === $this->normalizeLot($barcode->lotFabric))
             ->values();
     }
@@ -565,19 +600,20 @@ class JoinFabricScanService
     /**
      * @return array{prod_id: string, schedule_date: string, shift: string, revisi: int}
      */
-    private function schedulePayload(SchProdHeader $header): array
+    private function schedulePayload(SchProdHeader $header, bool $includeRevisionHistory = false): array
     {
-        return [
+        $payload = [
             'prod_id' => $header->prod_id,
             'schedule_date' => $header->schedule_date->format('Y-m-d'),
             'shift' => $header->shift,
             'revisi' => (int) $header->revisi,
             'schedule_version' => (int) $header->schedule_version,
-            'created_by' => $header->creator?->name,
-            'created_at' => $header->created_at?->format('d/m/Y H:i'),
-            'revision_reason' => $header->revision_reason,
-            'revision_history' => app(SchProdRevisionHistoryService::class)->forHeader($header),
         ];
+        if ($includeRevisionHistory) {
+            $payload['revision_history'] = app(SchProdRevisionHistoryService::class)->forHeader($header);
+        }
+
+        return $payload;
     }
 
     private static function formatMeters(float $quantity): string
@@ -593,7 +629,51 @@ class JoinFabricScanService
     /**
      * @param  Collection<int, SchProd>  $products
      */
-    private function findProductWithOpenSlot(Collection $products, string $itemId): SchProd
+    private function activeSlotNumbers(Collection $products): SupportCollection
+    {
+        $productUids = $products->pluck('product_uid')->filter()->unique()->values();
+        $productIds = $products->filter(fn (SchProd $product): bool => blank($product->product_uid))
+            ->modelKeys();
+        if ($productUids->isEmpty() && $productIds === []) {
+            return collect();
+        }
+
+        $scans = JoinFabricScan::query()
+            ->whereNull('canceled_at')
+            ->where('scan_type', JoinFabricScanType::REGULAR)
+            ->where(function (Builder $query) use ($productUids, $productIds): void {
+                if ($productUids->isNotEmpty()) {
+                    $query->whereIn('product_uid', $productUids);
+                }
+                if ($productIds !== []) {
+                    if ($productUids->isEmpty()) {
+                        $query->whereIn('sch_prod_id', $productIds);
+                    } else {
+                        $query->orWhereIn('sch_prod_id', $productIds);
+                    }
+                }
+            })
+            ->get(['product_uid', 'sch_prod_id', 'slot_no']);
+
+        return $scans
+            ->groupBy(fn (JoinFabricScan $scan): string => filled($scan->product_uid)
+                ? 'uid:'.$scan->product_uid
+                : 'row:'.$scan->sch_prod_id)
+            ->map(fn (SupportCollection $rows): SupportCollection => $rows
+                ->pluck('slot_no')
+                ->map(static fn (int|string|null $slot): int => (int) $slot)
+                ->filter(static fn (int $slot): bool => $slot > 0)
+                ->flip());
+    }
+
+    /**
+     * @param  Collection<int, SchProd>  $products
+     */
+    private function findProductWithOpenSlot(
+        Collection $products,
+        string $itemId,
+        SupportCollection $activeSlotNumbers,
+    ): SchProd
     {
         $matchingProducts = $this->findProductsByItem($products, $itemId);
 
@@ -604,11 +684,7 @@ class JoinFabricScanService
         }
 
         foreach ($matchingProducts as $product) {
-            $usedSlots = $product->product_uid
-                ? JoinFabricScan::query()->where('product_uid', $product->product_uid)->where('scan_type', JoinFabricScanType::REGULAR)->whereNull('canceled_at')->count()
-                : JoinFabricScan::query()->where('sch_prod_id', $product->getKey())->where('scan_type', JoinFabricScanType::REGULAR)->whereNull('canceled_at')->count();
-
-            if ($usedSlots < (int) $product->roll) {
+            if ($activeSlotNumbers->get($this->productSlotKey($product), collect())->count() < (int) $product->roll) {
                 return $product;
             }
         }
@@ -638,14 +714,13 @@ class JoinFabricScanService
     /**
      * @param  Collection<int, SchProd>  $products
      */
-    private function allProductsForItemAreFull(Collection $products): bool
+    private function allProductsForItemAreFull(
+        Collection $products,
+        SupportCollection $activeSlotNumbers,
+    ): bool
     {
         foreach ($products as $product) {
-            $usedSlots = $product->product_uid
-                ? JoinFabricScan::query()->where('product_uid', $product->product_uid)->where('scan_type', JoinFabricScanType::REGULAR)->whereNull('canceled_at')->count()
-                : JoinFabricScan::query()->where('sch_prod_id', $product->getKey())->where('scan_type', JoinFabricScanType::REGULAR)->whereNull('canceled_at')->count();
-
-            if ($usedSlots < (int) $product->roll) {
+            if ($activeSlotNumbers->get($this->productSlotKey($product), collect())->count() < (int) $product->roll) {
                 return false;
             }
         }
@@ -715,19 +790,12 @@ class JoinFabricScanService
         ];
     }
 
-    private function findNextSlot(SchProd $product): int
+    private function findNextSlot(SchProd $product, SupportCollection $activeSlotNumbers): int
     {
-        $usedSlots = ($product->product_uid
-            ? JoinFabricScan::query()->where('product_uid', $product->product_uid)
-            : JoinFabricScan::query()->where('sch_prod_id', $product->getKey()))
-            ->where('scan_type', JoinFabricScanType::REGULAR)
-            ->whereNull('canceled_at')
-            ->pluck('slot_no')
-            ->map(static fn (int|string $slot): int => (int) $slot)
-            ->all();
+        $usedSlots = $activeSlotNumbers->get($this->productSlotKey($product), collect());
 
         for ($slotNo = 1; $slotNo <= (int) $product->roll; $slotNo++) {
-            if (! in_array($slotNo, $usedSlots, true)) {
+            if (! $usedSlots->has($slotNo)) {
                 return $slotNo;
             }
         }
@@ -737,20 +805,46 @@ class JoinFabricScanService
         ]);
     }
 
+    private function productSlotKey(SchProd $product): string
+    {
+        return filled($product->product_uid)
+            ? 'uid:'.$product->product_uid
+            : 'row:'.$product->getKey();
+    }
+
     /**
      * @param  array<string, mixed>  $viewModel
-     * @return array<string, mixed>
+     * @return array<int, array<string, mixed>>
      */
-    private function findSlotItem(array $viewModel, int $productId, int $slotNo): array
+    private function itemsForProduct(array $viewModel, SchProd $product): array
     {
-        foreach ($viewModel['items'] as $item) {
-            if ((int) $item['id'] === $productId && (int) $item['slot_no'] === $slotNo) {
-                return $item;
-            }
-        }
+        return array_values(array_filter(
+            $viewModel['items'],
+            fn (array $item): bool => filled($product->product_uid)
+                ? ($item['product_uid'] ?? null) === $product->product_uid
+                : (int) ($item['id'] ?? 0) === (int) $product->getKey(),
+        ));
+    }
 
-        throw ValidationException::withMessages([
-            'barcode' => 'Baris slot kain tidak ditemukan setelah pembaruan.',
-        ]);
+    /**
+     * @param  array{items: array<int, array<string, mixed>>}  $viewModel
+     * @return array{updated_items: array<int, array<string, mixed>>, ordered_row_keys: array<int, string>}
+     */
+    private function revisionItemUpdates(array $viewModel, ?SchProd $product = null): array
+    {
+        $updatedItems = array_values(array_filter(
+            $viewModel['items'],
+            fn (array $item): bool => (bool) ($item['is_urgent'] ?? false)
+                || ($product !== null && (
+                    filled($product->product_uid)
+                        ? ($item['product_uid'] ?? null) === $product->product_uid
+                        : (int) ($item['id'] ?? 0) === (int) $product->getKey()
+                )),
+        ));
+
+        return [
+            'updated_items' => $updatedItems,
+            'ordered_row_keys' => array_column($viewModel['items'], 'row_key'),
+        ];
     }
 }

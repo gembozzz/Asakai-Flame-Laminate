@@ -7,6 +7,7 @@ use App\Models\SchProd;
 use App\Models\SchProdHeader;
 use App\Support\JoinFabricScanType;
 use App\Support\SchProdSliceType;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class JoinFabricSlotBuilder
@@ -144,17 +145,43 @@ class JoinFabricSlotBuilder
             $legacyRepairsByProduct[$productKey][] = $repair;
         }
 
+        $regularProductUids = $products->pluck('product_uid')->filter()->unique()->values();
+        $regularProductsWithoutUid = $products->filter(fn (SchProd $product): bool => blank($product->product_uid));
+        $scanQuery = JoinFabricScan::query()
+            ->whereNull('canceled_at')
+            ->where('scan_type', JoinFabricScanType::REGULAR)
+            ->with(['user', 'warehouseFabric', 'repairSource.scheduleProduct.header'])
+            ->orderBy('slot_no');
+        if ($regularProductUids->isNotEmpty() || $regularProductsWithoutUid->isNotEmpty()) {
+            $scans = $scanQuery
+                ->where(function (Builder $query) use ($regularProductUids, $regularProductsWithoutUid): void {
+                    if ($regularProductUids->isNotEmpty()) {
+                        $query->whereIn('product_uid', $regularProductUids);
+                    }
+                    if ($regularProductsWithoutUid->isNotEmpty()) {
+                        $productIds = $regularProductsWithoutUid->pluck('id');
+                        if ($regularProductUids->isEmpty()) {
+                            $query->whereIn('sch_prod_id', $productIds);
+                        } else {
+                            $query->orWhereIn('sch_prod_id', $productIds);
+                        }
+                    }
+                })
+                ->get();
+            $scansByProductUid = $scans->filter(fn (JoinFabricScan $scan): bool => filled($scan->product_uid))
+                ->groupBy('product_uid');
+            $scansByScheduleProductId = $scans->groupBy('sch_prod_id');
+        } else {
+            $scansByProductUid = collect();
+            $scansByScheduleProductId = collect();
+        }
+
         foreach ($products as $product) {
             $totalSlots = max((int) $product->roll, 0);
             $productSlices = $slicesByProduct->get($product->product_uid, collect());
-            $scanQuery = JoinFabricScan::query()
-                ->whereNull('canceled_at')
-                ->where('scan_type', JoinFabricScanType::REGULAR)
-                ->with(['user', 'warehouseFabric', 'repairSource.scheduleProduct.header'])
-                ->orderBy('slot_no');
             $scans = $product->product_uid
-                ? $scanQuery->where('product_uid', $product->product_uid)->get()
-                : $scanQuery->where('sch_prod_id', $product->getKey())->get();
+                ? $scansByProductUid->get($product->product_uid, collect())
+                : $scansByScheduleProductId->get($product->getKey(), collect());
             $scansBySlot = $scans->keyBy('slot_no');
             $productKey = (string) ($product->product_uid ?: 'row-'.$product->getKey());
             $productLegacyRepairs = collect($legacyRepairsByProduct[$productKey] ?? []);
