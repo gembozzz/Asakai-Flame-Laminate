@@ -277,7 +277,8 @@
                                     <svg class="{{ request()->routeIs('dashboard.production.realtime') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
                                         width="24" height="24" viewBox="0 0 24 24" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
-                                        <path d="M4 13.25V19.75H20V13.25M7.25 16.75H7.26M10.25 16.75H10.26M13.25 16.75H13.26M16.25 16.75H16.26M7 11.5V8.5M12 11.5V6M17 11.5V9"
+                                        <path
+                                            d="M4 13.25V19.75H20V13.25M7.25 16.75H7.26M10.25 16.75H10.26M13.25 16.75H13.26M16.25 16.75H16.26M7 11.5V8.5M12 11.5V6M17 11.5V9"
                                             stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
                                     </svg>
                                     <span class="menu-item-text" :class="sidebarToggle ? 'xl:hidden' : ''">
@@ -1070,11 +1071,14 @@
                                 <a href="#" @click.prevent="selected = (selected === 'Report' ? '' : 'Report')"
                                     class="menu-item group {{ $selectedMenu === 'Report' ? 'menu-item-active' : 'menu-item-inactive' }}">
                                     <svg class="{{ $selectedMenu === 'Report' ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
-                                        width="24" height="24" viewBox="0 0 24 24" fill="none"
+                                        width="24" height="25" viewBox="0 0 24 25" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
-                                        <path d="M4 19V5m0 14h16M8 15l3-4 3 2 5-6" stroke="currentColor"
-                                            stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                                        <path
+                                            d="M9.7 5.85C9.41672 5.47229 8.97214 5.25 8.5 5.25H4.25C3.42157 5.25 2.75 5.92157 2.75 6.75V18.75C2.75 19.5784 3.42157 20.25 4.25 20.25H19.75C20.5784 20.25 21.25 19.5784 21.25 18.75V9.75C21.25 8.92157 20.5784 8.25 19.75 8.25H12.25C11.7779 8.25 11.3333 8.02771 11.05 7.65L9.7 5.85Z"
+                                            stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                                            stroke-linejoin="round" />
                                     </svg>
+
                                     <span class="menu-item-text" :class="sidebarToggle ? 'xl:hidden' : ''">
                                         Report
                                     </span>
@@ -1441,19 +1445,20 @@
                     </div>
                 </div>
                 @php
-                    $dashboardAsakai = request()->routeIs('dashboard', 'dashboard.*');
-                    $productionRealtime = request()->routeIs('dashboard.production.realtime');
-                    $dataAsakai = request()->routeIs(
-                        'attendance', 'attendance.*', 'work-accident', 'work-accident.*',
-                        'ppe', 'ppe.*', 'prod-achiev', 'prod-achiev.*', 'downtime', 'downtime.*',
-                        'outflow-defect', 'outflow-defect.*', 'internal-reject', 'internal-reject.*',
-                        'scrim-receiving.*'
-                    );
+                $dashboardAsakai = request()->routeIs('dashboard', 'dashboard.*');
+                $productionRealtime = request()->routeIs('dashboard.production.realtime');
+                $dataAsakai = request()->routeIs(
+                'attendance', 'attendance.*', 'work-accident', 'work-accident.*',
+                'ppe', 'ppe.*', 'prod-achiev', 'prod-achiev.*', 'downtime', 'downtime.*',
+                'outflow-defect', 'outflow-defect.*', 'internal-reject', 'internal-reject.*',
+                'scrim-receiving.*'
+                );
                 @endphp
                 <div class="pointer-events-none absolute inset-0 hidden items-center justify-center xl:flex">
                     <p style="font-size: {{ $dashboardAsakai && !$productionRealtime ? '36px' : '18px' }} !important; line-height: 1.2;"
                         class="whitespace-nowrap font-semibold text-gray-800 dark:text-white">
-                        {{ $productionRealtime ? 'Flame Laminate' : ($dashboardAsakai || $dataAsakai ? 'Asakai Flame Laminate' : 'Flame Laminate') }}
+                        {{ $productionRealtime ? 'Flame Laminate' : ($dashboardAsakai || $dataAsakai ? 'Asakai Flame
+                        Laminate' : 'Flame Laminate') }}
                     </p>
                 </div>
             </header>

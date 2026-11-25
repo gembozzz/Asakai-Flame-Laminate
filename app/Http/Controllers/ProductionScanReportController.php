@@ -658,13 +658,14 @@ class ProductionScanReportController extends Controller
 
         if ($process === 'join-fabric') {
             return [
-                ...$common,
+                'row_number' => $rowNumber,
+                'schedule_id' => $scheduleId,
+                'scanned_at' => $this->formatScanTime($row->scanned_at ?? null),
                 'item_number' => $this->formatItemNumber($row->item_number ?? null),
                 'type' => ucfirst(mb_strtolower((string) $row->type)),
                 'id_barang' => $this->displayValue($row->id_barang ?? null),
                 'lot_fabric' => $this->displayValue($row->lot_fabric ?? null),
                 'qty_fabric' => $this->displayValue($row->qty_fabric ?? null),
-                'scanned_at' => $this->formatScanTime($row->scanned_at ?? null),
                 'operator' => $this->displayValue($row->operator ?? null),
             ];
         }
@@ -685,14 +686,15 @@ class ProductionScanReportController extends Controller
         }
 
         return [
-            ...$common,
+            'row_number' => $rowNumber,
+            'schedule_id' => $scheduleId,
+            'scanned_at' => $this->formatScanTime($row->scanned_at ?? null),
             'wip_code' => $this->displayValue($row->wip_code ?? null),
             'foam_code' => $this->displayValue($row->foam_code ?? null),
             'lot_looper' => $this->displayValue($row->lot_looper ?? null),
             'lot_produksi' => $this->displayValue($row->lot_produksi ?? null),
             'actual_meter' => $this->displayValue($row->actual_meter ?? null),
             'material_type' => $this->displayValue($row->material_type ?? null),
-            'scanned_at' => $this->formatScanTime($row->scanned_at ?? null),
             'operator' => $this->displayValue($row->operator ?? null),
         ];
     }

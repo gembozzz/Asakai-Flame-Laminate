@@ -14,27 +14,25 @@
 @section('report-column-widths')
     <col style="width: 64px">
     <col style="width: 220px">
-    <col style="width: 130px">
+    <col style="width: 150px">
     <col style="width: 150px">
     <col style="width: 150px">
     <col style="width: 130px">
     <col style="width: 150px">
     <col style="width: 100px">
     <col style="width: 130px">
-    <col style="width: 165px">
     <col style="width: 190px">
 @endsection
 
 @section('report-columns')
     <th data-datatable-column="row_number" class="px-4 py-3 font-semibold" scope="col">No.</th>
     <th data-datatable-column="schedule_id" data-filterable class="px-4 py-3 font-semibold" scope="col">Schedule ID</th>
-    <th data-datatable-column="schedule_date" data-filterable class="px-4 py-3 font-semibold" scope="col">Tanggal Schedule</th>
+    <th data-datatable-column="scanned_at" data-filterable class="px-4 py-3 font-semibold" scope="col">Tanggal Scan</th>
     <th data-datatable-column="wip_code" data-filterable class="px-4 py-3 font-semibold" scope="col">WIP Code</th>
     <th data-datatable-column="foam_code" data-filterable class="px-4 py-3 font-semibold" scope="col">Foam Code</th>
     <th data-datatable-column="lot_looper" data-filterable class="px-4 py-3 font-semibold" scope="col">Lot Looper</th>
     <th data-datatable-column="lot_produksi" data-filterable class="px-4 py-3 font-semibold" scope="col">Lot Produksi</th>
     <th data-datatable-column="actual_meter" data-filterable class="px-4 py-3 font-semibold" scope="col">Aktual (M)</th>
     <th data-datatable-column="material_type" data-filterable class="px-4 py-3 font-semibold" scope="col">Tipe Material</th>
-    <th data-datatable-column="scanned_at" data-filterable class="px-4 py-3 font-semibold" scope="col">Waktu Scan</th>
     <th data-datatable-column="operator" data-filterable class="px-4 py-3 font-semibold" scope="col">Operator</th>
 @endsection
