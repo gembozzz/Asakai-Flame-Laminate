@@ -133,6 +133,7 @@ class RoleController extends Controller
         return [
             'Dashboard' => [
                 'dashboard.view',
+                'dashboard.production.view',
             ],
 
             'User' => [
@@ -216,16 +217,22 @@ class RoleController extends Controller
                 'version.view',
             ],
 
-            'Jadwal & Produksi' => [
+            'Jadwal Produksi' => [
+                'sch-prod.view',
+                'sch-prod.create',
+                'sch-prod.edit',
+                'sch-prod.delete',
+            ],
+
+            'Jadwal WIP' => [
                 'sch-wip.view',
                 'sch-wip.create',
                 'sch-wip.edit',
                 'sch-wip.delete',
                 'sch-wip.export',
-                'sch-prod.view',
-                'sch-prod.create',
-                'sch-prod.edit',
-                'sch-prod.delete',
+            ],
+
+            'Jadwal Join WIP' => [
                 'sch-join-wip.view',
                 'sch-join-wip.export',
             ],

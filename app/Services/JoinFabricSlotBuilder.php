@@ -7,6 +7,7 @@ use App\Models\SchProd;
 use App\Models\SchProdHeader;
 use App\Support\JoinFabricScanType;
 use App\Support\SchProdSliceType;
+use App\Support\UrgentPositionLabel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -19,21 +20,34 @@ class JoinFabricSlotBuilder
     {
         $slices = $header->slices()->orderBy('slice_order')->get();
         $slotNumbers = [];
-        $urgentCounts = [];
+        $urgentNextSuffix = [];
+        $urgentReservedSuffixes = [];
         $urgentLabels = [];
         $regularNumber = 0;
         foreach ($slices->where('slice_type', SchProdSliceType::URGENT) as $slice) {
             $anchorKey = (string) $slice->anchor_product_uid.':'.(int) $slice->anchor_slot_no;
-            $urgentCounts[$anchorKey] = 0;
+            if ($slice->urgent_label_suffix) {
+                $urgentReservedSuffixes[$anchorKey][UrgentPositionLabel::suffixIndex($slice->urgent_label_suffix)] = true;
+            }
         }
         foreach ($slices as $slice) {
             if ($slice->slice_type === SchProdSliceType::URGENT) {
                 $anchorKey = (string) $slice->anchor_product_uid.':'.(int) $slice->anchor_slot_no;
-                $urgentCounts[$anchorKey]++;
-                $urgentLabels[$slice->getKey()] = $this->numberLabel(
-                    $regularNumber,
-                    $urgentCounts[$anchorKey],
-                );
+                if ($slice->urgent_label_suffix) {
+                    $suffix = $slice->urgent_label_suffix;
+                    $urgentNextSuffix[$anchorKey] = max(
+                        $urgentNextSuffix[$anchorKey] ?? 1,
+                        UrgentPositionLabel::suffixIndex($suffix) + 1,
+                    );
+                } else {
+                    $suffixIndex = $urgentNextSuffix[$anchorKey] ?? 1;
+                    while (isset($urgentReservedSuffixes[$anchorKey][$suffixIndex])) {
+                        $suffixIndex++;
+                    }
+                    $suffix = UrgentPositionLabel::suffixForIndex($suffixIndex);
+                    $urgentNextSuffix[$anchorKey] = $suffixIndex + 1;
+                }
+                $urgentLabels[$slice->getKey()] = $regularNumber.$suffix;
 
                 continue;
             }
@@ -411,18 +425,6 @@ class JoinFabricSlotBuilder
         return $previousSliceOrder === null
             ? $lastSliceOrder + 0.5 + ((int) $trial->no_urut / 1000000)
             : (int) $previousSliceOrder + 0.999 + ((int) $trial->no_urut / 1000000);
-    }
-
-    private function numberLabel(int $number, int $suffix): string
-    {
-        $letters = '';
-        while ($suffix > 0) {
-            $suffix--;
-            $letters = chr(97 + ($suffix % 26)).$letters;
-            $suffix = intdiv($suffix, 26);
-        }
-
-        return $number.$letters;
     }
 
     /**

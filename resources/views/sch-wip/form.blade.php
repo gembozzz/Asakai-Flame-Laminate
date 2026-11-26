@@ -3,21 +3,12 @@
 @section('title', (isset($header) ? 'Buat Revisi Jadwal WIP' : 'Buat Jadwal WIP').' | Asakai Flame Laminate')
 
 @section('content')
-<style>
-    .wip-form-stack {
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-        gap: 1rem;
-    }
-</style>
-
-<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
     <div class="min-w-0">
-        <h2 class="text-lg font-semibold text-gray-800 dark:text-white/90">
+        <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">
             {{ isset($header) ? 'Buat Revisi Jadwal WIP' : 'Buat Jadwal WIP' }}
         </h2>
-        <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
             {{ isset($header) ? 'Revisi disimpan sebagai riwayat baru tanpa mengubah revisi sebelumnya.' : 'Pilih tanggal dan shift, lalu tambahkan beberapa WIP.' }}
         </p>
         @if (isset($header))
@@ -27,8 +18,8 @@
         @endif
     </div>
     <a href="{{ route('sch-wip.index') }}"
-        class="inline-flex shrink-0 items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">
-        Kembali ke Jadwal
+        class="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">
+        Kembali ke Schedule
     </a>
 </div>
 
@@ -40,17 +31,18 @@
         @if (isset($header))
         @method('PUT')
         @endif
-        <div class="wip-form-stack min-w-0 p-3">
+        <div class="min-w-0 space-y-5 p-5 sm:p-6">
             <section
-                class="rounded-xl border border-gray-200 bg-gray-50/70 p-3 dark:border-gray-800 dark:bg-gray-900/40">
-                <div class="flex min-w-0 flex-wrap items-end gap-3">
-                    <div class="min-w-0 flex-1">
+                class="rounded-xl border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-900/40">
+                <h3 class="mb-4 text-sm font-semibold text-gray-800 dark:text-white/90">Informasi schedule</h3>
+                <div class="flex flex-wrap items-end gap-4">
+                    <div class="min-w-0 flex-1 basis-full sm:basis-64">
                         <label for="schedule_date"
-                            class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Tanggal</label>
+                            class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Tanggal</label>
                         <input id="schedule_date" @if (!isset($header)) name="schedule_date" @endif type="date"
                             value="{{ isset($header) ? $header->schedule_date->toDateString() : old('schedule_date', now()->toDateString()) }}"
                             required @disabled(isset($header))
-                            class="h-9 w-full min-w-0 rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 shadow-theme-xs outline-none focus:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-500/30 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                            class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none focus:border-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
                         @if (isset($header))
                         <input type="hidden" name="schedule_date" value="{{ $header->schedule_date->toDateString() }}">
                         @endif
@@ -58,10 +50,10 @@
                         <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
                         @enderror
                     </div>
-                    <div class="min-w-0 shrink-0">
+                    <div class="min-w-0 flex-1 basis-full sm:basis-64">
                         @php($selectedShift = isset($header) ? ($header->shift ?? '') : old('shift', 'Shift 1'))
                         <span id="schedule-wip-shift-label"
-                            class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Shift</span>
+                            class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Shift</span>
                         @if (isset($header))
                         <input id="shift" type="hidden" name="shift" value="{{ $header->shift }}">
                         @else
@@ -76,19 +68,19 @@
                             @endforeach
                         </select>
                         @endif
-                        <div data-shift-segment @class(['flex h-9 w-fit items-center rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-gray-700 dark:bg-gray-800', 'cursor-not-allowed opacity-60' => isset($header)]) role="radiogroup" aria-labelledby="schedule-wip-shift-label">
+                        <div data-shift-segment @class(['flex h-9 w-full items-center rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-gray-700 dark:bg-gray-800', 'cursor-not-allowed opacity-60' => isset($header)]) role="radiogroup" aria-labelledby="schedule-wip-shift-label">
                             <button type="button" data-shift-option="Shift 1" role="radio"
                                 aria-checked="{{ $selectedShift === 'Shift 1' ? 'true' : 'false' }}"
                                 tabindex="{{ $selectedShift === 'Shift 1' ? '0' : '-1' }}"
                                 @disabled(isset($header))
-                                class="inline-flex h-8 items-center justify-center rounded-md px-3 text-xs font-medium text-gray-500 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-gray-400 dark:hover:bg-white/5">
+                                class="inline-flex h-8 flex-1 items-center justify-center rounded-md px-3 text-xs font-medium text-gray-500 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-gray-400 dark:hover:bg-white/5">
                                 Shift 1
                             </button>
                             <button type="button" data-shift-option="Shift 2" role="radio"
                                 aria-checked="{{ $selectedShift === 'Shift 2' ? 'true' : 'false' }}"
                                 tabindex="{{ $selectedShift === 'Shift 2' ? '0' : '-1' }}"
                                 @disabled(isset($header))
-                                class="inline-flex h-8 items-center justify-center rounded-md px-3 text-xs font-medium text-gray-500 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-gray-400 dark:hover:bg-white/5">
+                                class="inline-flex h-8 flex-1 items-center justify-center rounded-md px-3 text-xs font-medium text-gray-500 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-gray-400 dark:hover:bg-white/5">
                                 Shift 2
                             </button>
                         </div>
@@ -103,6 +95,32 @@
                     </div>
                 </div>
             </section>
+
+            @unless (isset($header))
+            <section
+                class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-900/40"
+                aria-label="Import schedule dari file">
+                <div>
+                    <p class="text-sm font-medium text-gray-800 dark:text-white/90">Import Schedule</p>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        Unduh template Schedule WIP dan isi mulai baris 9. Untuk REGULAR, isi WIP Code dan Roll;
+                        untuk TRIAL, lengkapi spesifikasinya. Import akan menggantikan daftar WIP yang sedang diisi.
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <a href="{{ route('sch-wip.import-template') }}"
+                        class="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">
+                        Unduh Template
+                    </a>
+                    <input id="schedule-import-file" type="file" accept=".xlsx,.xls" class="sr-only"
+                        aria-label="Pilih file Excel Schedule WIP untuk import">
+                    <button type="button" id="import-schedule"
+                        class="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-3 py-2 text-sm font-medium text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60">
+                        Import Excel
+                    </button>
+                </div>
+            </section>
+            @endunless
 
             <section class="min-w-0" aria-label="Daftar item WIP">
                 <div class="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
@@ -336,6 +354,7 @@
     const itemMasterUrl = @json(route('item-masters.show', ['wipCode' => '__WIP_CODE__']));
     const scrimSearchUrl = @json(route('sch-wip.scrim-search'));
     const stockPreviewUrl = @json(route('sch-wip.stock-preview'));
+    const scheduleImportUrl = @json(isset($header) ? null : route('sch-wip.import'));
     const sourceHeaderId = @json(isset($header) ? $header->wip_id : null);
     const scrimCodeOptions = document.getElementById('schedule-wip-scrim-code-options');
     const stockPreviewSummary = document.getElementById('stock-preview-summary');
@@ -871,6 +890,92 @@
 
         return Array.from(tr.querySelectorAll('input:not(.in-id):not(.in-type):not(.in-wip):not(.in-roll_alt):not(.in-actual):not(.locked-type):not(.locked-foam-code):not(.locked-foam-alt)'))
             .some((field) => field.value.trim() !== '');
+    }
+
+    const importButton = document.getElementById('import-schedule');
+    const importFileInput = document.getElementById('schedule-import-file');
+    if (importButton && importFileInput && scheduleImportUrl) {
+        importButton.addEventListener('click', () => importFileInput.click());
+        importFileInput.addEventListener('change', async () => {
+            const file = importFileInput.files?.[0];
+            if (!file) return;
+
+            importButton.disabled = true;
+            importButton.textContent = 'Mengimpor...';
+            try {
+                const hasRows = Array.from(rows.querySelectorAll('[data-wip-schedule-row]')).some(rowHasValues);
+                if (hasRows) {
+                    if (!window.Swal?.fire) {
+                        throw new Error('Dialog konfirmasi tidak tersedia. Muat ulang halaman lalu coba kembali.');
+                    }
+                    const confirmation = await window.Swal.fire({
+                        title: 'Ganti daftar WIP?',
+                        text: 'Baris yang sudah diisi akan diganti dengan data dari file Excel.',
+                        icon: 'warning',
+                        showCancelButton: true,
+                        confirmButtonText: 'Ya, ganti',
+                        cancelButtonText: 'Batal',
+                        confirmButtonColor: '#465fff',
+                        cancelButtonColor: '#667085',
+                        reverseButtons: true,
+                    });
+                    if (!confirmation.isConfirmed) return;
+                }
+
+                const formData = new FormData();
+                formData.append('file', file);
+                const csrfToken = document.querySelector('#schedule-form input[name="_token"]')?.value || '';
+                const response = await fetch(scheduleImportUrl, {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    body: formData,
+                });
+                const result = await response.json();
+                if (!response.ok) {
+                    const messages = Object.values(result.errors || {}).flat();
+                    throw new Error(messages.join('\n') || result.message || 'File Excel gagal diimpor.');
+                }
+
+                rows.replaceChildren();
+                nextIndex = 0;
+                result.items.forEach((item) => addRow(item));
+                if (result.schedule_date) {
+                    document.getElementById('schedule_date').value = result.schedule_date;
+                }
+                if (result.shift) {
+                    shiftInput.value = result.shift;
+                    shiftInput.dispatchEvent(new Event('change', { bubbles: true }));
+                    updateShiftSegment();
+                }
+                if (!window.Swal?.fire) {
+                    throw new Error('Data berhasil diimpor, tetapi dialog hasil tidak tersedia.');
+                }
+                await window.Swal.fire({
+                    icon: 'success',
+                    title: 'Import berhasil',
+                    text: `${result.count} baris WIP berhasil dimuat. Periksa kembali data sebelum menyimpan jadwal.`,
+                    confirmButtonText: 'Mengerti',
+                });
+            } catch (error) {
+                if (window.Swal?.fire) {
+                    await window.Swal.fire({
+                        icon: 'error',
+                        title: 'Import gagal',
+                        text: error.message || 'File Excel gagal diimpor.',
+                        confirmButtonText: 'Mengerti',
+                    });
+                } else {
+                    window.alert(error.message || 'File Excel gagal diimpor.');
+                }
+            } finally {
+                importButton.disabled = false;
+                importButton.textContent = 'Import Excel';
+                importFileInput.value = '';
+            }
+        });
     }
 
     document.getElementById('add-row').addEventListener('click', () => {

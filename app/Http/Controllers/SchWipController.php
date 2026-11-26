@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Exports\SchWipExport;
+use App\Exports\SchWipScheduleImportTemplateExport;
+use App\Imports\SchWipScheduleExcelImporter;
 use App\Http\Requests\SchWipScheduleStoreRequest;
 use App\Http\Requests\SchWipScheduleUpdateRequest;
 use App\Models\ItemMaster;
@@ -15,6 +17,7 @@ use App\Support\PdfReport;
 use App\Support\ScheduleQrCode;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
@@ -110,6 +113,87 @@ class SchWipController extends Controller
         ])->setPaper('a4', 'landscape')->stream('schedule-wip-'.$header->wip_id.'.pdf');
     }
 
+    public function importSchedule(Request $request, SchWipScheduleExcelImporter $importer): JsonResponse
+    {
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:10240'],
+        ]);
+        $result = $importer->import($validated['file']->getRealPath());
+        $regularItems = collect($result['items'])
+            ->filter(fn (array $item): bool => $item['wip_type'] === SchWip::TYPE_REGULAR);
+        $itemMasters = ItemMaster::query()
+            ->whereIn(
+                DB::raw('LOWER(TRIM(wip_code))'),
+                $regularItems
+                    ->pluck('wip_code')
+                    ->map(fn (string $code): string => mb_strtolower(trim($code)))
+                    ->unique(),
+            )
+            ->orderByDesc('id_barang')
+            ->get([
+                'id_barang',
+                'wip_code',
+                'foam_code',
+                'foam_alt',
+                'foam',
+                'backing',
+                'scrim_code',
+                'scrim_width',
+                'ft',
+            ])
+            ->unique(fn (ItemMaster $itemMaster): string => mb_strtolower(trim((string) $itemMaster->wip_code)))
+            ->keyBy(fn (ItemMaster $itemMaster): string => mb_strtolower(trim((string) $itemMaster->wip_code)));
+
+        $errors = [];
+        foreach ($result['items'] as &$item) {
+            if ($item['wip_type'] !== SchWip::TYPE_REGULAR) {
+                unset($item['_excel_row']);
+
+                continue;
+            }
+
+            $itemMaster = $itemMasters->get(mb_strtolower(trim($item['wip_code'])));
+            if (! $itemMaster) {
+                $errors[] = 'Baris Excel '.$item['_excel_row'].": WIP Code {$item['wip_code']} tidak ditemukan di Data Item Master.";
+
+                continue;
+            }
+
+            try {
+                $foamDetails = $this->parseFoamCode($itemMaster->foam_code);
+            } catch (ValidationException) {
+                $errors[] = 'Baris Excel '.$item['_excel_row'].": Format Foam Code WIP {$item['wip_code']} pada Data Item Master tidak sesuai.";
+
+                continue;
+            }
+
+            $item = [
+                ...$item,
+                'wip_code' => $itemMaster->wip_code,
+                'foam_code' => $itemMaster->foam_code,
+                'foam_alt' => $this->nullableFoamAlt($itemMaster->foam_alt),
+                'qty_foam_alt' => null,
+                'type_foam' => $itemMaster->foam,
+                ...$foamDetails,
+                'scrim' => $itemMaster->backing,
+                'scrim_code' => $itemMaster->scrim_code,
+                'scrim_width' => $itemMaster->scrim_width,
+                'wip_ft' => $itemMaster->ft,
+            ];
+            unset($item['_excel_row']);
+        }
+        unset($item);
+
+        if ($errors !== []) {
+            return response()->json([
+                'message' => 'Periksa WIP Code pada file impor.',
+                'errors' => $errors,
+            ], 422);
+        }
+
+        return response()->json($result);
+    }
+
     public function archiveSchedule(SchWipHeader $header)
     {
         DB::transaction(function () use ($header): void {
@@ -170,6 +254,11 @@ class SchWipController extends Controller
             'initialItems' => [],
             'activityById' => [],
         ]);
+    }
+
+    public function downloadImportTemplate()
+    {
+        return (new SchWipScheduleImportTemplateExport)->download();
     }
 
     public function editSchedule(SchWipHeader $header)

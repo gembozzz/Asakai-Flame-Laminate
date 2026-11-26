@@ -350,7 +350,7 @@
                                             class="h-3 w-3 shrink-0 rounded border-gray-300 text-brand-500 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-900">
 
                                         <span>
-                                            {{ ucfirst(str_replace('-', ' ', \Illuminate\Support\Str::after($permission, '.'))) }}
+                                            {{ $permission === 'dashboard.production.view' ? 'Production Realtime' : ucfirst(str_replace('-', ' ', \Illuminate\Support\Str::after($permission, '.'))) }}
                                         </span>
 
                                     </label>

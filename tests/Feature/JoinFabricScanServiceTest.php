@@ -137,6 +137,7 @@ class JoinFabricScanServiceTest extends TestCase
             $table->string('slice_type', 16)->default('regular');
             $table->uuid('anchor_product_uid')->nullable();
             $table->unsignedInteger('anchor_slot_no')->nullable();
+            $table->string('urgent_label_suffix', 16)->nullable();
             $table->decimal('meter', 12, 2)->nullable();
             $table->unsignedInteger('roll')->nullable();
             $table->unsignedInteger('preparation_minutes')->default(0);
@@ -893,8 +894,7 @@ class JoinFabricScanServiceTest extends TestCase
             canUrgent: true,
             urgentParameters: [
                 'rolls' => 3,
-                'anchor_product_uid' => $product->product_uid,
-                'anchor_slot_no' => 7,
+                'position' => '7b',
                 'preparation_menit' => 0,
             ],
             confirmationRevision: $prompt['schedule']['revisi'],
@@ -924,10 +924,10 @@ class JoinFabricScanServiceTest extends TestCase
         $this->assertSame(3, $urgentProduct->roll);
         $this->assertSame(1, $urgentProduct->no_urut);
         $this->assertSame(1, $product->fresh()->no_urut);
-        $this->assertSame('7a', $urgentSlot['urgent_label']);
-        $this->assertSame('7a', $displayUrgent->getAttribute('display_no_urut'));
+        $this->assertSame('7b', $urgentSlot['urgent_label']);
+        $this->assertSame('7b', $displayUrgent->getAttribute('display_no_urut'));
         $this->assertSame(
-            [7, '7a', '7b', '7c', 8],
+            [7, '7b', '7c', '7d', 8],
             collect($viewModel['items'])
                 ->slice(6, 5)
                 ->map(fn (array $item): int|string|null => $item['display_no_urut'])
@@ -950,8 +950,7 @@ class JoinFabricScanServiceTest extends TestCase
         $movedHeader = $positionService->movePosition(
             $latest,
             $urgentUid,
-            $product->product_uid,
-            5,
+            '5a',
             $this->operator->id,
             $latest->revisi,
             $latest->schedule_version,
@@ -1429,12 +1428,28 @@ class JoinFabricScanServiceTest extends TestCase
             'confirmation_type' => JoinFabricConfirmationType::URGENT,
             'urgent' => [
                 'rolls' => 0,
-                'anchor_slot_no' => 0,
+                'position' => '37b',
             ],
         ], (new JoinFabricScanRequest)->rules());
 
         $this->assertTrue($validator->fails());
         $this->assertArrayHasKey('urgent.rolls', $validator->errors()->toArray());
+        $this->assertArrayNotHasKey('urgent.position', $validator->errors()->toArray());
+    }
+
+    public function test_urgent_position_requires_a_number_and_letter_suffix(): void
+    {
+        $validator = Validator::make([
+            'schedule_code' => 'prod-join-fabric-r0',
+            'barcode' => 'AF-82|LOT-URGENT|20',
+            'confirmation_type' => JoinFabricConfirmationType::URGENT,
+            'urgent' => [
+                'rolls' => 1,
+                'position' => '37',
+            ],
+        ], (new JoinFabricScanRequest)->rules());
+
+        $this->assertArrayHasKey('urgent.position', $validator->errors()->toArray());
     }
 
     public function test_manual_usage_request_requires_positive_qty_with_two_decimal_places(): void

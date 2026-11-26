@@ -154,7 +154,9 @@ document.addEventListener('DOMContentLoaded', () => {
             { targets: '_all', orderable: false },
         ],
         initComplete() {
-            initializeColumnFilters(table, this.api());
+            const api = this.api();
+            initializeColumnFilters(table, api);
+            requestAnimationFrame(() => api.columns.adjust());
         },
         drawCallback() {
             const api = this.api();
@@ -219,6 +221,7 @@ document.addEventListener('DOMContentLoaded', () => {
             dataTable.clear();
             dataTable.rows.add(response.items.map((item) => ({ ...item, DT_RowId: `warehouse-wip-${item.id}` })));
             dataTable.draw();
+            dataTable.columns.adjust();
             availableRolls.textContent = formatNumber(response.summary.available_rolls);
             availableQty.textContent = `${formatNumber(response.summary.available_qty)} m`;
             exhaustedRolls.textContent = formatNumber(response.summary.exhausted_rolls);

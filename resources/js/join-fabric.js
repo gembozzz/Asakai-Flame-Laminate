@@ -1,5 +1,3 @@
-import { calculateSchProdSchedule } from './sch-prod-schedule.js';
-
 const formatNumber = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 const formatDate = new Intl.DateTimeFormat('id-ID', {
     weekday: 'long',
@@ -180,8 +178,6 @@ function renderRow(item, rowNumber, canDelete, canUrgent, canManual) {
         ? window.joinIconActionButton('move', 'primary', 'Atur posisi urgent', {
             class: 'move-urgent-position',
             'data-product-uid': item.product_uid,
-            'data-anchor-product-uid': item.anchor_product_uid,
-            'data-anchor-slot-no': item.anchor_slot_no,
         })
         : '';
     const manualButton = isTrial && (
@@ -265,26 +261,13 @@ function initializeJoinFabric() {
     const scheduleContent = document.querySelector('#schedule-content');
     const scheduleHeading = document.querySelector('#schedule-heading');
     const scheduleHistory = document.querySelector('#schedule-history');
-    const urgentModal = document.querySelector('#urgent-product-modal');
     const manualModal = document.querySelector('#trial-manual-modal');
-    const urgentForm = document.querySelector('#urgent-product-form');
     const manualForm = document.querySelector('#trial-manual-form');
     const manualLot = document.querySelector('#manual-lot-fabric');
     const manualQty = document.querySelector('#manual-qty-fabric');
     const manualNotes = document.querySelector('#manual-notes');
     const manualSaveButton = document.querySelector('#trial-manual-save');
     const manualEntryList = document.querySelector('#manual-entry-list');
-    const urgentRolls = document.querySelector('#urgent-rolls');
-    const urgentAnchor = document.querySelector('#urgent-anchor');
-    const urgentPreparation = document.querySelector('#urgent-preparation');
-    const urgentNote = document.querySelector('#urgent-note');
-    const urgentSaveButton = document.querySelector('#urgent-save-button');
-    const scheduleConfiguration = JSON.parse(
-        document.querySelector('#join-fabric-schedule-configuration')?.textContent || '{}',
-    );
-    if (urgentModal && urgentModal.parentElement !== document.body) {
-        document.body.append(urgentModal);
-    }
     if (manualModal && manualModal.parentElement !== document.body) {
         document.body.append(manualModal);
     }
@@ -332,7 +315,6 @@ function initializeJoinFabric() {
     let columnAdjustTimer = null;
     let pendingSchedule = false;
     let pendingUrgentBarcode = null;
-    let pendingUrgentContext = null;
     let pendingManualItem = null;
     let editingManualEntryId = null;
     let highlightedRowKey = null;
@@ -502,213 +484,7 @@ function initializeJoinFabric() {
         }, 100);
     });
 
-    const urgentFields = {
-        rolls: urgentRolls,
-        anchor: urgentAnchor,
-        preparation: urgentPreparation,
-        note: urgentNote,
-    };
-
-    const clearUrgentErrors = () => {
-        Object.entries(urgentFields).forEach(([name, input]) => {
-            const error = document.querySelector(`#urgent-${name}-error`);
-            error.textContent = '';
-            error.classList.add('hidden');
-            input?.classList.remove('border-error-500');
-        });
-    };
-
-    const showUrgentErrors = (errors = {}) => {
-        clearUrgentErrors();
-        const mapping = [
-            ['rolls', ['urgent.rolls']],
-            ['anchor', ['urgent.anchor_product_uid', 'urgent.anchor_slot_no']],
-            ['preparation', ['urgent.preparation_menit']],
-            ['note', ['urgent.note']],
-        ];
-        let mapped = false;
-        mapping.forEach(([field, keys]) => {
-            const message = keys.flatMap((key) => errors[key] || []).find(Boolean);
-            if (!message) return;
-            mapped = true;
-            const input = urgentFields[field];
-            const error = document.querySelector(`#urgent-${field}-error`);
-            input?.classList.add('border-error-500');
-            error.textContent = message;
-            error.classList.remove('hidden');
-        });
-        if (!mapped && Object.keys(errors).length > 0) {
-            showNotice(firstError({ errors }), 'error');
-        }
-    };
-
-    const setUrgentItemInformation = (item) => {
-        const fields = {
-            id_barang: 'id',
-            customer: 'customer',
-            model: 'model',
-            fabric_code: 'fabric-code',
-            fabric: 'fabric',
-            color: 'color',
-            ft: 'ft',
-            foam: 'foam',
-            wip_code: 'wip-code',
-            qty_roll: 'qty-roll',
-            speed: 'speed',
-        };
-        Object.entries(fields).forEach(([source, target]) => {
-            const value = item[source] ?? (source === 'qty_roll' ? item.qty_per_roll : null);
-            document.querySelector(`#urgent-info-${target}`).textContent = value === null || value === ''
-                ? '-'
-                : String(value);
-        });
-    };
-
-    const closeUrgentModal = (clearPending = true) => {
-        urgentModal.classList.add('hidden');
-        urgentModal.classList.remove('flex');
-        if (clearPending) {
-            pendingUrgentBarcode = null;
-            pendingUrgentContext = null;
-        }
-        scanInput?.focus();
-    };
-
-    const anchorOptionValue = (anchor) => `${anchor.product_uid || ''}|${anchor.slot_no}`;
-
-    const estimateAnchorTime = (anchor) => {
-        if (!anchor || Number(anchor.slot_no) === 0) {
-            return scheduleConfiguration.start_time || '07:30';
-        }
-        if (!anchor.slice_start_time || !anchor.slice_finish_time) {
-            return scheduleConfiguration.start_time || '07:30';
-        }
-        const toMinutes = (time) => {
-            const [hour, minute] = time.split(':').map(Number);
-            return hour * 60 + minute;
-        };
-        const start = toMinutes(anchor.slice_start_time);
-        const finish = toMinutes(anchor.slice_finish_time);
-        const slotStart = Number(anchor.slice_slot_start || anchor.slot_no);
-        const slotEnd = Number(anchor.slice_slot_end || anchor.slot_no);
-        const slotCount = Math.max(1, slotEnd - slotStart + 1);
-        const completedSlots = Math.min(slotCount, Math.max(1, Number(anchor.slot_no) - slotStart + 1));
-        const estimated = Math.round(start + ((finish - start) * completedSlots / slotCount));
-        return `${String(Math.floor(estimated / 60)).padStart(2, '0')}:${String(estimated % 60).padStart(2, '0')}`;
-    };
-
-    const updateUrgentPreview = () => {
-        if (!pendingUrgentContext) return;
-        const { item, anchors } = pendingUrgentContext;
-        const rolls = Number(urgentRolls.value) || 0;
-        const qtyPerRoll = Number(item.qty_per_roll ?? item.qty_roll) || 0;
-        const totalMeter = rolls * qtyPerRoll;
-        document.querySelector('#urgent-meter-preview').textContent =
-            `Meter rencana: ${formatNumber.format(totalMeter)} m`;
-
-        const selectedAnchor = anchors.find((anchor) => anchorOptionValue(anchor) === urgentAnchor.value);
-        const previewStart = estimateAnchorTime(selectedAnchor);
-        const preparation = Number(urgentPreparation.value) || 0;
-        const times = calculateSchProdSchedule([{
-            meter: totalMeter,
-            roll: rolls,
-            speed: Number(item.speed),
-            preparation_menit: preparation,
-            preparation_segments: [preparation],
-        }], {
-            ...scheduleConfiguration,
-            start_time: previewStart,
-        }).products[0];
-        const preview = document.querySelector('#urgent-time-preview');
-        const overtimeWarning = document.querySelector('#urgent-overtime-warning');
-        if (!times.start_time) {
-            preview.textContent = 'Perkiraan jam belum tersedia; periksa Qty/Roll dan Speed Item Master.';
-            overtimeWarning.classList.add('hidden');
-            overtimeWarning.textContent = '';
-            return;
-        }
-        preview.textContent = `Perkiraan mulai ${times.start_time} · selesai ${times.finish_time || 'melewati batas waktu'}`;
-        overtimeWarning.classList.toggle('hidden', times.time_status !== 'needs_reschedule');
-        overtimeWarning.textContent = times.time_status === 'needs_reschedule'
-            ? 'Jadwal diperkirakan melewati batas lembur 18:00.'
-            : '';
-    };
-
-    const openUrgentModal = (result, barcode) => {
-        const item = result.item_master || {};
-        const anchors = Array.isArray(result.anchors) ? result.anchors : [];
-        const defaultUrgent = result.urgent || {};
-        const defaultAnchor = anchors.find((anchor) => (
-            (anchor.product_uid || null) === (defaultUrgent.anchor_product_uid || null)
-            && Number(anchor.slot_no) === Number(defaultUrgent.anchor_slot_no || 0)
-        )) || anchors[0];
-        pendingUrgentBarcode = barcode;
-        pendingUrgentContext = { item, anchors, schedule: result.schedule };
-        setUrgentItemInformation(item);
-        urgentAnchor.innerHTML = anchors.map((anchor) => {
-            const label = Number(anchor.slot_no) === 0
-                ? '0 (di awal)'
-                : `No. ${anchor.label.replace('setelah No. ', '')} · ID ${anchor.id_barang || '-'} · ${anchor.customer || '-'}`;
-            const selected = anchor === defaultAnchor ? ' selected' : '';
-            return `<option value="${escapeHtml(anchorOptionValue(anchor))}"${selected}>${escapeHtml(label)}</option>`;
-        }).join('');
-        urgentRolls.value = '1';
-        urgentPreparation.value = '0';
-        urgentNote.value = '';
-        urgentSaveButton.disabled = false;
-        urgentSaveButton.textContent = 'Simpan & Lanjutkan Scan';
-        clearUrgentErrors();
-        updateUrgentPreview();
-        urgentModal.classList.remove('hidden');
-        urgentModal.classList.add('flex');
-        window.requestAnimationFrame(() => urgentRolls.focus());
-    };
-
-    urgentRolls?.addEventListener('input', updateUrgentPreview);
-    urgentPreparation?.addEventListener('input', updateUrgentPreview);
-    urgentAnchor?.addEventListener('change', updateUrgentPreview);
-    urgentForm?.addEventListener('submit', (event) => {
-        event.preventDefault();
-        if (!pendingUrgentBarcode || !pendingUrgentContext) return;
-        clearUrgentErrors();
-        const rolls = Number(urgentRolls.value);
-        const preparation = Number(urgentPreparation.value);
-        if (!Number.isInteger(rolls) || rolls < 1 || rolls > 50) {
-            showUrgentErrors({ 'urgent.rolls': ['Jumlah roll harus bilangan bulat antara 1 dan 50.'] });
-            urgentRolls.focus();
-            return;
-        }
-        if (!Number.isInteger(preparation) || preparation < 0 || preparation > 1440) {
-            showUrgentErrors({ 'urgent.preparation_menit': ['Preparation harus bilangan bulat antara 0 dan 1440 menit.'] });
-            urgentPreparation.focus();
-            return;
-        }
-        const [anchorUid, anchorSlot] = urgentAnchor.value.split('|');
-        const urgentParameters = {
-            rolls,
-            anchor_product_uid: anchorUid || null,
-            anchor_slot_no: Number(anchorSlot),
-            preparation_menit: preparation,
-            note: urgentNote.value.trim(),
-        };
-        submitScan(
-            pendingUrgentBarcode,
-            CONFIRMATION_URGENT,
-            urgentParameters,
-            pendingUrgentContext.schedule,
-        );
-    });
-
-    urgentModal?.querySelectorAll('[data-close-urgent-modal]').forEach((button) => {
-        button.addEventListener('click', () => closeUrgentModal());
-    });
-    urgentModal?.addEventListener('click', (event) => {
-        if (event.target === urgentModal) closeUrgentModal();
-    });
     document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && urgentModal && !urgentModal.classList.contains('hidden')) {
-            closeUrgentModal();
-        }
         if (event.key === 'Escape' && manualModal && !manualModal.classList.contains('hidden')) {
             closeManualModal();
         }
@@ -1516,10 +1292,6 @@ function initializeJoinFabric() {
         autoStockConfirmed = false,
     ) => {
         try {
-            if (confirmationType === CONFIRMATION_URGENT) {
-                urgentSaveButton.disabled = true;
-                urgentSaveButton.textContent = 'Menyimpan...';
-            }
             const result = await requestJson(config.dataset.scanUrl, 'POST', csrfToken, {
                 schedule_code: schedule.prod_id,
                 barcode,
@@ -1548,6 +1320,9 @@ function initializeJoinFabric() {
                 if (confirmation.isConfirmed) {
                     await submitScan(barcode, confirmationType, urgent, confirmedSchedule, true);
                 } else {
+                    if (confirmationType === CONFIRMATION_URGENT) {
+                        pendingUrgentBarcode = null;
+                    }
                     showNotice('Scan dibatalkan; stok tidak berubah.', 'warning');
                 }
                 return;
@@ -1560,7 +1335,6 @@ function initializeJoinFabric() {
                     throw new Error('Dialog konfirmasi urgent tidak tersedia. Muat ulang halaman atau hubungi supervisor.');
                 }
                 const item = result.item_master || {};
-                pendingUrgentBarcode = barcode;
                 const itemInfo = [
                     item.customer || '-',
                     item.model || '-',
@@ -1585,14 +1359,63 @@ function initializeJoinFabric() {
                     scanInput.focus();
                     return;
                 }
-                openUrgentModal(result, barcode);
+                const anchors = Array.isArray(result.anchors) ? result.anchors : [];
+                if (anchors.length === 0) {
+                    throw new Error('Pilihan urutan urgent tidak tersedia. Muat ulang jadwal lalu scan kembali.');
+                }
+                const positionItemInfo = [
+                    item.customer || '-',
+                    item.model || '-',
+                    item.fabric || item.fabric_code || '-',
+                    item.color || '-',
+                ].join(' · ');
+                const position = await window.Swal.fire({
+                    title: 'Atur urutan barang urgent',
+                    html: `<p class="mx-auto max-w-full break-all text-sm text-gray-600 dark:text-gray-300">ID ${escapeHtml(item.id_barang)} · Barcode ${escapeHtml(barcode)}</p><p class="mt-1 mx-auto max-w-full break-words text-sm text-gray-600 dark:text-gray-300">${escapeHtml(positionItemInfo)}</p><div class="mt-4 w-full max-w-full text-left text-sm" style="display:block; width:100%; max-width:100%; margin-top:32px; box-sizing:border-box; white-space:nowrap; overflow:hidden;"><label for="urgent-position-input" style="display:inline-block; width:72px; margin:0; vertical-align:middle;">No Urut</label><input id="urgent-position-input" type="text" maxlength="32" autocomplete="off" placeholder="Contoh: 36A atau 37b" class="swal2-input !m-0 !max-w-none" style="display:inline-block; width:calc(100% - 82px); max-width:calc(100% - 82px); min-width:0; margin:0; vertical-align:middle; box-sizing:border-box;"></div>`,
+                    width: 'min(32rem, calc(100vw - 2rem))',
+                    showCancelButton: true,
+                    confirmButtonText: 'Simpan & Lanjutkan Scan',
+                    cancelButtonText: 'Batal',
+                    confirmButtonColor: '#465fff',
+                    cancelButtonColor: '#667085',
+                    reverseButtons: true,
+                    focusCancel: true,
+                    preConfirm: () => {
+                        const value = document.querySelector('#urgent-position-input')?.value.trim() || '';
+                        const match = value.match(/^(0|[1-9][0-9]*)([a-z]{1,8})$/i);
+                        if (!match) {
+                            window.Swal.showValidationMessage('Masukkan urutan seperti 36A atau 37b.');
+                            return false;
+                        }
+                        if (!anchors.some((anchor) => Number(anchor.number) === Number(match[1]))) {
+                            window.Swal.showValidationMessage(`Nomor dasar ${match[1]} tidak ditemukan pada jadwal.`);
+                            return false;
+                        }
+
+                        return { position: value };
+                    },
+                });
+                if (!position.isConfirmed) {
+                    scanInput?.focus();
+                    return;
+                }
+                pendingUrgentBarcode = barcode;
+                await submitScan(
+                    barcode,
+                    CONFIRMATION_URGENT,
+                    { rolls: 1, ...position.value },
+                    result.schedule,
+                );
                 return;
             }
             applyResult(result, false, true);
             if (confirmationType === CONFIRMATION_URGENT) {
-                closeUrgentModal();
+                pendingUrgentBarcode = null;
             }
         } catch (error) {
+            if (confirmationType === CONFIRMATION_URGENT) {
+                pendingUrgentBarcode = null;
+            }
             if (error.message === 'Label sudah discan.') {
                 try {
                     const duplicate = await requestJson(config.dataset.scanCheckUrl, 'POST', csrfToken, {
@@ -1608,15 +1431,6 @@ function initializeJoinFabric() {
                     showNotice(checkError.message, 'error');
                 }
                 return;
-            }
-            if (confirmationType === CONFIRMATION_URGENT && pendingUrgentBarcode) {
-                urgentSaveButton.disabled = false;
-                urgentSaveButton.textContent = 'Simpan & Lanjutkan Scan';
-                const validationErrors = error.payload?.errors || {};
-                if (Object.keys(validationErrors).length > 0) {
-                    showUrgentErrors(validationErrors);
-                    return;
-                }
             }
             const noticeType = error.message.includes('melebihi sisa stok') ? 'warning' : 'error';
             showNotice(error.message, noticeType, true);
@@ -1748,22 +1562,28 @@ function initializeJoinFabric() {
                     throw new Error('Dialog pengaturan posisi tidak tersedia. Muat ulang halaman atau hubungi supervisor.');
                 }
 
-                const positions = [{ uid: '', slot: 0, label: '0 (di awal)' }];
-                items.filter((item) => !item.is_urgent && item.product_uid && item.slot_no !== null).forEach((item) => {
-                    positions.push({
-                        uid: item.product_uid,
-                        slot: Number(item.slot_no),
-                        label: `setelah No. ${item.no_urut}`,
-                    });
-                });
-                const selectedPosition = `${positionButton.dataset.anchorProductUid || ''}|${positionButton.dataset.anchorSlotNo || 0}`;
-                const options = positions.map((position) => {
-                    const value = `${position.uid}|${position.slot}`;
-                    return `<option value="${escapeHtml(value)}" ${value === selectedPosition ? 'selected' : ''}>${escapeHtml(position.label)}</option>`;
-                }).join('');
+                const urgentItem = items.find((item) => (
+                    item.is_urgent && item.product_uid === positionButton.dataset.productUid
+                ));
+                if (!urgentItem) {
+                    throw new Error('Produk urgent tidak ditemukan. Muat ulang jadwal lalu coba kembali.');
+                }
+                const availableNumbers = new Set(
+                    items
+                        .filter((item) => !item.is_urgent && !item.is_trial && item.product_uid && item.slot_no !== null)
+                        .map((item) => Number(item.no_urut)),
+                );
+                const itemInfo = [
+                    urgentItem.customer || '-',
+                    urgentItem.model || '-',
+                    urgentItem.fabric || urgentItem.fabric_code || '-',
+                    urgentItem.color || '-',
+                ].join(' · ');
+                const currentPosition = urgentItem.urgent_label || urgentItem.display_no_urut || '';
                 const dialog = await window.Swal.fire({
-                    title: 'Atur posisi urgent',
-                    html: `<label class="block text-left text-sm">Sisipkan setelah No.<select id="urgent-position" class="swal2-select !mx-0 !mt-2 !w-full">${options}</select></label>`,
+                    title: 'Atur urutan barang urgent',
+                    html: `<p class="mx-auto max-w-full break-all text-sm text-gray-600 dark:text-gray-300">ID ${escapeHtml(urgentItem.id_barang)} · Lot ${escapeHtml(urgentItem.lot_fabric || '-')}</p><p class="mt-1 mx-auto max-w-full break-words text-sm text-gray-600 dark:text-gray-300">${escapeHtml(itemInfo)}</p><div class="mt-4 w-full max-w-full text-left text-sm" style="display:block; width:100%; max-width:100%; margin-top:32px; box-sizing:border-box; white-space:nowrap; overflow:hidden;"><label for="urgent-position-input" style="display:inline-block; width:72px; margin:0; vertical-align:middle;">No Urut</label><input id="urgent-position-input" type="text" maxlength="32" autocomplete="off" value="${escapeHtml(currentPosition)}" placeholder="Contoh: 36A atau 37b" class="swal2-input !m-0 !max-w-none" style="display:inline-block; width:calc(100% - 82px); max-width:calc(100% - 82px); min-width:0; margin:0; vertical-align:middle; box-sizing:border-box;"></div>`,
+                    width: 'min(32rem, calc(100vw - 2rem))',
                     showCancelButton: true,
                     confirmButtonText: 'Simpan posisi',
                     cancelButtonText: 'Batal',
@@ -1772,10 +1592,20 @@ function initializeJoinFabric() {
                     reverseButtons: true,
                     focusCancel: true,
                     preConfirm: () => {
-                        const [anchorProductUid, anchorSlot] = document.querySelector('#urgent-position').value.split('|');
+                        const value = document.querySelector('#urgent-position-input')?.value.trim() || '';
+                        const match = value.match(/^(0|[1-9][0-9]*)([a-z]{1,8})$/i);
+                        if (!match) {
+                            window.Swal.showValidationMessage('Masukkan urutan seperti 36A atau 37b.');
+                            return false;
+                        }
+                        const baseNumber = Number(match[1]);
+                        if (baseNumber !== 0 && !availableNumbers.has(baseNumber)) {
+                            window.Swal.showValidationMessage(`Nomor dasar ${match[1]} tidak ditemukan pada jadwal.`);
+                            return false;
+                        }
+
                         return {
-                            anchor_product_uid: anchorProductUid || null,
-                            anchor_slot_no: Number(anchorSlot),
+                            position: value,
                             expected_revision: Number(schedule.revisi),
                             expected_schedule_version: Number(schedule.schedule_version),
                         };

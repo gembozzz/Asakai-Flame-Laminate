@@ -730,19 +730,23 @@ class JoinFabricScanService
 
     /**
      * @param  Collection<int, SchProd>  $products
-     * @return array<int, array{product_uid: string|null, slot_no: int, label: string}>
+     * @return array<int, array{product_uid: string|null, slot_no: int, number: int, label: string}>
      */
     private function urgentAnchors(Collection $products): array
     {
-        $anchors = [['product_uid' => null, 'slot_no' => 0, 'label' => '0 (di awal)']];
+        $anchors = [['product_uid' => null, 'slot_no' => 0, 'number' => 0, 'label' => '0 (di awal)']];
         $regularNumber = 0;
         foreach ($products->where('is_urgent', false) as $product) {
+            if ($product->production_type === 'trial') {
+                continue;
+            }
             for ($slot = 1; $slot <= (int) $product->roll; $slot++) {
                 $regularNumber++;
                 $slice = $this->anchorSlice($product, $slot);
                 $anchors[] = [
                     'product_uid' => $product->product_uid,
                     'slot_no' => $slot,
+                    'number' => $regularNumber,
                     'label' => "setelah No. {$regularNumber}",
                     'id_barang' => $product->id_barang,
                     'customer' => $product->customer,

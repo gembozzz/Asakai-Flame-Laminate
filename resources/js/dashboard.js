@@ -1,7 +1,19 @@
+import {
+    barWidthPercent,
+    DEFAULT_BAR_SIZE,
+    observeApexBarSize,
+} from './chartBarSize.js';
+
 document.addEventListener('DOMContentLoaded', () => {
 /* ================== DATA AWAL DARI CONTROLLER ================== */
         const dashboardConfig = JSON.parse(document.getElementById('dashboard-config').textContent);
         const { prod, flow, acc, accSummary, today, absentInit, moralityAbsentInit } = dashboardConfig;
+        const maxBarWidthPxFor = element => {
+            const configuredLimit = Number(element.dataset.maxBarWidthPx);
+            return Number.isFinite(configuredLimit) && configuredLimit > 0
+                ? configuredLimit
+                : DEFAULT_BAR_SIZE.maxBarWidthPx;
+        };
         const filterForm = document.getElementById('filterForm');
         const qualityCalendarCache = new Map();
         const weekdayLabels = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
@@ -1820,12 +1832,41 @@ document.addEventListener('DOMContentLoaded', () => {
             };
 
             let chart;
+            let barSizeObserver;
             const slide = slideOf(root);
             const render = () => {
                 syncBar();
                 if (slide !== activeSlide) return;
+                barSizeObserver?.disconnect();
+                barSizeObserver = undefined;
                 chart?.destroy();
-                chart = new ApexCharts(el, options());
+                chart = undefined;
+                const chartOptions = options();
+                if (rangeName === 'quality') {
+                    const sizing = {
+                        categoryCount: chartOptions.xaxis.categories.length,
+                        seriesCount: 1,
+                        maxPx: maxBarWidthPxFor(root),
+                        defaultPct: Number.parseFloat(chartOptions.plotOptions.bar.columnWidth)
+                            || DEFAULT_BAR_SIZE.defaultPct,
+                    };
+                    const initialPercent = barWidthPercent({
+                        plotWidth: el.clientWidth,
+                        ...sizing,
+                    });
+                    chartOptions.plotOptions.bar.columnWidth = `${initialPercent}%`;
+                    chartOptions.chart.events = {
+                        ...chartOptions.chart.events,
+                        mounted: () => barSizeObserver?.update(),
+                    };
+                    chart = new ApexCharts(el, chartOptions);
+                    barSizeObserver = observeApexBarSize(chart, el, {
+                        ...sizing,
+                        initialPercent,
+                    });
+                } else {
+                    chart = new ApexCharts(el, chartOptions);
+                }
                 chart.render();
             };
 
@@ -1857,6 +1898,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 slide,
                 render,
                 destroy() {
+                    barSizeObserver?.disconnect();
+                    barSizeObserver = undefined;
                     chart?.destroy();
                     chart = undefined;
                 },
@@ -1886,6 +1929,7 @@ document.addEventListener('DOMContentLoaded', () => {
             let loadedMonth = null;
             let data = null;
             let chart;
+            let barSizeObserver;
             let requestController;
 
             const showMessage = message => {
@@ -1896,6 +1940,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const renderChart = () => {
                 if (!data?.labels?.length) {
+                    barSizeObserver?.disconnect();
+                    barSizeObserver = undefined;
                     chart?.destroy();
                     chart = undefined;
                     showMessage('Belum ada data pada bulan ini');
@@ -1904,7 +1950,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 emptyMessage.hidden = true;
                 chartElement.style.visibility = '';
+                barSizeObserver?.disconnect();
+                barSizeObserver = undefined;
                 chart?.destroy();
+                chart = undefined;
 
                 const escapeTooltipText = value => String(value ?? '').replace(/[&<>"']/g, character => ({
                     '&': '&amp;',
@@ -2002,9 +2051,31 @@ document.addEventListener('DOMContentLoaded', () => {
                     noData: { text: 'Belum ada data pada bulan ini', style: { color: textColor() } },
                 };
 
+                const sizing = {
+                    categoryCount: data.labels.length,
+                    seriesCount: 1,
+                    maxPx: maxBarWidthPxFor(root),
+                    defaultPct: Number.parseFloat(options.plotOptions.bar.columnWidth)
+                        || DEFAULT_BAR_SIZE.defaultPct,
+                };
+                const initialPercent = barWidthPercent({
+                    plotWidth: chartElement.clientWidth,
+                    ...sizing,
+                });
+                options.plotOptions.bar.columnWidth = `${initialPercent}%`;
+                options.chart.events = {
+                    ...options.chart.events,
+                    mounted: () => barSizeObserver?.update(),
+                };
                 chart = new ApexCharts(chartElement, options);
+                barSizeObserver = observeApexBarSize(chart, chartElement, {
+                    ...sizing,
+                    initialPercent,
+                });
                 chart.render().catch(error => {
                     console.error('Gagal merender Pareto quality', error);
+                    barSizeObserver?.disconnect();
+                    barSizeObserver = undefined;
                     showMessage('Gagal menampilkan Pareto defect.');
                 });
             };
@@ -2094,6 +2165,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 destroy() {
                     requestController?.abort();
                     requestController = undefined;
+                    barSizeObserver?.disconnect();
+                    barSizeObserver = undefined;
                     chart?.destroy();
                     chart = undefined;
                 },

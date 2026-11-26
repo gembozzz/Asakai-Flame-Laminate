@@ -31,9 +31,15 @@ class JoinFabricScanRequest extends FormRequest
                 'min:1',
                 'max:50',
             ],
+            'urgent.position' => [
+                'required_if:confirmation_type,'.JoinFabricConfirmationType::URGENT,
+                'string',
+                'max:32',
+                'regex:/\A(0|[1-9][0-9]*)[a-z]{1,8}\z/i',
+            ],
             'urgent.anchor_product_uid' => ['nullable', 'uuid'],
             'urgent.anchor_slot_no' => [
-                'required_if:confirmation_type,'.JoinFabricConfirmationType::URGENT,
+                'nullable',
                 'integer',
                 'min:0',
             ],
@@ -53,6 +59,8 @@ class JoinFabricScanRequest extends FormRequest
             'barcode.required' => 'Barcode kain wajib dipindai.',
             'barcode.string' => 'Barcode kain tidak valid.',
             'barcode.max' => 'Barcode kain maksimal 255 karakter.',
+            'urgent.position.required_if' => 'Urutan urgent wajib diisi, misalnya 36A atau 37b.',
+            'urgent.position.regex' => 'Urutan urgent harus berupa nomor diikuti 1 sampai 8 huruf, misalnya 36A atau 37b.',
         ];
     }
 }

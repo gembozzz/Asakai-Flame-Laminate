@@ -6,6 +6,7 @@ use App\Models\SchProd;
 use App\Models\SchProdHeader;
 use App\Support\JoinFabricScanType;
 use App\Support\SchProdSliceType;
+use App\Support\UrgentPositionLabel;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -285,12 +286,19 @@ class SchProdDisplayService
      */
     private function urgentLabels(EloquentCollection $items): Collection
     {
-        $counters = [];
+        $nextSuffix = [];
+        $reservedSuffixes = [];
         $labels = [];
         $slices = $items->flatMap(fn (SchProd $item) => $item->slices)
             ->sortBy('slice_order')
             ->values();
         $regularNumber = 0;
+        foreach ($slices->where('slice_type', SchProdSliceType::URGENT) as $slice) {
+            if ($slice->urgent_label_suffix) {
+                $key = (string) $slice->anchor_product_uid.':'.(int) $slice->anchor_slot_no;
+                $reservedSuffixes[$key][UrgentPositionLabel::suffixIndex($slice->urgent_label_suffix)] = true;
+            }
+        }
 
         foreach ($slices as $slice) {
             if ($slice->slice_type === SchProdSliceType::REGULAR) {
@@ -305,27 +313,27 @@ class SchProdDisplayService
             }
 
             $key = (string) $slice->anchor_product_uid.':'.(int) $slice->anchor_slot_no;
-            $letterIndex = ($counters[$key] ?? 0) + 1;
-            $counters[$key] = $letterIndex;
+            if ($slice->urgent_label_suffix) {
+                $suffix = $slice->urgent_label_suffix;
+                $nextSuffix[$key] = max(
+                    $nextSuffix[$key] ?? 1,
+                    UrgentPositionLabel::suffixIndex($suffix) + 1,
+                );
+            } else {
+                $suffixIndex = $nextSuffix[$key] ?? 1;
+                while (isset($reservedSuffixes[$key][$suffixIndex])) {
+                    $suffixIndex++;
+                }
+                $suffix = UrgentPositionLabel::suffixForIndex($suffixIndex);
+                $nextSuffix[$key] = $suffixIndex + 1;
+            }
             $labels[$slice->getKey()] = [
                 'base_no_urut' => $regularNumber,
-                'label' => $regularNumber.$this->alphabeticSuffix($letterIndex),
+                'label' => $regularNumber.$suffix,
             ];
         }
 
         return collect($labels);
-    }
-
-    private function alphabeticSuffix(int $index): string
-    {
-        $suffix = '';
-        while ($index > 0) {
-            $index--;
-            $suffix = chr(97 + ($index % 26)).$suffix;
-            $index = intdiv($index, 26);
-        }
-
-        return $suffix;
     }
 
     private function fabricActuals(EloquentCollection $items): ?Collection

@@ -550,9 +550,10 @@ class JoinFoamController extends Controller
     public function destroyScan(Request $request, JoinFoamScan $scan): JsonResponse
     {
         $itemId = $scan->wip_schedule_item_id;
+        $autoStockCanceled = false;
 
         try {
-            $item = Database::transaction(function () use ($request, $scan, $itemId): SchWip {
+            $item = Database::transaction(function () use ($request, $scan, $itemId, &$autoStockCanceled): SchWip {
             $item = SchWip::query()->lockForUpdate()->findOrFail($itemId);
             $lockedScan = JoinFoamScan::query()->lockForUpdate()->findOrFail($scan->getKey());
             app(WarehouseWipService::class)->onScanDeleting(
@@ -564,8 +565,13 @@ class JoinFoamController extends Controller
                 $request->user()->getKey(),
             );
             if ($lockedScan->warehouse_foam_movement_id) {
-                app(WarehouseFoamStockService::class)->reverse(
+                $stockService = app(WarehouseFoamStockService::class);
+                $stockService->reverse(
                     $lockedScan->warehouse_foam_movement_id,
+                    $request->user()->getKey(),
+                );
+                $autoStockCanceled = $stockService->cleanupCanceledScanStock(
+                    $lockedScan,
                     $request->user()->getKey(),
                 );
                 $lockedScan->forceFill([
@@ -592,7 +598,9 @@ class JoinFoamController extends Controller
         $header = $item->header()->with(['items.scans.scrimMovements', 'items.trialUsages.user', 'items.trialUsages.warehouseFoam'])->firstOrFail();
 
         return response()->json([
-            'message' => 'Scan berhasil dihapus dan stok foam serta scrim dikembalikan.',
+            'message' => $autoStockCanceled
+                ? 'Scan berhasil dihapus, stok foam otomatis yang terkait dibatalkan, dan stok scrim dikembalikan.'
+                : 'Scan berhasil dihapus dan stok foam serta scrim dikembalikan.',
             'item' => $this->loadAndFormatItem($item),
             'summary' => $this->formatSummary($header->items),
         ]);

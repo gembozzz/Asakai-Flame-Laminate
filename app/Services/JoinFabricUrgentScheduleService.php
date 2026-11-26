@@ -9,6 +9,7 @@ use App\Models\SchProdHeader;
 use App\Models\SchProdSegment;
 use App\Models\SchProdSlice;
 use App\Support\JoinFabricUrgentEvent;
+use App\Support\UrgentPositionLabel;
 use App\Support\SchProdSliceType;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -44,7 +45,7 @@ class JoinFabricUrgentScheduleService
     ) {}
 
     /**
-     * @param  array{rolls: int, anchor_product_uid: string|null, anchor_slot_no: int, preparation_menit?: int, note?: string|null}  $parameters
+     * @param  array{rolls: int, position?: string, anchor_product_uid?: string|null, anchor_slot_no?: int, preparation_menit?: int, note?: string|null}  $parameters
      */
     public function insert(
         SchProdHeader $header,
@@ -53,10 +54,29 @@ class JoinFabricUrgentScheduleService
         int $userId,
     ): SchProdHeader {
         $products = $this->groupedProducts($header);
+        $positionLabel = isset($parameters['position'])
+            ? trim((string) $parameters['position'])
+            : null;
+        $position = $positionLabel !== null
+            ? UrgentPositionLabel::parse($positionLabel)
+            : null;
+        if ($positionLabel !== null && $position === null) {
+            throw ValidationException::withMessages([
+                'urgent.position' => 'Urutan urgent harus berupa nomor diikuti huruf, misalnya 36A atau 37b.',
+            ]);
+        }
+        if ($position !== null) {
+            [$anchorUid, $anchorSlot] = $this->anchorForRegularNumber($products, $position['number']);
+            $labelSuffix = $position['suffix'];
+        } else {
+            $anchorUid = $parameters['anchor_product_uid'] ?? null;
+            $anchorSlot = (int) ($parameters['anchor_slot_no'] ?? 0);
+            $labelSuffix = null;
+        }
         $this->assertValidAnchor(
             $products,
-            $parameters['anchor_product_uid'] ?? null,
-            (int) $parameters['anchor_slot_no'],
+            $anchorUid,
+            $anchorSlot,
         );
 
         $rolls = (int) $parameters['rolls'];
@@ -70,8 +90,32 @@ class JoinFabricUrgentScheduleService
         $payloadItems = $products->map(fn (Collection $rows): array => $this->scheduleItem($rows, $header))
             ->values()
             ->all();
-        $anchorUid = $parameters['anchor_product_uid'] ?? null;
-        $anchorSlot = (int) $parameters['anchor_slot_no'];
+        $currentUrgentPlacements = $this->urgentPlacements($products);
+        if ($labelSuffix === null) {
+            $labelSuffix = UrgentPositionLabel::nextSuffix(
+                $currentUrgentPlacements
+                    ->filter(fn (array $placement): bool => (
+                        $placement['anchor_uid'] === $anchorUid
+                        && (int) $placement['anchor_slot'] === $anchorSlot
+                    ))
+                    ->pluck('label_suffix')
+                    ->all(),
+            );
+        }
+        if ($labelSuffix !== null) {
+            $suffixIndex = UrgentPositionLabel::suffixIndex($labelSuffix);
+            foreach ($currentUrgentPlacements as $placement) {
+                if (
+                    $placement['anchor_uid'] === $anchorUid
+                    && (int) $placement['anchor_slot'] === $anchorSlot
+                    && UrgentPositionLabel::suffixIndex($placement['label_suffix']) === $suffixIndex
+                ) {
+                    throw ValidationException::withMessages([
+                        'urgent.position' => 'Urutan tersebut sudah digunakan produk urgent lain.',
+                    ]);
+                }
+            }
+        }
         $anchorNo = $anchorUid === null
             ? 0
             : (int) ($products->get($anchorUid)?->first()?->no_urut ?? 0);
@@ -104,23 +148,29 @@ class JoinFabricUrgentScheduleService
             'no_urut' => $anchorNo,
             'is_urgent' => true,
             'urgent_note' => trim((string) ($parameters['note'] ?? '')) ?: null,
-            'anchor_product_uid' => $anchorUid,
-            'anchor_slot_no' => $anchorSlot,
         ];
 
         $insertIndex = $anchorUid === null
             ? 0
             : $products->keys()->search($anchorUid) + 1;
-        if ($anchorUid !== null) {
-            foreach ($payloadItems as $index => $payloadItem) {
-                if (
-                    ($payloadItem['is_urgent'] ?? false)
-                    && ($payloadItem['anchor_product_uid'] ?? null) === $anchorUid
-                    && (int) ($payloadItem['anchor_slot_no'] ?? -1) === $anchorSlot
-                ) {
-                    $insertIndex = $index + 1;
-                }
+        foreach ($payloadItems as $index => $payloadItem) {
+            $placement = $currentUrgentPlacements->get((string) ($payloadItem['product_uid'] ?? ''));
+            if (
+                $placement === null
+                || $placement['anchor_uid'] !== $anchorUid
+                || (int) $placement['anchor_slot'] !== $anchorSlot
+            ) {
+                continue;
             }
+            if (
+                $labelSuffix !== null
+                && UrgentPositionLabel::suffixIndex($placement['label_suffix'])
+                    > UrgentPositionLabel::suffixIndex($labelSuffix)
+            ) {
+                $insertIndex = $index;
+                break;
+            }
+            $insertIndex = $index + 1;
         }
         array_splice($payloadItems, $insertIndex, 0, [$urgentItem]);
         $urgentReasonNote = trim((string) ($parameters['note'] ?? ''));
@@ -147,6 +197,7 @@ class JoinFabricUrgentScheduleService
         $urgentPlacements->put($newUrgent->product_uid, [
             'anchor_uid' => $anchorUid,
             'anchor_slot' => $anchorSlot,
+            'label_suffix' => $labelSuffix,
         ]);
         $this->rebuildSlices($nextHeader, $urgentPlacements, $userId, $sourceLineNumbers);
 
@@ -215,17 +266,22 @@ class JoinFabricUrgentScheduleService
     public function movePosition(
         SchProdHeader $header,
         string $urgentProductUid,
-        ?string $anchorProductUid,
-        int $anchorSlotNo,
+        string $positionLabel,
         int $userId,
         int $expectedRevision,
         int $expectedScheduleVersion,
     ): SchProdHeader {
+        $position = UrgentPositionLabel::parse($positionLabel);
+        if ($position === null) {
+            throw ValidationException::withMessages([
+                'position' => 'Urutan urgent harus berupa nomor diikuti huruf, misalnya 36A atau 37b.',
+            ]);
+        }
+
         return DB::transaction(function () use (
             $header,
             $urgentProductUid,
-            $anchorProductUid,
-            $anchorSlotNo,
+            $position,
             $userId,
             $expectedRevision,
             $expectedScheduleVersion,
@@ -254,18 +310,34 @@ class JoinFabricUrgentScheduleService
                     'product_uid' => 'Produk urgent tidak ditemukan pada jadwal terbaru.',
                 ]);
             }
+            [$anchorProductUid, $anchorSlotNo] = $this->anchorForRegularNumber(
+                $products,
+                $position['number'],
+            );
             if ($anchorProductUid === $urgentProductUid) {
                 throw ValidationException::withMessages([
                     'anchor_product_uid' => 'Produk urgent tidak dapat menjadi anchor posisinya sendiri.',
                 ]);
             }
-
             $this->assertValidAnchor($products, $anchorProductUid, $anchorSlotNo);
             $placements = $this->urgentPlacements($products);
             $previous = $placements->get($urgentProductUid, ['anchor_uid' => null, 'anchor_slot' => 0]);
+            $suffixIndex = UrgentPositionLabel::suffixIndex($position['suffix']);
+            foreach ($placements->except($urgentProductUid) as $placement) {
+                if (
+                    $placement['anchor_uid'] === $anchorProductUid
+                    && (int) $placement['anchor_slot'] === $anchorSlotNo
+                    && UrgentPositionLabel::suffixIndex($placement['label_suffix']) === $suffixIndex
+                ) {
+                    throw ValidationException::withMessages([
+                        'position' => 'Urutan tersebut sudah digunakan produk urgent lain.',
+                    ]);
+                }
+            }
             $placements->put($urgentProductUid, [
                 'anchor_uid' => $anchorProductUid,
                 'anchor_slot' => $anchorSlotNo,
+                'label_suffix' => $position['suffix'],
             ]);
             $sourceLineNumbers = $this->baseLineNumbers($products);
             $nextHeader = $this->scheduleService->revise($header, [
@@ -416,6 +488,17 @@ class JoinFabricUrgentScheduleService
         $this->joinWipSync->sync($product);
         $urgentSlices = $product->slices()->where('slice_type', SchProdSliceType::URGENT)->orderBy('slice_order')->get();
         $anchor = $urgentSlices->first();
+        $anchorSlicesQuery = $header->slices()
+            ->where('slice_type', SchProdSliceType::URGENT)
+            ->where('anchor_slot_no', (int) ($anchor?->anchor_slot_no ?? 0));
+        if ($anchor?->anchor_product_uid === null) {
+            $anchorSlicesQuery->whereNull('anchor_product_uid');
+        } else {
+            $anchorSlicesQuery->where('anchor_product_uid', $anchor->anchor_product_uid);
+        }
+        $labelSuffix = UrgentPositionLabel::nextSuffix(
+            $anchorSlicesQuery->orderBy('slice_order')->pluck('urgent_label_suffix')->all(),
+        );
         $slice = SchProdSlice::query()->create([
             'sch_prod_header_id' => $header->getKey(),
             'sch_prod_id' => $product->getKey(),
@@ -427,6 +510,7 @@ class JoinFabricUrgentScheduleService
             'slice_type' => SchProdSliceType::URGENT,
             'anchor_product_uid' => $anchor?->anchor_product_uid,
             'anchor_slot_no' => $anchor?->anchor_slot_no,
+            'urgent_label_suffix' => $labelSuffix,
             'meter' => round($meterPerRoll, 2),
             'roll' => 1,
             'preparation_minutes' => 0,
@@ -497,18 +581,32 @@ class JoinFabricUrgentScheduleService
         $urgentAt = $products
             ->filter(fn (SchProd $product): bool => (bool) $product->is_urgent)
             ->map(function (SchProd $row) use ($urgentPlacements): array {
-                $placement = $urgentPlacements->get($row->product_uid, ['anchor_uid' => null, 'anchor_slot' => 0]);
+                $placement = $urgentPlacements->get($row->product_uid, [
+                    'anchor_uid' => null,
+                    'anchor_slot' => 0,
+                    'label_suffix' => 'a',
+                ]);
 
                 return [
                     'row' => $row,
                     'anchor_uid' => $placement['anchor_uid'],
                     'anchor_slot' => (int) $placement['anchor_slot'],
+                    'label_suffix' => $placement['label_suffix'],
                 ];
             })
-            ->groupBy(fn (array $entry): string => (string) $entry['anchor_uid'].':'.$entry['anchor_slot']);
+            ->groupBy(fn (array $entry): string => (string) $entry['anchor_uid'].':'.$entry['anchor_slot'])
+            ->map(fn (Collection $entries): Collection => $entries
+                ->sortBy(fn (array $entry): int => UrgentPositionLabel::suffixIndex($entry['label_suffix']))
+                ->values());
 
         foreach ($urgentAt->get(':0', collect()) as $entry) {
-            $this->appendUrgentRollSlices($sliceSpecs, $entry['row'], null, 0);
+            $this->appendUrgentRollSlices(
+                $sliceSpecs,
+                $entry['row'],
+                null,
+                0,
+                $entry['label_suffix'],
+            );
         }
 
         foreach ($regularProducts as $product) {
@@ -532,6 +630,7 @@ class JoinFabricUrgentScheduleService
                         $entry['row'],
                         $entry['anchor_uid'],
                         $entry['anchor_slot'],
+                        $entry['label_suffix'],
                     );
                 }
             }
@@ -546,7 +645,13 @@ class JoinFabricUrgentScheduleService
         $this->persistSlices($header, $sliceSpecs, $userId, $sourceLineNumbers);
     }
 
-    private function appendUrgentRollSlices(array &$specs, SchProd $product, ?string $anchorUid, int $anchorSlot): void
+    private function appendUrgentRollSlices(
+        array &$specs,
+        SchProd $product,
+        ?string $anchorUid,
+        int $anchorSlot,
+        ?string $labelSuffix = null,
+    ): void
     {
         $rolls = max((int) $product->roll, 0);
         $meterRemaining = (float) $product->meter;
@@ -564,6 +669,9 @@ class JoinFabricUrgentScheduleService
                 'slice_type' => SchProdSliceType::URGENT,
                 'anchor_product_uid' => $anchorUid,
                 'anchor_slot_no' => $anchorSlot,
+                'urgent_label_suffix' => $labelSuffix === null
+                    ? null
+                    : UrgentPositionLabel::incrementSuffix($labelSuffix, $slot - 1),
                 'meter' => round($meter, 2),
                 'roll' => 1,
                 'preparation_minutes' => $slot === 1 ? (int) $product->preparation_menit : 0,
@@ -656,6 +764,7 @@ class JoinFabricUrgentScheduleService
                 'slice_type' => $spec['slice_type'],
                 'anchor_product_uid' => $spec['anchor_product_uid'],
                 'anchor_slot_no' => $spec['anchor_slot_no'],
+                'urgent_label_suffix' => $spec['urgent_label_suffix'] ?? null,
                 'meter' => $spec['meter'],
                 'roll' => $spec['roll'],
                 'preparation_minutes' => $spec['preparation_minutes'],
@@ -1054,17 +1163,79 @@ class JoinFabricUrgentScheduleService
         }
     }
 
+    /**
+     * @return array{0: string|null, 1: int}
+     */
+    private function anchorForRegularNumber(Collection $products, int $number): array
+    {
+        if ($number === 0) {
+            return [null, 0];
+        }
+
+        $regularNumber = 0;
+        foreach ($products as $uid => $rows) {
+            $product = $rows->first();
+            if ($product->production_type === 'trial' || $product->is_urgent) {
+                continue;
+            }
+
+            for ($slot = 1; $slot <= max((int) $product->roll, 0); $slot++) {
+                if (++$regularNumber === $number) {
+                    return [(string) $uid, $slot];
+                }
+            }
+        }
+
+        throw ValidationException::withMessages([
+            'urgent.position' => "Nomor dasar {$number} tidak ditemukan pada jadwal.",
+        ]);
+    }
+
     private function urgentPlacements(Collection $products): Collection
     {
+        $slices = $products
+            ->flatMap(fn (Collection $rows) => $rows->flatMap(fn (SchProd $row) => $row->slices))
+            ->filter(fn (SchProdSlice $slice): bool => $slice->slice_type === SchProdSliceType::URGENT)
+            ->sortBy('slice_order')
+            ->values();
+        $reservedSuffixes = [];
+        foreach ($slices as $slice) {
+            if ($slice->urgent_label_suffix) {
+                $key = (string) $slice->anchor_product_uid.':'.(int) $slice->anchor_slot_no;
+                $reservedSuffixes[$key][UrgentPositionLabel::suffixIndex($slice->urgent_label_suffix)] = true;
+            }
+        }
+        $nextSuffixes = [];
+        $suffixesByProduct = [];
+        foreach ($slices as $slice) {
+            $key = (string) $slice->anchor_product_uid.':'.(int) $slice->anchor_slot_no;
+            $suffix = $slice->urgent_label_suffix;
+            if (! $suffix) {
+                $index = $nextSuffixes[$key] ?? 1;
+                while (isset($reservedSuffixes[$key][$index])) {
+                    $index++;
+                }
+                $suffix = UrgentPositionLabel::suffixForIndex($index);
+                $nextSuffixes[$key] = $index + 1;
+            } else {
+                $nextSuffixes[$key] = max(
+                    $nextSuffixes[$key] ?? 1,
+                    UrgentPositionLabel::suffixIndex($suffix) + 1,
+                );
+            }
+            $suffixesByProduct[$slice->product_uid] ??= $suffix;
+        }
+
         return $products
             ->filter(fn (Collection $rows): bool => (bool) $rows->first()->is_urgent)
-            ->mapWithKeys(function (Collection $rows): array {
+            ->mapWithKeys(function (Collection $rows) use ($suffixesByProduct): array {
                 $slice = $rows->flatMap(fn (SchProd $row) => $row->slices)
                     ->first(fn (SchProdSlice $candidate): bool => $candidate->slice_type === SchProdSliceType::URGENT);
 
                 return [$rows->first()->product_uid => [
                     'anchor_uid' => $slice?->anchor_product_uid,
                     'anchor_slot' => (int) ($slice?->anchor_slot_no ?? 0),
+                    'label_suffix' => $suffixesByProduct[$rows->first()->product_uid] ?? 'a',
                 ]];
             });
     }

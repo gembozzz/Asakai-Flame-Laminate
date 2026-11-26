@@ -161,8 +161,12 @@ class JoinFabricController extends Controller
     ): JsonResponse {
         $validated = $request->validate([
             'schedule_code' => ['required', 'string', 'max:255'],
-            'anchor_product_uid' => ['nullable', 'uuid'],
-            'anchor_slot_no' => ['required', 'integer', 'min:0'],
+            'position' => [
+                'required',
+                'string',
+                'max:32',
+                'regex:/\A(0|[1-9][0-9]*)[a-z]{1,8}\z/i',
+            ],
             'expected_revision' => ['required', 'integer', 'min:0'],
             'expected_schedule_version' => ['required', 'integer', 'min:0'],
         ]);
@@ -170,8 +174,7 @@ class JoinFabricController extends Controller
         $header = $urgentScheduleService->movePosition(
             $header,
             $productUid,
-            $validated['anchor_product_uid'] ?? null,
-            (int) $validated['anchor_slot_no'],
+            $validated['position'],
             (int) $request->user()->getKey(),
             (int) $validated['expected_revision'],
             (int) $validated['expected_schedule_version'],

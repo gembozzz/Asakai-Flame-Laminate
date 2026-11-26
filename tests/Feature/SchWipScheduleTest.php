@@ -2546,10 +2546,13 @@ class SchWipScheduleTest extends TestCase
         }
     }
 
-    public function test_schedule_wip_import_route_is_removed(): void
+    public function test_schedule_wip_import_route_uses_the_preview_import_action(): void
     {
-        $this->assertNull(app('router')->getRoutes()->getByName('sch-wip.import'));
-        $this->assertFalse(method_exists(SchWipController::class, 'import'));
+        $route = app('router')->getRoutes()->getByName('sch-wip.import');
+
+        $this->assertNotNull($route);
+        $this->assertContains('POST', $route->methods());
+        $this->assertSame(SchWipController::class.'@importSchedule', $route->getActionName());
     }
 
     public function test_pdf_export_streams_the_selected_schedule_inline(): void

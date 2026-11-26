@@ -22,11 +22,24 @@ class AuthenticationTest extends TestCase
         $user = User::factory()->create();
 
         $response = $this->post('/login', [
-            'email' => $user->email,
+            'login' => $user->email,
             'password' => 'password',
         ]);
 
         $this->assertAuthenticated();
+        $response->assertRedirect(route('dashboard', absolute: false));
+    }
+
+    public function test_users_can_authenticate_using_their_nip(): void
+    {
+        $user = User::factory()->create(['nip' => '00123456']);
+
+        $response = $this->post('/login', [
+            'login' => $user->nip,
+            'password' => 'password',
+        ]);
+
+        $this->assertAuthenticatedAs($user);
         $response->assertRedirect(route('dashboard', absolute: false));
     }
 
@@ -35,13 +48,13 @@ class AuthenticationTest extends TestCase
         $user = User::factory()->create();
 
         $response = $this->post('/login', [
-            'email' => $user->email,
+            'login' => $user->email,
             'password' => 'wrong-password',
         ]);
 
         $this->assertGuest();
         $response->assertSessionHasErrors([
-            'email' => 'Email atau kata sandi salah. Periksa kembali lalu coba lagi.',
+            'login' => 'NIP/email atau kata sandi salah. Periksa kembali lalu coba lagi.',
         ]);
     }
 

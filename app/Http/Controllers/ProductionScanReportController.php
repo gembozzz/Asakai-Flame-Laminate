@@ -14,6 +14,8 @@ class ProductionScanReportController extends Controller
 {
     private const PAGE_SIZE = 100;
 
+    private ?array $joinWipDefectColumnCache = null;
+
     public function index(string $process): View
     {
         $this->reportTitle($process);
@@ -22,6 +24,7 @@ class ProductionScanReportController extends Controller
             'process' => $process,
             'dataUrl' => route('reports.'.$process.'.data'),
             'optionsUrl' => route('reports.'.$process.'.options'),
+            'defectColumns' => $process === 'join-wip' ? $this->joinWipDefectColumns() : [],
         ]);
     }
 
@@ -46,6 +49,7 @@ class ProductionScanReportController extends Controller
             'order.0.dir' => ['nullable', 'in:asc,desc'],
         ]);
 
+        $defectColumns = $process === 'join-wip' ? $this->joinWipDefectColumns() : [];
         $query = $this->query($process);
         $this->applyDateFilters($query, $process, $validated);
         $this->applyScheduleFilter($query, $process, trim((string) ($validated['schedule_id'] ?? '')));
@@ -76,7 +80,12 @@ class ProductionScanReportController extends Controller
             ->limit($length === -1 ? self::PAGE_SIZE : max(1, $length))
             ->get()
             ->values()
-            ->map(fn (object $row, int $index): array => $this->serializeRow($process, $row, $offset + $index + 1));
+            ->map(fn (object $row, int $index): array => $this->serializeRow(
+                $process,
+                $row,
+                $offset + $index + 1,
+                $defectColumns,
+            ));
 
         return response()->json([
             'draw' => (int) ($validated['draw'] ?? 0),
@@ -151,7 +160,6 @@ class ProductionScanReportController extends Controller
                 ->selectRaw("
                     COALESCE(schedules.prod_id, repair_schedules.prod_id, items.schprod_id, '') AS schedule_id,
                     COALESCE(schedules.schedule_date, repair_schedules.schedule_date) AS schedule_date,
-                    COALESCE(items.no_urut, scans.slot_no) AS item_number,
                     ".$this->fabricTypeExpression()." AS type,
                     COALESCE(scans.id_barang, '') AS id_barang,
                     COALESCE(scans.lot_fabric, '') AS lot_fabric,
@@ -159,28 +167,17 @@ class ProductionScanReportController extends Controller
                         THEN COALESCE(scans.repair_qty, scans.qty_fabric)
                         ELSE scans.qty_fabric
                     END AS qty_fabric,
+                    COALESCE(items.customer, '') AS customer,
+                    COALESCE(items.fabric, '') AS fabric,
+                    COALESCE(items.color, '') AS color,
+                    COALESCE(items.ft, '') AS ft,
+                    COALESCE(items.foam, '') AS foam,
+                    COALESCE(items.size_foam, '') AS size_foam,
+                    COALESCE(items.tricot, '') AS scrim,
                     scans.scanned_at,
                     COALESCE(users.name, '') AS operator
                 "),
-            'join-wip' => DB::table('join_wip_entries as entries')
-                ->join('sch_join_wips as join_items', 'join_items.id', '=', 'entries.sch_join_wip_id')
-                ->leftJoin('sch_prods as items', 'items.id', '=', 'join_items.sch_prod_id')
-                ->leftJoin('sch_prod_headers as schedules', 'schedules.prod_id', '=', 'items.schprod_id')
-                ->leftJoin('users', 'users.id', '=', 'entries.created_by')
-                ->whereNull('entries.canceled_at')
-                ->selectRaw("
-                    COALESCE(schedules.prod_id, items.schprod_id, '') AS production_schedule_id,
-                    schedules.schedule_date,
-                    join_items.no_urut AS item_number,
-                    COALESCE(items.id_barang, '') AS id_barang,
-                    COALESCE(entries.wip_code, '') AS wip_code,
-                    entries.actual_meter,
-                    entries.good_meter,
-                    entries.stock_shortage,
-                    COALESCE(entries.note, '') AS note,
-                    entries.created_at AS scanned_at,
-                    COALESCE(users.name, '') AS operator
-                "),
+            'join-wip' => $this->joinWipReportQuery(),
             'join-foam' => DB::table('join_foam_scans as scans')
                 ->join('sch_wips as items', 'items.id', '=', 'scans.wip_schedule_item_id')
                 ->join('sch_wip_headers as schedules', 'schedules.wip_id', '=', 'items.schwip_id')
@@ -198,6 +195,111 @@ class ProductionScanReportController extends Controller
                     COALESCE(users.name, '') AS operator
                 "),
         };
+    }
+
+    private function joinWipReportQuery(): Builder
+    {
+        $defectColumns = $this->joinWipDefectColumns();
+        $defectTotals = DB::table('join_wip_entry_defects')
+            ->select('join_wip_entry_id')
+            ->selectRaw('SUM(meter) AS ng_meter');
+
+        foreach ($defectColumns as $defectColumn) {
+            $columnKey = $defectColumn['key'];
+            if ($defectColumn['type_id'] !== null) {
+                $defectTotals->selectRaw(
+                    'SUM(CASE WHEN defect_type_id = ? THEN meter ELSE 0 END) AS '.$columnKey,
+                    [$defectColumn['type_id']],
+                );
+            } else {
+                $defectTotals->selectRaw(
+                    'SUM(CASE WHEN defect_type_id IS NULL AND LOWER(TRIM(defect_name_other)) = ? THEN meter ELSE 0 END) AS '.$columnKey,
+                    [mb_strtolower($defectColumn['label'])],
+                );
+            }
+        }
+
+        $defectTotals->groupBy('join_wip_entry_id');
+        $selects = [
+            "COALESCE(schedules.prod_id, items.schprod_id, '') AS production_schedule_id",
+            'schedules.schedule_date',
+            'join_items.foam_code AS foam_code',
+            'join_items.type_foam AS type_foam',
+            'join_items.width AS width',
+            'join_items.thickness AS thickness',
+            'join_items.scrim AS scrim',
+            'join_items.wip_ft AS wip_ft',
+            "COALESCE(items.id_barang, '') AS id_barang",
+            "COALESCE(entries.wip_code, '') AS wip_code",
+            'entries.actual_meter',
+            'entries.good_meter',
+            'COALESCE(defects.ng_meter, 0) AS ng_meter',
+        ];
+
+        foreach ($defectColumns as $defectColumn) {
+            $columnKey = $defectColumn['key'];
+            $selects[] = 'COALESCE(defects.'.$columnKey.', 0) AS '.$columnKey;
+        }
+
+        $selects[] = "COALESCE(entries.note, '') AS note";
+        $selects[] = 'entries.created_at AS scanned_at';
+        $selects[] = "COALESCE(users.name, '') AS operator";
+
+        return DB::table('join_wip_entries as entries')
+            ->join('sch_join_wips as join_items', 'join_items.id', '=', 'entries.sch_join_wip_id')
+            ->leftJoinSub(
+                $defectTotals,
+                'defects',
+                fn ($join) => $join->on('defects.join_wip_entry_id', '=', 'entries.id'),
+            )
+            ->leftJoin('sch_prods as items', 'items.id', '=', 'join_items.sch_prod_id')
+            ->leftJoin('sch_prod_headers as schedules', 'schedules.prod_id', '=', 'items.schprod_id')
+            ->leftJoin('users', 'users.id', '=', 'entries.created_by')
+            ->whereNull('entries.canceled_at')
+            ->selectRaw(implode(",\n", $selects));
+    }
+
+    private function joinWipDefectColumns(): array
+    {
+        if ($this->joinWipDefectColumnCache !== null) {
+            return $this->joinWipDefectColumnCache;
+        }
+
+        $columns = DB::table('defect_types')
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get(['id', 'name'])
+            ->map(static fn (object $type): array => [
+                'key' => 'defect_type_'.$type->id,
+                'label' => (string) $type->name,
+                'type_id' => (int) $type->id,
+            ])
+            ->all();
+
+        $otherNames = DB::table('join_wip_entry_defects as defects')
+            ->join('join_wip_entries as entries', 'entries.id', '=', 'defects.join_wip_entry_id')
+            ->whereNull('entries.canceled_at')
+            ->whereNull('defects.defect_type_id')
+            ->whereNotNull('defects.defect_name_other')
+            ->whereRaw("TRIM(defects.defect_name_other) <> ''")
+            ->orderBy('defects.defect_name_other')
+            ->pluck('defects.defect_name_other')
+            ->map(static fn (string $name): string => trim($name))
+            ->filter()
+            ->unique(static fn (string $name): string => mb_strtolower($name))
+            ->values();
+
+        foreach ($otherNames as $index => $name) {
+            $columns[] = [
+                'key' => 'defect_other_'.($index + 1),
+                'label' => $name,
+                'type_id' => null,
+            ];
+        }
+
+        $this->joinWipDefectColumnCache = $columns;
+
+        return $columns;
     }
 
     private function applyDateFilters(Builder $query, string $process, array $filters): void
@@ -327,12 +429,16 @@ class ProductionScanReportController extends Controller
             'join-fabric' => [
                 'schedules.prod_id', 'repair_schedules.prod_id', 'items.schprod_id',
                 'items.no_urut', 'scans.scan_type', 'items.production_type', 'scans.barcode',
-                'scans.id_barang', 'scans.lot_fabric', 'scans.qty_fabric', 'users.name',
+                'scans.id_barang', 'items.customer', 'items.fabric', 'items.color', 'items.ft',
+                'items.foam', 'items.size_foam', 'items.tricot', 'scans.lot_fabric',
+                'scans.qty_fabric', 'users.name',
             ],
             'join-wip' => [
-                'schedules.prod_id', 'items.schprod_id', 'join_items.no_urut',
+                'schedules.prod_id', 'items.schprod_id',
+                'join_items.foam_code', 'join_items.type_foam', 'join_items.width',
+                'join_items.thickness', 'join_items.scrim', 'join_items.wip_ft',
                 'items.id_barang', 'entries.wip_code', 'entries.actual_meter',
-                'entries.good_meter', 'entries.stock_shortage', 'entries.note', 'users.name',
+                'entries.good_meter', 'entries.note', 'users.name',
             ],
             'join-foam' => [
                 'schedules.wip_id', 'items.wip_code', 'items.wip_type',
@@ -342,7 +448,15 @@ class ProductionScanReportController extends Controller
         };
 
         $productionSearch = $process === 'join-wip' ? $this->productionScheduleSearch($search) : $search;
-        $query->where(function (Builder $builder) use ($columns, $like, $process, $productionSearch, $search): void {
+        $defectColumns = $process === 'join-wip' ? $this->joinWipDefectColumns() : [];
+        $query->where(function (Builder $builder) use (
+            $columns,
+            $defectColumns,
+            $like,
+            $process,
+            $productionSearch,
+            $search,
+        ): void {
             foreach ($columns as $index => $column) {
                 $method = $index === 0 ? 'where' : 'orWhere';
                 $builder->{$method}($column, 'like', $like);
@@ -351,6 +465,15 @@ class ProductionScanReportController extends Controller
             if ($process === 'join-wip' && $productionSearch !== $search) {
                 $builder->orWhere('schedules.prod_id', 'like', '%'.$productionSearch.'%')
                     ->orWhere('items.schprod_id', 'like', '%'.$productionSearch.'%');
+            }
+            if ($process === 'join-wip') {
+                $builder->orWhereRaw('CAST(COALESCE(defects.ng_meter, 0) AS CHAR) LIKE ?', [$like]);
+                foreach ($defectColumns as $defectColumn) {
+                    $builder->orWhereRaw(
+                        'CAST(COALESCE(defects.'.$defectColumn['key'].', 0) AS CHAR) LIKE ?',
+                        [$like],
+                    );
+                }
             }
             if ($process === 'join-foam') {
                 $builder->orWhereRaw(
@@ -476,7 +599,7 @@ class ProductionScanReportController extends Controller
 
             return [
                 'value' => $value,
-                'label' => $this->columnFilterOptionLabel($field, $value),
+                'label' => $this->columnFilterOptionLabel($process, $field, $value),
             ];
         })->unique('value')->values();
         $truncated = $values->count() > self::PAGE_SIZE;
@@ -487,16 +610,17 @@ class ProductionScanReportController extends Controller
         ];
     }
 
-    private function columnFilterOptionLabel(string $field, mixed $value): string
+    private function columnFilterOptionLabel(string $process, string $field, mixed $value): string
     {
         if ($field === 'schedule_date') {
             return Carbon::parse($value)->format('d/m/Y');
         }
         if ($field === 'scanned_at') {
+            if ($process === 'join-wip') {
+                return Carbon::parse($value)->format('d/m/Y');
+            }
+
             return Carbon::parse($value)->timezone('Asia/Jakarta')->format('d/m/Y H:i:s');
-        }
-        if ($field === 'item_number') {
-            return (string) $this->formatItemNumber($value);
         }
         if (in_array($field, ['type', 'material_type'], true)) {
             return ucfirst(mb_strtolower((string) $value));
@@ -532,6 +656,13 @@ class ProductionScanReportController extends Controller
             'join-fabric' => [
                 'type' => $this->fabricTypeExpression(),
                 'id_barang' => 'scans.id_barang',
+                'customer' => 'items.customer',
+                'fabric' => 'items.fabric',
+                'color' => 'items.color',
+                'ft' => 'items.ft',
+                'foam' => 'items.foam',
+                'size_foam' => 'items.size_foam',
+                'scrim' => 'items.tricot',
                 'operator' => 'users.name',
             ],
             'join-wip' => [
@@ -550,13 +681,19 @@ class ProductionScanReportController extends Controller
 
     private function columnFilterColumns(string $process): array
     {
-        return match ($process) {
+        $columns = match ($process) {
             'join-fabric' => [
                 'schedule_id' => $this->scheduleOptionExpressions($process)[0],
                 'schedule_date' => $this->scheduleOptionExpressions($process)[1],
-                'item_number' => 'COALESCE(items.no_urut, scans.slot_no)',
                 'type' => $this->fabricTypeExpression(),
                 'id_barang' => 'COALESCE(scans.id_barang, \'\')',
+                'customer' => "COALESCE(items.customer, '')",
+                'fabric' => "COALESCE(items.fabric, '')",
+                'color' => "COALESCE(items.color, '')",
+                'ft' => "COALESCE(items.ft, '')",
+                'foam' => "COALESCE(items.foam, '')",
+                'size_foam' => "COALESCE(items.size_foam, '')",
+                'scrim' => "COALESCE(items.tricot, '')",
                 'lot_fabric' => 'COALESCE(scans.lot_fabric, \'\')',
                 'qty_fabric' => "CASE WHEN scans.scan_type = 'repair' OR scans.remark = 'repair' THEN COALESCE(scans.repair_qty, scans.qty_fabric) ELSE scans.qty_fabric END",
                 'scanned_at' => 'scans.scanned_at',
@@ -565,14 +702,19 @@ class ProductionScanReportController extends Controller
             'join-wip' => [
                 'schedule_id' => $this->scheduleOptionExpressions($process)[0],
                 'schedule_date' => $this->scheduleOptionExpressions($process)[1],
-                'item_number' => 'join_items.no_urut',
+                'foam_code' => "COALESCE(join_items.foam_code, '')",
+                'type_foam' => "COALESCE(join_items.type_foam, '')",
+                'width' => "COALESCE(join_items.width, '')",
+                'thickness' => "COALESCE(join_items.thickness, '')",
+                'scrim' => "COALESCE(join_items.scrim, '')",
+                'wip_ft' => "COALESCE(join_items.wip_ft, '')",
                 'id_barang' => "COALESCE(items.id_barang, '')",
                 'wip_code' => "COALESCE(entries.wip_code, '')",
                 'actual_meter' => 'entries.actual_meter',
                 'good_meter' => 'entries.good_meter',
-                'stock_shortage' => 'entries.stock_shortage',
+                'ng_meter' => 'COALESCE(defects.ng_meter, 0)',
                 'note' => "COALESCE(entries.note, '')",
-                'scanned_at' => 'entries.created_at',
+                'scanned_at' => 'DATE(entries.created_at)',
                 'operator' => "COALESCE(users.name, '')",
             ],
             'join-foam' => [
@@ -588,6 +730,15 @@ class ProductionScanReportController extends Controller
                 'operator' => "COALESCE(users.name, '')",
             ],
         };
+
+        if ($process === 'join-wip') {
+            foreach ($this->joinWipDefectColumns() as $defectColumn) {
+                $columnKey = $defectColumn['key'];
+                $columns[$columnKey] = 'COALESCE(defects.'.$columnKey.', 0)';
+            }
+        }
+
+        return $columns;
     }
 
     private function fabricTypeExpression(): string
@@ -601,9 +752,15 @@ class ProductionScanReportController extends Controller
             'join-fabric' => [
                 'schedule_id' => 'schedules.prod_id',
                 'schedule_date' => 'schedules.schedule_date',
-                'item_number' => 'items.no_urut',
                 'type' => 'items.production_type',
                 'id_barang' => 'scans.id_barang',
+                'customer' => 'items.customer',
+                'fabric' => 'items.fabric',
+                'color' => 'items.color',
+                'ft' => 'items.ft',
+                'foam' => 'items.foam',
+                'size_foam' => 'items.size_foam',
+                'scrim' => 'items.tricot',
                 'lot_fabric' => 'scans.lot_fabric',
                 'qty_fabric' => 'scans.qty_fabric',
                 'scanned_at' => 'scans.scanned_at',
@@ -611,13 +768,17 @@ class ProductionScanReportController extends Controller
             ],
             'join-wip' => [
                 'schedule_id' => 'schedules.prod_id',
-                'schedule_date' => 'schedules.schedule_date',
-                'item_number' => 'join_items.no_urut',
+                'foam_code' => 'join_items.foam_code',
+                'type_foam' => 'join_items.type_foam',
+                'width' => 'join_items.width',
+                'thickness' => 'join_items.thickness',
+                'scrim' => 'join_items.scrim',
+                'wip_ft' => 'join_items.wip_ft',
                 'id_barang' => 'items.id_barang',
                 'wip_code' => 'entries.wip_code',
                 'actual_meter' => 'entries.actual_meter',
                 'good_meter' => 'entries.good_meter',
-                'stock_shortage' => 'entries.stock_shortage',
+                'ng_meter' => 'defects.ng_meter',
                 'note' => 'entries.note',
                 'scanned_at' => 'entries.created_at',
                 'operator' => 'users.name',
@@ -636,6 +797,12 @@ class ProductionScanReportController extends Controller
             ],
         };
 
+        if ($process === 'join-wip') {
+            foreach ($this->joinWipDefectColumns() as $defectColumn) {
+                $columns[$defectColumn['key']] = 'defects.'.$defectColumn['key'];
+            }
+        }
+
         return $columns[$key] ?? null;
     }
 
@@ -644,26 +811,26 @@ class ProductionScanReportController extends Controller
         return $process === 'join-wip' ? 'entries.created_at' : 'scans.scanned_at';
     }
 
-    private function serializeRow(string $process, object $row, int $rowNumber): array
+    private function serializeRow(string $process, object $row, int $rowNumber, array $defectColumns = []): array
     {
         $scheduleId = $process === 'join-wip'
             ? $this->joinWipScheduleCode((string) $row->production_schedule_id)
             : $this->displayValue($row->schedule_id ?? null);
-
-        $common = [
-            'row_number' => $rowNumber,
-            'schedule_id' => $scheduleId,
-            'schedule_date' => $this->formatScheduleDate($row->schedule_date ?? null),
-        ];
 
         if ($process === 'join-fabric') {
             return [
                 'row_number' => $rowNumber,
                 'schedule_id' => $scheduleId,
                 'scanned_at' => $this->formatScanTime($row->scanned_at ?? null),
-                'item_number' => $this->formatItemNumber($row->item_number ?? null),
                 'type' => ucfirst(mb_strtolower((string) $row->type)),
                 'id_barang' => $this->displayValue($row->id_barang ?? null),
+                'customer' => $this->displayValue($row->customer ?? null),
+                'fabric' => $this->displayValue($row->fabric ?? null),
+                'color' => $this->displayValue($row->color ?? null),
+                'ft' => $this->displayValue($row->ft ?? null),
+                'foam' => $this->displayValue($row->foam ?? null),
+                'size_foam' => $this->displayValue($row->size_foam ?? null),
+                'scrim' => $this->displayValue($row->scrim ?? null),
                 'lot_fabric' => $this->displayValue($row->lot_fabric ?? null),
                 'qty_fabric' => $this->displayValue($row->qty_fabric ?? null),
                 'operator' => $this->displayValue($row->operator ?? null),
@@ -671,16 +838,29 @@ class ProductionScanReportController extends Controller
         }
 
         if ($process === 'join-wip') {
+            $defectValues = [];
+            foreach ($defectColumns as $defectColumn) {
+                $columnKey = $defectColumn['key'];
+                $defectValues[$columnKey] = $this->displayValue($row->{$columnKey} ?? 0);
+            }
+
             return [
-                ...$common,
-                'item_number' => $this->formatItemNumber($row->item_number ?? null),
+                'row_number' => $rowNumber,
+                'schedule_id' => $scheduleId,
+                'scanned_at' => $this->formatScanDate($row->scanned_at ?? null),
+                'foam_code' => $this->displayValue($row->foam_code ?? null),
+                'type_foam' => $this->displayValue($row->type_foam ?? null),
+                'width' => $this->displayValue($row->width ?? null),
+                'thickness' => $this->displayValue($row->thickness ?? null),
+                'scrim' => $this->displayValue($row->scrim ?? null),
+                'wip_ft' => $this->displayValue($row->wip_ft ?? null),
                 'id_barang' => $this->displayValue($row->id_barang ?? null),
                 'wip_code' => $this->displayValue($row->wip_code ?? null),
                 'actual_meter' => $this->displayValue($row->actual_meter ?? null),
                 'good_meter' => $this->displayValue($row->good_meter ?? null),
-                'stock_shortage' => $this->displayValue($row->stock_shortage ?? null),
+                'ng_meter' => $this->displayValue($row->ng_meter ?? null),
+                ...$defectValues,
                 'note' => $this->displayValue($row->note ?? null),
-                'scanned_at' => $this->formatScanTime($row->scanned_at ?? null),
                 'operator' => $this->displayValue($row->operator ?? null),
             ];
         }
@@ -699,21 +879,6 @@ class ProductionScanReportController extends Controller
         ];
     }
 
-    private function formatItemNumber(mixed $value): int|string
-    {
-        if (is_int($value)) {
-            return $value;
-        }
-        if (is_float($value) && is_finite($value) && floor($value) === $value) {
-            return (int) $value;
-        }
-        if (is_string($value) && preg_match('/^\d+$/', trim($value)) === 1) {
-            return (int) trim($value);
-        }
-
-        return '-';
-    }
-
     private function displayValue(mixed $value): mixed
     {
         return $value === null || $value === '' ? '-' : $value;
@@ -728,6 +893,13 @@ class ProductionScanReportController extends Controller
     {
         return $value
             ? Carbon::parse($value)->timezone('Asia/Jakarta')->format('d/m/Y H:i:s')
+            : '-';
+    }
+
+    private function formatScanDate(mixed $value): string
+    {
+        return $value
+            ? Carbon::parse($value)->timezone('Asia/Jakarta')->format('d/m/Y')
             : '-';
     }
 

@@ -32,6 +32,13 @@ class ProductionScanReportTest extends TestCase
             $table->unsignedInteger('no_urut')->nullable();
             $table->string('id_barang')->nullable();
             $table->string('production_type')->default('regular');
+            $table->string('customer')->nullable();
+            $table->string('fabric')->nullable();
+            $table->string('color')->nullable();
+            $table->string('ft')->nullable();
+            $table->string('foam')->nullable();
+            $table->string('size_foam')->nullable();
+            $table->string('tricot')->nullable();
         });
         Schema::create('join_fabric_scans', function (Blueprint $table): void {
             $table->id();
@@ -56,6 +63,12 @@ class ProductionScanReportTest extends TestCase
             $table->id();
             $table->unsignedBigInteger('sch_prod_id');
             $table->unsignedInteger('no_urut');
+            $table->string('foam_code')->nullable();
+            $table->string('type_foam')->nullable();
+            $table->string('width')->nullable();
+            $table->string('thickness')->nullable();
+            $table->string('scrim')->nullable();
+            $table->string('wip_ft')->nullable();
         });
         Schema::create('join_wip_entries', function (Blueprint $table): void {
             $table->id();
@@ -68,6 +81,18 @@ class ProductionScanReportTest extends TestCase
             $table->timestamp('canceled_at')->nullable();
             $table->timestamp('created_at');
             $table->unsignedBigInteger('created_by')->nullable();
+        });
+        Schema::create('join_wip_entry_defects', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('join_wip_entry_id');
+            $table->unsignedBigInteger('defect_type_id')->nullable();
+            $table->string('defect_name_other')->nullable();
+            $table->decimal('meter', 10, 2);
+        });
+        Schema::create('defect_types', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->unsignedInteger('sort_order')->default(0);
         });
         Schema::create('sch_wip_headers', function (Blueprint $table): void {
             $table->string('wip_id');
@@ -98,7 +123,19 @@ class ProductionScanReportTest extends TestCase
             ['id' => 1, 'prod_id' => 'PS1-261124-R0', 'schedule_date' => '2026-11-24'],
         ]);
         DB::table('sch_prods')->insert([
-            ['id' => 11, 'schprod_id' => 'PS1-261124-R0', 'no_urut' => 3, 'id_barang' => 'ITEM-300'],
+            [
+                'id' => 11,
+                'schprod_id' => 'PS1-261124-R0',
+                'no_urut' => 3,
+                'id_barang' => 'ITEM-300',
+                'customer' => 'LINE TO LINE',
+                'fabric' => 'TIARA IP86',
+                'color' => 'BLUE BLACK',
+                'ft' => '2',
+                'foam' => 'ULG GR',
+                'size_foam' => '180000X1530X3.4 MM',
+                'tricot' => 'NT',
+            ],
         ]);
         DB::table('join_fabric_scans')->insert([
             'id' => 21,
@@ -115,6 +152,12 @@ class ProductionScanReportTest extends TestCase
             'id' => 31,
             'sch_prod_id' => 11,
             'no_urut' => 3,
+            'foam_code' => 'FOAM-CODE-18015303.4',
+            'type_foam' => 'ULQ-GR',
+            'width' => '1530',
+            'thickness' => '3.4',
+            'scrim' => 'NT',
+            'wip_ft' => '2',
         ]);
         DB::table('join_wip_entries')->insert([
             'id' => 41,
@@ -147,6 +190,11 @@ class ProductionScanReportTest extends TestCase
             'scanned_at' => '2026-11-24 10:15:00',
             'scanned_by' => 1,
         ]);
+        DB::table('defect_types')->insert([
+            ['id' => 1, 'name' => 'curl', 'sort_order' => 1],
+            ['id' => 2, 'name' => 'dirty', 'sort_order' => 2],
+            ['id' => 3, 'name' => 'pin hole', 'sort_order' => 3],
+        ]);
     }
 
     protected function tearDown(): void
@@ -155,6 +203,8 @@ class ProductionScanReportTest extends TestCase
             'join_foam_scans',
             'sch_wips',
             'sch_wip_headers',
+            'defect_types',
+            'join_wip_entry_defects',
             'join_wip_entries',
             'sch_join_wips',
             'join_fabric_scans',
@@ -185,6 +235,24 @@ class ProductionScanReportTest extends TestCase
         $this->assertSame('PS1-261124-R0', $result['data'][0]['schedule_id']);
         $this->assertSame('ITEM-300', $result['data'][0]['id_barang']);
         $this->assertSame('Operator Satu', $result['data'][0]['operator']);
+        $this->assertSame('LINE TO LINE', $result['data'][0]['customer']);
+        $this->assertSame('TIARA IP86', $result['data'][0]['fabric']);
+        $this->assertSame('BLUE BLACK', $result['data'][0]['color']);
+        $this->assertSame('2', $result['data'][0]['ft']);
+        $this->assertSame('ULG GR', $result['data'][0]['foam']);
+        $this->assertSame('180000X1530X3.4 MM', $result['data'][0]['size_foam']);
+        $this->assertSame('NT', $result['data'][0]['scrim']);
+    }
+
+    public function test_join_fabric_report_filters_by_product_specifications(): void
+    {
+        $result = $this->report('join-fabric', [
+            'column_filters' => ['scrim' => ['NT']],
+            'search' => ['value' => 'LINE TO LINE'],
+        ]);
+
+        $this->assertSame(1, $result['recordsFiltered']);
+        $this->assertSame('NT', $result['data'][0]['scrim']);
     }
 
     public function test_join_fabric_global_search_does_not_search_the_removed_remark_column(): void
@@ -227,6 +295,11 @@ class ProductionScanReportTest extends TestCase
 
     public function test_join_wip_report_displays_join_wip_schedule_code(): void
     {
+        DB::table('join_wip_entry_defects')->insert([
+            ['join_wip_entry_id' => 41, 'defect_type_id' => 1, 'meter' => 2.5],
+            ['join_wip_entry_id' => 41, 'defect_type_id' => 2, 'meter' => 3],
+        ]);
+
         $result = $this->report('join-wip', [
             'schedule_id' => 'PJWS1-261124-R0',
             'search' => ['value' => 'WIP-300'],
@@ -234,7 +307,69 @@ class ProductionScanReportTest extends TestCase
 
         $this->assertSame(1, $result['recordsFiltered']);
         $this->assertSame('PJWS1-261124-R0', $result['data'][0]['schedule_id']);
+        $this->assertSame('24/11/2026', $result['data'][0]['scanned_at']);
+        $this->assertSame('FOAM-CODE-18015303.4', $result['data'][0]['foam_code']);
+        $this->assertSame('ULQ-GR', $result['data'][0]['type_foam']);
+        $this->assertSame('1530', $result['data'][0]['width']);
+        $this->assertSame('3.4', $result['data'][0]['thickness']);
+        $this->assertSame('NT', $result['data'][0]['scrim']);
+        $this->assertSame('2', $result['data'][0]['wip_ft']);
         $this->assertSame(120.0, (float) $result['data'][0]['good_meter']);
+        $this->assertSame(5.5, (float) $result['data'][0]['ng_meter']);
+        $this->assertSame(2.5, (float) $result['data'][0]['defect_type_1']);
+        $this->assertSame(3.0, (float) $result['data'][0]['defect_type_2']);
+        $this->assertSame(0.0, (float) $result['data'][0]['defect_type_3']);
+
+        $filteredByNg = $this->report('join-wip', [
+            'column_filters' => ['ng_meter' => ['5.5']],
+        ]);
+        $this->assertSame(1, $filteredByNg['recordsFiltered']);
+
+        $filteredByDefectType = $this->report('join-wip', [
+            'column_filters' => ['defect_type_1' => ['2.5']],
+        ]);
+        $this->assertSame(1, $filteredByDefectType['recordsFiltered']);
+    }
+
+    public function test_join_wip_input_date_column_filters_by_calendar_date(): void
+    {
+        $options = $this->reportOptions('join-wip', [
+            'column' => 'scanned_at',
+        ]);
+        $this->assertSame([
+            ['value' => '2026-11-24', 'label' => '24/11/2026'],
+        ], $options['values']);
+
+        $result = $this->report('join-wip', [
+            'column_filters' => ['scanned_at' => ['2026-11-24']],
+        ]);
+        $this->assertSame(1, $result['recordsFiltered']);
+
+        $withoutDefects = $this->report('join-wip', [
+            'column_filters' => ['ng_meter' => ['0']],
+        ]);
+        $this->assertSame(1, $withoutDefects['recordsFiltered']);
+        $this->assertSame(0.0, (float) $withoutDefects['data'][0]['defect_type_1']);
+    }
+
+    public function test_join_wip_report_includes_custom_defect_name_and_meter(): void
+    {
+        DB::table('join_wip_entry_defects')->insert([
+            'join_wip_entry_id' => 41,
+            'defect_name_other' => 'edge chip',
+            'meter' => 0.25,
+        ]);
+        DB::table('join_wip_entries')->where('id', 41)->update(['good_meter' => 125.25]);
+
+        $result = $this->report('join-wip', []);
+
+        $this->assertSame(0.25, (float) $result['data'][0]['defect_other_1']);
+        $this->assertSame(0.25, (float) $result['data'][0]['ng_meter']);
+
+        $filteredByOther = $this->report('join-wip', [
+            'column_filters' => ['defect_other_1' => ['0.25']],
+        ]);
+        $this->assertSame(1, $filteredByOther['recordsFiltered']);
     }
 
     public function test_join_foam_report_includes_material_type_and_searchable_scan_details(): void
@@ -386,18 +521,34 @@ class ProductionScanReportTest extends TestCase
             $result = $this->report($process, []);
             $row = $result['data'][0];
             preg_match_all(
-                '/data-datatable-column="([^"]+)"/',
+                '/data-datatable-column="([a-z_]+)"/',
                 file_get_contents(resource_path('views/production/reports/'.$process.'.blade.php')),
                 $matches,
             );
 
-            $this->assertSame($matches[1], array_keys($row), $process.' JSON keys must match the Blade columns.');
+            $expectedColumns = $matches[1];
+            if ($process === 'join-wip') {
+                $ngColumnIndex = array_search('ng_meter', $expectedColumns, true);
+                $defectColumns = DB::table('defect_types')
+                    ->orderBy('sort_order')
+                    ->orderBy('id')
+                    ->pluck('id')
+                    ->map(static fn (int $id): string => 'defect_type_'.$id)
+                    ->all();
+                array_splice($expectedColumns, $ngColumnIndex + 1, 0, $defectColumns);
+            }
+
+            $this->assertSame($expectedColumns, array_keys($row), $process.' JSON keys must match the Blade columns.');
             preg_match_all(
                 '/<th\b[^>]*data-filterable[^>]*>/',
                 file_get_contents(resource_path('views/production/reports/'.$process.'.blade.php')),
                 $filterHeaders,
             );
-            $this->assertCount(count($matches[1]) - 1, $filterHeaders[0], $process.' must expose a multi-select filter on every data column.');
+            $filterHeaderCount = count($filterHeaders[0]);
+            if ($process === 'join-wip') {
+                $filterHeaderCount--;
+            }
+            $this->assertSame(count($matches[1]) - 1, $filterHeaderCount, $process.' must expose a multi-select filter on every data column.');
             $this->assertDoesNotMatchRegularExpression('/NaN/i', json_encode($row), $process.' JSON must not contain NaN.');
             $this->assertNotContains('', array_values($row));
         }

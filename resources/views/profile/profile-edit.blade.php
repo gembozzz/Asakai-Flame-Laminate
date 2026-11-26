@@ -121,10 +121,10 @@ $bag = $errors->updateProfile;
                         <div>
                             <label for="profile-email"
                                 class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                                Email <span class="text-error-500">*</span>
+                                Email <span class="text-xs font-normal text-gray-500 dark:text-gray-400">(Opsional)</span>
                             </label>
                             <input id="profile-email" name="email" type="email"
-                                value="{{ old('email', auth()->user()->email) }}" required autocomplete="email"
+                                value="{{ old('email', auth()->user()->email) }}" autocomplete="email"
                                 class="{{ $inputClass }}">
                             @if ($bag->has('email'))
                             <p class="mt-1.5 text-xs text-error-500">{{ $bag->first('email') }}</p>

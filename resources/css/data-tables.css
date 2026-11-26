@@ -9,6 +9,11 @@ table :is(th, td) * {
     font-size: 0.625rem !important;
 }
 
+#warehouse-wip-table :is(th, td),
+#warehouse-wip-table :is(th, td) * {
+    font-size: 0.75rem !important;
+}
+
 [role="dialog"] table {
     width: 100%;
     border-collapse: separate;

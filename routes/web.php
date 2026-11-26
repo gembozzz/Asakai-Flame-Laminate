@@ -241,6 +241,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/sch-wip', [SchWipController::class, 'index'])->middleware('permission:sch-wip.view')->name('sch-wip.index');
     Route::get('/sch-wip/create', [SchWipController::class, 'create'])->middleware('permission:sch-wip.create')->name('sch-wip.create');
     Route::post('/sch-wip', [SchWipController::class, 'store'])->middleware('permission:sch-wip.create')->name('sch-wip.store');
+    Route::get('/sch-wip/import-template', [SchWipController::class, 'downloadImportTemplate'])->middleware('permission:sch-wip.create|sch-wip.edit')->name('sch-wip.import-template');
+    Route::post('/sch-wip/import', [SchWipController::class, 'importSchedule'])->middleware('permission:sch-wip.create')->name('sch-wip.import');
     Route::post('/sch-wip/stock-preview', [SchWipController::class, 'stockPreview'])->middleware('permission:sch-wip.create|sch-wip.edit')->name('sch-wip.stock-preview');
     Route::get('/sch-wip/{header}/export', [SchWipController::class, 'export'])->middleware('permission:sch-wip.export')->where('header', '(?:wip-|PWS[1-2]-)[A-Za-z0-9-]+')->name('sch-wip.export');
     Route::get('/sch-wip/{header}/pdf', [SchWipController::class, 'exportPdf'])->middleware('permission:sch-wip.export')->where('header', '(?:wip-|PWS[1-2]-)[A-Za-z0-9-]+')->name('sch-wip.pdf');

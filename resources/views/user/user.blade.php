@@ -75,6 +75,11 @@
                                 </th>
                                 <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
                                     <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
+                                        NIP
+                                    </p>
+                                </th>
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6 rtl:text-right">
+                                    <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">
                                         Email
                                     </p>
                                 </th>
@@ -126,7 +131,12 @@
                                 </td>
                                 <td class="px-5 py-4 sm:px-6">
                                     <p class="text-theme-sm text-gray-500 dark:text-gray-400">
-                                        {{ $user->email }}
+                                        {{ $user->nip }}
+                                    </p>
+                                </td>
+                                <td class="px-5 py-4 sm:px-6">
+                                    <p class="text-theme-sm text-gray-500 dark:text-gray-400">
+                                        {{ $user->email ?: '-' }}
                                     </p>
                                 </td>
                                 <td class="px-5 py-4 sm:px-6">
@@ -158,6 +168,7 @@
                                     'id' => $user->id,
                                     'name' => $user->name,
                                     'username' => $user->username,
+                                    'nip' => $user->nip,
                                     'email' => $user->email,
                                     'role' => $user->roles->first()?->name,
                                     'photo' => $user->photo ? asset('storage/' . $user->photo) : null,
@@ -206,7 +217,7 @@
                             </tr>
                             @empty
                             <tr data-datatable-empty-state>
-                                <td colspan="5" class="px-5 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
+                                <td colspan="7" class="px-5 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
                                     Belum ada user.
                                 </td>
                             </tr>

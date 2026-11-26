@@ -116,6 +116,25 @@
                                 @enderror
                             </div>
 
+                            {{-- NIP --}}
+                            <div>
+                                <label for="create-nip"
+                                    class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                    NIP
+                                    <span class="text-error-500">*</span>
+                                </label>
+
+                                <input id="create-nip" name="nip" type="text" value="{{ old('nip') }}" required
+                                    autocomplete="off" placeholder="Masukkan NIP"
+                                    class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
+
+                                @error('nip')
+                                <p class="mt-1.5 text-xs text-error-500">
+                                    {{ $message }}
+                                </p>
+                                @enderror
+                            </div>
+
                             {{-- FOTO --}}
                             <div>
                                 <label for="create-user-photo"
@@ -154,10 +173,10 @@
                                 <label for="create-email"
                                     class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                     Email
-                                    <span class="text-error-500">*</span>
+                                    <span class="text-xs font-normal text-gray-500 dark:text-gray-400">(Opsional)</span>
                                 </label>
 
-                                <input id="create-email" name="email" type="email" value="{{ old('email') }}" required
+                                <input id="create-email" name="email" type="email" value="{{ old('email') }}"
                                     autocomplete="email" placeholder="contoh@email.com"
                                     class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-brand-500">
 

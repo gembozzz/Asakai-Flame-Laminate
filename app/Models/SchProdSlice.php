@@ -20,6 +20,7 @@ class SchProdSlice extends Model
         'slice_type',
         'anchor_product_uid',
         'anchor_slot_no',
+        'urgent_label_suffix',
         'meter',
         'roll',
         'preparation_minutes',

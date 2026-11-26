@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\WarehouseFoam;
 use App\Models\WarehouseFoamMovement;
+use App\Models\JoinFoamScan;
+use App\Models\JoinFoamTrialUsage;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -243,6 +245,147 @@ class WarehouseFoamStockService
                 'created_at' => now(),
             ]);
         });
+    }
+
+    public function cleanupCanceledScanStock(JoinFoamScan $scan, int $userId): bool
+    {
+        if ($scan->warehouse_foam_id === null) {
+            return false;
+        }
+
+        return DB::transaction(function () use ($scan, $userId): bool {
+            $foam = WarehouseFoam::query()
+                ->lockForUpdate()
+                ->find($scan->warehouse_foam_id);
+
+            if ($foam === null) {
+                return false;
+            }
+
+            $hasActiveUsage = JoinFoamScan::query()
+                ->where('warehouse_foam_id', $foam->getKey())
+                ->where('id', '!=', $scan->getKey())
+                ->exists()
+                || JoinFoamTrialUsage::query()
+                    ->where('warehouse_foam_id', $foam->getKey())
+                    ->exists();
+            if ($hasActiveUsage) {
+                return false;
+            }
+
+            $adjustments = WarehouseFoamMovement::query()
+                ->where('warehouse_foam_id', $foam->getKey())
+                ->where('type', WarehouseFoamMovement::TYPE_ADJUSTMENT)
+                ->where('note', 'Penambahan stok otomatis dari scan Join Foam.')
+                ->where('reference_type', $scan->getMorphClass())
+                ->whereNotExists(function ($query): void {
+                    $query->selectRaw('1')
+                        ->from('warehouse_foam_movements as reversals')
+                        ->where('reversals.reference_type', WarehouseFoamMovement::REFERENCE_MOVEMENT)
+                        ->whereColumn('reversals.reference_id', 'warehouse_foam_movements.id')
+                        ->where('reversals.type', WarehouseFoamMovement::TYPE_REVERSE);
+                })
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->get();
+
+            $adjustmentTotal = (float) $adjustments->sum('qty');
+            if ($adjustmentTotal > (float) $foam->qty_remaining) {
+                return false;
+            }
+
+            foreach ($adjustments as $adjustment) {
+                $before = (float) $foam->qty_remaining;
+                $after = round($before - (float) $adjustment->qty, 2);
+                $foam->qty = round((float) $foam->qty - (float) $adjustment->qty, 2);
+                $foam->setRemainingQuantity($after);
+                $foam->save();
+
+                WarehouseFoamMovement::query()->create([
+                    'warehouse_foam_id' => $foam->getKey(),
+                    'type' => WarehouseFoamMovement::TYPE_REVERSE,
+                    'qty' => $adjustment->qty,
+                    'qty_before' => $before,
+                    'qty_after' => $after,
+                    'reference_type' => WarehouseFoamMovement::REFERENCE_MOVEMENT,
+                    'reference_id' => $adjustment->getKey(),
+                    'note' => 'Pembatalan penambahan stok otomatis dari scan Join Foam.',
+                    'user_id' => $userId,
+                    'created_at' => now(),
+                ]);
+            }
+
+            $autoAdjustmentReversed = $adjustments->isNotEmpty();
+            $foam->refresh();
+            $creationMovement = $this->autoCreationMovement($foam, $scan);
+            if (! $this->canCancelAutoCreatedRoll($foam, $creationMovement)) {
+                return $autoAdjustmentReversed;
+            }
+
+            $before = (float) $foam->qty_remaining;
+            $quantity = (float) $foam->qty;
+            $foam->qty = 0;
+            $foam->setRemainingQuantity(0);
+            $foam->save();
+
+            WarehouseFoamMovement::query()->create([
+                'warehouse_foam_id' => $foam->getKey(),
+                'type' => WarehouseFoamMovement::TYPE_REVERSE,
+                'qty' => $quantity,
+                'qty_before' => $before,
+                'qty_after' => 0,
+                'reference_type' => WarehouseFoamMovement::REFERENCE_MOVEMENT,
+                'reference_id' => $creationMovement->getKey(),
+                'note' => 'Pembatalan stok warehouse otomatis dari scan Join Foam.',
+                'user_id' => $userId,
+                'created_at' => now(),
+            ]);
+
+            return true;
+        }, attempts: 3);
+    }
+
+    private function autoCreationMovement(
+        WarehouseFoam $foam,
+        JoinFoamScan $scan,
+    ): ?WarehouseFoamMovement {
+        if ($foam->auto_ref === null) {
+            return null;
+        }
+
+        return WarehouseFoamMovement::query()
+            ->where('warehouse_foam_id', $foam->getKey())
+            ->where('type', WarehouseFoamMovement::TYPE_IN)
+            ->where('reference_type', $scan->getMorphClass())
+            ->where('reference_id', $foam->auto_ref)
+            ->where('note', 'Stok warehouse otomatis dari scan Join Foam.')
+            ->first();
+    }
+
+    private function canCancelAutoCreatedRoll(
+        WarehouseFoam $foam,
+        ?WarehouseFoamMovement $creationMovement,
+    ): bool {
+        if (
+            $foam->source !== WarehouseFoam::SOURCE_AUTO_SCAN
+            || $foam->foam_receiving_id !== null
+            || $creationMovement === null
+            || abs((float) $foam->qty_remaining - (float) $foam->qty) > 0.000001
+        ) {
+            return false;
+        }
+
+        return ! WarehouseFoamMovement::query()
+            ->where('warehouse_foam_id', $foam->getKey())
+            ->where('type', WarehouseFoamMovement::TYPE_IN)
+            ->where(function ($query) use ($foam, $creationMovement): void {
+                $query->where('id', '!=', $creationMovement->getKey())
+                    ->orWhereNull('reference_type')
+                    ->orWhereNull('reference_id')
+                    ->orWhere('reference_type', '!=', $creationMovement->reference_type)
+                    ->orWhere('reference_id', '!=', $creationMovement->reference_id);
+            })
+            ->exists();
     }
 
     private function validatedQuantity(int|float|string $quantity): float

@@ -41,8 +41,14 @@ class UserController extends Controller
                 'max:255',
                 'unique:users,username',
             ],
-            'email' => [
+            'nip' => [
                 'required',
+                'string',
+                'max:255',
+                'unique:users,nip',
+            ],
+            'email' => [
+                'nullable',
                 'string',
                 'email',
                 'max:255',
@@ -51,7 +57,7 @@ class UserController extends Controller
             'password' => [
                 'required',
                 'string',
-                'min:8',
+                'min:5',
                 'confirmed',
             ],
             'role' => [
@@ -63,6 +69,11 @@ class UserController extends Controller
 
         // Simpan role untuk assignment Spatie
         $role = $validated['role'];
+
+        $validated['nip'] = trim($validated['nip']);
+        $validated['email'] = filled($validated['email'] ?? null)
+            ? strtolower(trim($validated['email']))
+            : null;
 
         // Role tidak disimpan ke tabel users
         unset($validated['role']);
@@ -101,8 +112,9 @@ class UserController extends Controller
         $user = User::findOrFail($id);
 
         return view('user.user', [
-            'users' => User::query()->latest()->get(),
-            'editingUser' => $user,
+            'users' => User::with('roles')->latest()->get(),
+            'roles' => Role::orderBy('name')->get(),
+            'editingUser' => $user->load('roles'),
         ]);
     }
 
@@ -125,8 +137,15 @@ class UserController extends Controller
                 'unique:users,username,' . $user->id,
             ],
 
-            'email' => [
+            'nip' => [
                 'required',
+                'string',
+                'max:255',
+                'unique:users,nip,' . $user->id,
+            ],
+
+            'email' => [
+                'nullable',
                 'string',
                 'email',
                 'max:255',
@@ -136,7 +155,7 @@ class UserController extends Controller
             'password' => [
                 'nullable',
                 'string',
-                'min:8',
+                'min:5',
                 'confirmed',
             ],
 
@@ -155,6 +174,10 @@ class UserController extends Controller
 
         // Ambil role dari request
         $role = $request->input('role');
+        $validated['nip'] = trim($validated['nip']);
+        $validated['email'] = filled($validated['email'] ?? null)
+            ? strtolower(trim($validated['email']))
+            : null;
 
         // Jangan masukkan role ke tabel users
         unset($validated['role']);

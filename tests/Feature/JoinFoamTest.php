@@ -1183,6 +1183,67 @@ class JoinFoamTest extends TestCase
         $this->assertSame('auto_scan', $roll->fresh()->source);
     }
 
+    public function test_canceling_a_confirmed_foam_shortage_reverses_only_the_automatic_adjustment(): void
+    {
+        config(['warehouse.allow_auto_warehouse_on_scan' => true]);
+        $item = $this->createWipItem(['foam_code' => 'FOAM-01', 'roll' => 1]);
+        $barcode = 'K|A|FOAM-01|240|B|C|60|LOT-SHORT-CANCEL';
+        $roll = $this->createWarehouseRoll('FOAM-01', 'A', 'LOT-SHORT-CANCEL', 40, $barcode);
+        $makeRequest = function (bool $confirmed) use ($item, $barcode): Request {
+            $request = Request::create('/production/join-foam/scan', 'POST', [
+                'schedule_code' => $item->schwip_id,
+                'barcode' => $barcode,
+                'auto_stock_confirmed' => $confirmed,
+            ]);
+            $request->setUserResolver(fn (): User => $this->operator);
+
+            return $request;
+        };
+
+        $response = app(JoinFoamController::class)->scan($makeRequest(true));
+        $scan = JoinFoamScan::query()->firstOrFail();
+        $delete = Request::create('/production/join-foam/scan/'.$scan->id, 'DELETE');
+        $delete->setUserResolver(fn (): User => $this->operator);
+        $deleted = app(JoinFoamController::class)->destroyScan($delete, $scan);
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(200, $deleted->getStatusCode());
+        $this->assertDatabaseHas('warehouse_foams', [
+            'id' => $roll->id,
+            'qty' => 40,
+            'qty_remaining' => 40,
+        ]);
+        $this->assertSame(2, DB::table('warehouse_foam_movements')->where('type', 'reverse')->count());
+        $this->assertStringContainsString('stok foam otomatis yang terkait dibatalkan', $deleted->getData(true)['message']);
+    }
+
+    public function test_canceling_a_scan_with_auto_created_foam_stock_restores_warehouse_to_zero(): void
+    {
+        config(['warehouse.allow_auto_warehouse_on_scan' => true]);
+        $item = $this->createWipItem(['foam_code' => 'FOAM-01', 'roll' => 1]);
+        $request = Request::create('/production/join-foam/scan', 'POST', [
+            'schedule_code' => $item->schwip_id,
+            'barcode' => 'K|A|FOAM-01|240|B|C|60|LOT-AUTO-CANCEL',
+        ]);
+        $request->setUserResolver(fn (): User => $this->operator);
+
+        $response = app(JoinFoamController::class)->scan($request);
+        $scan = JoinFoamScan::query()->firstOrFail();
+        $delete = Request::create('/production/join-foam/scan/'.$scan->id, 'DELETE');
+        $delete->setUserResolver(fn (): User => $this->operator);
+        $deleted = app(JoinFoamController::class)->destroyScan($delete, $scan);
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(200, $deleted->getStatusCode());
+        $this->assertDatabaseHas('warehouse_foams', [
+            'id' => $scan->warehouse_foam_id,
+            'qty' => 0,
+            'qty_remaining' => 0,
+            'status' => 'issued',
+        ]);
+        $this->assertSame(2, DB::table('warehouse_foam_movements')->where('type', 'reverse')->count());
+    }
+
     public function test_trial_usage_is_accumulative_and_cancel_reverses_optional_stock_consumption(): void
     {
         $item = $this->createWipItem([

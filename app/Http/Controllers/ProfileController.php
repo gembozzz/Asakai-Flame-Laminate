@@ -35,7 +35,7 @@ class ProfileController extends Controller
         $validated = $request->validateWithBag('updateProfile', [
             'name'     => ['required', 'string', 'max:255'],
             'username' => ['required', 'string', 'max:255', Rule::unique('users', 'username')->ignore($user->id)],
-            'email'    => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'email'    => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'photo'    => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
         ], $this->imageValidationMessages(['photo' => 'Foto']));
 
