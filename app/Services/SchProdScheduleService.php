@@ -89,6 +89,11 @@ class SchProdScheduleService
                 ->orderByDesc('id')
                 ->lockForUpdate()
                 ->firstOrFail();
+            if ((int) $latestHeader->revisi >= 3) {
+                throw ValidationException::withMessages([
+                    'revisi' => 'Revisi schedule produksi telah mencapai batas maksimum revisi ke-3.',
+                ]);
+            }
             $baseRevision = (int) ($validated['base_revision'] ?? $source->revisi);
             if ($latestHeader->revisi !== $baseRevision) {
                 $revisedBy = $latestHeader->created_by
@@ -396,7 +401,8 @@ class SchProdScheduleService
             ));
             $item['preparation_menit'] = array_sum($item['preparation_segments']);
             $uid = $item['product_uid'] ?? null;
-            $source = $sourceProducts?->get($uid);
+            $sourceUid = $item['source_product_uid'] ?? $uid;
+            $source = $sourceProducts?->get($sourceUid);
             $isUrgent = $source !== null
                 ? (bool) $source->is_urgent
                 : ($allowUrgent && filter_var($item['is_urgent'] ?? false, FILTER_VALIDATE_BOOLEAN));
@@ -424,9 +430,87 @@ class SchProdScheduleService
             return $item;
         }, array_values($validated['items']));
         $schedule = $this->timeCalculator->calculate($items, $header->schedule_date->toDateString());
+        $standaloneItems = [];
+        foreach ($items as $itemIndex => $item) {
+            $continuationIndex = (int) ($item['continuation_index'] ?? 0);
+            $sourceUid = (string) ($item['source_product_uid'] ?? $item['product_uid'] ?? '');
+            $hasExistingContinuation = $continuationIndex > 0
+                || ($item['source_product_uid'] ?? null) !== null;
+            $time = $schedule['products'][$itemIndex] ?? [
+                'start_time' => $item['start_time'] ?? null,
+                'finish_time' => $item['finish_time'] ?? null,
+                'time_status' => 'scheduled',
+                'process_minutes' => null,
+                'preparation_minutes' => 0,
+                'duration_minutes' => null,
+                'segments' => [],
+            ];
 
-        foreach ($items as $index => $item) {
-            $time = $schedule['products'][$index];
+            if (
+                ! $hasExistingContinuation
+                && $item['production_type'] === 'regular'
+                && count($time['segments'] ?? []) > 1
+            ) {
+                foreach ($time['segments'] as $segmentIndex => $segment) {
+                    $chunk = $item;
+                    $chunk['continuation_index'] = $segmentIndex;
+                    $chunk['source_product_uid'] = $sourceUid ?: null;
+                    $chunk['product_uid'] = $segmentIndex === 0
+                        ? $item['product_uid']
+                        : (string) Str::uuid();
+                    $chunk['meter'] = (int) round((float) ($segment['meter'] ?? 0));
+                    $chunk['roll'] = (int) ($segment['roll'] ?? 0);
+                    $chunk['total_meter'] = $chunk['meter'];
+                    $chunk['total_roll'] = $chunk['roll'];
+                    $chunk['start_time'] = $segment['start_time'];
+                    $chunk['finish_time'] = $segment['finish_time'];
+                    $chunk['preparation_menit'] = (int) $segment['preparation_minutes'];
+                    $chunk['preparation_segments'] = [(int) $segment['preparation_minutes']];
+                    $chunk['process_minutes'] = (int) $segment['process_minutes'];
+                    $chunk['duration_minutes'] = (int) $segment['duration_minutes'];
+                    $standaloneItems[] = [$chunk, [
+                        'start_time' => $segment['start_time'],
+                        'finish_time' => $segment['finish_time'],
+                        'time_status' => 'scheduled',
+                        'process_minutes' => (int) $segment['process_minutes'],
+                        'preparation_minutes' => (int) $segment['preparation_minutes'],
+                        'duration_minutes' => (int) $segment['duration_minutes'],
+                        'segments' => [[
+                            ...$segment,
+                            'seq' => 1,
+                        ]],
+                    ]];
+                }
+                continue;
+            }
+
+            $fallbackSegments = filled($item['start_time'] ?? $time['start_time'] ?? null)
+                && filled($item['finish_time'] ?? $time['finish_time'] ?? null)
+                ? [[
+                    'seq' => 1,
+                    'segment_type' => 'process',
+                    'start_time' => $item['start_time'] ?? $time['start_time'],
+                    'finish_time' => $item['finish_time'] ?? $time['finish_time'],
+                    'meter' => $item['meter'] ?? null,
+                    'roll' => $item['roll'] ?? null,
+                    'preparation_minutes' => $time['preparation_minutes'] ?? 0,
+                    'process_minutes' => $time['process_minutes'] ?? 0,
+                    'duration_minutes' => $time['duration_minutes'] ?? 0,
+                ]]
+                : [];
+
+            $standaloneItems[] = [$item, [
+                'start_time' => $item['start_time'] ?? $time['start_time'],
+                'finish_time' => $item['finish_time'] ?? $time['finish_time'],
+                'time_status' => $time['time_status'] ?? 'scheduled',
+                'process_minutes' => $time['process_minutes'] ?? null,
+                'preparation_minutes' => $time['preparation_minutes'] ?? 0,
+                'duration_minutes' => $time['duration_minutes'] ?? null,
+                'segments' => $fallbackSegments,
+            ]];
+        }
+
+        foreach ($standaloneItems as $index => [$item, $time]) {
             $isUrgent = filter_var($item['is_urgent'] ?? false, FILTER_VALIDATE_BOOLEAN);
             $row = $header->items()->create([
                 'no_urut' => ($isUrgent || $preserveRegularNumbers)
@@ -434,6 +518,8 @@ class SchProdScheduleService
                     : $index + 1,
                 'row_type' => 'product',
                 'product_uid' => $item['product_uid'],
+                'source_product_uid' => $item['source_product_uid'] ?? null,
+                'continuation_index' => (int) ($item['continuation_index'] ?? 0),
                 'break_label' => null,
                 'start_time' => $time['start_time'],
                 'finish_time' => $time['finish_time'],
@@ -464,6 +550,7 @@ class SchProdScheduleService
                 'roll' => $item['roll'],
                 'remark' => $item['remark'] ?? null,
                 'is_urgent' => $isUrgent,
+                'is_pending_urgent' => false,
                 'urgent_note' => $isUrgent ? ($item['urgent_note'] ?? null) : null,
                 'urgent_created_by' => $item['urgent_created_by'],
                 'urgent_created_at' => $item['urgent_created_at'],

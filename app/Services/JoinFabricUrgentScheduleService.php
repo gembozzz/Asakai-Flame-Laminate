@@ -14,6 +14,7 @@ use App\Support\SchProdSliceType;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Str;
 
 class JoinFabricUrgentScheduleService
 {
@@ -87,9 +88,6 @@ class JoinFabricUrgentScheduleService
             ]);
         }
 
-        $payloadItems = $products->map(fn (Collection $rows): array => $this->scheduleItem($rows, $header))
-            ->values()
-            ->all();
         $currentUrgentPlacements = $this->urgentPlacements($products);
         if ($labelSuffix === null) {
             $labelSuffix = UrgentPositionLabel::nextSuffix(
@@ -119,7 +117,7 @@ class JoinFabricUrgentScheduleService
         $anchorNo = $anchorUid === null
             ? 0
             : (int) ($products->get($anchorUid)?->first()?->no_urut ?? 0);
-        $urgentItem = [
+        $urgentAttributes = [
             ...array_fill_keys(self::SNAPSHOT_FIELDS, null),
             'production_type' => 'regular',
             'id_barang' => $item->id_barang,
@@ -147,72 +145,49 @@ class JoinFabricUrgentScheduleService
             'preparation_segments' => [max(0, (int) ($parameters['preparation_menit'] ?? 0))],
             'no_urut' => $anchorNo,
             'is_urgent' => true,
+            'is_pending_urgent' => true,
             'urgent_note' => trim((string) ($parameters['note'] ?? '')) ?: null,
+            'urgent_created_by' => $userId,
+            'urgent_created_at' => now(),
         ];
-
-        $insertIndex = $anchorUid === null
-            ? 0
-            : $products->keys()->search($anchorUid) + 1;
-        foreach ($payloadItems as $index => $payloadItem) {
-            $placement = $currentUrgentPlacements->get((string) ($payloadItem['product_uid'] ?? ''));
-            if (
-                $placement === null
-                || $placement['anchor_uid'] !== $anchorUid
-                || (int) $placement['anchor_slot'] !== $anchorSlot
-            ) {
-                continue;
-            }
-            if (
-                $labelSuffix !== null
-                && UrgentPositionLabel::suffixIndex($placement['label_suffix'])
-                    > UrgentPositionLabel::suffixIndex($labelSuffix)
-            ) {
-                $insertIndex = $index;
-                break;
-            }
-            $insertIndex = $index + 1;
-        }
-        array_splice($payloadItems, $insertIndex, 0, [$urgentItem]);
-        $urgentReasonNote = trim((string) ($parameters['note'] ?? ''));
-        $nextHeader = $this->scheduleService->revise($header, [
-            'schedule_date' => $header->schedule_date->toDateString(),
-            'shift' => $header->shift,
-            'base_revision' => (int) $header->revisi,
-            'base_schedule_version' => (int) $header->schedule_version,
-            'revision_reason' => mb_substr(
-                'Barang urgent: '.$item->id_barang.($urgentReasonNote !== '' ? ' · '.$urgentReasonNote : ''),
-                0,
-                1000,
-            ),
-            'items' => $payloadItems,
-        ], $userId, true, false, true);
-
-        $newUrgent = $nextHeader->products()
+        $newUrgent = $header->items()->create([
+            ...$urgentAttributes,
+            'schprod_id' => $header->prod_id,
+            'product_uid' => (string) Str::uuid(),
+            'row_type' => 'product',
+            'created_by' => $userId,
+            'fabric_actual_roll' => 0,
+            'fabric_actual_meter' => 0,
+        ]);
+        $this->joinWipSync->sync($newUrgent);
+        $newUrgent = $header->fresh()->products()
             ->where('is_urgent', true)
             ->where('id_barang', $item->id_barang)
             ->orderByDesc('id')
             ->firstOrFail();
         $sourceLineNumbers = $this->baseLineNumbers($products);
-        $urgentPlacements = $this->urgentPlacements($products);
-        $urgentPlacements->put($newUrgent->product_uid, [
+        $urgentPlacements = $this->urgentPlacements($header->fresh()->products()->with('slices')->get()->groupBy(
+            fn (SchProd $row): string => (string) ($row->product_uid ?: 'row-'.$row->getKey()),
+        ));
+        $urgentPlacements->put((string) $newUrgent->product_uid, [
             'anchor_uid' => $anchorUid,
             'anchor_slot' => $anchorSlot,
             'label_suffix' => $labelSuffix,
         ]);
-        $this->rebuildSlices($nextHeader, $urgentPlacements, $userId, $sourceLineNumbers);
+        $this->rebuildSlices($header->fresh(), $urgentPlacements, $userId, $sourceLineNumbers);
 
         JoinFabricUrgentLog::query()->create([
-            'sch_prod_header_id' => $nextHeader->getKey(),
+            'sch_prod_header_id' => $header->getKey(),
             'product_uid' => $newUrgent->product_uid,
             'event_type' => JoinFabricUrgentEvent::CREATED,
             'anchor_product_uid' => $anchorUid,
             'anchor_slot_no' => $anchorSlot,
             'roll_delta' => $rolls,
-            'note' => $urgentItem['urgent_note'],
+            'note' => $urgentAttributes['urgent_note'],
             'user_id' => $userId,
         ]);
 
-        return $nextHeader->fresh();
+        return $header->fresh();
     }
 
     public function recalculate(SchProdHeader $header, ?int $userId = null): SchProdHeader
@@ -340,22 +315,9 @@ class JoinFabricUrgentScheduleService
                 'label_suffix' => $position['suffix'],
             ]);
             $sourceLineNumbers = $this->baseLineNumbers($products);
-            $nextHeader = $this->scheduleService->revise($header, [
-                'schedule_date' => $header->schedule_date->toDateString(),
-                'shift' => $header->shift,
-                'base_revision' => (int) $header->revisi,
-                'base_schedule_version' => (int) $header->schedule_version,
-                'revision_reason' => 'Perubahan posisi produk urgent.',
-                'items' => $products->map(
-                    fn (Collection $rows): array => $this->scheduleItem($rows, $header),
-                )
-                    ->values()
-                    ->all(),
-            ], $userId, false, false, true);
-
-            $this->rebuildSlices($nextHeader, $placements, $userId, $sourceLineNumbers);
+            $this->rebuildSlices($header, $placements, $userId, $sourceLineNumbers);
             JoinFabricUrgentLog::query()->create([
-                'sch_prod_header_id' => $nextHeader->getKey(),
+                'sch_prod_header_id' => $header->getKey(),
                 'product_uid' => $urgentProductUid,
                 'event_type' => JoinFabricUrgentEvent::POSITION_CHANGED,
                 'anchor_product_uid' => $anchorProductUid,
@@ -366,7 +328,7 @@ class JoinFabricUrgentScheduleService
                 'user_id' => $userId,
             ]);
 
-            return $nextHeader->fresh();
+            return $header->fresh();
         });
     }
 
@@ -395,30 +357,22 @@ class JoinFabricUrgentScheduleService
             $placements = $this->urgentPlacements($products);
             $placements->forget($urgentProductUid);
             $sourceLineNumbers = $this->baseLineNumbers($products);
-            $items = $products
-                ->reject(fn (Collection $rows, string $uid): bool => $uid === $urgentProductUid)
-                ->map(fn (Collection $rows): array => $this->scheduleItem($rows, $latestHeader))
-                ->values()
-                ->all();
-            $nextHeader = $this->scheduleService->revise($latestHeader, [
-                'schedule_date' => $latestHeader->schedule_date->toDateString(),
-                'shift' => $latestHeader->shift,
-                'base_revision' => (int) $latestHeader->revisi,
-                'base_schedule_version' => (int) $latestHeader->schedule_version,
-                'revision_reason' => 'Pembatalan produk urgent ID '.$urgent->id_barang.'.',
-                'items' => $items,
-            ], $userId, true, true, true);
-
-            $this->rebuildSlices($nextHeader, $placements, $userId, $sourceLineNumbers);
+            foreach ($urgentRows as $urgentRow) {
+                $urgentRow->slices()->delete();
+                $urgentRow->segments()->delete();
+                $this->joinWipSync->deleteForProductionRow($urgentRow);
+                $urgentRow->delete();
+            }
+            $this->rebuildSlices($latestHeader->fresh(), $placements, $userId, $sourceLineNumbers);
             JoinFabricUrgentLog::query()->create([
-                'sch_prod_header_id' => $nextHeader->getKey(),
+                'sch_prod_header_id' => $latestHeader->getKey(),
                 'product_uid' => $urgentProductUid,
                 'event_type' => JoinFabricUrgentEvent::CANCELED,
                 'note' => $urgent->urgent_note,
                 'user_id' => $userId,
             ]);
 
-            return $nextHeader->fresh();
+            return $latestHeader->fresh();
         });
     }
 

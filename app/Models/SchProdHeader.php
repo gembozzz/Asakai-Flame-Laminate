@@ -46,7 +46,7 @@ class SchProdHeader extends Model
 
     public function urgentLogs(): HasMany
     {
-        return $this->hasMany(JoinFabricUrgentLog::class, 'sch_prod_header_id')->latest();
+        return $this->hasMany(JoinFabricUrgentLog::class, 'sch_prod_header_id')->orderByDesc('id');
     }
 
     public function creator(): BelongsTo

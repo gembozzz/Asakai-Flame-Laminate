@@ -14,8 +14,7 @@ class SchProdTimeCalculator
     public function calculate(array $items, ?string $scheduleDate = null): array
     {
         $startMinute = $this->minute((string) config('sch_prod.start_time', '07:30'));
-        $configuredOvertimeEnd = $this->minute((string) config('sch_prod.overtime_end', '18:00'));
-        $overtimeEnd = $configuredOvertimeEnd + $this->urgentOvertimeMinutes($items);
+        $overtimeEnd = PHP_INT_MAX;
         $isFriday = $scheduleDate !== null && Carbon::parse($scheduleDate)->isFriday();
         $configuredPauses = collect(config('sch_prod.pauses', []))
             ->map(function (array $pause) use ($isFriday): array {
@@ -39,17 +38,49 @@ class SchProdTimeCalculator
         $blockedStatus = null;
         $previousProductFinish = null;
         $products = [];
-        $overtime = false;
 
         foreach ($items as $index => $item) {
+            if ((int) ($item['continuation_index'] ?? 0) > 0
+                && is_string($item['start_time'] ?? null)
+                && preg_match('/^\d{2}:\d{2}$/', $item['start_time'])) {
+                $startMinute = $this->minute($item['start_time']);
+                $finishMinute = is_string($item['finish_time'] ?? null)
+                    && preg_match('/^\d{2}:\d{2}$/', $item['finish_time'])
+                    ? $this->minute($item['finish_time'])
+                    : $startMinute + max(0, (int) ($item['process_minutes'] ?? 0))
+                        + max(0, (int) ($item['preparation_menit'] ?? 0));
+                $processMinutes = max(0, (int) ($item['process_minutes'] ?? 0));
+                $preparationMinutes = max(0, (int) ($item['preparation_menit'] ?? 0));
+                $products[] = [
+                    'start_time' => $this->formatTime($startMinute),
+                    'finish_time' => $this->formatTime($finishMinute),
+                    'time_status' => 'scheduled',
+                    'process_minutes' => $processMinutes,
+                    'preparation_minutes' => $preparationMinutes,
+                    'duration_minutes' => $processMinutes + $preparationMinutes,
+                    'segments' => [[
+                        'seq' => 1,
+                        'segment_type' => 'process',
+                        'start_time' => $this->formatTime($startMinute),
+                        'finish_time' => $this->formatTime($finishMinute),
+                        'meter' => $item['meter'] ?? null,
+                        'roll' => $item['roll'] ?? null,
+                        'preparation_minutes' => $preparationMinutes,
+                        'process_minutes' => $processMinutes,
+                        'duration_minutes' => $processMinutes + $preparationMinutes,
+                    ]],
+                ];
+                $cursor = max($cursor, $finishMinute);
+                $previousProductFinish = $finishMinute;
+                $blockedStatus = null;
+                continue;
+            }
             if (($item['production_type'] ?? 'regular') === 'trial') {
                 $manual = $this->trialResult($item, $cursor, $previousProductFinish, $index);
                 $products[] = $manual['result'];
                 $cursor = $manual['finish_minute'];
                 $previousProductFinish = $manual['finish_minute'];
                 $blockedStatus = null;
-                $overtime = $overtime || $manual['finish_minute'] > $configuredOvertimeEnd;
-
                 foreach ($configuredPauses as $pause) {
                     if ($manual['start_minute'] < $pause['end_minute']
                         && $manual['finish_minute'] > $pause['start_minute']) {
@@ -80,13 +111,6 @@ class SchProdTimeCalculator
             }
 
             $this->skipPauseAtCursor($cursor, $configuredPauses, $pauses);
-            if ($cursor >= $overtimeEnd) {
-                $blockedStatus = 'needs_reschedule';
-                $overtime = true;
-                $products[] = $this->emptyResult($blockedStatus);
-                continue;
-            }
-
             $meter = is_numeric($meter) && (float) $meter > 0
                 ? (int) round((float) $meter)
                 : null;
@@ -164,17 +188,12 @@ class SchProdTimeCalculator
 
             $duration = $processDuration + $totalPreparation;
             $segments = $this->allocateSegments($rawSegments, $processDuration, $item);
-            if ($remaining > 0) {
-                $blockedStatus = 'needs_reschedule';
-                $overtime = true;
-            }
-
             $products[] = [
                 'start_time' => $rawSegments === [] ? null : $this->formatTime($rawSegments[0]['start_minute']),
                 'finish_time' => $remaining > 0 || $rawSegments === []
                     ? null
                     : $this->formatTime($rawSegments[array_key_last($rawSegments)]['finish_minute']),
-                'time_status' => $remaining > 0 ? 'needs_reschedule' : 'scheduled',
+                'time_status' => 'scheduled',
                 'process_minutes' => $processDuration,
                 'preparation_minutes' => $totalPreparation,
                 'duration_minutes' => $duration,
@@ -187,7 +206,6 @@ class SchProdTimeCalculator
 
         $lastFinish = collect($products)->pluck('finish_time')->filter()->last();
         $lastFinishMinute = $this->minuteOrNull($lastFinish);
-        $overtime = $overtime || ($lastFinishMinute !== null && $lastFinishMinute > $configuredOvertimeEnd);
         foreach ($configuredPauses as $index => $pause) {
             $previousPause = $configuredPauses[$index - 1] ?? null;
             $showWithPrevious = ($pause['show_with_previous'] ?? false)
@@ -214,7 +232,7 @@ class SchProdTimeCalculator
                 ->values()
                 ->all(),
             'finish_time' => $lastFinish,
-            'overtime' => $overtime,
+            'overtime' => false,
         ];
     }
 

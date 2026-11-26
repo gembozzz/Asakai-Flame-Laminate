@@ -34,9 +34,8 @@ export function calculateSchProdSchedule(items, configuration) {
             class: pauseClass,
         }));
     let cursor = toMinute(configuration.start_time);
-    const overtimeEnd = toMinute(configuration.overtime_end);
+    const overtimeEnd = Number.MAX_SAFE_INTEGER;
     let blockedStatus = '';
-    let overtime = false;
 
     const skipPauseAtCursor = () => {
         pauses.forEach((pause) => {
@@ -80,6 +79,38 @@ export function calculateSchProdSchedule(items, configuration) {
 
     const safeCeil = (value) => Math.ceil(Math.max(1, value - 1e-9));
     const products = items.map((item) => {
+        if (Number(item.continuation_index || 0) > 0 && item.start_time) {
+            const startMinute = toMinute(item.start_time);
+            const finishMinute = item.finish_time
+                ? toMinute(item.finish_time)
+                : startMinute
+                    + Math.max(0, Math.trunc(Number(item.process_minutes) || 0))
+                    + Math.max(0, Math.trunc(Number(item.preparation_menit) || 0));
+            const start = formatTime(startMinute);
+            const finish = formatTime(finishMinute);
+            const processMinutes = Math.max(0, Math.trunc(Number(item.process_minutes) || 0));
+            const preparationMinutes = Math.max(0, Math.trunc(Number(item.preparation_menit) || 0));
+            cursor = Math.max(cursor, finishMinute);
+            return {
+                start_time: start,
+                finish_time: finish,
+                time_status: 'scheduled',
+                process_minutes: processMinutes,
+                preparation_minutes: preparationMinutes,
+                duration_minutes: processMinutes + preparationMinutes,
+                segments: [{
+                    seq: 1,
+                    segment_type: 'process',
+                    start_time: start,
+                    finish_time: finish,
+                    meter: item.meter === '' ? null : Number(item.meter),
+                    roll: item.roll === '' ? null : Number(item.roll),
+                    preparation_minutes: preparationMinutes,
+                    process_minutes: processMinutes,
+                    duration_minutes: processMinutes + preparationMinutes,
+                }],
+            };
+        }
         if (item.production_type === 'trial') {
             const previousFinish = cursor;
             const startMinute = item.start_time ? toMinute(item.start_time) : cursor;
@@ -105,8 +136,6 @@ export function calculateSchProdSchedule(items, configuration) {
             });
             cursor = Math.max(previousFinish, finishMinute);
             blockedStatus = '';
-            overtime = overtime || finishMinute > overtimeEnd;
-
             return {
                 start_time: start,
                 finish_time: finish,
@@ -144,12 +173,6 @@ export function calculateSchProdSchedule(items, configuration) {
         }
 
         skipPauseAtCursor();
-        if (cursor >= overtimeEnd) {
-            blockedStatus = 'needs_reschedule';
-            overtime = true;
-            return emptyResult(blockedStatus);
-        }
-
         const processDuration = manualProcess
             ? Math.trunc(manualProcessDuration)
             : safeCeil(meter / speed);
@@ -261,7 +284,7 @@ export function calculateSchProdSchedule(items, configuration) {
         return {
             start_time: rawSegments.length ? formatTime(rawSegments[0].startMinute) : null,
             finish_time: remaining > 0 || !rawSegments.length ? null : formatTime(rawSegments.at(-1).finishMinute),
-            time_status: remaining > 0 ? 'needs_reschedule' : 'scheduled',
+            time_status: 'scheduled',
             process_minutes: processDuration,
             preparation_minutes: totalPreparation,
             duration_minutes: duration,
@@ -277,7 +300,7 @@ export function calculateSchProdSchedule(items, configuration) {
         products,
         pauses: uniquePauses,
         finish_time: products.map((product) => product.finish_time).filter(Boolean).at(-1) ?? null,
-        overtime,
+        overtime: false,
     };
 }
 

@@ -80,6 +80,8 @@ class JoinFabricScanServiceTest extends TestCase
             $table->id();
             $table->string('schprod_id');
             $table->uuid('product_uid')->nullable()->index();
+            $table->uuid('source_product_uid')->nullable();
+            $table->unsignedSmallInteger('continuation_index')->default(0);
             $table->unsignedInteger('no_urut')->nullable();
             $table->string('row_type')->nullable();
             $table->string('break_label')->nullable();
@@ -113,6 +115,7 @@ class JoinFabricScanServiceTest extends TestCase
             $table->unsignedInteger('fabric_actual_roll')->default(0);
             $table->decimal('fabric_actual_meter', 12, 2)->default(0);
             $table->boolean('is_urgent')->default(false);
+            $table->boolean('is_pending_urgent')->default(false);
             $table->text('urgent_note')->nullable();
             $table->unsignedBigInteger('urgent_created_by')->nullable();
             $table->timestamp('urgent_created_at')->nullable();
@@ -915,7 +918,8 @@ class JoinFabricScanServiceTest extends TestCase
             ->displayRows;
         $displayUrgent = $displayRows->first(fn (SchProd $row): bool => (bool) $row->is_urgent);
 
-        $this->assertSame(1, $latest->revisi);
+        $this->assertSame(0, $latest->revisi);
+        $this->assertTrue((bool) $urgentProduct->is_pending_urgent);
         $this->assertArrayNotHasKey('items', $result);
         $this->assertContains($result['item']['row_key'], array_column($result['updated_items'], 'row_key'));
         $this->assertCount(count($viewModel['items']), $result['ordered_row_keys']);
@@ -955,7 +959,7 @@ class JoinFabricScanServiceTest extends TestCase
             $latest->revisi,
             $latest->schedule_version,
         );
-        $this->assertSame(2, $movedHeader->revisi);
+        $this->assertSame(0, $movedHeader->revisi);
         $this->assertSame(1, JoinFabricScan::query()->where('product_uid', $urgentUid)->whereNull('canceled_at')->count());
         $this->assertSame(8, WarehouseFabricMovement::query()->where('type', WarehouseFabricMovement::TYPE_OUT)->count());
 
@@ -967,7 +971,7 @@ class JoinFabricScanServiceTest extends TestCase
                 $this->operator->id,
                 canUrgent: true,
             );
-            $this->assertSame(2, $scanResult['schedule']['revisi']);
+            $this->assertSame(0, $scanResult['schedule']['revisi']);
         }
 
         $urgentLabels = collect(app(JoinFabricSlotBuilder::class)->build($movedHeader->fresh())['items'])
@@ -995,7 +999,7 @@ class JoinFabricScanServiceTest extends TestCase
                 ->pluck('display_no_urut')
                 ->all(),
         );
-        $this->assertSame(2, SchProdHeader::query()
+        $this->assertSame(0, SchProdHeader::query()
             ->where('schedule_date', $header->schedule_date)
             ->where('shift', $header->shift)
             ->max('revisi'));
@@ -1057,7 +1061,7 @@ class JoinFabricScanServiceTest extends TestCase
         $this->assertSame('50.00', WarehouseFabric::query()
             ->where('lot_production', 'LOT-URGENT-CANCEL')
             ->value('qty_remaining'));
-        $this->assertSame(2, $latest->revisi);
+        $this->assertSame(0, $latest->revisi);
         $this->assertFalse($latest->products()->where('product_uid', $urgentScan->product_uid)->exists());
         $this->assertTrue($latest->products()->where('product_uid', $regularProduct->product_uid)->exists());
         $this->assertArrayNotHasKey('items', $cancelResult);
@@ -1257,6 +1261,7 @@ class JoinFabricScanServiceTest extends TestCase
             'qty_roll' => 30,
             'speed' => 30,
             'is_urgent' => true,
+            'no_setting' => 'SET-82',
         ])->save();
         SchProdSlice::query()->create([
             'sch_prod_header_id' => $header->getKey(),
@@ -1292,7 +1297,7 @@ class JoinFabricScanServiceTest extends TestCase
         $this->assertSame(30, (int) $segments->sum('process_minutes'));
     }
 
-    public function test_urgent_work_extends_the_end_of_shift_without_rescheduling_items(): void
+    public function test_urgent_work_continues_past_the_previous_shift_end(): void
     {
         config([
             'sch_prod.start_time' => '17:58',
@@ -1324,7 +1329,7 @@ class JoinFabricScanServiceTest extends TestCase
             ['scheduled', 'scheduled'],
             array_column($result['products'], 'time_status'),
         );
-        $this->assertTrue($result['overtime']);
+        $this->assertFalse($result['overtime']);
     }
 
     public function test_urgent_revision_preserves_trial_manual_timing_without_fabric_or_wip_slots(): void

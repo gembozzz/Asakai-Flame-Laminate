@@ -95,6 +95,8 @@ class SchProdScheduleRequest extends FormRequest
             'items.*' => ['required', 'array'],
             'items.*.product_group' => ['nullable', 'string', 'max:64', 'distinct'],
             'items.*.product_uid' => ['nullable', 'uuid', 'distinct'],
+            'items.*.source_product_uid' => ['nullable', 'uuid'],
+            'items.*.continuation_index' => ['nullable', 'integer', 'min:0'],
             'items.*.is_urgent' => ['nullable', 'boolean'],
             'items.*.urgent_note' => ['nullable', 'string', 'max:1000'],
             'items.*.anchor_product_uid' => ['nullable', 'uuid'],

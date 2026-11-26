@@ -12,6 +12,8 @@ class SchProd extends Model
     protected $fillable = [
         'schprod_id',
         'product_uid',
+        'source_product_uid',
+        'continuation_index',
         'no_urut',
         'row_type',
         'break_label',
@@ -47,6 +49,7 @@ class SchProd extends Model
         'remark',
         'created_by',
         'is_urgent',
+        'is_pending_urgent',
         'urgent_note',
         'urgent_created_by',
         'urgent_created_at',
@@ -56,6 +59,7 @@ class SchProd extends Model
     {
         return [
             'no_urut' => 'integer',
+            'continuation_index' => 'integer',
             'qty_roll' => 'float',
             'speed' => 'float',
             'preparation_menit' => 'integer',
@@ -67,6 +71,7 @@ class SchProd extends Model
             'fabric_actual_roll' => 'integer',
             'fabric_actual_meter' => 'float',
             'is_urgent' => 'boolean',
+            'is_pending_urgent' => 'boolean',
             'urgent_created_at' => 'datetime',
         ];
     }

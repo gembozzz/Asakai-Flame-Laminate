@@ -38,7 +38,7 @@
         <tr>
             <td>{{ $item->getAttribute('display_no_urut') ?? $item->no_urut }}</td>
             <td>{{ substr((string) $item->start_time, 0, 5) }}</td>
-            <td>{{ $isBreak ? substr((string) $item->finish_time, 0, 5) : ($item->time_status === 'needs_reschedule' ? 'Perlu penjadwalan ulang' : substr((string) $item->finish_time, 0, 5)) }}</td>
+            <td>{{ $isBreak ? substr((string) $item->finish_time, 0, 5) : substr((string) $item->finish_time, 0, 5) }}</td>
             <td style="{{ ! $isBreak && $item->production_type === 'trial' ? 'background-color:#fef3c7;color:#92400e;font-weight:bold' : '' }}">{{ $isBreak ? '' : ($item->production_type === 'trial' ? 'Trial' : 'Regular') }}</td>
             <td>{{ $isBreak ? '' : ($item->production_type === 'trial' ? 'TRIAL' : ($item->id_barang ?: '-').($item->is_urgent ? ' [URGENT]' : '')) }}</td>
             <td>{{ $isBreak ? '' : ($item->no_setting ?: '-') }}</td>

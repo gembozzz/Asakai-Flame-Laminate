@@ -26,6 +26,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
@@ -77,6 +78,10 @@ class SchProdController extends Controller
         $scheduleService = app(SchProdScheduleService::class);
         $headers->getCollection()->each(function (SchProdHeader $header) use ($revisionHistory, $scheduleService): void {
             $header->setAttribute('revision_history', $revisionHistory->forHeader($header));
+            $header->setAttribute(
+                'pending_urgent_count',
+                $header->items()->where('is_pending_urgent', true)->count(),
+            );
             $header->setAttribute(
                 'can_permanently_delete',
                 $header->archived_at !== null && $scheduleService->canPermanentlyDeleteSchedule($header),
@@ -271,6 +276,44 @@ class SchProdController extends Controller
 
             return $item;
         })->all();
+        $initialItems = collect($initialItems)->flatMap(function (array $item) use ($sourceProducts): array {
+            $sourceUid = (string) ($item['product_uid'] ?? '');
+            $sourceRows = $sourceUid !== '' ? $sourceProducts->get($sourceUid) : null;
+            $segments = $sourceRows
+                ? $sourceRows->flatMap(fn (SchProd $row): \Illuminate\Support\Collection => $row->segments)
+                    ->sortBy('seq')
+                    ->values()
+                : collect();
+            if ($segments->count() <= 1) {
+                return [$item];
+            }
+
+            $chunks = [];
+            foreach ($segments as $index => $segment) {
+                $chunk = $item;
+                $chunk['start_time'] = substr((string) $segment->start_time, 0, 5);
+                $chunk['finish_time'] = substr((string) $segment->finish_time, 0, 5);
+                $chunk['meter'] = (float) $segment->meter;
+                $chunk['total_meter'] = (float) $segment->meter;
+                $chunk['roll'] = (int) $segment->roll;
+                $chunk['total_roll'] = (int) $segment->roll;
+                $chunk['process_minutes'] = (int) $segment->process_minutes;
+                $chunk['duration_minutes'] = (int) $segment->duration_minutes;
+                $chunk['preparation_menit'] = (int) $segment->preparation_minutes;
+                $chunk['preparation_segments'] = [(int) $segment->preparation_minutes];
+                $chunk['continuation_index'] = $index;
+                $chunk['source_product_uid'] = $sourceUid ?: null;
+                $chunk['product_uid'] = $index === 0
+                    ? $sourceUid
+                    : (string) Str::uuid();
+                $chunk['product_group'] = $index === 0
+                    ? $item['product_group']
+                    : $item['product_group'].'-continuation-'.$index;
+                $chunks[] = $chunk;
+            }
+
+            return $chunks;
+        })->values()->all();
         $previousInput = old('items');
         if (is_array($previousInput)) {
             foreach ($previousInput as $index => $values) {
@@ -298,6 +341,7 @@ class SchProdController extends Controller
             'initialItems' => $initialItems,
             'scheduleConfiguration' => config('sch_prod'),
             'isRevision' => true,
+            'pendingUrgentCount' => $header->items()->where('is_pending_urgent', true)->count(),
         ]);
     }
 

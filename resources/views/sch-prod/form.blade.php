@@ -19,6 +19,11 @@
         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
             Sumber revisi: {{ $header->prod_id }} (Revisi {{ $header->revisi }})
         </p>
+        @if (($pendingUrgentCount ?? 0) > 0)
+        <p class="mt-2 inline-flex rounded-lg border border-warning-200 bg-warning-50 px-3 py-1.5 text-xs font-semibold text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300">
+            {{ $pendingUrgentCount }} item urgent dari Join Fabric menunggu direvisi oleh PPIC.
+        </p>
+        @endif
         @endif
     </div>
     <a href="{{ route('sch-prod') }}"
@@ -426,6 +431,8 @@
                 <input data-total-field="preparation" type="hidden">
                 <input data-total-field="product_group" type="hidden">
                 <input data-total-field="product_uid" type="hidden">
+                <input data-total-field="source_product_uid" type="hidden">
+                <input data-total-field="continuation_index" type="hidden" value="0">
                 <input data-total-field="is_urgent" type="hidden" value="0">
                 <input data-total-field="urgent_note" type="hidden">
                 <input data-total-field="anchor_product_uid" type="hidden">
@@ -718,6 +725,8 @@
             row.querySelector('[data-field="preparation_menit"]').name = `items[${index}][preparation_segments][0]`;
             row.querySelector('[data-total-field="product_group"]').name = `items[${index}][product_group]`;
             row.querySelector('[data-total-field="product_uid"]').name = `items[${index}][product_uid]`;
+            row.querySelector('[data-total-field="source_product_uid"]').name = `items[${index}][source_product_uid]`;
+            row.querySelector('[data-total-field="continuation_index"]').name = `items[${index}][continuation_index]`;
             row.querySelector('[data-total-field="is_urgent"]').name = `items[${index}][is_urgent]`;
             row.querySelector('[data-total-field="urgent_note"]').name = `items[${index}][urgent_note]`;
             row.querySelector('[data-total-field="anchor_product_uid"]').name = `items[${index}][anchor_product_uid]`;
@@ -792,6 +801,10 @@
         row.querySelector('[data-total-field="product_group"]').value = row.dataset.productGroup;
         row.querySelector('[data-total-field="product_uid"]').name = `items[${index}][product_uid]`;
         row.querySelector('[data-total-field="product_uid"]').value = item.product_uid ?? '';
+        row.querySelector('[data-total-field="source_product_uid"]').name = `items[${index}][source_product_uid]`;
+        row.querySelector('[data-total-field="source_product_uid"]').value = item.source_product_uid ?? '';
+        row.querySelector('[data-total-field="continuation_index"]').name = `items[${index}][continuation_index]`;
+        row.querySelector('[data-total-field="continuation_index"]').value = item.continuation_index ?? 0;
         row.querySelector('[data-total-field="is_urgent"]').name = `items[${index}][is_urgent]`;
         row.querySelector('[data-total-field="is_urgent"]').value = item.is_urgent ? '1' : '0';
         row.querySelector('[data-total-field="urgent_note"]').name = `items[${index}][urgent_note]`;
@@ -1122,7 +1135,6 @@
         row.querySelector('[data-readonly-finish]').textContent = segment.finish_time || '—';
         const model = parentRow.querySelector('[data-field="model"]').value.trim();
         const detail = [
-            `Segmen ${segment.seq}`,
             model ? `Model ${model}` : '',
             segment.meter === null || segment.meter === undefined ? '' : `${Number(segment.meter).toLocaleString('id-ID')} m`,
             segment.roll === null || segment.roll === undefined ? '' : `${Number(segment.roll).toLocaleString('id-ID')} roll`,
@@ -1162,6 +1174,8 @@
             const isTrial = row.dataset.productionType === 'trial';
             return {
                 production_type: isTrial ? 'trial' : 'regular',
+                source_product_uid: row.querySelector('[data-total-field="source_product_uid"]').value,
+                continuation_index: Number(row.querySelector('[data-total-field="continuation_index"]').value || 0),
                 no_setting: row.querySelector('[data-field="no_setting"]').value,
                 start_time: isTrial && row.dataset.trialStartManual === 'true'
                     ? row.querySelector('[data-field="start_time"]').value
@@ -1179,7 +1193,6 @@
         const resultsByRow = new Map(activeRows.map((row, index) => [row, schedule.products[index]]));
         const productEvents = [];
         const pauseEvents = [];
-        let rescheduleRows = 0;
 
         productRows.forEach((row, index) => {
             const result = resultsByRow.get(row);
@@ -1224,10 +1237,7 @@
             rollInput.title = totalLabel;
             status.textContent = '';
 
-            if (result?.time_status === 'needs_reschedule') {
-                status.textContent = 'Perlu penjadwalan ulang';
-                rescheduleRows += 1;
-            } else if (result?.time_status === 'overlap') {
+            if (result?.time_status === 'overlap') {
                 status.textContent = 'Waktu bertumpang tindih';
             }
 
@@ -1281,9 +1291,6 @@
         }
 
         const warnings = [];
-        if (rescheduleRows > 0) {
-            warnings.push(`${rescheduleRows} baris melewati kapasitas sampai ${scheduleConfiguration.overtime_end} dan perlu penjadwalan ulang.`);
-        }
         timeWarning.textContent = warnings.join(' ');
         timeWarning.classList.toggle('hidden', warnings.length === 0);
         const totals = (productionType) => activeRows
@@ -1297,7 +1304,7 @@
         summaryRegular.textContent = `${regularTotals.meter.toLocaleString('id-ID', { maximumFractionDigits: 0 })} m · ${regularTotals.roll.toLocaleString('id-ID')} roll`;
         summaryTrial.textContent = `${trialTotals.meter.toLocaleString('id-ID', { maximumFractionDigits: 0 })} m · ${trialTotals.roll.toLocaleString('id-ID')} roll`;
         summaryFinish.textContent = schedule.finish_time || '—';
-        summaryOvertime.textContent = schedule.overtime ? 'Perlu penjadwalan ulang' : 'Tidak';
+        summaryOvertime.textContent = schedule.overtime ? 'Lanjut produksi' : 'Tidak';
         updateRowActions();
     }
 

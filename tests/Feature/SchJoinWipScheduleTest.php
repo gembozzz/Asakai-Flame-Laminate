@@ -90,6 +90,8 @@ class SchJoinWipScheduleTest extends TestCase
             $table->id();
             $table->string('schprod_id');
             $table->uuid('product_uid')->nullable()->index();
+            $table->uuid('source_product_uid')->nullable();
+            $table->unsignedSmallInteger('continuation_index')->default(0);
             $table->unsignedInteger('no_urut')->nullable();
             $table->string('row_type', 16)->default('product');
             $table->string('break_label', 32)->nullable();
@@ -123,6 +125,7 @@ class SchJoinWipScheduleTest extends TestCase
             $table->unsignedInteger('fabric_actual_roll')->default(0);
             $table->double('fabric_actual_meter')->default(0);
             $table->boolean('is_urgent')->default(false);
+            $table->boolean('is_pending_urgent')->default(false);
             $table->text('urgent_note')->nullable();
             $table->unsignedBigInteger('urgent_created_by')->nullable();
             $table->timestamp('urgent_created_at')->nullable();
@@ -1394,7 +1397,7 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertSame([10, 5], $segments->pluck('duration_minutes')->all());
     }
 
-    public function test_schedule_times_flag_rows_that_do_not_fit_before_overtime_end(): void
+    public function test_schedule_times_continue_past_the_previous_shift_end(): void
     {
         $this->createItemMaster();
         $data = $this->scheduleData(meter: 516);
@@ -1411,10 +1414,10 @@ class SchJoinWipScheduleTest extends TestCase
         $items = $header->products()->get();
 
         $this->assertSame('07:30', $items[0]->start_time);
-        $this->assertNull($items[0]->finish_time);
-        $this->assertSame('needs_reschedule', $items[0]->time_status);
-        $this->assertNull($items[1]->start_time);
-        $this->assertSame('needs_reschedule', $items[1]->time_status);
+        $this->assertNotNull($items[0]->finish_time);
+        $this->assertSame('scheduled', $items[0]->time_status);
+        $this->assertNotNull($items[1]->start_time);
+        $this->assertSame('scheduled', $items[1]->time_status);
 
         $displayRows = app(SchProdDisplayService::class)
             ->prepare(collect([$header]))

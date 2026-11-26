@@ -17,7 +17,7 @@
             <div class="range-box production-date-box">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="3" y="5" widtdi aktual h="18" height="16" rx="3" />
+                    <rect x="3" y="5" width="18" height="16" rx="3" />
                     <path d="M8 3v4M16 3v4M3 10h18" />
                 </svg>
                 <input id="productionDate" type="text" readonly aria-label="Tanggal produksi">

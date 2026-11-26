@@ -216,9 +216,6 @@
                                                         <td class="px-3 py-3 text-sm" data-order="{{ $startMinute ?? '' }}">
                                                 @if ($startTime)
                                                 <span class="whitespace-nowrap text-xs {{ $isBreak ? $pauseClass : 'text-gray-700 dark:text-gray-300' }}">{{ $startTime }}</span>
-                                                @elseif (! $isBreak && $item->time_status === 'needs_reschedule')
-                                                <span class="font-medium text-error-600 dark:text-error-400">Perlu
-                                                    penjadwalan ulang</span>
                                                 @elseif (! $isBreak)
                                                 <span class="text-warning-600 dark:text-warning-400">Jam belum dapat
                                                     dihitung</span>
