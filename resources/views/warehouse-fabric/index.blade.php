@@ -12,6 +12,7 @@
     data-data-url="{{ route('warehouse-fabric.data') }}"
     data-movements-url="{{ route('warehouse-fabric.movements', ['id' => '__ID__']) }}"
     data-location-url="{{ url('/warehouse-fabric') }}"
+    data-adjust-url="{{ url('/warehouse-fabric') }}"
     data-complete-url="{{ url('/warehouse-fabric') }}"
     data-export-url="{{ route('warehouse-fabric.export') }}"
     data-can-update="{{ auth()->user()->can('warehouse-fabric.update') ? '1' : '0' }}">
@@ -68,11 +69,11 @@
             </div>
             @endcan
         </div>
-        <div class="warehouse-scrim-table-scroll min-w-0">
+        <div class="warehouse-scrim-table-scroll min-w-0 overflow-x-auto">
             <table id="warehouse-fabric-table" class="warehouse-scrim-data-table w-full whitespace-nowrap text-left" style="min-width: 1250px;" data-datatable-filterable data-datatable-no-order>
                 <thead>
                     <tr class="border-b border-gray-100 dark:border-gray-800">
-                        <th class="sticky left-0 z-10 bg-white px-4 py-3 text-left whitespace-nowrap dark:bg-gray-900 sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p></th>
+                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p></th>
                         <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Fabric Code</p></th>
                         <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Fabric</p></th>
                         <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Color</p></th>
@@ -84,7 +85,7 @@
                         <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Status</p></th>
                         <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Tanggal Masuk</p></th>
                         <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Sumber</p></th>
-                        <th class="sticky right-0 z-10 bg-white px-4 py-3 text-left whitespace-nowrap dark:bg-gray-900 sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aksi</p></th>
+                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aksi</p></th>
                     </tr>
                 </thead>
                 <tbody></tbody>

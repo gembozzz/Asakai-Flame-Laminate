@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\WarehouseFabricExport;
 use App\Models\WarehouseFabric;
 use App\Models\WarehouseFabricMovement;
+use App\Services\WarehouseFabricStockService;
 use App\Support\PdfReport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -61,6 +62,25 @@ class WarehouseFabricController extends Controller
         return response()->json([
             'message' => 'Lokasi fabric berhasil diperbarui.',
             'item' => $this->serializeFabric($fabric),
+        ]);
+    }
+
+    public function adjust(Request $request, int $id, WarehouseFabricStockService $stock): JsonResponse
+    {
+        $validated = $request->validate([
+            'qty_counted' => ['required', 'numeric', 'decimal:0,2', 'between:0,99999999.99'],
+            'reason' => ['required', 'string', 'max:2000'],
+        ]);
+        $roll = $stock->correctQuantity(
+            WarehouseFabric::query()->findOrFail($id),
+            (float) $validated['qty_counted'],
+            $validated['reason'],
+            (int) $request->user()->getAuthIdentifier(),
+        );
+
+        return response()->json([
+            'message' => 'Koreksi stok fabric berhasil dicatat.',
+            'item' => $this->serializeFabric($roll),
         ]);
     }
 

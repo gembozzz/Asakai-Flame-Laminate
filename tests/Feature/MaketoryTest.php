@@ -3,8 +3,8 @@
 namespace Tests\Feature;
 
 use App\Events\MaketoryScanned;
+use App\Events\ProductionRealtimeUpdated;
 use App\Models\JoinFabricScan;
-use App\Models\ItemMaster;
 use App\Models\MaketoryScan;
 use App\Models\SchProd;
 use App\Models\SchProdHeader;
@@ -17,8 +17,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
-use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Support\Str;
+use Maatwebsite\Excel\Facades\Excel;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -340,7 +340,7 @@ class MaketoryTest extends TestCase
 
     public function test_scan_permission_is_required_and_success_dispatches_broadcast_event(): void
     {
-        Event::fake([MaketoryScanned::class]);
+        Event::fake([MaketoryScanned::class, ProductionRealtimeUpdated::class]);
         $user = $this->userWithPermissions('maketory.scan');
         $date = app(MaketoryProductionDay::class)->today()->toDateString();
         $product = $this->createSchedule('join-event', $date, 'Shift 1', 0, 0);
@@ -356,6 +356,9 @@ class MaketoryTest extends TestCase
             return $payload['actual'] === 30.0
                 && $payload['last_scan']['lot'] === '087-42';
         });
+        Event::assertDispatched(ProductionRealtimeUpdated::class, fn (ProductionRealtimeUpdated $event): bool => (
+            $event->date === $date && $event->source === 'scan'
+        ));
 
         $unauthorized = $this->createUser();
         $this->actingAs($unauthorized)
@@ -384,6 +387,9 @@ class MaketoryTest extends TestCase
     {
         Event::listen(MaketoryScanned::class, function (): void {
             throw new \RuntimeException('Broadcast is unavailable.');
+        });
+        Event::listen(ProductionRealtimeUpdated::class, function (): void {
+            throw new \RuntimeException('Production realtime broadcast is unavailable.');
         });
         $user = $this->userWithPermissions('maketory.scan');
         $date = app(MaketoryProductionDay::class)->today()->toDateString();
@@ -431,6 +437,7 @@ class MaketoryTest extends TestCase
             'revisi' => $revision,
             'archived_at' => null,
         ]);
+
         return SchProd::query()->create([
             'schprod_id' => $prodId,
             'no_urut' => 1,

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\NotifiesDashboard;
+use App\Support\ProductionRealtimeNotifier;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -56,6 +57,23 @@ class Downtime extends Model
             'duration_minutes' => 'integer',
             'loss_meter' => 'decimal:2',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        $notifyProduction = function (self $downtime): void {
+            $dates = array_unique(array_filter([
+                $downtime->getRawOriginal('tanggal'),
+                $downtime->tanggal?->toDateString(),
+            ]));
+
+            foreach ($dates as $date) {
+                ProductionRealtimeNotifier::dispatchAfterCommit((string) $date, 'downtime');
+            }
+        };
+
+        static::saved($notifyProduction);
+        static::deleted($notifyProduction);
     }
 
     public function reporter(): BelongsTo

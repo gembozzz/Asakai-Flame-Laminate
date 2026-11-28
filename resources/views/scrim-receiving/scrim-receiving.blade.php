@@ -107,9 +107,9 @@
             @endcan
         </div>
     </div>
-    <div class="warehouse-scrim-table-scroll min-w-0">
+    <div class="warehouse-scrim-table-scroll min-w-0 overflow-x-auto">
         <table id="scrim-receiving-table" class="warehouse-scrim-data-table w-full whitespace-nowrap text-left"
-            style="min-width: 1100px;" data-datatable data-datatable-scroll data-datatable-filterable data-datatable-no-order>
+            style="min-width: 1100px;" data-datatable data-datatable-filterable data-datatable-no-order>
             <thead>
                 <tr class="border-b border-gray-100 dark:border-gray-800">
                     <th

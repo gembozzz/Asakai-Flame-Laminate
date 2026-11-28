@@ -11,9 +11,23 @@ Values can be configured through environment variables or `config/dashboard_real
 - `DASHBOARD_REALTIME_POLL_INTERVAL_MS=15000`: fallback data refresh interval.
 - `DASHBOARD_REALTIME_CACHE_SECONDS=3`: cache duration for schedule and production data.
 
-Actual production output and hourly charts use Maketory scans for the selected date and shift.
-Schedule targets are distributed across hour buckets in proportion to each schedule row's overlap
-with that hour.
+The combined JSON payload is available at `GET /production/realtime/data?date=YYYY-MM-DD`.
+The two-slide board uses the shared application sidebar and header, with its title, selected date/shift, and live status in the header on desktop. Use the date picker to view achievements for past dates; the schedule header and total label reflect the selected date, and future dates are unavailable. Smaller screens retain a compact board heading. Slide navigation stays at the bottom.
+It subscribes to the authorized private
+`production-realtime.{date}` channel and polls this endpoint using the configured fallback interval.
+Broadcasting requires Laravel Reverb (`BROADCAST_CONNECTION=reverb`) and the `VITE_REVERB_*`
+settings used by the application's Echo client. Users need `dashboard.production.view` to load
+board data and authorize the selected-date channel.
+
+Saved Maketory scans, downtime changes, and production schedule changes publish a small date/source
+notification after the database transaction commits. The board then reloads the combined payload
+without a page refresh, updates its charts, and shows a brief toast. Polling remains active as a
+fallback when Reverb is unavailable. Notifications use Motion spring animation, keep at most three
+visible items, include a five-second timer bar, and can be dismissed individually.
+Schedule and shift selection follow the existing dashboard service; Maketory actuals and scan count
+cover the selected production date across shifts. Hourly and cumulative chart series are supplied
+by the endpoint. The payload also includes that date's downtime totals, incidents, and any recorded
+loss values.
 
 ## Effects and demo
 

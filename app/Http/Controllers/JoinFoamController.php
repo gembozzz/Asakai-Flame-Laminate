@@ -523,7 +523,7 @@ class JoinFoamController extends Controller
                     }
                     if ($warehouseWipResult['rolls']->isEmpty()) {
                         $message .= ' Menunggu pasangan scan ('.$warehouseWipResult['pending_scans'].'/'
-                            .(int) config('warehouse.join_foam_scans_per_wip_roll', 2).').';
+                            .(int) config('warehouse.join_foam_scans_per_wip_roll', 1).').';
                     }
                 }
 

@@ -12,6 +12,7 @@
     data-data-url="{{ route('warehouse-scrim.data') }}"
     data-movements-url="{{ route('warehouse-scrim.movements', ['id' => '__ID__']) }}"
     data-location-url="{{ url('/warehouse-scrim') }}"
+    data-adjust-url="{{ url('/warehouse-scrim') }}"
     data-export-url="{{ route('warehouse-scrim.export') }}"
     data-can-update="{{ auth()->user()->can('warehouse-scrim.update') ? '1' : '0' }}">
     <input id="warehouse-scrim-csrf" type="hidden" value="{{ csrf_token() }}">

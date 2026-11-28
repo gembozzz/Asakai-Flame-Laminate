@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Events\ProductionRealtimeUpdated;
+use App\Models\Downtime;
 use App\Models\JoinFabricScan;
 use App\Models\MaketoryScan;
 use App\Models\SchProd;
@@ -11,8 +13,10 @@ use App\Services\DashboardRealtimeService;
 use App\Services\MaketoryStatsService;
 use App\Support\MaketoryProductionDay;
 use Carbon\CarbonImmutable;
+use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
@@ -25,10 +29,14 @@ class DashboardRealtimeTest extends TestCase
     public function test_production_realtime_is_under_dashboard_and_old_dashboard_realtime_route_is_removed(): void
     {
         $route = app('router')->getRoutes()->getByName('dashboard.production.realtime');
+        $dataRoute = app('router')->getRoutes()->getByName('production.realtime.data');
 
         $this->assertInstanceOf(Route::class, $route);
         $this->assertSame('dashboard/production', $route->uri());
         $this->assertContains('permission:dashboard.production.view', $route->gatherMiddleware());
+        $this->assertInstanceOf(Route::class, $dataRoute);
+        $this->assertSame('production/realtime/data', $dataRoute->uri());
+        $this->assertContains('permission:dashboard.production.view', $dataRoute->gatherMiddleware());
         $uris = collect(app('router')->getRoutes())->map(fn (Route $route): string => $route->uri());
         $this->assertNotContains('dashboard/realtime', $uris);
         $this->assertNotContains('dashboard-realtime/data', $uris);
@@ -54,6 +62,8 @@ class DashboardRealtimeTest extends TestCase
         $this->assertArrayHasKey('line_activity', $data);
         $this->assertArrayHasKey('running_item', $data);
         $this->assertSame([], $data['items']);
+        $this->assertSame(0, $data['kpi']['scan_count']);
+        $this->assertArrayHasKey('downtime', $data);
     }
 
     public function test_trial_schedule_actual_comes_from_join_fabric_scans(): void
@@ -233,7 +243,7 @@ class DashboardRealtimeTest extends TestCase
         }
     }
 
-    public function test_production_realtime_page_renders_its_downtime_endpoint_config(): void
+    public function test_production_realtime_page_uses_the_app_layout_and_bottom_slide_navigation(): void
     {
         $permission = Permission::findOrCreate('dashboard.production.view', 'web');
         $user = User::factory()->create(['username' => 'production-realtime-page-viewer']);
@@ -243,33 +253,101 @@ class DashboardRealtimeTest extends TestCase
 
         $this->get('/dashboard/production')
             ->assertOk()
-            ->assertSee('Dashboard Production', false)
-            ->assertSee('id="productionUpdated"', false)
-            ->assertSee('Jadwal produksi hari ini', false)
-            ->assertSee('Aktual dikurangi jadwal', false)
-            ->assertDontSee('today schedule production', false)
+            ->assertSee('id="pr-canvas"', false)
+            ->assertDontSee('pr-rail', false)
+            ->assertSee('Production Realtime', false)
+            ->assertSee('id="headerClockDate"', false)
+            ->assertSee('id="headerClockTime"', false)
+            ->assertSee('id="pr-slide-prev"', false)
+            ->assertSee('id="pr-slide-next"', false)
+            ->assertSee('Ringkasan', false)
+            ->assertSee('Jadwal', false)
+            ->assertSee('id="pr-slide-summary"', false)
+            ->assertSee('id="pr-slide-schedule"', false)
+            ->assertSee('id="pr-board-config"', false)
+            ->assertSee('id="pr-data-error"', false)
+            ->assertSee('class="production-realtime-header-meta"', false)
+            ->assertSee('id="pr-page-title"', false)
+            ->assertSee('class="pr-date-picker-input"', false)
+            ->assertSee('aria-label="Pilih tanggal pencapaian produksi"', false)
+            ->assertSee('max="' . now('Asia/Jakarta')->toDateString() . '"', false)
+            ->assertSee('id="pr-live-state"', false)
+            ->assertSee('id="pr-live-toasts"', false)
+            ->assertSee('id="pr-total-period-label"', false)
+            ->assertSee('production-board-', false)
+            ->assertSee('Output per Jam', false)
+            ->assertSee('Downtime Penyebab Schedule Meleset', false)
             ->assertSee('Flame Laminate', false)
-            ->assertDontSee('id="productionClock"', false)
-            ->assertSee('Produksi Terkini', false)
-            ->assertSee('ID Barang', false)
-            ->assertSee('Customer', false)
-            ->assertSee('Aktual', false)
-            ->assertSee('id="productionRunningCard"', false)
-            ->assertSee('id="productionRunningEstimate"', false)
-            ->assertSee('id="productionLastScanStale"', false)
-            ->assertSee('id="productionMissedSummary"', false)
-            ->assertSee('Terlewat 0 · 0 M', false)
-            ->assertSee('id="productionLineStatus"', false)
-            ->assertDontSee('id="productionWarnings"', false)
-            ->assertSee('id="production-realtime-config"', false)
-            ->assertSee('title="Tampilkan slide sebelumnya"', false)
-            ->assertSee('title="Tampilkan grafik output per jam"', false)
-            ->assertSee('title="Jeda perpindahan slide otomatis (spasi)"', false)
-            ->assertSee('id="dashboardFxToggle"', false)
-            ->assertSee('id="productionTv"', false)
-            ->assertSee('id="dashboardSoundButton"', false)
-            ->assertSee('data-demo-action="scan"', false)
-            ->assertSee('"downtimeUrl":"\\/dashboard\\/production\\/realtime\\/downtime"', false);
+            ->assertDontSee('production-realtime-config', false);
+
+        $pastDate = now('Asia/Jakarta')->subDay()->toDateString();
+        $this->get('/dashboard/production?date=' . $pastDate)
+            ->assertOk()
+            ->assertSee('value="' . $pastDate . '"', false);
+    }
+
+    public function test_production_realtime_event_uses_a_private_date_channel_and_minimal_payload(): void
+    {
+        $event = new ProductionRealtimeUpdated('2030-01-01', 'schedule');
+
+        $this->assertSame('production.realtime.updated', $event->broadcastAs());
+        $this->assertInstanceOf(PrivateChannel::class, $event->broadcastOn()[0]);
+        $this->assertSame('private-production-realtime.2030-01-01', $event->broadcastOn()[0]->name);
+        $this->assertSame([
+            'date' => '2030-01-01',
+            'source' => 'schedule',
+        ], $event->broadcastWith());
+    }
+
+    public function test_production_realtime_channel_auth_requires_permission_and_valid_date(): void
+    {
+        $permission = Permission::findOrCreate('dashboard.production.view', 'web');
+        $authorized = User::factory()->create(['username' => 'production-channel-authorized']);
+        $authorized->givePermissionTo($permission);
+        $this->assertTrue($authorized->can('dashboard.production.view'));
+        $unauthorized = User::factory()->create(['username' => 'production-channel-unauthorized']);
+        $authorizeChannel = Broadcast::connection()->getChannels()
+            ->get('production-realtime.{date}');
+
+        $this->assertIsCallable($authorizeChannel);
+        $this->assertTrue($authorizeChannel($authorized, '2030-01-01'));
+        $this->assertFalse($authorizeChannel($unauthorized, '2030-01-01'));
+        $this->assertFalse($authorizeChannel($authorized, '2030-02-31'));
+    }
+
+    public function test_production_realtime_data_endpoint_combines_production_and_downtime(): void
+    {
+        $permission = Permission::findOrCreate('dashboard.production.view', 'web');
+        $user = User::factory()->create(['username' => 'production-realtime-data-viewer']);
+        $user->givePermissionTo($permission);
+        $this->actingAs($user);
+
+        Downtime::query()->create([
+            'report_no' => 'RT-DT-001',
+            'tanggal' => '2030-01-01',
+            'machine' => 'maketory',
+            'faktor_4m1e' => 'Machine',
+            'problem' => 'Pemeriksaan endpoint realtime',
+            'start_time' => '10:00:00',
+            'end_time' => '10:12:00',
+            'duration_minutes' => 12,
+            'loss_meter' => 84.5,
+            'status' => Downtime::STATUS_RESOLVED,
+            'reported_by' => $user->getKey(),
+        ]);
+
+        $this->getJson('/production/realtime/data?date=2030-01-01')
+            ->assertOk()
+            ->assertJsonPath('date', '2030-01-01')
+            ->assertJsonPath('kpi.schedule', 0)
+            ->assertJsonPath('hourly', [])
+            ->assertJsonPath('items', [])
+            ->assertJsonPath('downtime.tanggal', '2030-01-01')
+            ->assertJsonPath('downtime.total_duration_minutes', 12)
+            ->assertJsonPath('downtime.incident_count', 1)
+            ->assertJsonPath('downtime.factor_totals.Machine', 12)
+            ->assertJsonPath('downtime.items.0.problem', 'Pemeriksaan endpoint realtime')
+            ->assertJsonPath('downtime.items.0.loss_meter', 84.5);
     }
 
     public function test_production_realtime_viewer_can_load_downtime_for_a_selected_date(): void

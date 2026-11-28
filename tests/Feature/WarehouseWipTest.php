@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\WarehouseScrimMovement;
 use App\Models\WarehouseWip;
 use App\Models\WarehouseWipMovement;
+use App\Services\WarehouseWipService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -451,6 +452,34 @@ class WarehouseWipTest extends TestCase
         $this->actingAs($user)
             ->getJson(route('warehouse-wip.materials', ['id' => 1]))
             ->assertForbidden();
+    }
+
+    public function test_stock_correction_records_adjustment_and_rejects_cancelled_wip(): void
+    {
+        $wip = $this->createWip(['qty' => 240, 'qty_remaining' => 200]);
+        $corrected = app(WarehouseWipService::class)->correctQuantity(
+            $wip,
+            195,
+            'Hasil hitung fisik',
+            1,
+        );
+
+        $this->assertSame(195.0, (float) $corrected->fresh()->qty_remaining);
+        $this->assertDatabaseHas('warehouse_wip_movements', [
+            'warehouse_wip_id' => $wip->id,
+            'type' => 'adjustment',
+            'qty' => -5,
+            'qty_before' => 200,
+            'qty_after' => 195,
+            'note' => 'Koreksi stok warehouse: Hasil hitung fisik',
+            'user_id' => 1,
+        ]);
+
+        $cancelled = $this->createWip(['qty_remaining' => 0, 'sch_wip_id' => 50]);
+        $cancelled->cancel();
+        $cancelled->save();
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        app(WarehouseWipService::class)->correctQuantity($cancelled, 100, 'Hasil hitung', 1);
     }
 
     /**

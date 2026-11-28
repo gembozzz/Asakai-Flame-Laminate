@@ -720,26 +720,28 @@ class JoinFoamTest extends TestCase
         ]);
     }
 
-    public function test_regular_scan_pair_forms_wip_and_deleting_an_unused_source_cancels_the_roll(): void
+    public function test_each_regular_scan_forms_its_own_wip_roll(): void
     {
         $item = $this->createWipItem(['foam_code' => 'FOAM-01', 'roll' => 5]);
         $first = app(JoinFoamController::class)->scan(
             $this->scanRequest($item, 'K|A|FOAM-01|240|B|C|100|LOT0001'),
         );
         $this->assertSame(200, $first->getStatusCode());
-        $this->assertStringContainsString('Menunggu pasangan scan (1/2)', $first->getData(true)['message']);
-        $this->assertDatabaseCount('warehouse_wips', 0);
+        $this->assertStringContainsString('WIP WIP-01 roll 1 terbentuk: 100 m', $first->getData(true)['message']);
+        $this->assertDatabaseCount('warehouse_wips', 1);
 
         $second = app(JoinFoamController::class)->scan(
             $this->scanRequest($item, 'K|A|FOAM-01|240|B|C|120|LOT0002'),
         );
         $this->assertSame(200, $second->getStatusCode());
-        $this->assertStringContainsString('WIP WIP-01 roll 1 terbentuk: 220 m', $second->getData(true)['message']);
+        $this->assertStringContainsString('WIP WIP-01 roll 2 terbentuk: 120 m', $second->getData(true)['message']);
+        $this->assertDatabaseCount('warehouse_wips', 2);
 
-        $wip = \App\Models\WarehouseWip::query()->firstOrFail();
-        $this->assertSame('220.00', $wip->qty);
+        $wips = \App\Models\WarehouseWip::query()->orderBy('roll_no')->get();
+        $this->assertSame(['100.00', '120.00'], $wips->pluck('qty')->all());
+        $this->assertSame([1, 1], $wips->map(fn ($wip): int => $wip->sources()->count())->all());
+        $wip = $wips->firstOrFail();
         $this->assertSame('in_stock', $wip->status);
-        $this->assertSame(2, $wip->sources()->count());
         $this->assertSame('in', $wip->movements()->firstOrFail()->type);
         $this->assertSame($wip->produced_at->copy()->timezone('Asia/Jakarta')->format('dmY'), $wip->lot_production);
 
@@ -753,15 +755,17 @@ class JoinFoamTest extends TestCase
         $this->assertDatabaseMissing('join_foam_scans', ['id' => $deletedScan->id]);
         $this->assertSame('cancelled', $wip->fresh()->status);
         $this->assertSame('0.00', $wip->fresh()->qty_remaining);
-        $this->assertNull($remainingScan->fresh()->warehouse_wip_id);
+        $this->assertNotNull($remainingScan->fresh()->warehouse_wip_id);
+        $this->assertSame('in_stock', $wips[1]->fresh()->status);
         $this->assertSame(2, $wip->movements()->count());
         $this->assertSame('reverse', $wip->movements()->where('type', 'reverse')->firstOrFail()->type);
-        $this->assertSame(2, $wip->sources()->count());
-        $this->assertSame(2, $wip->sources()->whereNull('join_foam_scan_id')->count());
+        $this->assertSame(1, $wip->sources()->count());
+        $this->assertSame(1, $wip->sources()->whereNull('join_foam_scan_id')->count());
     }
 
     public function test_last_scan_at_the_roll_target_closes_a_single_scan_wip_roll(): void
     {
+        config()->set('warehouse.join_foam_scans_per_wip_roll', 2);
         $item = $this->createWipItem(['foam_code' => 'FOAM-01', 'roll' => 3]);
         foreach ([
             'K|A|FOAM-01|240|B|C|100|LOT0001',
@@ -951,6 +955,7 @@ class JoinFoamTest extends TestCase
 
     public function test_scan_from_a_partially_used_wip_roll_is_rejected_without_changes(): void
     {
+        config()->set('warehouse.join_foam_scans_per_wip_roll', 2);
         $item = $this->createWipItem(['foam_code' => 'FOAM-01', 'roll' => 5]);
         app(JoinFoamController::class)->scan($this->scanRequest($item, 'K|A|FOAM-01|240|B|C|100|LOT0001'));
         app(JoinFoamController::class)->scan($this->scanRequest($item, 'K|A|FOAM-01|240|B|C|120|LOT0002'));
@@ -997,18 +1002,18 @@ class JoinFoamTest extends TestCase
         );
         $dryRunOutput = \Illuminate\Support\Facades\Artisan::output();
         $this->assertSame(0, $dryRunExitCode);
-        $this->assertStringContainsString('Roll terbentuk: 2', $dryRunOutput);
+        $this->assertStringContainsString('Roll terbentuk: 3', $dryRunOutput);
         $this->assertStringContainsString('Scan menunggu: 0', $dryRunOutput);
         $this->assertDatabaseCount('warehouse_wips', 0);
 
         $this->artisan('warehouse:build-wip-from-join-foam')
-            ->expectsOutputToContain('Roll terbentuk: 2')
+            ->expectsOutputToContain('Roll terbentuk: 3')
             ->assertExitCode(0);
-        $this->assertDatabaseCount('warehouse_wips', 2);
+        $this->assertDatabaseCount('warehouse_wips', 3);
 
         $movementCount = DB::table('warehouse_wip_movements')->count();
         $this->artisan('warehouse:build-wip-from-join-foam')->assertExitCode(0);
-        $this->assertDatabaseCount('warehouse_wips', 2);
+        $this->assertDatabaseCount('warehouse_wips', 3);
         $this->assertSame($movementCount, DB::table('warehouse_wip_movements')->count());
     }
 

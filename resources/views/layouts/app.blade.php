@@ -1480,12 +1480,35 @@
                 'scrim-receiving.*'
                 );
                 @endphp
-                <div class="pointer-events-none absolute inset-0 hidden items-center justify-center xl:flex">
-                    <p style="font-size: {{ $dashboardAsakai && !$productionRealtime ? '36px' : '18px' }} !important; line-height: 1.2;"
-                        class="whitespace-nowrap font-semibold text-gray-800 dark:text-white">
-                        {{ $productionRealtime ? 'Flame Laminate' : ($dashboardAsakai || $dataAsakai ? 'Asakai Flame
-                        Laminate' : 'Flame Laminate') }}
+                <div
+                    class="pointer-events-none absolute inset-0 hidden items-center justify-center xl:flex {{ $productionRealtime ? 'flex-col' : '' }} {{ $productionRealtime ? 'production-realtime-title-block' : '' }}">
+                    <p class="m-0 whitespace-nowrap font-semibold text-gray-800 dark:text-white"
+                        style="font-size: {{ $dashboardAsakai && !$productionRealtime ? '36px' : '18px' }} !important; line-height: 1.2;">
+                        {{ $productionRealtime ? 'Flame Laminate' : ($dashboardAsakai || $dataAsakai ? 'Asakai Flame Laminate' : 'Flame Laminate') }}
                     </p>
+                    @if ($productionRealtime)
+                        <div class="production-realtime-header-meta">
+                            <strong class="pr-page-title" id="pr-page-title">Monitoring Produksi</strong>
+                            <span class="production-realtime-header-divider" aria-hidden="true">·</span>
+                            <label class="pr-date-picker" title="Pilih tanggal produksi">
+                                <svg aria-hidden="true" viewBox="0 0 24 24">
+                                    <rect x="3" y="5" width="18" height="16" rx="3"></rect>
+                                    <path d="M16 3v4M8 3v4M3 10h18"></path>
+                                </svg>
+                                <span class="pr-selected-date">{{ request()->query('date', now('Asia/Jakarta')->toDateString()) }}</span>
+                                <input class="pr-date-picker-input" type="date"
+                                    aria-label="Pilih tanggal pencapaian produksi"
+                                    value="{{ request()->query('date', now('Asia/Jakarta')->toDateString()) }}"
+                                    max="{{ now('Asia/Jakarta')->toDateString() }}">
+                            </label>
+                            <span class="production-realtime-header-divider" aria-hidden="true">·</span>
+                            <span class="pr-shift-label">Shift —</span>
+                            <span class="pr-live pr-live-state" id="pr-live-state" role="status" aria-live="polite">
+                                <span aria-hidden="true"></span>
+                                <b class="pr-live-label" id="pr-live-label">POLLING</b>
+                            </span>
+                        </div>
+                    @endif
                 </div>
             </header>
             <!-- ===== Header End ===== -->

@@ -3,6 +3,7 @@ import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
 import { initializeStockFilterSegments } from './stock-filter-segment';
 import { withPageFilters } from './warehouse-query-filters';
+import { chooseWarehouseStockAction, promptWarehouseStockCorrection, warehouseGearIcon } from './warehouse-stock-actions';
 
 document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-fabric-app');
@@ -63,13 +64,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 data: null,
                 orderable: false,
                 searchable: false,
-                render: (value, type, row) => type === 'display'
-                    ? `<div class="flex items-center gap-1">${canUpdate && row.source === 'auto_scan' && !row.completed_at ? `<button type="button" data-warehouse-fabric-complete="${escapeHtml(row.id)}" class="inline-flex h-8 items-center rounded-lg border border-warning-200 px-2 text-xs font-medium text-warning-700 hover:bg-warning-50 dark:border-warning-500/30 dark:text-warning-400">Lengkapi</button>` : ''}<button type="button" data-warehouse-fabric-location="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Ubah lokasi" aria-label="Ubah lokasi"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m16.862 3.487 3.651 3.651M5 19l3.5-.7L19.6 7.2a2.1 2.1 0 0 0-3-3L5.5 15.3 5 19Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" data-warehouse-fabric-movements="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Riwayat stok fabric" aria-label="Riwayat stok fabric"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`
-                    : '',
+                render: (value, type, row) => {
+                    if (type !== 'display') return '';
+                    const completeButton = canUpdate && row.source === 'auto_scan' && !row.completed_at
+                        ? `<button type="button" data-warehouse-fabric-complete="${escapeHtml(row.id)}" class="inline-flex h-8 items-center rounded-lg border border-warning-200 px-2 text-xs font-medium text-warning-700 hover:bg-warning-50 dark:border-warning-500/30 dark:text-warning-400">Lengkapi</button>`
+                        : '';
+                    const manageButton = canUpdate
+                        ? `<button type="button" data-warehouse-fabric-manage="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Kelola stok fabric" aria-label="Kelola stok fabric">${warehouseGearIcon}</button>`
+                        : '';
+                    const movementsButton = `<button type="button" data-warehouse-fabric-movements="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Riwayat stok fabric" aria-label="Riwayat stok fabric"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+
+                    return `<div class="flex items-center gap-1">${completeButton}${manageButton}${movementsButton}</div>`;
+                },
             },
         ],
         autoWidth: false,
-        scrollX: true,
         order: [[10, 'desc']],
         pageLength: 10,
         lengthMenu: [10, 25, 50, 100],
@@ -190,6 +199,31 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
+        async function manageStock(button) {
+            const row = dataTable.row(button.closest('tr')).data();
+            if (!row) return;
+            try {
+                const action = await chooseWarehouseStockAction(`${row.fabric_code} · ${row.fabric} · ${row.color} · ${row.lot_production} · sisa ${formatNumber(row.qty_remaining)} m`);
+                if (action === 'location') {
+                    await updateLocation(button);
+                    return;
+                }
+                if (action !== 'correct') return;
+
+                const correction = await promptWarehouseStockCorrection(
+                    `${row.fabric_code} · ${row.lot_production} · sisa ${formatNumber(row.qty_remaining)} m`,
+                    row.qty_remaining,
+                    row.qty,
+                );
+                if (!correction) return;
+                const result = await requestJson(`${app.dataset.adjustUrl}/${encodeURIComponent(row.id)}/adjust`, 'POST', correction);
+                showNotice(result.message, 'success');
+                await loadData();
+            } catch (error) {
+                showNotice(error.message);
+            }
+        }
+
         const result = await window.Swal.fire({
             title: 'Ubah lokasi fabric',
             input: 'text',
@@ -256,9 +290,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     table.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;
-        const locationButton = event.target.closest('[data-warehouse-fabric-location]');
-        if (locationButton instanceof HTMLButtonElement) {
-            void updateLocation(locationButton);
+        const manageButton = event.target.closest('[data-warehouse-fabric-manage]');
+        if (manageButton instanceof HTMLButtonElement) {
+            void manageStock(manageButton);
             return;
         }
         const movementsButton = event.target.closest('[data-warehouse-fabric-movements]');

@@ -3,6 +3,7 @@ import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
 import { initializeStockFilterSegments } from './stock-filter-segment';
 import { withPageFilters } from './warehouse-query-filters';
+import { chooseWarehouseStockAction, promptWarehouseStockCorrection, warehouseGearIcon } from './warehouse-stock-actions';
 
 document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-wip-app');
@@ -80,14 +81,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 data: 'location',
                 render: (value, type, row) => {
                     if (type !== 'display') return value || '';
-                    const editButton = canUpdate
-                        ? `<button type="button" data-warehouse-wip-location="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Ubah lokasi" aria-label="Ubah lokasi"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m16.862 3.487 3.651 3.651M5 19l3.5-.7L19.6 7.2a2.1 2.1 0 0 0-3-3L5.5 15.3 5 19Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`
-                        : '';
-
                     const completeButton = canUpdate && row.source === 'auto_scan' && !row.completed_at
                         ? `<button type="button" data-warehouse-wip-complete="${escapeHtml(row.id)}" class="inline-flex h-8 items-center rounded-lg border border-warning-200 px-2 text-xs font-medium text-warning-700 hover:bg-warning-50 dark:border-warning-500/30 dark:text-warning-400">Lengkapi</button>`
                         : '';
-                    return `<div class="flex items-center gap-2"><span class="text-gray-800 dark:text-white/90">${escapeHtml(value || '-')}</span>${editButton}${completeButton}</div>`;
+                    return `<div class="flex items-center gap-2"><span class="text-gray-800 dark:text-white/90">${escapeHtml(value || '-')}</span>${completeButton}</div>`;
                 },
             },
             {
@@ -129,12 +126,12 @@ document.addEventListener('DOMContentLoaded', () => {
                         <button type="button" data-warehouse-wip-movements="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Riwayat WIP" aria-label="Riwayat WIP">
                             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
                         </button>
+                        ${canUpdate && row.status !== 'cancelled' ? `<button type="button" data-warehouse-wip-manage="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Kelola stok WIP" aria-label="Kelola stok WIP">${warehouseGearIcon}</button>` : ''}
                     </div>`
                     : '',
             },
         ],
         autoWidth: false,
-        scrollX: true,
         order: [[9, 'desc']],
         pageLength: 10,
         lengthMenu: [10, 25, 50, 100],
@@ -252,6 +249,34 @@ document.addEventListener('DOMContentLoaded', () => {
             const response = await requestJson(`${app.dataset.locationUrl}/${encodeURIComponent(id)}/location`, {
                 method: 'PUT',
                 body: JSON.stringify({ location: result.value || null }),
+            });
+            showNotice(response.message, false);
+            await loadData();
+        } catch (error) {
+            showNotice(error.message);
+        }
+    }
+
+    async function manageStock(button) {
+        const row = dataTable.row(button.closest('tr')).data();
+        if (!row) return;
+        try {
+            const action = await chooseWarehouseStockAction(`${row.wip_code} · Roll #${row.roll_no} · ${row.lot_production || '-'} · sisa ${formatNumber(row.qty_remaining)} m`);
+            if (action === 'location') {
+                await changeLocation(row.id);
+                return;
+            }
+            if (action !== 'correct') return;
+
+            const correction = await promptWarehouseStockCorrection(
+                `${row.wip_code} · Roll #${row.roll_no} · sisa ${formatNumber(row.qty_remaining)} m`,
+                row.qty_remaining,
+                row.qty,
+            );
+            if (!correction) return;
+            const response = await requestJson(`${app.dataset.adjustUrl}/${encodeURIComponent(row.id)}/adjust`, {
+                method: 'POST',
+                body: JSON.stringify(correction),
             });
             showNotice(response.message, false);
             await loadData();
@@ -432,9 +457,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     table.addEventListener('click', (event) => {
-        const locationButton = event.target.closest('[data-warehouse-wip-location]');
-        if (locationButton) {
-            changeLocation(locationButton.dataset.warehouseWipLocation);
+        const manageButton = event.target.closest('[data-warehouse-wip-manage]');
+        if (manageButton) {
+            manageStock(manageButton);
             return;
         }
         const completeButton = event.target.closest('[data-warehouse-wip-complete]');

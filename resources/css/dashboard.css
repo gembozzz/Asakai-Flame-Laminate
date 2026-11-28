@@ -4338,6 +4338,43 @@ html.fs-mode .dashboard-main-content .quality-calendar-legend {
     }
 }
 
+@media (min-width: 1280px) and (max-height: 820px) {
+    html.fs-mode .dashboard-main-content .slide[data-title="Quality Internal"],
+    html.fs-mode .dashboard-main-content .slide[data-title="Quality External"] {
+        overflow-x: hidden;
+        overflow-y: auto;
+    }
+
+    html.fs-mode .dashboard-main-content .slide[data-title="Quality Internal"] .slide-section,
+    html.fs-mode .dashboard-main-content .slide[data-title="Quality External"] .slide-section {
+        height: auto;
+        min-height: 100%;
+    }
+
+    html.fs-mode .dashboard-main-content .slide[data-title="Quality Internal"] .s-kpi.quality-layout-v2,
+    html.fs-mode .dashboard-main-content .slide[data-title="Quality External"] .s-kpi.quality-layout-v2 {
+        height: auto;
+        grid-template-rows: auto;
+    }
+
+    html.fs-mode .dashboard-main-content .slide[data-title="Quality Internal"] .quality-layout-v2,
+    html.fs-mode .dashboard-main-content .slide[data-title="Quality External"] .quality-layout-v2,
+    .dashboard-main-content .slide[data-title="Quality Internal"] .quality-layout-v2,
+    .dashboard-main-content .slide[data-title="Quality External"] .quality-layout-v2 {
+        height: auto;
+        min-height: 100%;
+        grid-template-rows: auto;
+        overflow: visible;
+    }
+
+    html.fs-mode .dashboard-main-content .slide[data-title="Quality Internal"] .quality-defect-column,
+    html.fs-mode .dashboard-main-content .slide[data-title="Quality External"] .quality-defect-column,
+    .dashboard-main-content .slide[data-title="Quality Internal"] .quality-defect-column,
+    .dashboard-main-content .slide[data-title="Quality External"] .quality-defect-column {
+        min-height: 34rem;
+    }
+}
+
 /* Dashboard typography: improve readability consistently across all slides. */
 .deck-nav .nav-btn,
 .deck-tab {

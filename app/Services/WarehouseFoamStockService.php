@@ -13,6 +13,42 @@ use Illuminate\Validation\ValidationException;
 
 class WarehouseFoamStockService
 {
+    public function correctQuantity(WarehouseFoam $foam, float $countedQuantity, string $reason, int $userId): WarehouseFoam
+    {
+        return DB::transaction(function () use ($foam, $countedQuantity, $reason, $userId): WarehouseFoam {
+            $lockedFoam = WarehouseFoam::query()->lockForUpdate()->findOrFail($foam->getKey());
+            $before = (float) $lockedFoam->qty_remaining;
+            $after = round($countedQuantity, 2);
+            $difference = round($after - $before, 2);
+            if ($after < 0 || $after > (float) $lockedFoam->qty || $difference === 0.0) {
+                throw ValidationException::withMessages([
+                    'qty_counted' => $difference === 0.0
+                        ? 'Jumlah fisik sama dengan saldo saat ini; tidak ada koreksi yang perlu dicatat.'
+                        : 'Jumlah fisik harus berada di antara nol dan qty awal roll.',
+                ]);
+            }
+
+            $lockedFoam->setRemainingQuantity($after);
+            if ($after > 0) {
+                $lockedFoam->issued_at = null;
+                $lockedFoam->issued_by = null;
+            }
+            $lockedFoam->save();
+            WarehouseFoamMovement::query()->create([
+                'warehouse_foam_id' => $lockedFoam->getKey(),
+                'type' => WarehouseFoamMovement::TYPE_ADJUSTMENT,
+                'qty' => $difference,
+                'qty_before' => $before,
+                'qty_after' => $after,
+                'note' => 'Koreksi stok warehouse: '.$reason,
+                'user_id' => $userId,
+                'created_at' => now(),
+            ]);
+
+            return $lockedFoam;
+        }, attempts: 3);
+    }
+
     public function createAutoScanRoll(
         string $foamCode,
         string $lotLooper,

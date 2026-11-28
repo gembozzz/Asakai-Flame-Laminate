@@ -2,8 +2,9 @@
 
 namespace App\Services;
 
-use App\Models\MaketoryScan;
+use App\Models\Downtime;
 use App\Models\ItemMaster;
+use App\Models\MaketoryScan;
 use App\Models\SchProdHeader;
 use App\Support\MaketoryProductionDay;
 use App\Support\MaketoryShift;
@@ -181,6 +182,7 @@ class DashboardRealtimeService
         $actual = round((float) (clone $actualQuery)->sum('qty'), 2);
         $achievement = $schedule > 0 ? round($actual / $schedule * 100, 1) : null;
         $remaining = max(0.0, round($schedule - $actual, 2));
+        $downtime = $this->downtimeForDate($selectedDate);
 
         $scanModels = (clone $actualQuery)
             ->orderByDesc('scanned_at')
@@ -335,6 +337,10 @@ class DashboardRealtimeService
                 'fabric' => (string) ($row['fabric'] ?? ''),
                 'color' => (string) ($row['color'] ?? ''),
                 'ft' => (string) ($row['ft'] ?? ''),
+                'foam' => (string) ($row['foam'] ?? ''),
+                'size_foam' => (string) ($row['size_foam'] ?? ''),
+                'tricot' => (string) ($row['tricot'] ?? ''),
+                'setting' => (string) ($row['setting'] ?? ''),
                 'meter' => $target,
                 'roll' => (int) ($row['roll'] ?? 0),
                 'actual' => $itemActual,
@@ -417,6 +423,7 @@ class DashboardRealtimeService
                 'actual' => round($actual, 2),
                 'achievement' => $achievement,
                 'remaining' => $remaining,
+                'scan_count' => (clone $actualQuery)->count(),
                 'plan_to_now' => $planToNow,
                 'delta_to_plan' => round($actual - $planToNow, 2),
             ],
@@ -436,6 +443,50 @@ class DashboardRealtimeService
             'schedule_now_time' => $productionState['schedule_now_time'],
             'line_status' => $productionState['line_status'],
             'line_activity' => $productionState['line_activity'],
+            'downtime' => $downtime,
+        ];
+    }
+
+    private function downtimeForDate(CarbonImmutable $date): array
+    {
+        $downtimes = Downtime::query()
+            ->whereDate('tanggal', $date->toDateString())
+            ->orderByDesc('start_time')
+            ->orderByDesc('id')
+            ->get([
+                'machine',
+                'faktor_4m1e',
+                'problem',
+                'start_time',
+                'end_time',
+                'duration_minutes',
+                'loss_meter',
+                'tanggal',
+            ]);
+
+        $factorTotals = collect(Downtime::FAKTOR_4M1E)
+            ->mapWithKeys(fn (string $factor): array => [
+                $factor => (int) $downtimes
+                    ->where('faktor_4m1e', $factor)
+                    ->sum('duration_minutes'),
+            ])
+            ->all();
+
+        return [
+            'tanggal' => $date->toDateString(),
+            'total_duration_minutes' => (int) $downtimes->sum('duration_minutes'),
+            'incident_count' => $downtimes->count(),
+            'factor_totals' => $factorTotals,
+            'items' => $downtimes->map(fn (Downtime $downtime): array => [
+                'machine' => $downtime->machine,
+                'faktor_4m1e' => $downtime->faktor_4m1e,
+                'problem' => $downtime->problem,
+                'start' => $downtime->start_time === null ? null : substr((string) $downtime->start_time, 0, 5),
+                'end' => $downtime->end_time === null ? null : substr((string) $downtime->end_time, 0, 5),
+                'duration' => $downtime->duration_minutes,
+                'loss_meter' => $downtime->loss_meter === null ? null : (float) $downtime->loss_meter,
+                'tanggal' => $downtime->tanggal->toDateString(),
+            ])->all(),
         ];
     }
 

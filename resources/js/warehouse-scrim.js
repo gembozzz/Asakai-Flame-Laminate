@@ -3,6 +3,7 @@ import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
 import { initializeStockFilterSegments } from './stock-filter-segment';
 import { withPageFilters } from './warehouse-query-filters';
+import { chooseWarehouseStockAction, promptWarehouseStockCorrection, warehouseGearIcon } from './warehouse-stock-actions';
 
 document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-scrim-app');
@@ -84,9 +85,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 data: null,
                 orderable: false,
                 searchable: false,
-                render: (value, type, row) => type === 'display'
-                    ? `<div class="flex items-center gap-1"><button type="button" data-warehouse-scrim-movements="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Riwayat stok scrim" aria-label="Riwayat stok scrim"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>${canUpdate ? `<button type="button" data-warehouse-scrim-location="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Ubah lokasi" aria-label="Ubah lokasi"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m16.862 3.487 3.651 3.651M5 19l3.5-.7L19.6 7.2a2.1 2.1 0 0 0-3-3L5.5 15.3 5 19Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}</div>`
-                    : '',
+                render: (value, type, row) => {
+                    if (type !== 'display') return '';
+                    const manageButton = canUpdate
+                        ? `<button type="button" data-warehouse-scrim-manage="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Kelola stok scrim" aria-label="Kelola stok scrim">${warehouseGearIcon}</button>`
+                        : '';
+                    const movementsButton = `<button type="button" data-warehouse-scrim-movements="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Riwayat stok scrim" aria-label="Riwayat stok scrim"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+
+                    return `<div class="flex items-center gap-1">${manageButton}${movementsButton}</div>`;
+                },
             },
         ],
         autoWidth: false,
@@ -255,15 +262,43 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    async function manageStock(button) {
+        const row = dataTable.row(button.closest('tr')).data();
+        if (!row) return;
+        try {
+            const action = await chooseWarehouseStockAction(`${row.scrim_code} · ${row.scrim_type} · ${row.lot_production} · sisa ${formatNumber(row.qty_remaining)} m`);
+            if (action === 'location') {
+                await updateLocation(button);
+                return;
+            }
+            if (action !== 'correct') return;
+
+            const correction = await promptWarehouseStockCorrection(
+                `${row.scrim_code} · ${row.lot_production} · sisa ${formatNumber(row.qty_remaining)} m`,
+                row.qty_remaining,
+                row.qty,
+            );
+            if (!correction) return;
+            const result = await requestJson(`${app.dataset.adjustUrl}/${encodeURIComponent(row.id)}/adjust`, 'POST', correction);
+            showNotice(result.message, 'success');
+            await loadData();
+        } catch (error) {
+            showNotice(error.message);
+        }
+    }
+
     table.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;
+        const manageButton = event.target.closest('[data-warehouse-scrim-manage]');
+        if (manageButton instanceof HTMLButtonElement) {
+            void manageStock(manageButton);
+            return;
+        }
         const movementsButton = event.target.closest('[data-warehouse-scrim-movements]');
         if (movementsButton instanceof HTMLButtonElement) {
             void openMovements(movementsButton);
             return;
         }
-        const button = event.target.closest('[data-warehouse-scrim-location]');
-        if (button instanceof HTMLButtonElement) void updateLocation(button);
     });
 
     document.getElementById('close-warehouse-scrim-movements').addEventListener('click', closeMovements);

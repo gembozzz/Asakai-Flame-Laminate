@@ -298,6 +298,31 @@ class WarehouseFoamTest extends TestCase
         }
     }
 
+    public function test_stock_correction_records_the_physical_count_as_an_adjustment(): void
+    {
+        $foam = $this->createFoam(1, 'in_stock', 'FOAM-A', 'LOOPER-A', 'FOAMING-A', 100, now());
+        $foam->qty_remaining = 80;
+        $foam->save();
+
+        $corrected = app(WarehouseFoamStockService::class)->correctQuantity(
+            $foam,
+            75.5,
+            'Hasil hitung fisik',
+            $this->operator->id,
+        );
+
+        $this->assertSame(75.5, (float) $corrected->fresh()->qty_remaining);
+        $this->assertDatabaseHas('warehouse_foam_movements', [
+            'warehouse_foam_id' => $foam->id,
+            'type' => 'adjustment',
+            'qty' => -4.5,
+            'qty_before' => 80,
+            'qty_after' => 75.5,
+            'note' => 'Koreksi stok warehouse: Hasil hitung fisik',
+            'user_id' => $this->operator->id,
+        ]);
+    }
+
     public function test_stock_service_reverses_a_movement_only_once(): void
     {
         $foam = $this->createFoam(1, 'in_stock', 'FOAM-A', 'LOOPER-A', 'FOAMING-A', 10, now());

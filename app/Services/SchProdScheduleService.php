@@ -6,6 +6,7 @@ use App\Models\SchJoinWip;
 use App\Models\SchProd;
 use App\Models\SchProdHeader;
 use App\Models\SchProdSlice;
+use App\Support\ProductionRealtimeNotifier;
 use App\Support\ScheduleShift;
 use App\Support\SchProdSliceType;
 use Illuminate\Support\Collection;
@@ -58,7 +59,12 @@ class SchProdScheduleService
 
     public function create(array $validated, ?int $userId): SchProdHeader
     {
-        return DB::transaction(fn (): SchProdHeader => $this->saveRevision($validated, $userId));
+        return DB::transaction(function () use ($validated, $userId): SchProdHeader {
+            $header = $this->saveRevision($validated, $userId);
+            ProductionRealtimeNotifier::dispatchAfterCommit($header->schedule_date->toDateString(), 'schedule');
+
+            return $header;
+        });
     }
 
     public function revise(
@@ -145,7 +151,7 @@ class SchProdScheduleService
                 $sourceHistories,
                 $allowUrgentRemoval,
             );
-            return $this->saveRevision(
+            $revision = $this->saveRevision(
                 $validated,
                 $userId,
                 $sourceProducts,
@@ -155,13 +161,16 @@ class SchProdScheduleService
                 $sourceHistories,
                 $deferScheduleSlices,
             );
+            ProductionRealtimeNotifier::dispatchAfterCommit($revision->schedule_date->toDateString(), 'schedule');
+
+            return $revision;
         });
     }
 
     public function deleteRow(SchProd $row): void
     {
         DB::transaction(function () use ($row): void {
-            SchProdHeader::query()
+            $header = SchProdHeader::query()
                 ->where('prod_id', $row->schprod_id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -185,6 +194,7 @@ class SchProdScheduleService
                 $this->deleteSegmentsForProductionRow($productRow);
                 $productRow->delete();
             }
+            ProductionRealtimeNotifier::dispatchAfterCommit($header->schedule_date->toDateString(), 'schedule');
         });
     }
 
@@ -200,6 +210,7 @@ class SchProdScheduleService
                 ->where('shift', $header->shift)
                 ->whereNull('archived_at')
                 ->update(['archived_at' => now()]);
+            ProductionRealtimeNotifier::dispatchAfterCommit($header->schedule_date->toDateString(), 'schedule');
         });
     }
 
@@ -222,6 +233,7 @@ class SchProdScheduleService
             (clone $headers)
                 ->whereNotNull('archived_at')
                 ->update(['archived_at' => null]);
+            ProductionRealtimeNotifier::dispatchAfterCommit($header->schedule_date->toDateString(), 'schedule');
 
             return true;
         });
@@ -281,6 +293,7 @@ class SchProdScheduleService
             }
 
             SchProdHeader::query()->whereKey($headerIds)->delete();
+            ProductionRealtimeNotifier::dispatchAfterCommit($source->schedule_date->toDateString(), 'schedule');
         });
     }
 

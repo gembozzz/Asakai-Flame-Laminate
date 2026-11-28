@@ -14,6 +14,7 @@ use App\Support\ScheduleQrCode;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -106,12 +107,12 @@ class WarehouseFinishGoodController extends Controller
     public function adjust(Request $request, int $id, FinishGoodService $service): JsonResponse
     {
         $validated = $request->validate([
-            'qty' => ['required', 'numeric', 'decimal:0,2', 'between:-9999999999.99,9999999999.99'],
+            'qty_counted' => ['required', 'numeric', 'decimal:0,2', 'between:0,99999999.99'],
             'reason' => ['required', 'string', 'max:2000'],
         ]);
-        $finishGood = $service->adjust(
+        $finishGood = $service->correctQuantity(
             WarehouseFinishGood::query()->findOrFail($id),
-            (float) $validated['qty'],
+            (float) $validated['qty_counted'],
             $validated['reason'],
             (int) $request->user()->getKey(),
         );
@@ -119,6 +120,25 @@ class WarehouseFinishGoodController extends Controller
         return response()->json([
             'message' => 'Penyesuaian stok berhasil dicatat.',
             'qty_remaining' => (float) $finishGood->qty_remaining,
+        ]);
+    }
+
+    public function updateLocation(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'location' => ['present', 'nullable', 'string', 'max:50'],
+        ]);
+        $finishGood = DB::transaction(function () use ($id, $validated): WarehouseFinishGood {
+            $finishGood = WarehouseFinishGood::query()->lockForUpdate()->findOrFail($id);
+            $finishGood->location = $validated['location'];
+            $finishGood->save();
+
+            return $finishGood;
+        });
+
+        return response()->json([
+            'message' => 'Lokasi Finish Good berhasil diperbarui.',
+            'location' => $finishGood->location,
         ]);
     }
 

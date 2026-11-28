@@ -8,6 +8,7 @@ use App\Models\SchWip;
 use App\Models\WarehouseScrimMovement;
 use App\Models\WarehouseWip;
 use App\Models\WarehouseWipMovement;
+use App\Services\WarehouseWipService;
 use App\Support\PdfReport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -65,6 +66,25 @@ class WarehouseWipController extends Controller
 
         return response()->json([
             'message' => 'Lokasi WIP berhasil diperbarui.',
+            'item' => $this->serializeWip($wip),
+        ]);
+    }
+
+    public function adjust(Request $request, int $id, WarehouseWipService $stock): JsonResponse
+    {
+        $validated = $request->validate([
+            'qty_counted' => ['required', 'numeric', 'decimal:0,2', 'between:0,99999999.99'],
+            'reason' => ['required', 'string', 'max:2000'],
+        ]);
+        $wip = $stock->correctQuantity(
+            WarehouseWip::query()->findOrFail($id),
+            (float) $validated['qty_counted'],
+            $validated['reason'],
+            (int) $request->user()->getAuthIdentifier(),
+        );
+
+        return response()->json([
+            'message' => 'Koreksi stok WIP berhasil dicatat.',
             'item' => $this->serializeWip($wip),
         ]);
     }

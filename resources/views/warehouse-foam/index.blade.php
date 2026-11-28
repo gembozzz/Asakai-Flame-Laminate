@@ -11,6 +11,7 @@
 <div id="warehouse-foam-app" class="min-w-0 max-w-full overflow-x-clip"
     data-data-url="{{ route('warehouse-foam.data') }}"
     data-update-url="{{ url('/warehouse-foam') }}"
+    data-adjust-url="{{ url('/warehouse-foam') }}"
     data-complete-url="{{ url('/warehouse-foam') }}"
     data-issue-url="{{ url('/warehouse-foam') }}"
     data-undo-issue-url="{{ url('/warehouse-foam') }}"

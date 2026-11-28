@@ -11,6 +11,38 @@ use Illuminate\Validation\ValidationException;
 
 class WarehouseScrimStockService
 {
+    public function correctQuantity(WarehouseScrim $roll, float $countedQuantity, string $reason, int $userId): WarehouseScrim
+    {
+        return DB::transaction(function () use ($roll, $countedQuantity, $reason, $userId): WarehouseScrim {
+            $lockedRoll = WarehouseScrim::query()->lockForUpdate()->findOrFail($roll->getKey());
+            $before = (float) $lockedRoll->qty_remaining;
+            $after = round($countedQuantity, 2);
+            $difference = round($after - $before, 2);
+            if ($after < 0 || $after > (float) $lockedRoll->qty || $difference === 0.0) {
+                throw ValidationException::withMessages([
+                    'qty_counted' => $difference === 0.0
+                        ? 'Jumlah fisik sama dengan saldo saat ini; tidak ada koreksi yang perlu dicatat.'
+                        : 'Jumlah fisik harus berada di antara nol dan qty awal roll.',
+                ]);
+            }
+
+            $lockedRoll->setRemainingQuantity($after);
+            $lockedRoll->save();
+            WarehouseScrimMovement::query()->create([
+                'warehouse_scrim_id' => $lockedRoll->getKey(),
+                'type' => WarehouseScrimMovement::TYPE_ADJUSTMENT,
+                'qty' => $difference,
+                'qty_before' => $before,
+                'qty_after' => $after,
+                'note' => 'Koreksi stok warehouse: '.$reason,
+                'user_id' => $userId,
+                'created_at' => now(),
+            ]);
+
+            return $lockedRoll;
+        }, attempts: 3);
+    }
+
     public function recordInbound(WarehouseScrim $roll, ?int $userId): WarehouseScrimMovement
     {
         return DB::transaction(function () use ($roll, $userId): WarehouseScrimMovement {

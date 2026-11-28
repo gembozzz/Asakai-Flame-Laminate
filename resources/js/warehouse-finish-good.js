@@ -2,6 +2,7 @@ import DataTable from 'datatables.net';
 import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
 import { initializeStockFilterSegments, setFilterSegmentValue } from './stock-filter-segment';
+import { chooseWarehouseStockAction, promptWarehouseStockCorrection, warehouseGearIcon } from './warehouse-stock-actions';
 
 document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-finish-good-app');
@@ -16,9 +17,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const modalContent = document.getElementById('fg-movements-content');
     const modalSubtitle = document.getElementById('fg-movements-subtitle');
     const canQuality = app.dataset.canQuality === '1';
-    const canShip = app.dataset.canShip === '1';
     const canAdjust = app.dataset.canAdjust === '1';
-    const canLabel = app.dataset.canLabel === '1';
 
     configureColumnFilters(table, {});
     const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -28,9 +27,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const icon = {
         history: '<path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
         quality: '<path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
-        ship: '<path d="M3 12h13m0 0-4-4m4 4-4 4M17 6h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
-        adjust: '<path d="M4 7h16M4 17h16M9 4v6m6 4v6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
-        label: '<path d="M20 13 13 20l-9-9V4h7l9 9Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="8" cy="8" r="1" fill="currentColor"/>',
     };
     const iconButton = (path, title, attrs = '', disabled = false) => `<button type="button" ${attrs} ${disabled ? 'disabled' : ''} title="${esc(title)}" aria-label="${esc(title)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">${path}</svg></button>`;
     const badge = (text, tone) => `<span class="inline-flex rounded-full px-1.5 py-0.5 text-[9px] font-medium ${tone}">${esc(text)}</span>`;
@@ -59,6 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
         columns: [
             { data: 'fg_code', render: (value, type, row) => type === 'display'
                 ? `<div class="truncate font-semibold text-gray-800 dark:text-white/90">${esc(value)}${row.source_type === 'trial' ? ` ${badge('Trial', 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-400')}` : ''}${Number(row.repair_count) > 0 ? ` ${badge(`Repair ${number(row.repair_count)}×`, 'bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-400')}` : ''}</div>` : value },
+            { data: null, orderable: false, searchable: false, render: () => '' },
             { data: 'production_date', render: (value) => `<span class="whitespace-nowrap text-gray-800 dark:text-white/90">${esc(value || '-')}</span>` },
             { data: 'shift', render: (value) => `<span class="text-gray-800 dark:text-white/90">${esc(value || '-')}</span>` },
             { data: 'customer', render: (value) => `<span class="block truncate text-gray-800 dark:text-white/90" title="${esc(value)}">${esc(value || '-')}</span>` },
@@ -74,16 +71,10 @@ document.addEventListener('DOMContentLoaded', () => {
             { data: 'location', render: (value) => `<span class="block truncate text-gray-800 dark:text-white/90" title="${esc(value)}">${esc(value || '-')}</span>` },
             { data: null, orderable: false, searchable: false, render: (_, type, row) => {
                 if (type !== 'display') return '';
-                const blocked = row.quality_status !== 'ok' || Number(row.qty_remaining) <= 0;
-                const reason = row.quality_status !== 'ok'
-                    ? `Tidak dapat dikirim: kualitas ${row.quality_status.toUpperCase()}`
-                    : 'Stok habis';
                 return `<div class="flex items-center justify-center gap-1">
                     ${iconButton(icon.history, 'Riwayat', `data-fg-history="${esc(row.id)}"`)}
                     ${canQuality ? iconButton(icon.quality, 'Ubah kualitas', `data-fg-quality="${esc(row.id)}"`) : ''}
-                    ${canShip ? iconButton(icon.ship, blocked ? reason : 'Kirim / keluarkan', `data-fg-ship="${esc(row.id)}"`, blocked) : ''}
-                    ${canAdjust ? iconButton(icon.adjust, 'Penyesuaian', `data-fg-adjust="${esc(row.id)}"`) : ''}
-                    ${canLabel ? `<a href="${app.dataset.labelUrl.replace('__ID__', encodeURIComponent(row.id))}" target="_blank" rel="noopener" title="Cetak label" aria-label="Cetak label" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">${icon.label}</svg></a>` : ''}
+                    ${canAdjust ? `<button type="button" data-fg-manage="${esc(row.id)}" title="Kelola stok" aria-label="Kelola stok" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800">${warehouseGearIcon}</button>` : ''}
                 </div>`;
             } },
         ],
@@ -108,7 +99,12 @@ document.addEventListener('DOMContentLoaded', () => {
             initializeColumnFilters(table, this.api());
         },
         drawCallback() {
-            initializeColumnFilters(table, this.api());
+            const api = this.api();
+            initializeColumnFilters(table, api);
+            const start = api.page.info().start;
+            api.rows({ page: 'current' }).nodes().each((row, index) => {
+                row.cells[1].textContent = String(start + index + 1);
+            });
         },
     });
 
@@ -212,28 +208,49 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (error) { showNotice(error.message); }
     }
 
-    async function adjust(row) {
-        const result = await window.Swal.fire({
-            title: `Penyesuaian ${row.fg_code}`,
-            html: '<label class="mb-2 block text-left text-sm">Perubahan qty (meter, + / -)<input id="fg-adjust-qty" type="number" step="0.01" class="swal2-input" required></label><label class="block text-left text-sm">Alasan wajib<textarea id="fg-adjust-reason" class="swal2-textarea" maxlength="2000" required></textarea></label>',
-            showCancelButton: true,
-            confirmButtonText: 'Catat penyesuaian',
-            cancelButtonText: 'Batal',
-            preConfirm: () => {
-                const qty = Number(document.getElementById('fg-adjust-qty').value);
-                const reason = document.getElementById('fg-adjust-reason').value.trim();
-                if (!qty || !reason) return window.Swal.showValidationMessage('Qty dan alasan wajib diisi.');
-                return { qty, reason };
-            },
-        });
-        if (!result.isConfirmed) return;
+    async function manageStock(row) {
         try {
+            const action = await chooseWarehouseStockAction(
+                `${row.fg_code} · ${row.fabric || '-'} · sisa ${number(row.qty_remaining)} m`,
+            );
+            if (action === 'location') {
+                const result = await window.Swal.fire({
+                    title: `Ubah lokasi ${row.fg_code}`,
+                    input: 'text',
+                    inputValue: row.location || '',
+                    inputAttributes: { maxlength: 50, autocapitalize: 'off' },
+                    inputPlaceholder: 'Contoh: A-01-02',
+                    showCancelButton: true,
+                    confirmButtonText: 'Simpan',
+                    cancelButtonText: 'Batal',
+                    inputValidator: (value) => value.length > 50 ? 'Lokasi maksimal 50 karakter.' : undefined,
+                });
+                if (!result.isConfirmed) return;
+                const data = await request(app.dataset.locationUrl.replace('__ID__', encodeURIComponent(row.id)), {
+                    method: 'PUT',
+                    body: JSON.stringify({ location: result.value.trim() || null }),
+                });
+                showNotice(data.message, false);
+                await loadData();
+                return;
+            }
+            if (action !== 'correct') return;
+
+            const correction = await promptWarehouseStockCorrection(
+                `${row.fg_code} · ${row.fabric || '-'} · sisa ${number(row.qty_remaining)} m`,
+                row.qty_remaining,
+                row.qty_initial,
+            );
+            if (!correction) return;
             const data = await request(app.dataset.adjustUrl.replace('__ID__', encodeURIComponent(row.id)), {
-                method: 'POST', body: JSON.stringify(result.value),
+                method: 'POST',
+                body: JSON.stringify(correction),
             });
             showNotice(data.message, false);
             await loadData();
-        } catch (error) { showNotice(error.message); }
+        } catch (error) {
+            showNotice(error.message);
+        }
     }
 
     form.addEventListener('submit', (event) => { event.preventDefault(); loadData(); });
@@ -254,20 +271,15 @@ document.addEventListener('DOMContentLoaded', () => {
     table.addEventListener('click', (event) => {
         const history = event.target.closest('[data-fg-history]');
         const quality = event.target.closest('[data-fg-quality]');
-        const adjustment = event.target.closest('[data-fg-adjust]');
-        const ship = event.target.closest('[data-fg-ship]');
+        const management = event.target.closest('[data-fg-manage]');
         if (history) showMovements(history.dataset.fgHistory);
-        if (ship) {
-            const row = dataTable.rows().data().toArray().find((item) => String(item.id) === ship.dataset.fgShip);
-            if (row) window.location.href = `${app.dataset.shippingUrl}?fg_code=${encodeURIComponent(row.fg_code)}`;
-        }
         if (quality) {
             const row = dataTable.rows().data().toArray().find((item) => String(item.id) === quality.dataset.fgQuality);
             if (row) changeQuality(row);
         }
-        if (adjustment) {
-            const row = dataTable.rows().data().toArray().find((item) => String(item.id) === adjustment.dataset.fgAdjust);
-            if (row) adjust(row);
+        if (management) {
+            const row = dataTable.rows().data().toArray().find((item) => String(item.id) === management.dataset.fgManage);
+            if (row) manageStock(row);
         }
     });
     modal.querySelector('[data-fg-close-modal]').addEventListener('click', () => {

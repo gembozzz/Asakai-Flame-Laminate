@@ -499,6 +499,30 @@ class FabricWarehouseTest extends TestCase
         }
     }
 
+    public function test_stock_correction_records_the_physical_count_and_movement(): void
+    {
+        $roll = $this->createRoll(1, 'FABRIC-001', 'NAVY', 'LOT-A', 80, 50, now());
+        $this->grant('warehouse-fabric.update');
+
+        $this->actingAs($this->operator)
+            ->postJson(route('warehouse-fabric.adjust', ['id' => $roll->id]), [
+                'qty_counted' => 45.5,
+                'reason' => 'Hasil hitung fisik',
+            ])
+            ->assertOk()
+            ->assertJsonPath('item.qty_remaining', 45.5);
+
+        $this->assertDatabaseHas('warehouse_fabric_movements', [
+            'warehouse_fabric_id' => $roll->id,
+            'type' => 'adjustment',
+            'qty' => -4.5,
+            'qty_before' => 50,
+            'qty_after' => 45.5,
+            'note' => 'Koreksi stok warehouse: Hasil hitung fisik',
+            'user_id' => $this->operator->id,
+        ]);
+    }
+
     private function createItemMaster(
         int $id = 1,
         string $code = 'FABRIC-001',

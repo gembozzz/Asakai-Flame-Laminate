@@ -18,14 +18,11 @@
     data-movements-url="{{ url('/warehouse-finish-good/__ID__/movements') }}"
     data-quality-url="{{ url('/warehouse-finish-good/__ID__/quality') }}"
     data-adjust-url="{{ url('/warehouse-finish-good/__ID__/adjust') }}"
-    data-label-url="{{ url('/warehouse-finish-good/__ID__/label') }}"
-    data-shipping-url="{{ route('warehouse-finish-good.shipping') }}"
+    data-location-url="{{ url('/warehouse-finish-good/__ID__/location') }}"
     data-export-url="{{ route('warehouse-finish-good.export') }}"
     data-pdf-url="{{ route('warehouse-finish-good.pdf') }}"
     data-can-quality="{{ auth()->user()->can('finish-good.update-quality') ? '1' : '0' }}"
-    data-can-ship="{{ auth()->user()->can('finish-good.ship') ? '1' : '0' }}"
-    data-can-adjust="{{ auth()->user()->can('finish-good.adjust') ? '1' : '0' }}"
-    data-can-label="{{ auth()->user()->can('finish-good.label') ? '1' : '0' }}">
+    data-can-adjust="{{ auth()->user()->can('finish-good.adjust') ? '1' : '0' }}">
     <input id="warehouse-finish-good-csrf" type="hidden" value="{{ csrf_token() }}">
     <div id="warehouse-finish-good-notice" class="mb-3 hidden rounded-lg border px-3 py-2 text-sm" role="status" aria-live="polite"></div>
     <x-filter-bar :action="url()->current()" class="mb-3" id="warehouse-finish-good-filters">
@@ -88,6 +85,9 @@
                     <tr class="border-b border-gray-100 dark:border-gray-800">
                         <th data-filterable data-filter-single-select class="sticky left-0 z-10 bg-white px-4 py-3 text-left whitespace-nowrap dark:bg-gray-900 sm:px-5">
                             <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">FG Code</p>
+                        </th>
+                        <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5">
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p>
                         </th>
                         <th data-filterable data-filter-single-select class="px-4 py-3 text-left whitespace-nowrap sm:px-5">
                             <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Tgl</p>

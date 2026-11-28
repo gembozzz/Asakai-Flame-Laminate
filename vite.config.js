@@ -12,6 +12,7 @@ export default defineConfig({
                 'resources/css/production-realtime.css',
                 'resources/js/dashboard.js',
                 'resources/js/production-realtime.js',
+                'resources/js/production-board.js',
                 'resources/js/alpine.js',
                 'resources/js/foam-receiving.js',
                 'resources/js/warehouse-foam.js',

@@ -227,16 +227,18 @@ class FinishGoodService
         });
     }
 
-    public function adjust(WarehouseFinishGood $finishGood, float $qty, string $reason, int $userId): WarehouseFinishGood
+    public function correctQuantity(WarehouseFinishGood $finishGood, float $countedQuantity, string $reason, int $userId): WarehouseFinishGood
     {
-        return DB::transaction(function () use ($finishGood, $qty, $reason, $userId): WarehouseFinishGood {
+        return DB::transaction(function () use ($finishGood, $countedQuantity, $reason, $userId): WarehouseFinishGood {
             $finishGood = WarehouseFinishGood::query()->lockForUpdate()->findOrFail($finishGood->getKey());
-            $qty = round($qty, 2);
             $before = (float) $finishGood->qty_remaining;
-            $after = round($before + $qty, 2);
-            if ($qty === 0.0 || $after < 0 || $after > (float) $finishGood->qty_initial) {
+            $after = round($countedQuantity, 2);
+            $difference = round($after - $before, 2);
+            if ($after < 0 || $after > (float) $finishGood->qty_initial || $difference === 0.0) {
                 throw ValidationException::withMessages([
-                    'qty' => 'Penyesuaian harus bukan nol dan stok akhir harus antara nol dan qty awal.',
+                    'qty_counted' => $difference === 0.0
+                        ? 'Jumlah fisik sama dengan saldo saat ini; tidak ada koreksi yang perlu dicatat.'
+                        : 'Jumlah fisik harus berada di antara nol dan qty awal Finish Good.',
                 ]);
             }
 
@@ -245,7 +247,7 @@ class FinishGoodService
             $this->recordMovement(
                 $finishGood,
                 FinishGoodMovement::TYPE_ADJUSTMENT,
-                $qty,
+                $difference,
                 $before,
                 $after,
                 $userId,

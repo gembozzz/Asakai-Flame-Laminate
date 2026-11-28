@@ -58,6 +58,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard/production/data', [DashboardRealtimeController::class, 'productionData'])
         ->middleware('permission:dashboard.production.view')
         ->name('dashboard.production.realtime.data');
+    Route::get('/production/realtime/data', [DashboardRealtimeController::class, 'productionData'])
+        ->middleware('permission:dashboard.production.view')
+        ->name('production.realtime.data');
     Route::get('/dashboard/production/realtime/downtime', [DashboardController::class, 'productionDowntime'])
         ->middleware('permission:dashboard.production.view')
         ->name('dashboard.production.realtime.downtime');
@@ -338,6 +341,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/data', [WarehouseFabricController::class, 'data'])->middleware('permission:warehouse-fabric.view')->name('data');
         Route::get('/{id}/movements', [WarehouseFabricController::class, 'movements'])->middleware('permission:warehouse-fabric.view')->whereNumber('id')->name('movements');
         Route::put('/{id}/location', [WarehouseFabricController::class, 'updateLocation'])->middleware('permission:warehouse-fabric.update')->whereNumber('id')->name('update-location');
+        Route::post('/{id}/adjust', [WarehouseFabricController::class, 'adjust'])->middleware('permission:warehouse-fabric.update')->whereNumber('id')->name('adjust');
         Route::put('/{id}/complete-auto', [WarehouseFabricController::class, 'completeAuto'])->middleware('permission:warehouse-fabric.update')->whereNumber('id')->name('complete-auto');
         Route::get('/export', [WarehouseFabricController::class, 'export'])->middleware('permission:warehouse-fabric.export')->name('export');
         Route::get('/export/pdf', [WarehouseFabricController::class, 'exportPdf'])->middleware('permission:warehouse-fabric.export')->name('pdf');
@@ -354,6 +358,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/data', [WarehouseFoamController::class, 'data'])->middleware('permission:warehouse-foam.view')->name('data');
         Route::get('/{id}/movements', [WarehouseFoamController::class, 'movements'])->middleware('permission:warehouse-foam.view')->whereNumber('id')->name('movements');
         Route::put('/{id}/location', [WarehouseFoamController::class, 'updateLocation'])->middleware('permission:warehouse-foam.update')->whereNumber('id')->name('update-location');
+        Route::post('/{id}/adjust', [WarehouseFoamController::class, 'adjust'])->middleware('permission:warehouse-foam.update')->whereNumber('id')->name('adjust');
         Route::put('/{id}/complete-auto', [WarehouseFoamController::class, 'completeAuto'])->middleware('permission:warehouse-foam.update')->whereNumber('id')->name('complete-auto');
         Route::post('/{id}/issue', [WarehouseFoamController::class, 'issue'])->middleware('permission:warehouse-foam.issue')->whereNumber('id')->name('issue');
         Route::post('/{id}/undo-issue', [WarehouseFoamController::class, 'undoIssue'])->middleware('permission:warehouse-foam.undo-issue')->whereNumber('id')->name('undo-issue');
@@ -372,6 +377,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/data', [WarehouseScrimController::class, 'data'])->middleware('permission:warehouse-scrim.view')->name('data');
         Route::get('/{id}/movements', [WarehouseScrimController::class, 'movements'])->middleware('permission:warehouse-scrim.view')->whereNumber('id')->name('movements');
         Route::put('/{id}/location', [WarehouseScrimController::class, 'updateLocation'])->middleware('permission:warehouse-scrim.update')->whereNumber('id')->name('update-location');
+        Route::post('/{id}/adjust', [WarehouseScrimController::class, 'adjust'])->middleware('permission:warehouse-scrim.update')->whereNumber('id')->name('adjust');
         Route::get('/export', [WarehouseScrimController::class, 'export'])->middleware('permission:warehouse-scrim.export')->name('export');
         Route::get('/export/pdf', [WarehouseScrimController::class, 'exportPdf'])->middleware('permission:warehouse-scrim.export')->name('pdf');
     });
@@ -388,6 +394,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/{id}/movements', [WarehouseWipController::class, 'movements'])->middleware('permission:warehouse-wip.view')->whereNumber('id')->name('movements');
         Route::get('/{id}/materials', [WarehouseWipController::class, 'materials'])->middleware('permission:warehouse-wip.view')->whereNumber('id')->name('materials');
         Route::put('/{id}/location', [WarehouseWipController::class, 'updateLocation'])->middleware('permission:warehouse-wip.update')->whereNumber('id')->name('update-location');
+        Route::post('/{id}/adjust', [WarehouseWipController::class, 'adjust'])->middleware('permission:warehouse-wip.update')->whereNumber('id')->name('adjust');
         Route::put('/{id}/complete-auto', [WarehouseWipController::class, 'completeAuto'])->middleware('permission:warehouse-wip.update')->whereNumber('id')->name('complete-auto');
         Route::get('/export', [WarehouseWipController::class, 'export'])->middleware('permission:warehouse-wip.export')->name('export');
         Route::get('/export/pdf', [WarehouseWipController::class, 'exportPdf'])->middleware('permission:warehouse-wip.export')->name('pdf');
@@ -405,6 +412,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/{id}/movements', [WarehouseFinishGoodController::class, 'movements'])->middleware('permission:finish-good.view')->whereNumber('id')->name('movements');
         Route::put('/{id}/quality', [WarehouseFinishGoodController::class, 'updateQuality'])->middleware('permission:finish-good.update-quality')->whereNumber('id')->name('quality');
         Route::post('/{id}/adjust', [WarehouseFinishGoodController::class, 'adjust'])->middleware('permission:finish-good.adjust')->whereNumber('id')->name('adjust');
+        Route::put('/{id}/location', [WarehouseFinishGoodController::class, 'updateLocation'])->middleware('permission:finish-good.adjust')->whereNumber('id')->name('update-location');
         Route::get('/{id}/label', [WarehouseFinishGoodController::class, 'label'])->middleware('permission:finish-good.label')->whereNumber('id')->name('label');
         Route::get('/export', [WarehouseFinishGoodController::class, 'export'])->middleware('permission:finish-good.view')->name('export');
         Route::get('/export/pdf', [WarehouseFinishGoodController::class, 'exportPdf'])->middleware('permission:finish-good.view')->name('pdf');

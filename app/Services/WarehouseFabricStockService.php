@@ -13,6 +13,38 @@ use Illuminate\Validation\ValidationException;
 
 class WarehouseFabricStockService
 {
+    public function correctQuantity(WarehouseFabric $roll, float $countedQuantity, string $reason, int $userId): WarehouseFabric
+    {
+        return DB::transaction(function () use ($roll, $countedQuantity, $reason, $userId): WarehouseFabric {
+            $lockedRoll = WarehouseFabric::query()->lockForUpdate()->findOrFail($roll->getKey());
+            $before = (float) $lockedRoll->qty_remaining;
+            $after = round($countedQuantity, 2);
+            $difference = round($after - $before, 2);
+            if ($after < 0 || $after > (float) $lockedRoll->qty || $difference === 0.0) {
+                throw ValidationException::withMessages([
+                    'qty_counted' => $difference === 0.0
+                        ? 'Jumlah fisik sama dengan saldo saat ini; tidak ada koreksi yang perlu dicatat.'
+                        : 'Jumlah fisik harus berada di antara nol dan qty awal roll.',
+                ]);
+            }
+
+            $lockedRoll->setRemainingQuantity($after);
+            $lockedRoll->save();
+            WarehouseFabricMovement::query()->create([
+                'warehouse_fabric_id' => $lockedRoll->getKey(),
+                'type' => WarehouseFabricMovement::TYPE_ADJUSTMENT,
+                'qty' => $difference,
+                'qty_before' => $before,
+                'qty_after' => $after,
+                'note' => 'Koreksi stok warehouse: '.$reason,
+                'user_id' => $userId,
+                'created_at' => now(),
+            ]);
+
+            return $lockedRoll;
+        }, attempts: 3);
+    }
+
     /**
      * @return EloquentCollection<int, WarehouseFabric>
      */

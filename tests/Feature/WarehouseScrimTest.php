@@ -8,6 +8,7 @@ use App\Models\JoinFoamScan;
 use App\Models\SchWip;
 use App\Models\User;
 use App\Models\WarehouseScrim;
+use App\Services\WarehouseScrimStockService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -120,6 +121,29 @@ class WarehouseScrimTest extends TestCase
 
         $this->assertSame('A-01', $response->getData(true)['item']['location']);
         $this->assertDatabaseHas('warehouse_scrims', ['id' => $scrim->id, 'location' => 'A-01']);
+    }
+
+    public function test_stock_correction_records_the_difference_as_an_adjustment(): void
+    {
+        $scrim = $this->createScrim(1, 'SCRIM-A', 'KNIT', 'LOT-A', 100, 60, 'in_stock', now());
+
+        $corrected = app(WarehouseScrimStockService::class)->correctQuantity(
+            $scrim,
+            55,
+            'Hasil hitung fisik',
+            $this->operator->id,
+        );
+
+        $this->assertSame(55.0, (float) $corrected->fresh()->qty_remaining);
+        $this->assertDatabaseHas('warehouse_scrim_movements', [
+            'warehouse_scrim_id' => $scrim->id,
+            'type' => 'adjustment',
+            'qty' => -5,
+            'qty_before' => 60,
+            'qty_after' => 55,
+            'note' => 'Koreksi stok warehouse: Hasil hitung fisik',
+            'user_id' => $this->operator->id,
+        ]);
     }
 
     public function test_export_has_the_same_column_order_as_the_warehouse_table(): void

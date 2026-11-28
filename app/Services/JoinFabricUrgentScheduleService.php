@@ -9,12 +9,13 @@ use App\Models\SchProdHeader;
 use App\Models\SchProdSegment;
 use App\Models\SchProdSlice;
 use App\Support\JoinFabricUrgentEvent;
-use App\Support\UrgentPositionLabel;
+use App\Support\ProductionRealtimeNotifier;
 use App\Support\SchProdSliceType;
+use App\Support\UrgentPositionLabel;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class JoinFabricUrgentScheduleService
 {
@@ -187,6 +188,8 @@ class JoinFabricUrgentScheduleService
             'user_id' => $userId,
         ]);
 
+        ProductionRealtimeNotifier::dispatchAfterCommit($header->schedule_date->toDateString(), 'schedule');
+
         return $header->fresh();
     }
 
@@ -328,6 +331,8 @@ class JoinFabricUrgentScheduleService
                 'user_id' => $userId,
             ]);
 
+            ProductionRealtimeNotifier::dispatchAfterCommit($header->schedule_date->toDateString(), 'schedule');
+
             return $header->fresh();
         });
     }
@@ -371,6 +376,8 @@ class JoinFabricUrgentScheduleService
                 'note' => $urgent->urgent_note,
                 'user_id' => $userId,
             ]);
+
+            ProductionRealtimeNotifier::dispatchAfterCommit($latestHeader->schedule_date->toDateString(), 'schedule');
 
             return $latestHeader->fresh();
         });
@@ -518,6 +525,7 @@ class JoinFabricUrgentScheduleService
             'note' => $product->urgent_note,
             'user_id' => $userId,
         ]);
+        ProductionRealtimeNotifier::dispatchAfterCommit($header->schedule_date->toDateString(), 'schedule');
     }
 
     private function rebuildSlices(
@@ -525,7 +533,8 @@ class JoinFabricUrgentScheduleService
         Collection $urgentPlacements,
         ?int $userId,
         Collection $sourceLineNumbers,
-    ): void {
+    ): void
+    {
         $products = $header->products()->with('slices')->orderBy('no_urut')->orderBy('id')->get();
 
         $regularProducts = $products
@@ -605,8 +614,7 @@ class JoinFabricUrgentScheduleService
         ?string $anchorUid,
         int $anchorSlot,
         ?string $labelSuffix = null,
-    ): void
-    {
+    ): void {
         $rolls = max((int) $product->roll, 0);
         $meterRemaining = (float) $product->meter;
         $meterPerRoll = (float) $product->qty_roll > 0

@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Monitoring Produksi Realtime</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#465fff}a:hover{color:#2a31d8}
+@keyframes toastIn{0%{opacity:0;transform:translateX(120%) scale(.9)}60%{opacity:1;transform:translateX(-14px) scale(1.02)}80%{transform:translateX(5px)}100%{opacity:1;transform:translateX(0) scale(1)}}
+@keyframes timer{from{width:100%}to{width:0%}}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(18,183,106,.5)}100%{box-shadow:0 0 0 9px rgba(18,183,106,0)}}
+@keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+@keyframes glow{0%,100%{box-shadow:inset 0 0 0 2px #465fff}50%{box-shadow:inset 0 0 0 2px #9cb9ff}}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important}}
+</style>
+</helmet>
+<div style="position:relative;width:1600px;height:900px;overflow:hidden;display:flex;background:#f9fafb;color:#101828;font-family:Outfit,system-ui,sans-serif">
+
+<aside style="flex:none;width:72px;background:#fff;border-right:1px solid #e4e7ec;padding:16px 0;display:flex;flex-direction:column;align-items:center;gap:10px">
+  <div style="width:40px;height:40px;margin-bottom:12px;border-radius:10px;background:#465fff;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700">A</div>
+  <a href="#top" aria-label="Dashboard" title="Dashboard" style="width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:#fff"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#475467" stroke-width="2"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"></path></svg></a>
+  <a href="#top" aria-label="Monitoring Produksi" title="Monitoring Produksi" style="width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:#ecf3ff"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3641f5" stroke-width="2"><path d="M3 12h4l3-8 4 16 3-8h4"></path></svg></a>
+  <a href="#top" aria-label="Downtime" title="Downtime" style="width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:#fff"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#475467" stroke-width="2"><path d="M12 7v5l3 3M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18"></path></svg></a>
+  <a href="#top" aria-label="Quality" title="Quality" style="width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:#fff"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#475467" stroke-width="2"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"></path></svg></a>
+  <a href="#top" aria-label="Karyawan" title="Karyawan" style="width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:#fff"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#475467" stroke-width="2"><path d="M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8M4 21c0-4 4-6 8-6s8 2 8 6"></path></svg></a>
+  <a href="#top" aria-label="Item Master" title="Item Master" style="width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:#fff"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#475467" stroke-width="2"><path d="M12 3l9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8"></path></svg></a>
+</aside>
+
+<main id="top" style="flex:1;min-width:0;box-sizing:border-box;padding:16px;display:flex;flex-direction:column;gap:12px">
+  <header style="display:flex;justify-content:space-between;align-items:center;gap:16px">
+    <div>
+      <h1 style="margin:0;font-size:22px;font-weight:600">Asakai Flame Laminate · {{ pageTitle }}</h1>
+      <div style="font-size:13px;color:#667085">{{ pageSub }}</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <div style="display:flex;background:#f2f4f7;border-radius:10px;padding:3px;gap:3px">
+        <button onClick="{{ go1 }}" style="min-height:40px;border-radius:8px;font:600 14px Outfit,sans-serif;padding:0 14px;cursor:pointer;border:0;min-height:36px;background:{{ tab1Bg }};color:#101828">1 · Ringkasan</button>
+        <button onClick="{{ go2 }}" style="min-height:40px;border-radius:8px;font:600 14px Outfit,sans-serif;padding:0 14px;cursor:pointer;border:0;min-height:36px;background:{{ tab2Bg }};color:#101828">2 · Jadwal</button>
+      </div>
+      <button onClick="{{ toggleAuto }}" style="min-height:40px;border-radius:8px;font:600 14px Outfit,sans-serif;padding:0 14px;cursor:pointer;border:1px solid #d0d5dd;background:#fff;color:#344054">{{ autoLabel }}</button>
+      <div style="display:flex;align-items:center;gap:10px;background:#ecfdf3;color:#027a48;border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600"><span style="width:8px;height:8px;border-radius:50%;background:#12b76a;animation:pulse 1.4s infinite"></span>LIVE {{ clock }}</div>
+      <button onClick="{{ scanAny }}" style="min-height:40px;border-radius:8px;font:600 14px Outfit,sans-serif;padding:0 14px;cursor:pointer;border:0;background:#465fff;color:#fff">Simulasi scan roll</button>
+      <sc-if value="{{ is1 }}" hint-placeholder-val="{{ true }}"><button onClick="{{ stop }}" style="min-height:40px;border-radius:8px;font:600 14px Outfit,sans-serif;padding:0 14px;cursor:pointer;border:1px solid #d0d5dd;background:#fff;color:#344054">Simulasi downtime</button></sc-if>
+      <sc-if value="{{ is2 }}" hint-placeholder-val="{{ false }}"><button onClick="{{ skip }}" style="min-height:40px;border-radius:8px;font:600 14px Outfit,sans-serif;padding:0 14px;cursor:pointer;border:1px solid #d0d5dd;background:#fff;color:#344054">Selesaikan item</button></sc-if>
+    </div>
+  </header>
+  <div style="height:3px;background:#eaecf0;border-radius:3px;margin:-6px 0"><div style="height:3px;border-radius:3px;background:#465fff;width:{{ autoW }};transition:width .25s linear"></div></div>
+  <div style="flex:1;min-height:0;overflow:clip">
+  <div style="display:flex;width:200%;height:100%;transform:translateX({{ shift }});transition:transform .7s cubic-bezier(.65,0,.35,1)">
+  <div aria-label="Slide ringkasan" style="box-sizing:border-box;width:50%;height:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding-right:6px;grid-template-rows:108px 296px minmax(0,1fr);visibility:{{ vis1 }};transition:visibility .7s">
+
+  <section style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
+    <div style="background:#fff;border:1px solid #e4e7ec;border-radius:16px;padding:10px 16px;display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:14px;align-content:center;align-items:center">
+      <div style="width:44px;height:44px;grid-row:span 3;border-radius:12px;background:#ecf3ff;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#465fff" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg></div>
+      <div style="font-size:14px;color:#667085">Schedule</div>
+      <div style="line-height:1.15;font-size:32px;font-weight:700">3.600 <span style="font-size:16px;font-weight:500;color:#667085">m</span></div>
+      <div style="font-size:13px;color:#667085">120 roll · target s.d. 15:40: 3.450 m</div>
+    </div>
+    <div style="background:#fff;border:1px solid #e4e7ec;border-radius:16px;padding:10px 16px;display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:14px;align-content:center;align-items:center">
+      <div style="width:44px;height:44px;grid-row:span 3;border-radius:12px;background:#ecfdf3;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#039855" stroke-width="2"><path d="M20 6 9 17l-5-5"></path></svg></div>
+      <div style="font-size:14px;color:#667085">Actual</div>
+      <div style="line-height:1.15;font-size:32px;font-weight:700">{{ actual }} <span style="font-size:16px;font-weight:500;color:#667085">m</span></div>
+      <div style="font-size:13px;color:#667085">{{ rolls }} roll sudah discan</div>
+    </div>
+    <div style="background:#fff;border:1px solid #e4e7ec;border-radius:16px;padding:10px 16px;display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:14px;align-content:center;align-items:center">
+      <div style="width:44px;height:44px;grid-row:span 3;border-radius:12px;background:#fef3f2;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#d92d20" stroke-width="2"><path d="M12 4v16M5 13l7 7 7-7"></path></svg></div>
+      <div style="font-size:14px;color:#667085">Balance</div>
+      <div style="line-height:1.15;font-size:32px;font-weight:700;color:#b42318">{{ balance }} <span style="font-size:16px;font-weight:500">m</span></div>
+      <div style="font-size:13px;color:#667085">Sisa schedule · vs target 15:40: {{ gap }} m</div>
+    </div>
+    <div style="background:#fff;border:1px solid #e4e7ec;border-radius:16px;padding:10px 16px;display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:14px;align-content:center;align-items:center">
+      <div style="width:44px;height:44px;grid-row:span 3;border-radius:12px;background:#fffaeb;display:flex;align-items:center;justify-content:center;color:#b54708;font-weight:700;font-size:20px">%</div>
+      <div style="font-size:14px;color:#667085">Persentase achievement</div>
+      <div style="line-height:1.15;font-size:32px;font-weight:700">{{ pct }}%</div>
+      <div role="img" aria-label="Progres achievement" style="height:8px;border-radius:9px;background:#f2f4f7;margin:5px 0"><div style="height:8px;border-radius:9px;background:#465fff;width:{{ pctW }};transition:width .6s"></div></div>
+    </div>
+  </section>
+
+  <section style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-height:0">
+    <div style="min-width:0;background:#fff;border:1px solid #e4e7ec;border-radius:16px;padding:12px 16px">
+      <h2 style="margin:0;font-size:16px;font-weight:600">Output per Jam</h2>
+      <div style="display:flex;gap:16px;font-size:13px;color:#475467;margin:4px 0 10px">
+        <span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:3px;background:#b2c5ff"></span>Schedule</span>
+        <span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:3px;background:#3641f5"></span>Actual (m)</span>
+        <span style="margin-left:auto">Istirahat 12–13 · jam 15 berjalan</span>
+      </div>
+      <div style="overflow-x:auto">
+        <div style="display:flex;gap:8px;min-width:420px">
+          <sc-for list="{{ bars }}" as="b" hint-placeholder-count="8">
+            <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px">
+              <div style="font-size:12px;font-weight:600;color:{{ b.color }}">{{ b.value }}</div>
+              <div style="height:180px;width:100%;display:flex;justify-content:center;align-items:flex-end;gap:3px;border-bottom:1px solid #e4e7ec">
+                <div title="{{ b.tipS }}" style="width:40%;max-width:20px;height:170px;background:#b2c5ff;border-radius:5px 5px 0 0"></div>
+                <div title="{{ b.tipA }}" style="width:40%;max-width:20px;height:{{ b.h }};background:#3641f5;border-radius:5px 5px 0 0;transition:height .6s"></div>
+              </div>
+              <div style="font-size:12px;color:#667085">{{ b.label }}</div>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+
+    <div style="min-width:0;background:#fff;border:1px solid #e4e7ec;border-radius:16px;padding:12px 16px">
+      <h2 style="margin:0;font-size:16px;font-weight:600">Kumulatif Schedule vs Achievement</h2>
+      <div style="display:flex;gap:16px;font-size:13px;color:#475467;margin:4px 0 10px">
+        <span style="display:flex;align-items:center;gap:6px"><span style="width:16px;border-top:2px dashed #7592ff"></span>Schedule</span>
+        <span style="display:flex;align-items:center;gap:6px"><span style="width:16px;border-top:3px solid #039855"></span>Achievement</span>
+      </div>
+      <div style="display:flex;gap:8px">
+        <div style="height:196px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;color:#667085;text-align:right"><span>3.600</span><span>2.700</span><span>1.800</span><span>900</span><span>0</span></div>
+        <div style="flex:1;min-width:0">
+          <svg role="img" aria-label="Grafik area kumulatif schedule dibanding achievement per jam" viewBox="0 0 700 360" preserveAspectRatio="none" style="width:100%;height:196px;display:block;overflow:visible">
+            <path d="M0 0H700M0 90H700M0 180H700M0 270H700M0 360H700" stroke="#f2f4f7" fill="none" vector-effect="non-scaling-stroke"></path>
+            <path d="M0 315 L700 0 L700 360 L0 360 Z" fill="#465fff" fill-opacity="0.08"></path>
+            <path d="M0 315 L700 0" stroke="#7592ff" stroke-width="2" stroke-dasharray="6 5" fill="none" vector-effect="non-scaling-stroke"></path>
+            <path d="{{ areaFill }}" fill="#12b76a" fill-opacity="0.18"></path>
+            <path d="{{ areaLine }}" stroke="#039855" stroke-width="3" fill="none" vector-effect="non-scaling-stroke"></path>
+          </svg>
+          <div style="display:flex;justify-content:space-between;font-size:12px;color:#667085;margin-top:8px"><span>07</span><span>08</span><span>09</span><span>10</span><span>11</span><span>13</span><span>14</span><span>15</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section style="display:grid;grid-template-columns:350px 450px minmax(0,1fr);gap:12px;min-height:0">
+    <div style="min-width:0;background:#fff;border:1px solid #e4e7ec;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between;gap:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+        <h2 style="margin:0;font-size:16px;font-weight:600">Sedang Diproses</h2>
+        <span style="background:#ecf3ff;color:#3641f5;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600">{{ status }}</span>
+      </div>
+      <div style="background:#101828;color:#fff;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:14px">
+        <div>
+          <div style="font-size:13px;color:#98a2b3">ID 105 · Blok 5 · mulai 14:48</div>
+          <div style="font-size:22px;font-weight:600">Foam 3 mm + Scrim Hitam</div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px">
+          <div style="font-size:36px;font-weight:700">{{ curM }}<span style="font-size:16px;color:#98a2b3"> / 900 m</span></div>
+          <div style="font-size:15px;color:#d0d5dd">{{ curRoll }} / 30 roll</div>
+        </div>
+        <div style="height:10px;border-radius:9px;background:#344054"><div style="height:10px;border-radius:9px;background:#32d583;width:{{ curW }};transition:width .6s"></div></div>
+        <div style="font-size:13px;color:#d0d5dd">Sisa {{ curLeft }} m · estimasi selesai {{ eta }} pada kecepatan standar</div>
+      </div>
+      <div style="display:flex;justify-content:space-between;gap:12px;border:1px dashed #d0d5dd;border-radius:12px;padding:14px;font-size:14px"><span style="color:#667085">Berikutnya</span><span style="font-weight:600">Tidak ada (blok terakhir)</span></div>
+    </div>
+
+    <div style="min-width:0;background:#fff;border:1px solid #e4e7ec;border-radius:16px;padding:14px 16px">
+      <h2 style="margin:0 0 12px;font-size:16px;font-weight:600">Item Baru Selesai Diproses</h2>
+      <div style="overflow-x:auto">
+        <table style="width:100%;border-collapse:collapse;font-size:14px;text-align:left">
+          <thead><tr style="color:#667085;font-size:12px"><th style="padding:10px 0;font-weight:500">ITEM</th><th style="font-weight:500">SELESAI</th><th style="font-weight:500">OUTPUT</th><th style="font-weight:500">STATUS</th></tr></thead>
+          <tbody>
+            <tr style="border-top:1px solid #f2f4f7"><td style="padding:13px 0"><b style="font-weight:600">Foam 5 mm + Fabric Abu</b><div style="font-size:12px;color:#667085">ID 104 · Blok 4</div></td><td>14:46</td><td>600 m · 20 roll</td><td><span style="background:#ecfdf3;color:#027a48;border-radius:99px;padding:4px 10px;font-size:12px;font-weight:600">Selesai</span></td></tr>
+            <tr style="border-top:1px solid #f2f4f7"><td style="padding:13px 0"><b style="font-weight:600">Foam 4 mm + Scrim Putih</b><div style="font-size:12px;color:#667085">ID 103 · Blok 3</div></td><td>13:20</td><td>600 m · 20 roll</td><td><span style="background:#ecfdf3;color:#027a48;border-radius:99px;padding:4px 10px;font-size:12px;font-weight:600">Selesai</span></td></tr>
+            <tr style="border-top:1px solid #f2f4f7"><td style="padding:13px 0"><b style="font-weight:600">Foam 3 mm + Fabric Krem</b><div style="font-size:12px;color:#667085">ID 102 · Blok 2</div></td><td>11:08</td><td>720 m · 24 roll</td><td><span style="background:#ecfdf3;color:#027a48;border-radius:99px;padding:4px 10px;font-size:12px;font-weight:600">Selesai</span></td></tr>
+            <tr style="border-top:1px solid #f2f4f7"><td style="padding:13px 0"><b style="font-weight:600">Foam 5 mm + Scrim Hitam</b><div style="font-size:12px;color:#667085">ID 101 · Blok 1</div></td><td>08:48</td><td>780 m · 26 roll</td><td><span style="background:#ecfdf3;color:#027a48;border-radius:99px;padding:4px 10px;font-size:12px;font-weight:600">Selesai</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  <div id="downtime" style="min-width:0;background:#fff;border:1px solid #e4e7ec;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px">
+      <div>
+        <h2 style="margin:0;font-size:16px;font-weight:600">Downtime Penyebab Schedule Meleset</h2>
+        <div style="font-size:13px;color:#667085">Rekap s.d. 15:40 · estimasi loss pada 7,5 m/menit</div>
+      </div>
+      <div style="display:flex;gap:24px">
+        <div><div style="font-size:12px;color:#667085">Total downtime</div><div style="font-size:22px;font-weight:700;color:#b42318">54 menit</div></div>
+        <div><div style="font-size:12px;color:#667085">Estimasi loss</div><div style="font-size:22px;font-weight:700;color:#b42318">405 m</div></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:20px">
+      <div style="flex:none;width:250px;display:flex;flex-direction:column;gap:9px;font-size:13px">
+        <div><div style="display:flex;justify-content:space-between"><span>Mesin</span><b>20 mnt · 150 m</b></div><div style="height:8px;background:#f2f4f7;border-radius:9px;margin-top:4px"><div style="width:100%;height:8px;background:#d92d20;border-radius:9px"></div></div></div>
+        <div><div style="display:flex;justify-content:space-between"><span>Setting / ganti item</span><b>16 mnt · 120 m</b></div><div style="height:8px;background:#f2f4f7;border-radius:9px;margin-top:4px"><div style="width:80%;height:8px;background:#f04438;border-radius:9px"></div></div></div>
+        <div><div style="display:flex;justify-content:space-between"><span>Material</span><b>8 mnt · 60 m</b></div><div style="height:8px;background:#f2f4f7;border-radius:9px;margin-top:4px"><div style="width:40%;height:8px;background:#f79009;border-radius:9px"></div></div></div>
+        <div><div style="display:flex;justify-content:space-between"><span>Ganti roll / splice</span><b>6 mnt · 45 m</b></div><div style="height:8px;background:#f2f4f7;border-radius:9px;margin-top:4px"><div style="width:30%;height:8px;background:#fdb022;border-radius:9px"></div></div></div>
+        <div><div style="display:flex;justify-content:space-between"><span>Quality</span><b>4 mnt · 30 m</b></div><div style="height:8px;background:#f2f4f7;border-radius:9px;margin-top:4px"><div style="width:20%;height:8px;background:#fec84b;border-radius:9px"></div></div></div>
+      </div>
+      <div style="flex:1;min-width:0">
+        <table style="width:100%;border-collapse:collapse;font-size:13px;text-align:left">
+          <thead><tr style="color:#667085;font-size:12px"><th style="padding:8px 0;font-weight:500">MULAI</th><th style="font-weight:500">PENYEBAB</th><th style="font-weight:500">DURASI</th><th style="font-weight:500">LOSS</th></tr></thead>
+          <tbody>
+            <tr style="border-top:1px solid #f2f4f7"><td style="padding:8px 0">08:20</td><td>Ganti roll</td><td>4 mnt</td><td>30 m</td></tr>
+            <tr style="border-top:1px solid #f2f4f7"><td style="padding:8px 0">10:05</td><td>Burner flame mati</td><td>20 mnt</td><td>150 m</td></tr>
+            <tr style="border-top:1px solid #f2f4f7"><td style="padding:8px 0">11:30</td><td>Menunggu material foam</td><td>8 mnt</td><td>60 m</td></tr>
+            <tr style="border-top:1px solid #f2f4f7"><td style="padding:8px 0">13:20</td><td>Setting ganti item</td><td>16 mnt</td><td>120 m</td></tr>
+            <tr style="border-top:1px solid #f2f4f7"><td style="padding:8px 0">14:40</td><td>Splice sambungan</td><td>2 mnt</td><td>15 m</td></tr>
+            <tr style="border-top:1px solid #f2f4f7"><td style="padding:8px 0">15:12</td><td>Cek kualitas laminasi</td><td>4 mnt</td><td>30 m</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+        <div style="background:#fffaeb;color:#93370d;border-radius:12px;padding:8px 12px;font-size:12px;margin-top:auto">Loss 405 m dikurangi kelebihan output jam 09 (15 m) = gap 390 m terhadap target pukul 15:40.</div>
+  </div>
+  </section>
+</div>
+  <div aria-label="Slide jadwal" style="box-sizing:border-box;width:50%;height:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding-left:6px;grid-template-rows:130px minmax(0,1fr);visibility:{{ vis2 }};transition:visibility .7s">
+  <div style="display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr);gap:12px">
+    <div style="background:#101828;color:#fff;border-radius:16px;padding:14px 18px;display:flex;flex-direction:column;justify-content:space-between">
+      <div style="display:flex;justify-content:space-between;font-size:13px;color:#98a2b3"><span>SEDANG BERJALAN · No {{ run.no }} · ID {{ run.id }}</span><span>{{ run.time }}</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+        <div style="min-width:0"><div style="font-size:22px;font-weight:600">{{ run.fabric }}</div><div style="font-size:13px;color:#d0d5dd">{{ run.cust }} · {{ run.color }} · FT {{ run.ft }}</div></div>
+        <div style="text-align:right;white-space:nowrap"><span style="font-size:32px;font-weight:700">{{ run.act }}</span><span style="color:#98a2b3"> / {{ run.m }} m</span><div style="font-size:13px;color:#d0d5dd">{{ run.done }} / {{ run.roll }} roll</div></div>
+      </div>
+      <div style="height:8px;border-radius:9px;background:#344054"><div style="height:8px;border-radius:9px;width:{{ run.w }};background:linear-gradient(90deg,#12b76a,#6ce9a6,#12b76a);background-size:200% 100%;animation:shimmer 2s linear infinite;transition:width .6s"></div></div>
+    </div>
+    <div style="background:#fff;border:1px solid #e4e7ec;border-radius:16px;padding:14px 18px;display:flex;flex-direction:column;justify-content:space-between">
+      <div style="font-size:13px;color:#667085">BERIKUTNYA · {{ next.time }}</div>
+      <div style="font-size:20px;font-weight:600">{{ next.fabric }}</div>
+      <div style="font-size:13px;color:#667085">{{ next.cust }} · {{ next.color }}</div>
+      <div style="font-size:14px;font-weight:600;color:#3641f5">ID {{ next.id }} · {{ next.m }} m · {{ next.roll }} roll</div>
+    </div>
+    <div style="background:#fff;border:1px solid #e4e7ec;border-radius:16px;padding:14px 18px;display:flex;flex-direction:column;justify-content:space-between">
+      <div style="font-size:13px;color:#667085">TOTAL HARI INI</div>
+      <div><span style="font-size:32px;font-weight:700">{{ totalAct }}</span><span style="color:#667085"> / {{ totalM }} m</span></div>
+      <div style="height:8px;border-radius:9px;background:#f2f4f7"><div style="height:8px;border-radius:9px;background:#465fff;width:{{ totalW }};transition:width .6s"></div></div>
+      <div style="font-size:13px;color:#667085">{{ totalPct }}% dari {{ totalRoll }} roll terjadwal</div>
+    </div>
+  </div>
+
+  <div style="position:relative;background:#fff;border:1px solid #e4e7ec;border-radius:16px;padding:12px 16px;display:flex;flex-direction:column;gap:10px;min-height:0">
+    <div style="display:flex;align-items:center;gap:8px">
+      <h2 style="margin:0 12px 0 0;font-size:16px;font-weight:600">Jadwal Produksi</h2>
+      <sc-for list="{{ chips }}" as="c" hint-placeholder-count="4"><button onClick="{{ c.pick }}" style="min-height:34px;border-radius:999px;border:1px solid {{ c.line }};background:{{ c.bg }};color:#344054;font:500 13px Outfit,sans-serif;padding:0 14px;cursor:pointer">{{ c.label }}</button></sc-for>
+      <span style="margin-left:auto;font-size:13px;color:#667085">Klik baris untuk detail foam dan tricot</span>
+    </div>
+    <div style="display:grid;grid-template-columns:48px 110px 70px minmax(0,1.7fr) minmax(0,1.5fr) minmax(0,1.1fr) 44px 80px 50px 80px 150px 100px;background:#f9fafb;border:1px solid #e4e7ec;border-radius:10px;font-size:12px;font-weight:600;color:#475467;text-align:center;padding:10px 12px 10px 12px"><span>No</span><span>Jam</span><span>No. ID</span><span>Customer</span><span>Fabric</span><span>Color</span><span>FT</span><span>Target (m)</span><span>Roll</span><span>Aktual (m)</span><span>Progres</span><span>Status</span></div>
+    <div ref="{{ setList }}" onWheel="{{ hold }}" onTouchStart="{{ hold }}" onPointerDown="{{ hold }}" tabindex="0" aria-label="Daftar jadwal" style="position:relative;flex:1;min-height:0;overflow-y:auto">
+      <sc-for list="{{ rows }}" as="r" hint-placeholder-count="12">
+        <div data-run="{{ r.mark }}">
+          <sc-if value="{{ r.isBreak }}" hint-placeholder-val="{{ false }}">
+            <div style="display:grid;grid-template-columns:48px 110px minmax(0,1fr);align-items:center;height:34px;padding:0 12px;background:#f2f4f7;border-bottom:1px solid #e4e7ec;font-size:12px;color:#475467;text-align:center"><span>{{ r.no }}</span><span>{{ r.time }}</span><span style="letter-spacing:3px;font-weight:600">{{ r.remark }}</span></div>
+          </sc-if>
+          <sc-if value="{{ r.isItem }}" hint-placeholder-val="{{ true }}">
+            <button onClick="{{ r.open }}" style="display:grid;grid-template-columns:48px 110px 70px minmax(0,1.7fr) minmax(0,1.5fr) minmax(0,1.1fr) 44px 80px 50px 80px 150px 100px;align-items:center;width:100%;height:{{ r.height }};padding:0 12px;border:0;border-bottom:1px solid #eaecf0;background:{{ r.bg }};color:#101828;font:400 13px Outfit,sans-serif;text-align:center;cursor:pointer;animation:{{ r.anim }};transition:height .3s,background .5s">
+              <span>{{ r.no }}</span><span>{{ r.time }}</span><span style="font-weight:600">{{ r.id }}</span><span>{{ r.cust }}</span><span>{{ r.fabric }}</span><span>{{ r.color }}</span><span>{{ r.ft }}</span><span>{{ r.m }}</span><span>{{ r.roll }}</span><span style="font-weight:600">{{ r.act }}</span>
+              <span style="display:flex;align-items:center;gap:8px;padding:0 8px"><span style="flex:1;height:6px;border-radius:9px;background:#e4e7ec;overflow:hidden"><span style="display:block;height:6px;width:{{ r.w }};background:{{ r.bar }};transition:width .6s"></span></span><span style="width:34px;text-align:right">{{ r.pct }}</span></span>
+              <span><span style="display:inline-block;border-radius:99px;padding:4px 10px;font-size:12px;font-weight:600;background:{{ r.chipBg }};color:{{ r.chipInk }}">{{ r.status }}</span></span>
+            </button>
+            <sc-if value="{{ r.expanded }}" hint-placeholder-val="{{ false }}">
+              <div style="display:flex;gap:32px;padding:10px 72px;background:#ecf3ff;font-size:13px;color:#344054;animation:rise .3s ease-out"><span>Foam: <b>{{ r.foam }}</b></span><span>Size foam: <b>{{ r.size }}</b></span><span>Tricot: <b>{{ r.tricot }}</b></span><span>No. setting: <b>{{ r.setting }}</b></span></div>
+            </sc-if>
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
+    <sc-if value="{{ free }}" hint-placeholder-val="{{ false }}"><button onClick="{{ back }}" style="position:absolute;bottom:24px;left:50%;margin-left:-110px;width:220px;min-height:44px;border:0;border-radius:999px;background:#465fff;color:#fff;font:600 14px Outfit,sans-serif;box-shadow:0 12px 24px -8px rgba(70,95,255,.6);cursor:pointer;animation:rise .3s ease-out">Ke item berjalan</button></sc-if>
+  </div>
+</div>
+  </div>
+  </div>
+</main>
+
+<div role="status" aria-live="polite" style="position:absolute;top:72px;right:20px;width:340px;max-width:calc(100% - 40px);display:flex;flex-direction:column;gap:12px;z-index:50">
+  <sc-for list="{{ toasts }}" as="t" hint-placeholder-count="1">
+    <div style="background:#fff;border:1px solid #e4e7ec;border-radius:14px;box-shadow:0 18px 40px -12px rgba(16,24,40,.25);overflow:hidden;animation:toastIn .6s ease-out both">
+      <div style="display:flex;gap:12px;padding:14px;align-items:flex-start">
+        <div style="flex:none;width:36px;height:36px;border-radius:50%;background:{{ t.soft }};color:{{ t.ink }};display:flex;align-items:center;justify-content:center;font-weight:700">{{ t.mark }}</div>
+        <div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600">{{ t.title }}</div><div style="font-size:13px;color:#667085">{{ t.text }}</div></div>
+        <button onClick="{{ t.close }}" aria-label="Tutup notifikasi" style="border:0;background:none;color:#667085;font-size:20px;width:32px;height:32px;cursor:pointer">×</button>
+      </div>
+      <div style="height:4px;background:{{ t.bar }};animation:timer 5s linear both"></div>
+    </div>
+  </sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":900}}'>
+const RAW = `|07:00|07:15|ASAKAI
+|07:15|07:30|JSU
+1|07:30|07:42|674|135|LINE TO LINE|TIARA IP86|BLUE BLACK|2|ULQ GR|180000X1530X03.4|NT 60"|30|1
+2|07:42|07:44|10|175|SINAR CONTINENTAL|STREAMER|BROWN|5|ULQ GR|120000X1530X06.1|HT-75 60" W165|40|1
+3|07:44|07:53|674|135|LINE TO LINE|TIARA IP86|BLUE BLACK|2|ULQ GR|180000X1530X03.4|NT 60"|300|10
+4|07:53|08:21|668|204|LINE TO LINE|TIARA IP 560|BROWN|2|ULGH GR|240000X1450X03.1|KSO 60" W148|450|15
+5|08:21|08:28|686|226|ADIENT AUTOMOTIVE|C28 WOVEN ATB|0|2.5|ULG1 GR|180000X1620X03.4|PU-FILM 60" W155|80|2
+6|08:28|08:39|683|108|ADIENT AUTOMOTIVE|VINYL C28|0|2.5|ULG1 GR|180000X1620X03.4|PU-FILM 60" W155|200|5
+7|08:39|08:49|685|117|ADIENT AUTOMOTIVE|VINYL C28 OLEIC|0|2.5|ULG1 GR|180000X1620X03.4|PU-FILM 60" W155|80|2
+8|08:49|09:16|756|224|ADIENT AUTOMOTIVE|VINYL 1007 ZK234 QQM|GREY|5|ULQ BC|120000X1530X06.5|HT-75 60" W165|120|4
+9|09:16|09:18|10|175|SINAR CONTINENTAL|STREAMER|BROWN|5|ULQ GR|120000X1530X06.1|HT-75 60" W165|40|1
+10|09:18|09:43|756|224|ADIENT AUTOMOTIVE|VINYL 1007 ZK234 QQM|GREY|5|ULQ BC|120000X1530X06.5|HT-75 60" W165|870|29
+11|09:43|10:30|755|223|ADIENT AUTOMOTIVE|VINYL 1007 ZK234 JLB|GREY|3|ULQ BC|180000X1530X04.5|HT-75 60" W165|1063|35
+12|10:30|10:40|BREAK
+13|10:40|10:45|JSU
+14|10:45|10:49|755|223|ADIENT AUTOMOTIVE|VINYL 1007 ZK234 JLB|GREY|3|ULQ BC|180000X1530X04.5|HT-75 60" W165|137|5
+15|10:49|11:02|755|223|ADIENT AUTOMOTIVE|VINYL 1007 ZK234 JLB|GREY|3|ULQ BC|180000X1530X04.5|HT-75 60" W165|300|10
+16|11:02|11:23|757|223|ADIENT AUTOMOTIVE|VINYL 0525MRN ZK044 JLB|BLACK|3|ULQ BC|180000X1530X04.5|HT-75 60" W165|328|11
+17|11:23|11:31|529|122|TOYOTA BOSHOKU|PRETO IDN|BLACK|3|ULG BL|180000X1620X04.1|PU-FILM 60" W155|120|2
+18|11:31|11:45|632|179|TOYOTA BOSHOKU|PRETO|BLUE BLACK|3|ULG BL|180000X1620X04.1|PU-FILM 60" W155|240|4
+19|11:45|12:00|882|-|SINAR CONTINENTAL|TIARA 86A|DARK CHESSNUT|3|ULG BC|180000X1530X04.1|PU-FILM 60" W155|240|8
+20|12:00|13:00|ISHOMA
+21|13:00|13:20|JSU
+22|13:20|13:24|882|-|SINAR CONTINENTAL|TIARA 86A|DARK CHESSNUT|3|ULG BC|180000X1530X04.1|PU-FILM 60" W155|120|4
+23|13:24|13:36|670|203|LINE TO LINE|TIARA IP 560|BROWN|1.3|ULGH GR|240000X1450X02.5|KSO 60" W148|180|6
+24|13:36|13:53|672|195|LINE TO LINE|PVC-24-010A|BROWN|2|ULGH GR|240000X1450X02.8|NT 60"|180|6
+25|13:53|14:19|839|136|BONECOM TRICOM|MELONE|BLACK|4|ULG2 GR|180000X1620X04.3|NT 60"|450|9
+26|14:19|14:37|820|146|SINAR CONTINENTAL|NAIAD|BLACK|5|ULQ GR|120000X1620X06.1|HT-75 60" W175|240|6
+27|14:37|15:07|925|-|LINE TO LINE HEADLINING|VINDRA|GREY|2.5|ULGH GR|180000X1620X04.1|NWV 140 GSM 60" W160|250|5
+28|15:07|15:39|2|100|SINAR CONTINENTAL|8814N|BLACK|3|ULQ BL|180000X1530X04.1|HT-75 60" W165|640|16
+29|15:39|15:59|3|101|SINAR CONTINENTAL|8814N|BLACK|2|ULQ GR|180000X1530X03.4|HT-75 60" W165|320|8
+30|16:00|16:10|BREAK
+31|16:10|16:25|JSU
+32|16:25|16:30|445|170|SINAR CONTINENTAL|REEF|BLACK|5|ULQ GR|120000X1530X06.1|HT-75 60" W165|35|1
+33|16:30|16:42|38|193|SINAR CONTINENTAL|TIARA|BLACK|5|ULQ GR|120000X1530X06.1|HT-75 60" W165|150|5
+34|16:42|16:53|37|190|SINAR CONTINENTAL|TIARA|BLACK|3|ULQ GR|180000X1530X04.1|HT-75 60" W165|240|8
+35|16:53|17:03|841|141|BONECOM TRICOM|MKC 120|0|3|ULQ GR|180000X1530X04.1|HT-75 60" W165|80|2
+36|17:03|17:31|730|223|SINAR CONTINENTAL|TIARA IP86|BLACK 202B|2|ULG BC|240000X1530X03.2|NYLON-BLEND 60" W150|450|15
+37|17:31|17:59|36|189|SINAR CONTINENTAL|TIARA|BLACK|1.3|ULQ GR|240000X1530X02.6|HT-75 60" W165|450|15
+38|17:59|18:04|618|113|SINAR CONTINENTAL|ALBA|BLACK|1.3|ULQ GR|240000X1700X02.6|PET-75 60" W190|100|2`;
+const ROWS = RAW.split('\n').map((line, key) => {
+  const f = line.split('|');
+  if (f.length < 5) return { key, brk: true, no: f[0], time: f[1] + '–' + f[2], remark: f[3] };
+  return { key, brk: false, no: f[0], time: f[1] + '–' + f[2], start: f[1], id: f[3], setting: f[4], cust: f[5], fabric: f[6], color: f[7], ft: f[8], foam: f[9], size: f[10], tricot: f[11], m: Number(f[12]), roll: Number(f[13]) };
+});
+const ITEMS = ROWS.filter((r) => !r.brk);
+const FIRST = ITEMS.findIndex((r) => r.no === '16');
+const SHORT = { '4': 420, '11': 973 };
+const DURATION = 20000;
+class Component extends DCLogic {
+  state = { n: 0, toasts: [], slide: 1, auto: true, elapsed: 0, cur: FIRST, act: 120, done: 4, result: {}, filter: 'all', open: null, free: false };
+  setList = (el) => { this.list = el; };
+  anchor() {
+    const list = this.list;
+    if (!list) return;
+    const row = list.querySelector('[data-run="1"]');
+    list.scrollTo({ top: row ? Math.max(0, row.offsetTop - list.clientHeight * 0.35) : 0, behavior: 'smooth' });
+  }
+  later(fn) { clearTimeout(this.anchorTimer); this.anchorTimer = setTimeout(fn, 80); }
+  go(slide) {
+    clearTimeout(this.idle);
+    this.setState({ slide, elapsed: 0, free: false });
+    if (slide === 2) this.later(() => this.anchor());
+  }
+  hold() {
+    this.setState({ free: true, elapsed: 0 });
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => this.back(), 12000);
+  }
+  back() { clearTimeout(this.idle); this.setState({ free: false }); this.later(() => this.anchor()); }
+  finishItem(actual) {
+    const item = ITEMS[this.state.cur];
+    if (!item) return;
+    const result = { ...this.state.result, [item.no]: actual };
+    this.setState({ result, cur: this.state.cur + 1, act: 0, done: 0, open: null, free: false });
+    const nx = ITEMS[this.state.cur + 1];
+    this.notify(actual >= item.m ? 'ok' : 'warn', 'Item No ' + item.no + (actual >= item.m ? ' selesai' : ' ditutup kurang'), nx ? 'Lanjut: ' + nx.fabric + ' · ' + nx.m + ' m' : 'Semua jadwal sudah diproses.');
+    this.later(() => this.anchor());
+  }
+  scanSchedule() {
+    const item = ITEMS[this.state.cur];
+    if (!item) { this.notify('ok', 'Jadwal selesai', 'Tidak ada item berjalan.'); return; }
+    const step = Math.ceil((item.m - this.state.act) / Math.max(1, item.roll - this.state.done));
+    const act = Math.min(item.m, this.state.act + step);
+    if (act >= item.m) { this.finishItem(item.m); return; }
+    this.setState({ act, done: this.state.done + 1 });
+    this.notify('ok', 'Scan berhasil · +' + step + ' m', item.fabric + ', roll ke-' + (this.state.done + 1) + ' dari ' + item.roll + '.');
+    if (!this.state.free) this.later(() => this.anchor());
+  }
+  componentDidMount() {
+    this.timers = [];
+    this.seq = 0;
+    this.ticker = setInterval(() => {
+  const st = this.state;
+      if (!st.auto || st.free || st.open !== null) return;
+      if (st.elapsed + 250 >= DURATION) this.go(st.slide === 1 ? 2 : 1);
+      else this.setState({ elapsed: st.elapsed + 250 });
+    }, 250);
+    this.timers.push(setTimeout(() => this.notify('warn', 'Achievement di bawah target', 'Gap 390 m dari target pukul 15:40.'), 900));
+  }
+  componentWillUnmount() { (this.timers || []).forEach(clearTimeout); clearInterval(this.ticker); clearTimeout(this.idle); clearTimeout(this.anchorTimer); }
+  notify(type, title, text) {
+    const look = {
+      ok: ['#ecfdf3', '#027a48', '#12b76a', '✓'],
+      warn: ['#fffaeb', '#b54708', '#f79009', '!'],
+      bad: ['#fef3f2', '#b42318', '#f04438', '!']
+    }[type];
+    this.seq = (this.seq || 0) + 1;
+    const id = this.seq;
+    const close = () => this.setState((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) }));
+    const toast = { id, title, text, soft: look[0], ink: look[1], bar: look[2], mark: look[3], close };
+    this.setState((s) => ({ toasts: [...s.toasts, toast].slice(-3) }));
+    if (this.timers) this.timers.push(setTimeout(close, 5000));
+  }
+  renderVals() {
+    const n = this.state.n;
+    const add = n * 30;
+    const fmt = (v) => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const signed = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v));
+    const actual = 3060 + add;
+    const hours = [450, 420, 465, 300, 390, 330, 435, 270 + add];
+    const labels = ['07', '08', '09', '10', '11', '13', '14', '15'];
+    const bars = hours.map((v, i) => ({
+      label: labels[i], value: fmt(v),
+      h: Math.min(180, Math.round(v * 170 / 450)) + 'px',
+      color: i === 7 ? '#475467' : v >= 450 ? '#027a48' : '#b42318',
+      tipS: 'Schedule 450 m', tipA: 'Actual ' + v + ' m'
+    }));
+    let sum = 0;
+    const pts = hours.map((v, i) => { sum += v; return (i * 100) + ' ' + (360 - sum / 10); });
+    const areaLine = 'M' + pts.join(' L');
+    const cur1 = 360 + add;
+    const left = 900 - cur1;
+    const mins = 15 * 60 + 40 + Math.ceil(left / 7.5);
+    const eta = left === 0 ? 'sekarang' : Math.floor(mins / 60) + ':' + String(mins % 60).padStart(2, '0');
+    const pct = (actual / 36).toFixed(1);
+    const scanSummary = () => {
+        if (this.state.n >= 18) { this.notify('ok', 'Schedule tercapai', 'Seluruh 120 roll sudah selesai.'); return; }
+        const next = this.state.n + 1;
+        this.setState({ n: next });
+        if (next === 18) this.notify('ok', 'Schedule tercapai', 'Seluruh 120 roll sudah selesai.');
+        else this.notify('ok', 'Scan berhasil · +30 m', 'ID 105, roll ke-' + (12 + next) + ' dari 30.');
+      };
+    const st = this.state;
+    const cur = ITEMS[st.cur];
+    const before = (r) => ITEMS.indexOf(r) < st.cur;
+    const actualOf = (r) => before(r) ? (st.result[r.no] ?? SHORT[r.no] ?? r.m) : r === cur ? st.act : 0;
+    const kind = (r) => r === cur ? 'run' : !before(r) ? 'wait' : actualOf(r) >= r.m ? 'done' : 'miss';
+    const looks = {
+      done: ['Selesai', '#f6fef9', '#d1fadf', '#05603a', '#12b76a'],
+      run: ['Berjalan', '#ecf3ff', '#465fff', '#ffffff', '#465fff'],
+      miss: ['Terlewat', '#fffbfa', '#fee4e2', '#912018', '#f04438'],
+      wait: ['Menunggu', '#ffffff', '#f2f4f7', '#344054', '#98a2b3']
+    };
+    const rows = ROWS.filter((r) => st.filter === 'all' || (!r.brk && kind(r) === st.filter)).map((r) => {
+      if (r.brk) return { ...r, isBreak: true, isItem: false, mark: '0' };
+      const k = kind(r), l = looks[k], a = actualOf(r), pc = Math.round(a / r.m * 100);
+      return { ...r, isBreak: false, isItem: true, mark: k === 'run' ? '1' : '0', act: fmt(a), m: fmt(r.m), w: pc + '%', pct: pc + '%',
+        status: l[0], bg: l[1], chipBg: l[2], chipInk: l[3], bar: l[4], height: k === 'run' ? '58px' : '40px',
+        anim: k === 'run' ? 'glow 1.8s ease-in-out infinite' : 'none', expanded: st.open === r.key,
+        open: () => this.setState({ open: st.open === r.key ? null : r.key }) };
+    });
+    const count = (k) => ITEMS.filter((r) => kind(r) === k).length;
+    const chips = [['all', 'Semua ' + ITEMS.length], ['done', 'Selesai ' + count('done')], ['run', 'Berjalan ' + count('run')], ['miss', 'Terlewat ' + count('miss')], ['wait', 'Menunggu ' + count('wait')]].map(([k, label]) => ({
+      label, bg: st.filter === k ? '#ecf3ff' : '#fff', line: st.filter === k ? '#465fff' : '#e4e7ec',
+      pick: () => { this.setState({ filter: k, open: null, free: false }); this.later(() => this.anchor()); }
+    }));
+    const show = (r) => r ? { ...r, m: fmt(r.m) } : { no: '-', id: '-', time: '-', fabric: 'Tidak ada item', cust: '-', color: '-', ft: '-', m: 0, roll: 0 };
+    const run = { ...show(cur), act: fmt(cur ? st.act : 0), done: cur ? st.done : 0, w: (cur ? st.act / cur.m * 100 : 0) + '%' };
+    const totalM = ITEMS.reduce((t, r) => t + r.m, 0);
+    const totalAct = ITEMS.reduce((t, r) => t + actualOf(r), 0);
+    const totalPct = (totalAct / totalM * 100).toFixed(1);
+    const one = st.slide === 1;
+    return {
+      rows, chips, run, next: show(ITEMS[st.cur + 1]), totalM: fmt(totalM), totalAct: fmt(totalAct), totalW: totalPct + '%', totalPct: totalPct.replace('.', ','), totalRoll: ITEMS.reduce((t, r) => t + r.roll, 0),
+      is1: one, is2: !one, shift: one ? '0%' : '-50%', vis1: one ? 'visible' : 'hidden', vis2: one ? 'hidden' : 'visible',
+      tab1Bg: one ? '#fff' : 'transparent', tab2Bg: one ? 'transparent' : '#fff', go1: () => this.go(1), go2: () => this.go(2),
+      autoLabel: st.auto ? 'Jeda slide' : 'Putar slide', autoW: (st.auto ? st.elapsed / DURATION * 100 : 0) + '%', toggleAuto: () => this.setState({ auto: !st.auto, elapsed: 0 }),
+      pageTitle: one ? 'Monitoring Produksi' : 'Jadwal Hari Ini',
+      pageSub: one ? 'Jumat, 27 November 2026 · Shift 07:00–16:00 · Data contoh' : 'Selasa, 24 November 2026 · Shift 1 · Revisi 47 · Aktual simulasi',
+      clock: one ? '15:40' : '11:08', free: st.free, setList: this.setList, hold: () => this.hold(), back: () => this.back(),
+      skip: () => this.finishItem(cur ? cur.m : 0),
+      scanAny: () => one ? scanSummary() : this.scanSchedule(),
+      actual: fmt(actual), rolls: actual / 30, balance: signed(actual - 3600), gap: signed(actual - 3450),
+      pct: pct.replace('.', ','), pctW: pct + '%', bars, areaLine, areaFill: areaLine + ' L700 360 L0 360 Z',
+      curM: cur1, curRoll: cur1 / 30, curLeft: left, curW: (cur1 / 9) + '%', eta,
+      status: left === 0 ? 'Selesai' : 'Berjalan', toasts: this.state.toasts,
+      stop: () => this.notify('bad', 'Downtime terdeteksi', 'Contoh alert: burner flame berhenti. Segera cek mesin.')
+    };
+  }
+}
+</script>
+</body>
+</html>

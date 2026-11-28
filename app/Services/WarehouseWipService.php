@@ -17,6 +17,44 @@ use UnexpectedValueException;
 
 class WarehouseWipService
 {
+    public function correctQuantity(WarehouseWip $wip, float $countedQuantity, string $reason, int $userId): WarehouseWip
+    {
+        return DB::transaction(function () use ($wip, $countedQuantity, $reason, $userId): WarehouseWip {
+            $lockedWip = WarehouseWip::query()->lockForUpdate()->findOrFail($wip->getKey());
+            if ($lockedWip->status === WarehouseWip::STATUS_CANCELLED) {
+                throw ValidationException::withMessages([
+                    'qty_counted' => 'Stok WIP yang dibatalkan tidak dapat dikoreksi.',
+                ]);
+            }
+
+            $before = (float) $lockedWip->qty_remaining;
+            $after = round($countedQuantity, 2);
+            $difference = round($after - $before, 2);
+            if ($after < 0 || $after > (float) $lockedWip->qty || $difference === 0.0) {
+                throw ValidationException::withMessages([
+                    'qty_counted' => $difference === 0.0
+                        ? 'Jumlah fisik sama dengan saldo saat ini; tidak ada koreksi yang perlu dicatat.'
+                        : 'Jumlah fisik harus berada di antara nol dan qty awal roll.',
+                ]);
+            }
+
+            $lockedWip->setRemainingQuantity($after);
+            $lockedWip->save();
+            WarehouseWipMovement::query()->create([
+                'warehouse_wip_id' => $lockedWip->getKey(),
+                'type' => WarehouseWipMovement::TYPE_ADJUSTMENT,
+                'qty' => $difference,
+                'qty_before' => $before,
+                'qty_after' => $after,
+                'note' => 'Koreksi stok warehouse: '.$reason,
+                'user_id' => $userId,
+                'created_at' => now(),
+            ]);
+
+            return $lockedWip;
+        }, attempts: 3);
+    }
+
     public function createAutoScanRoll(
         string $wipCode,
         string $lot,

@@ -3,6 +3,7 @@ import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
 import { initializeStockFilterSegments } from './stock-filter-segment';
 import { withPageFilters } from './warehouse-query-filters';
+import { chooseWarehouseStockAction, promptWarehouseStockCorrection, warehouseGearIcon } from './warehouse-stock-actions';
 
 document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-foam-app');
@@ -86,8 +87,8 @@ document.addEventListener('DOMContentLoaded', () => {
             },
             {
                 data: 'location',
-                render: (value, type, row) => type === 'display'
-                    ? `<div class="flex items-center gap-2"><span class="text-gray-800 dark:text-white/90">${escapeHtml(value || '-')}</span>${canUpdate ? `<button type="button" data-warehouse-foam-location="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Ubah lokasi" aria-label="Ubah lokasi"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m16.862 3.487 3.651 3.651M5 19l3.5-.7L19.6 7.2a2.1 2.1 0 0 0-3-3L5.5 15.3 5 19Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}</div>`
+                render: (value, type) => type === 'display'
+                    ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(value || '-')}</span>`
                     : value || '',
             },
             {
@@ -130,7 +131,10 @@ document.addEventListener('DOMContentLoaded', () => {
                         statusAction = `<button type="button" data-warehouse-foam-undo="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800" title="Batalkan pengeluaran foam" aria-label="Batalkan pengeluaran foam"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
                     }
 
-                    return `<div class="flex items-center gap-1 whitespace-nowrap">${completeAction}${statusAction}<button type="button" data-warehouse-foam-movements="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Riwayat stok foam" aria-label="Riwayat stok foam"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
+                    const manageAction = canUpdate
+                        ? `<button type="button" data-warehouse-foam-manage="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Kelola stok foam" aria-label="Kelola stok foam">${warehouseGearIcon}</button>`
+                        : '';
+                    return `<div class="flex items-center gap-1 whitespace-nowrap">${completeAction}${statusAction}${manageAction}<button type="button" data-warehouse-foam-movements="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Riwayat stok foam" aria-label="Riwayat stok foam"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
                 },
             },
         ],
@@ -296,6 +300,31 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    async function manageStock(button) {
+        const row = dataTable.row(button.closest('tr')).data();
+        if (!row) return;
+        try {
+            const action = await chooseWarehouseStockAction(`${row.foam_code} · Lot ${row.lot_looper || '-'} · ${row.lot_foaming} · sisa ${formatNumber(row.qty_remaining)} m`);
+            if (action === 'location') {
+                await saveLocation(button);
+                return;
+            }
+            if (action !== 'correct') return;
+
+            const correction = await promptWarehouseStockCorrection(
+                `${row.foam_code} · Lot ${row.lot_foaming} · sisa ${formatNumber(row.qty_remaining)} m`,
+                row.qty_remaining,
+                row.qty,
+            );
+            if (!correction) return;
+            const result = await requestJson(`${app.dataset.adjustUrl}/${encodeURIComponent(row.id)}/adjust`, 'POST', correction);
+            showNotice(result.message, 'success');
+            await loadData();
+        } catch (error) {
+            showNotice(error.message, 'error');
+        }
+    }
+
     async function changeIssueStatus(button, undo = false) {
         const row = dataTable.row(button.closest('tr')).data();
         const result = await window.Swal.fire({
@@ -399,12 +428,12 @@ document.addEventListener('DOMContentLoaded', () => {
     table.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;
 
-        const locationButton = event.target.closest('[data-warehouse-foam-location]');
+        const manageButton = event.target.closest('[data-warehouse-foam-manage]');
         const issueButton = event.target.closest('[data-warehouse-foam-issue]');
         const undoButton = event.target.closest('[data-warehouse-foam-undo]');
         const movementsButton = event.target.closest('[data-warehouse-foam-movements]');
         const completeButton = event.target.closest('[data-warehouse-foam-complete]');
-        if (locationButton instanceof HTMLButtonElement) void saveLocation(locationButton);
+        if (manageButton instanceof HTMLButtonElement) void manageStock(manageButton);
         if (completeButton instanceof HTMLButtonElement) void completeAuto(completeButton);
         if (issueButton instanceof HTMLButtonElement) void changeIssueStatus(issueButton);
         if (undoButton instanceof HTMLButtonElement) void changeIssueStatus(undoButton, true);

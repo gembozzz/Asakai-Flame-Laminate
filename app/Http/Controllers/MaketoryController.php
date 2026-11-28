@@ -10,6 +10,7 @@ use App\Services\MaketoryRecordsService;
 use App\Services\MaketoryStatsService;
 use App\Support\JoinFabricScanType;
 use App\Support\MaketoryShift;
+use App\Support\ProductionRealtimeNotifier;
 use App\ValueObjects\JoinFabricBarcode;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
@@ -148,6 +149,7 @@ class MaketoryController extends Controller
                 'message' => $exception->getMessage(),
             ]);
         }
+        ProductionRealtimeNotifier::dispatchAfterCommit($productionDate->toDateString(), 'scan');
 
         return response()->json([
             ...$stats,

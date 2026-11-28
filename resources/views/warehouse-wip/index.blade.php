@@ -11,6 +11,7 @@
 <div id="warehouse-wip-app" class="min-w-0 max-w-full overflow-x-clip"
     data-data-url="{{ route('warehouse-wip.data') }}"
     data-location-url="{{ url('/warehouse-wip') }}"
+    data-adjust-url="{{ url('/warehouse-wip') }}"
     data-complete-url="{{ url('/warehouse-wip') }}"
     data-movements-url="{{ route('warehouse-wip.movements', ['id' => '__ID__']) }}"
     data-materials-url="{{ route('warehouse-wip.materials', ['id' => '__ID__']) }}"
