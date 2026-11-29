@@ -536,6 +536,7 @@ class DashboardRealtimeService
         }
 
         $targets = array_fill(0, count($categories), 0.0);
+        $lastTargetIndex = null;
         foreach ($scheduledRows as $row) {
             $itemStart = $row['start'];
             $itemFinish = $row['finish'];
@@ -546,17 +547,18 @@ class DashboardRealtimeService
                 $overlap = max(0, min($itemFinish, $bucketFinish) - max($itemStart, $bucketStart));
                 if ($overlap > 0) {
                     $targets[$index] += $row['meter'] * $overlap / $duration;
+                    $lastTargetIndex = $index;
                 }
             }
         }
 
         $total = (float) array_sum(array_map(fn ($value) => (float) $value, $targets));
         $scheduleTotal = (float) array_sum(array_column($scheduledRows, 'meter'));
-        if (count($targets) > 0) {
+        if ($lastTargetIndex !== null) {
             $targets = array_map(fn ($value) => round((float) $value, 2), $targets);
             $roundedTotal = (float) array_sum($targets);
-            $targets[count($targets) - 1] = round(
-                (float) $targets[count($targets) - 1] + ($scheduleTotal - $roundedTotal),
+            $targets[$lastTargetIndex] = round(
+                (float) $targets[$lastTargetIndex] + ($scheduleTotal - $roundedTotal),
                 2,
             );
         }

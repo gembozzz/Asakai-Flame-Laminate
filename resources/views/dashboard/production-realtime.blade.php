@@ -62,8 +62,8 @@
                                     <div class="pr-kpi-value" id="pr-kpi-balance">0 <small>m</small></div>
                                     <div class="pr-kpi-foot" id="pr-kpi-balance-foot">Aktual dikurangi schedule</div>
                                 </article>
-                                <article class="pr-card pr-kpi">
-                                    <div class="pr-kpi-icon pr-icon-amber">%</div>
+                                <article class="pr-card pr-kpi is-achievement-red" id="pr-achievement-kpi">
+                                    <div class="pr-kpi-icon">%</div>
                                     <div class="pr-kpi-label">Persentase achievement</div>
                                     <div class="pr-kpi-value" id="pr-kpi-achievement">0,0%</div>
                                     <div class="pr-progress"><span id="pr-kpi-achievement-bar" style="width:0%"></span></div>

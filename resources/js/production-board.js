@@ -468,6 +468,17 @@ document.addEventListener('DOMContentLoaded', () => {
         meter('#pr-kpi-balance', signedNumber(balance));
         root.querySelector('#pr-kpi-balance').classList.toggle('pr-negative', balance < 0);
         text('#pr-kpi-achievement', pct(achievement));
+        const achievementColor = achievement < 50
+            ? 'red'
+            : achievement < 80
+                ? 'orange'
+                : achievement < 90
+                    ? 'green'
+                    : 'blue';
+        const achievementCard = root.querySelector('#pr-achievement-kpi');
+        ['red', 'orange', 'green', 'blue'].forEach(color => {
+            achievementCard.classList.toggle(`is-achievement-${color}`, color === achievementColor);
+        });
         root.querySelector('#pr-kpi-achievement-bar').style.width = `${clampPercent(achievement)}%`;
         text('#pr-kpi-schedule-foot', `${number(data.totals?.roll || 0)} roll · target s.d. ${data.schedule_now_time || '—'}: ${number(kpi.plan_to_now || 0)} m`);
         text('#pr-kpi-actual-foot', `${number(kpi.scan_count || 0)} scan tersimpan`);
@@ -639,7 +650,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function updateCharts(hours) {
-        const categories = hours.map(hour => String(hour.hour || '').slice(0, 2));
+        const categories = hours.map(hour => {
+            const bucketStart = Number(String(hour.hour || '').slice(0, 2));
+            const startLabel = String(bucketStart).padStart(2, '0');
+            const endLabel = String((bucketStart + 1) % 24).padStart(2, '0');
+            return `${startLabel}–${endLabel}`;
+        });
         const schedule = hours.map(hour => Number(hour.plan || 0));
         const actual = hours.map(hour => hour.actual == null ? null : Number(hour.actual));
         const current = hours.find(hour => hour.is_current);
@@ -655,7 +671,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ...options,
                 chart: { ...options.chart, type: 'bar' },
                 series: barSeries,
-                colors: ['#b2c5ff', '#3641f5'],
+                colors: ['#3641f5', '#039855'],
                 plotOptions: { bar: { columnWidth: '46%', borderRadius: 4, borderRadiusApplication: 'end' } },
                 xaxis: { ...options.xaxis, categories, axisTicks: { show: false } },
                 yaxis: { ...options.yaxis, show: false, min: 0, forceNiceScale: true },

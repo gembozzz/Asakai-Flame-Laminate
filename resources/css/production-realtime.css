@@ -1149,6 +1149,18 @@ body.production-board-page {
 .pr-icon-green { background:#ecfdf3; color:#039855; }
 .pr-icon-red { background:#fef3f2; color:#d92d20; }
 .pr-icon-amber { background:#fffaeb; color:#b54708; }
+.pr-kpi.is-achievement-red .pr-kpi-icon { background:#fef3f2; color:#d92d20; }
+.pr-kpi.is-achievement-red #pr-kpi-achievement { color:#d92d20; }
+.pr-kpi.is-achievement-red #pr-kpi-achievement-bar { background:#d92d20; }
+.pr-kpi.is-achievement-orange .pr-kpi-icon { background:#fffaeb; color:#b54708; }
+.pr-kpi.is-achievement-orange #pr-kpi-achievement { color:#b54708; }
+.pr-kpi.is-achievement-orange #pr-kpi-achievement-bar { background:#f79009; }
+.pr-kpi.is-achievement-green .pr-kpi-icon { background:#ecfdf3; color:#039855; }
+.pr-kpi.is-achievement-green #pr-kpi-achievement { color:#039855; }
+.pr-kpi.is-achievement-green #pr-kpi-achievement-bar { background:#039855; }
+.pr-kpi.is-achievement-blue .pr-kpi-icon { background:#ecf3ff; color:#465fff; }
+.pr-kpi.is-achievement-blue #pr-kpi-achievement { color:#465fff; }
+.pr-kpi.is-achievement-blue #pr-kpi-achievement-bar { background:#465fff; }
 .pr-kpi-label { color:#667085; font-size:14px; white-space:nowrap; }
 .pr-kpi-value { font-size:32px; font-weight:700; line-height:1.15; white-space:nowrap; }
 .pr-kpi-value small { color:#667085; font-size:16px; font-weight:500; }
@@ -1163,8 +1175,8 @@ body.production-board-page {
 .pr-legend { display:flex; align-items:center; gap:16px; margin:4px 0 10px; color:#475467; font-size:13px; }
 .pr-legend > span { display:flex; align-items:center; gap:6px; white-space:nowrap; }
 .pr-legend i { display:inline-block; width:10px; height:10px; border-radius:3px; }
-.pr-legend-schedule { background:#b2c5ff; }
-.pr-legend-actual { background:#3641f5; }
+.pr-legend-schedule { background:#3641f5; }
+.pr-legend-actual { background:#039855; }
 .pr-legend-dashed,
 .pr-legend-line { width:16px !important; height:0 !important; border-radius:0 !important; }
 .pr-legend-dashed { border-top:2px dashed #7592ff; }
@@ -1607,6 +1619,18 @@ body.production-board-page {
     background:#344054;
 }
 .dark .production-realtime-content-area .pr-negative { color:#fda29b; }
+.dark .production-realtime-content-area .pr-kpi.is-achievement-red .pr-kpi-icon { background:#55160c; color:#fda29b; }
+.dark .production-realtime-content-area .pr-kpi.is-achievement-red #pr-kpi-achievement { color:#fda29b; }
+.dark .production-realtime-content-area .pr-kpi.is-achievement-red #pr-kpi-achievement-bar { background:#f97066; }
+.dark .production-realtime-content-area .pr-kpi.is-achievement-orange .pr-kpi-icon { background:#533c1b; color:#fedf89; }
+.dark .production-realtime-content-area .pr-kpi.is-achievement-orange #pr-kpi-achievement { color:#fedf89; }
+.dark .production-realtime-content-area .pr-kpi.is-achievement-orange #pr-kpi-achievement-bar { background:#f79009; }
+.dark .production-realtime-content-area .pr-kpi.is-achievement-green .pr-kpi-icon { background:#053321; color:#6ce9a6; }
+.dark .production-realtime-content-area .pr-kpi.is-achievement-green #pr-kpi-achievement { color:#6ce9a6; }
+.dark .production-realtime-content-area .pr-kpi.is-achievement-green #pr-kpi-achievement-bar { background:#12b76a; }
+.dark .production-realtime-content-area .pr-kpi.is-achievement-blue .pr-kpi-icon { background:#252f68; color:#aabfff; }
+.dark .production-realtime-content-area .pr-kpi.is-achievement-blue #pr-kpi-achievement { color:#aabfff; }
+.dark .production-realtime-content-area .pr-kpi.is-achievement-blue #pr-kpi-achievement-bar { background:#84adff; }
 .dark .production-realtime-content-area .pr-downtime-totals b { color:#f97066; }
 .dark .production-realtime-content-area .pr-bars { border-color:#344054; }
 .dark .production-realtime-content-area .pr-hour-column .is-good { color:#6ce9a6; }
