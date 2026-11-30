@@ -785,10 +785,12 @@
             }
         });
         const usedRoll = Number(item.used_roll) || 0;
+        const sourceRoll = Number(item.total_roll ?? item.roll) || 0;
         const meterInput = row.querySelector('[data-field="meter"]');
         const rollInput = row.querySelector('[data-field="roll"]');
-        rollInput.min = String(usedRoll);
+        rollInput.min = String(Math.min(usedRoll, sourceRoll));
         row.dataset.usedRoll = String(usedRoll);
+        row.dataset.sourceRoll = String(sourceRoll);
         row.querySelector('[data-total-field="meter"]').name = `items[${index}][total_meter]`;
         row.querySelector('[data-total-field="meter"]').value = row.dataset.totalMeter;
         row.querySelector('[data-total-field="roll"]').name = `items[${index}][total_roll]`;
@@ -1080,9 +1082,10 @@
 
     function validateHistoryRollMinimum(row) {
         const minimum = Number(row.dataset.usedRoll) || 0;
+        const sourceRoll = Number(row.dataset.sourceRoll) || 0;
         const value = Number(row.dataset.totalRoll) || 0;
         const input = row.querySelector('[data-field="roll"]');
-        const invalid = row.dataset.hasHistory === 'true' && value < minimum;
+        const invalid = row.dataset.hasHistory === 'true' && value < minimum && value < sourceRoll;
         input.setCustomValidity(invalid
             ? `Roll tidak boleh di bawah ${minimum.toLocaleString('id-ID')} yang sudah di-scan.`
             : '');
@@ -1212,7 +1215,10 @@
                 rollInput.removeAttribute('min');
             } else {
                 meterInput.min = '0';
-                rollInput.min = row.dataset.usedRoll;
+                rollInput.min = String(Math.min(
+                    Number(row.dataset.usedRoll) || 0,
+                    Number(row.dataset.sourceRoll) || 0,
+                ));
             }
             meterInput.value = firstSegment ? firstSegment.meter ?? '' : row.dataset.totalMeter;
             rollInput.value = firstSegment ? firstSegment.roll ?? '' : row.dataset.totalRoll;

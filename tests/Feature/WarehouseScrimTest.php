@@ -167,6 +167,7 @@ class WarehouseScrimTest extends TestCase
                 'Lokasi',
                 'Status',
                 'Tanggal Masuk',
+                'Sumber',
                 'Aksi',
             ];
         });

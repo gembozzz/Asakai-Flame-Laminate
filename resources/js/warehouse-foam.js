@@ -122,24 +122,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 render: (value, type, row) => {
                     if (type !== 'display') return '';
                     let statusAction = '';
-                    const completeAction = canUpdate && row.source === 'auto_scan' && !row.completed_at
-                        ? `<button type="button" data-warehouse-foam-complete="${escapeHtml(row.id)}" class="inline-flex h-8 items-center rounded-lg border border-warning-200 px-2 text-xs font-medium text-warning-700 hover:bg-warning-50 dark:border-warning-500/30 dark:text-warning-400" title="Lengkapi data auto">Lengkapi</button>`
-                        : '';
                     if (row.status === 'in_stock' && canIssue) {
                         statusAction = `<button type="button" data-warehouse-foam-issue="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-warning-200 text-warning-700 transition hover:bg-warning-50 dark:border-warning-500/30 dark:text-warning-400 dark:hover:bg-warning-500/10" title="Keluarkan roll foam" aria-label="Keluarkan roll foam"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
-                    } else if (row.status === 'issued' && canUndoIssue) {
+                    } else if (row.status === 'issued' && row.source !== 'auto_scan' && canUndoIssue) {
                         statusAction = `<button type="button" data-warehouse-foam-undo="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800" title="Batalkan pengeluaran foam" aria-label="Batalkan pengeluaran foam"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
                     }
 
                     const manageAction = canUpdate
                         ? `<button type="button" data-warehouse-foam-manage="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Kelola stok foam" aria-label="Kelola stok foam">${warehouseGearIcon}</button>`
                         : '';
-                    return `<div class="flex items-center gap-1 whitespace-nowrap">${completeAction}${statusAction}${manageAction}<button type="button" data-warehouse-foam-movements="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Riwayat stok foam" aria-label="Riwayat stok foam"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
+                    return `<div class="flex items-center gap-1 whitespace-nowrap">${statusAction}${manageAction}<button type="button" data-warehouse-foam-movements="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Riwayat stok foam" aria-label="Riwayat stok foam"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
                 },
             },
         ],
         autoWidth: false,
-        scrollX: true,
         order: [[11, 'desc']],
         pageLength: 10,
         lengthMenu: [10, 25, 50, 100],
@@ -235,6 +231,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (exportLink) exportLink.href = withPageFilters(exportLink.href);
             if (pdfLink) pdfLink.href = withPageFilters(pdfLink.href);
             dataTable.clear().rows.add(data.items).draw();
+            dataTable.columns.adjust();
             inStockRolls.textContent = formatNumber(data.summary.in_stock_rolls);
             inStockQty.textContent = formatNumber(data.summary.in_stock_qty);
             issuedRolls.textContent = formatNumber(data.summary.issued_rolls);
@@ -274,30 +271,6 @@ document.addEventListener('DOMContentLoaded', () => {
             button.disabled = false;
         }
 
-        async function completeAuto(button) {
-            const row = dataTable.row(button.closest('tr')).data();
-            if (!row || !window.Swal?.fire) return;
-            const result = await window.Swal.fire({
-                title: 'Lengkapi stok Foam',
-                html: `<input id="auto-type-foam" class="swal2-input" placeholder="Type Foam" value="${escapeHtml(row.type_foam || '')}"><input id="auto-size-foam" class="swal2-input" placeholder="Size Foam" value="${escapeHtml(row.size_foam || '')}"><input id="auto-location" class="swal2-input" placeholder="Lokasi" value="${escapeHtml(row.location || '')}"><input id="auto-received-at" class="swal2-input" type="date">`,
-                showCancelButton: true,
-                confirmButtonText: 'Simpan',
-                cancelButtonText: 'Batal',
-                preConfirm: () => ({
-                    type_foam: document.getElementById('auto-type-foam').value || null,
-                    size_foam: document.getElementById('auto-size-foam').value || null,
-                    location: document.getElementById('auto-location').value || null,
-                    received_at: document.getElementById('auto-received-at').value || null,
-                }),
-            });
-            if (!result.isConfirmed) return;
-            try {
-                await requestJson(`${app.dataset.completeUrl}/${encodeURIComponent(row.id)}/complete-auto`, 'PUT', result.value);
-                await loadData();
-            } catch (error) {
-                showNotice(error.message, 'error');
-            }
-        }
     }
 
     async function manageStock(button) {
@@ -432,9 +405,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const issueButton = event.target.closest('[data-warehouse-foam-issue]');
         const undoButton = event.target.closest('[data-warehouse-foam-undo]');
         const movementsButton = event.target.closest('[data-warehouse-foam-movements]');
-        const completeButton = event.target.closest('[data-warehouse-foam-complete]');
         if (manageButton instanceof HTMLButtonElement) void manageStock(manageButton);
-        if (completeButton instanceof HTMLButtonElement) void completeAuto(completeButton);
         if (issueButton instanceof HTMLButtonElement) void changeIssueStatus(issueButton);
         if (undoButton instanceof HTMLButtonElement) void changeIssueStatus(undoButton, true);
         if (movementsButton instanceof HTMLButtonElement) void showMovements(movementsButton);

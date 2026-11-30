@@ -13,6 +13,7 @@
     data-movements-url="{{ route('warehouse-scrim.movements', ['id' => '__ID__']) }}"
     data-location-url="{{ url('/warehouse-scrim') }}"
     data-adjust-url="{{ url('/warehouse-scrim') }}"
+    data-complete-url="{{ url('/warehouse-scrim') }}"
     data-export-url="{{ route('warehouse-scrim.export') }}"
     data-can-update="{{ auth()->user()->can('warehouse-scrim.update') ? '1' : '0' }}">
     <input id="warehouse-scrim-csrf" type="hidden" value="{{ csrf_token() }}">
@@ -81,7 +82,7 @@
             </div>
             @endcan
         </div>
-        <div class="warehouse-scrim-table-scroll min-w-0">
+        <div class="warehouse-scrim-table-scroll min-w-0 overflow-x-auto">
             <table id="warehouse-scrim-table" class="warehouse-scrim-data-table w-full whitespace-nowrap text-left" style="min-width: 1350px;" data-datatable-filterable data-datatable-no-order>
                 <thead>
                     <tr class="border-b border-gray-100 dark:border-gray-800">
@@ -96,6 +97,7 @@
                         <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lokasi</p></th>
                         <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Status</p></th>
                         <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Tanggal Masuk</p></th>
+                        <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Sumber</p></th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aksi</p></th>
                     </tr>
                 </thead>

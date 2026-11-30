@@ -1178,7 +1178,7 @@ class SchProdController extends Controller
     {
         return SchProdHeader::query()
             ->whereRaw(
-                'revisi = (SELECT MAX(latest.revisi) FROM sch_prod_headers AS latest WHERE latest.schedule_date = sch_prod_headers.schedule_date AND latest.shift = sch_prod_headers.shift)'
+                'id = (SELECT latest.id FROM sch_prod_headers AS latest WHERE latest.schedule_date = sch_prod_headers.schedule_date AND latest.shift = sch_prod_headers.shift ORDER BY latest.id DESC LIMIT 1)'
             )
             ->whereHas('items');
     }
@@ -1192,7 +1192,7 @@ class SchProdController extends Controller
                 fn ($query) => $query->whereNull('archived_at'),
             )
             ->whereRaw(
-                'revisi = (SELECT MAX(latest.revisi) FROM sch_prod_headers AS latest WHERE latest.schedule_date = sch_prod_headers.schedule_date AND latest.shift = sch_prod_headers.shift AND latest.archived_at IS '.($showArchived ? 'NOT ' : '').'NULL)'
+                'id = (SELECT latest.id FROM sch_prod_headers AS latest WHERE latest.schedule_date = sch_prod_headers.schedule_date AND latest.shift = sch_prod_headers.shift AND latest.archived_at IS '.($showArchived ? 'NOT ' : '').'NULL ORDER BY latest.id DESC LIMIT 1)'
             )
             ->whereHas('items');
     }

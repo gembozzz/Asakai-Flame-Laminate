@@ -2589,6 +2589,19 @@
     transform: translateY(-50%);
 }
 
+#trendClose:hover {
+    transform: translateY(-50%);
+}
+
+.trend-close-icon {
+    display: inline-block;
+    transition: transform 0.3s ease;
+}
+
+.trend-header > .acc-modal-close:hover .trend-close-icon {
+    transform: rotate(90deg);
+}
+
 .dark .trend-period-subtitle {
     color: #98a2b3;
 }

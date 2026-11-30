@@ -16,6 +16,7 @@ use App\Services\JoinFabricUrgentScheduleService;
 use App\Services\SchProdRevisionHistoryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class JoinFabricController extends Controller
@@ -171,6 +172,11 @@ class JoinFabricController extends Controller
             'expected_schedule_version' => ['required', 'integer', 'min:0'],
         ]);
         $header = $this->scheduleResolver->resolve($validated['schedule_code']);
+        if (mb_strtolower(trim($validated['schedule_code'])) !== mb_strtolower(trim($header->prod_id))) {
+            throw ValidationException::withMessages([
+                'schedule_code' => 'Jadwal sudah berubah. Muat ulang untuk melihat perubahan.',
+            ]);
+        }
         $header = $urgentScheduleService->movePosition(
             $header,
             $productUid,

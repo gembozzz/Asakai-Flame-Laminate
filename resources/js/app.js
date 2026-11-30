@@ -1,4 +1,5 @@
 import './bootstrap';
+import '../css/modal-backdrop.css';
 import './join-fabric';
 import './maketory';
 import './data-tables';

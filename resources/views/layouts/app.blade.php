@@ -137,6 +137,37 @@
             z-index: 1000001 !important;
         }
 
+        button[aria-label^="Tutup"]:not([aria-label="Tutup menu"]):not([aria-label^="Tutup notifikasi"]),
+        button[title="Tutup"] {
+            display: inline-flex;
+            width: 44px;
+            height: 44px;
+            flex: 0 0 44px;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            border: 0;
+            border-radius: 50%;
+            background: #f2f4f7;
+            color: #475467;
+            font-size: 22px;
+            line-height: 1;
+            cursor: pointer;
+            transition: transform 0.3s ease;
+        }
+
+        button[aria-label^="Tutup"]:not([aria-label="Tutup menu"]):not([aria-label^="Tutup notifikasi"]):hover,
+        button[title="Tutup"]:hover {
+            transform: rotate(90deg);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            button[aria-label^="Tutup"]:not([aria-label="Tutup menu"]):not([aria-label^="Tutup notifikasi"]),
+            button[title="Tutup"] {
+                transition-duration: 0.01ms;
+            }
+        }
+
         @media (max-width: 1279px) {
             [role="dialog"] {
                 box-sizing: border-box;
@@ -222,12 +253,12 @@
                 request()->routeIs('dashboard.production.realtime') => 'Dashboard',
                 request()->routeIs('attendance') => 'Morality',
                 request()->routeIs('ppe', 'work-accident') => 'Safety',
-                request()->routeIs('prod-achiev', 'downtime', 'downtime.*') => 'Production A',
+                request()->routeIs('prod-achiev') => 'Production A',
                 request()->routeIs('internal-reject', 'outflow-defect') => 'Quality A',
                 request()->routeIs('sch-prod', 'sch-prod.*', 'sch-wip.*', 'sch-join-wip.*',
                 'sch-join-fabric.*') => 'PPIC',
                 request()->routeIs('join-foam', 'join-foam.*', 'join-wip', 'join-wip.*',
-                'join-fabric', 'join-fabric.*', 'maketory', 'maketory.*') => 'Production',
+                'join-fabric', 'join-fabric.*', 'maketory', 'maketory.*', 'downtime', 'downtime.*') => 'Production',
                 request()->routeIs('foam-receiving.*', 'scrim-receiving.*', 'fabric-receiving.*') => 'Receiving',
                 request()->routeIs('reports.join-fabric.*', 'reports.join-wip.*', 'reports.join-foam.*') => 'Report',
                 request()->routeIs('warehouse-foam.summary.*') => 'Summary',
@@ -444,15 +475,15 @@
                             <!-- Menu Quality -->
                             @endcanany
 
-                            @canany(['prod-achiev.view', 'downtime.view'])
+                            @can('prod-achiev.view')
                             <!-- Menu Production -->
                             <li>
                                 <a href="#"
                                     @click.prevent="selected = (selected === 'Production A' ? '' : 'Production A')"
-                                    class="menu-item group {{ request()->routeIs('prod-achiev', 'downtime', 'downtime.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    class="menu-item group {{ request()->routeIs('prod-achiev') ? 'menu-item-active' : 'menu-item-inactive' }}">
 
                                     <!-- Production Icon -->
-                                    <svg class="{{ request()->routeIs('prod-achiev', 'downtime', 'downtime.*') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                    <svg class="{{ request()->routeIs('prod-achiev') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
                                         width="24" height="25" viewBox="0 0 24 25" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path
@@ -495,14 +526,6 @@
                                             <a href="{{ route('prod-achiev') }}"
                                                 class="menu-item group {{ request()->routeIs('prod-achiev') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Production Achievement
-                                            </a>
-                                        </li>
-                                        @endcan
-                                        @can('downtime.view')
-                                        <li>
-                                            <a href="{{ route('downtime') }}"
-                                                class="menu-item group {{ request()->routeIs('downtime', 'downtime.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                                Downtime
                                             </a>
                                         </li>
                                         @endcan
@@ -636,7 +659,8 @@
 
                     <!-- Menu Group 3-->
                     @canany(['sch-prod.view', 'sch-wip.view', 'sch-join-wip.view',
-                    'join-foam.view', 'join-foam.track', 'join-wip.view', 'join-fabric.view', 'maketory.view'])
+                    'join-foam.view', 'join-foam.track', 'join-wip.view', 'join-fabric.view', 'maketory.view',
+                    'downtime.view'])
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
                             <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">PLANNING &amp;
@@ -735,7 +759,8 @@
                             @endcanany
                             <!-- Menu PPIC -->
                             <!-- Menu Production -->
-                            @canany(['join-foam.view','join-foam.track','join-wip.view','join-fabric.view','maketory.view'])
+                            @canany(['join-foam.view','join-foam.track','join-wip.view','join-fabric.view','maketory.view',
+                            'downtime.view'])
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'Production' ? '' : 'Production')"
                                     class="menu-item group {{ $selectedMenu === 'Production' ? 'menu-item-active' : 'menu-item-inactive' }}">
@@ -809,6 +834,14 @@
                                             <a href="{{ route('maketory') }}"
                                                 class="menu-item group {{ request()->routeIs('maketory', 'maketory.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Maketory
+                                            </a>
+                                        </li>
+                                        @endcan
+                                        @can('downtime.view')
+                                        <li>
+                                            <a href="{{ route('downtime') }}"
+                                                class="menu-item group {{ request()->routeIs('downtime', 'downtime.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Downtime
                                             </a>
                                         </li>
                                         @endcan

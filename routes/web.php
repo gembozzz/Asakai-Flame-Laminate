@@ -378,6 +378,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/{id}/movements', [WarehouseScrimController::class, 'movements'])->middleware('permission:warehouse-scrim.view')->whereNumber('id')->name('movements');
         Route::put('/{id}/location', [WarehouseScrimController::class, 'updateLocation'])->middleware('permission:warehouse-scrim.update')->whereNumber('id')->name('update-location');
         Route::post('/{id}/adjust', [WarehouseScrimController::class, 'adjust'])->middleware('permission:warehouse-scrim.update')->whereNumber('id')->name('adjust');
+        Route::put('/{id}/complete-auto', [WarehouseScrimController::class, 'completeAuto'])->middleware('permission:warehouse-scrim.update')->whereNumber('id')->name('complete-auto');
         Route::get('/export', [WarehouseScrimController::class, 'export'])->middleware('permission:warehouse-scrim.export')->name('export');
         Route::get('/export/pdf', [WarehouseScrimController::class, 'exportPdf'])->middleware('permission:warehouse-scrim.export')->name('pdf');
     });
@@ -443,6 +444,8 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:join-wip.defect')->whereNumber('entry')->name('join-wip.defect.store');
     Route::put('/production/join-wip/entries/{entry}/defects', [JoinWipController::class, 'updateDefects'])
         ->middleware('permission:join-wip.defect')->whereNumber('entry')->name('join-wip.defect.update');
+    Route::post('/production/join-wip/entries/{entry}/late-defects', [JoinWipController::class, 'storeLateDefects'])
+        ->middleware('permission:join-wip.defect')->whereNumber('entry')->name('join-wip.defect.late');
     Route::delete('/production/join-wip/entries/{entry}', [JoinWipController::class, 'destroyEntry'])
         ->middleware('permission:join-wip.delete')->whereNumber('entry')->name('join-wip.entry.destroy');
     Route::prefix('production/join-fabric')->name('join-fabric.')->group(function (): void {

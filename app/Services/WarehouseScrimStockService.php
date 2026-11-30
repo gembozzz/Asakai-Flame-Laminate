@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\JoinFoamScan;
 use App\Models\WarehouseScrim;
 use App\Models\WarehouseScrimMovement;
 use Illuminate\Database\Eloquent\Model;
@@ -59,6 +60,62 @@ class WarehouseScrimStockService
                 'created_at' => $lockedRoll->received_at,
             ]);
         });
+    }
+
+    public function createAutoScanRoll(
+        string $scrimCode,
+        float $quantity,
+        JoinFoamScan $scan,
+        int $userId,
+        ?string $scrimType = null,
+        ?float $scrimWidth = null,
+    ): WarehouseScrim {
+        $quantity = $this->validatedQuantity($quantity);
+        $receivedAt = $scan->scanned_at ?? now();
+        $autoKey = hash('sha256', mb_strtoupper(trim($scrimCode))."\0".$scan->getKey());
+
+        return DB::transaction(function () use ($scrimCode, $quantity, $scan, $userId, $scrimType, $scrimWidth, $receivedAt, $autoKey): WarehouseScrim {
+            $inserted = DB::table('warehouse_scrims')->insertOrIgnore([
+                'scrim_receiving_id' => null,
+                'scrim_code' => trim($scrimCode),
+                'scrim_type' => $scrimType,
+                'scrim_width' => $scrimWidth,
+                'lot_production' => null,
+                'roll_no' => null,
+                'qty' => $quantity,
+                'qty_remaining' => $quantity,
+                'location' => null,
+                'status' => WarehouseScrim::STATUS_IN_STOCK,
+                'received_at' => $receivedAt,
+                'created_by' => $userId,
+                'source' => WarehouseScrim::SOURCE_AUTO_SCAN,
+                'auto_created_at' => $receivedAt,
+                'auto_created_by' => $userId,
+                'auto_ref' => $scan->getKey(),
+                'auto_key' => $autoKey,
+                'completed_at' => null,
+                'created_at' => $receivedAt,
+                'updated_at' => $receivedAt,
+            ]);
+            $roll = WarehouseScrim::query()->where('auto_key', $autoKey)->lockForUpdate()->firstOrFail();
+
+            if ($inserted > 0) {
+                WarehouseScrimMovement::query()->create([
+                    'warehouse_scrim_id' => $roll->getKey(),
+                    'type' => WarehouseScrimMovement::TYPE_IN,
+                    'qty' => $quantity,
+                    'qty_before' => 0,
+                    'qty_after' => $quantity,
+                    'reference_type' => $scan->getMorphClass(),
+                    'reference_id' => $scan->getKey(),
+                    'note' => 'Stok scrim otomatis dari scan Join Foam.',
+                    'user_id' => $userId,
+                    'created_at' => $receivedAt,
+                ]);
+            }
+
+            return $roll;
+        }, attempts: 3);
     }
 
     /**

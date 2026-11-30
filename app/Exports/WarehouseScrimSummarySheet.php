@@ -97,7 +97,9 @@ class WarehouseScrimSummarySheet extends DefaultValueBinder implements FromColle
 
     private function baseQuery(): \Illuminate\Database\Query\Builder
     {
-        $query = DB::table('warehouse_scrims');
+        $query = DB::table('warehouse_scrims')
+            ->whereNotNull('scrim_type')
+            ->whereNotNull('scrim_width');
 
         if (isset($this->filters['start_date'])) {
             $query->whereDate('received_at', '>=', $this->filters['start_date']);

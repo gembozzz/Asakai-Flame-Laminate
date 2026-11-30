@@ -39,7 +39,7 @@ class SchProdHistoryService
         $fabricActualMeter = (float) $productionScans->sum(fn (object $scan): float => (float) $scan->qty_fabric);
         $fabricActualRoll = $productionScans->count();
         $activityCount = $this->countOtherActivities($uid, $productIds, $wipIds);
-        $historyCount = $scans->count() + $entries->count() + $activityCount;
+        $historyCount = $activeScans->count() + $activeEntries->count() + $activityCount;
 
         if ($historyCount === 0 && (
             $joinWipActualMeter > 0
@@ -51,7 +51,7 @@ class SchProdHistoryService
 
         return [
             'history_count' => $historyCount,
-            'scan_count' => $scans->count(),
+            'scan_count' => $activeScans->count(),
             'active_scan_count' => $fabricActualRoll,
             'used_roll' => max($fabricActualRoll, $joinWipActualRoll),
             'used_meter' => max($joinWipActualMeter, $fabricActualMeter),
@@ -128,6 +128,12 @@ class SchProdHistoryService
             }
 
             $query = DB::table($table);
+            if (Schema::hasColumn($table, 'canceled_at')) {
+                $query->whereNull('canceled_at');
+            }
+            if (Schema::hasColumn($table, 'deleted_at')) {
+                $query->whereNull('deleted_at');
+            }
             if ($uid && Schema::hasColumn($table, 'product_uid')) {
                 $count += $query->where('product_uid', $uid)->count();
                 continue;

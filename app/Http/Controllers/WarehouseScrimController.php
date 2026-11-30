@@ -68,6 +68,31 @@ class WarehouseScrimController extends Controller
         ]);
     }
 
+    public function completeAuto(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'lot_production' => ['required', 'string', 'max:255'],
+        ]);
+
+        $scrim = DB::transaction(function () use ($id, $validated): WarehouseScrim {
+            $scrim = WarehouseScrim::query()->lockForUpdate()->findOrFail($id);
+            abort_unless($scrim->source === WarehouseScrim::SOURCE_AUTO_SCAN, 422);
+
+            if (blank($scrim->lot_production)) {
+                $scrim->lot_production = trim($validated['lot_production']);
+            }
+            $scrim->completed_at = filled($scrim->lot_production) ? now() : null;
+            $scrim->save();
+
+            return $scrim;
+        });
+
+        return response()->json([
+            'message' => 'Data stok scrim otomatis berhasil dilengkapi.',
+            'item' => $this->serializeScrim($scrim),
+        ]);
+    }
+
     public function adjust(Request $request, int $id, WarehouseScrimStockService $stock): JsonResponse
     {
         $validated = $request->validate([
@@ -200,7 +225,7 @@ class WarehouseScrimController extends Controller
             'id' => $scrim->id,
             'scrim_code' => $scrim->scrim_code,
             'scrim_type' => $scrim->scrim_type,
-            'scrim_width' => (float) $scrim->scrim_width,
+            'scrim_width' => $scrim->scrim_width === null ? null : (float) $scrim->scrim_width,
             'lot_production' => $scrim->lot_production,
             'roll_no' => $scrim->roll_no,
             'qty' => (float) $scrim->qty,
@@ -210,6 +235,9 @@ class WarehouseScrimController extends Controller
             'status' => $scrim->status,
             'received_at' => $scrim->received_at->timestamp * 1000,
             'received_at_display' => $scrim->received_at->timezone('Asia/Jakarta')->format('d/m/Y H:i:s'),
+            'source' => $scrim->source ?? WarehouseScrim::SOURCE_MANUAL,
+            'auto_ref' => $scrim->auto_ref,
+            'completed_at' => $scrim->completed_at?->timestamp,
         ];
     }
 }

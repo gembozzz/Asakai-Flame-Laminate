@@ -231,8 +231,11 @@ class ProductionScanReportController extends Controller
             'join_items.wip_ft AS wip_ft',
             "COALESCE(items.id_barang, '') AS id_barang",
             "COALESCE(entries.wip_code, '') AS wip_code",
+            'join_items.wip_code AS plan_wip_code',
+            "COALESCE(entries.substitute_reason, '') AS substitute_reason",
             'entries.actual_meter',
             'entries.good_meter',
+            'entries.dofu_meter',
             'COALESCE(defects.ng_meter, 0) AS ng_meter',
         ];
 
@@ -437,8 +440,9 @@ class ProductionScanReportController extends Controller
                 'schedules.prod_id', 'items.schprod_id',
                 'join_items.foam_code', 'join_items.type_foam', 'join_items.width',
                 'join_items.thickness', 'join_items.scrim', 'join_items.wip_ft',
-                'items.id_barang', 'entries.wip_code', 'entries.actual_meter',
-                'entries.good_meter', 'entries.note', 'users.name',
+                'join_items.wip_code',
+                'items.id_barang', 'join_items.wip_code', 'entries.wip_code', 'entries.actual_meter',
+                    'entries.good_meter', 'entries.substitute_reason', 'entries.note', 'users.name',
             ],
             'join-foam' => [
                 'schedules.wip_id', 'items.wip_code', 'items.wip_type',
@@ -667,7 +671,8 @@ class ProductionScanReportController extends Controller
             ],
             'join-wip' => [
                 'id_barang' => 'items.id_barang',
-                'wip_code' => 'entries.wip_code',
+                'wip_plan_code' => 'join_items.wip_code',
+                'wip_actual_code' => 'entries.wip_code',
                 'operator' => 'users.name',
             ],
             'join-foam' => [
@@ -709,9 +714,12 @@ class ProductionScanReportController extends Controller
                 'scrim' => "COALESCE(join_items.scrim, '')",
                 'wip_ft' => "COALESCE(join_items.wip_ft, '')",
                 'id_barang' => "COALESCE(items.id_barang, '')",
-                'wip_code' => "COALESCE(entries.wip_code, '')",
+                'wip_plan_code' => "COALESCE(join_items.wip_code, '')",
+                'wip_actual_code' => "COALESCE(entries.wip_code, '')",
+                'substitute_reason' => "COALESCE(entries.substitute_reason, '')",
                 'actual_meter' => 'entries.actual_meter',
                 'good_meter' => 'entries.good_meter',
+                'dofu_meter' => 'entries.dofu_meter',
                 'ng_meter' => 'COALESCE(defects.ng_meter, 0)',
                 'note' => "COALESCE(entries.note, '')",
                 'scanned_at' => 'DATE(entries.created_at)',
@@ -775,9 +783,11 @@ class ProductionScanReportController extends Controller
                 'scrim' => 'join_items.scrim',
                 'wip_ft' => 'join_items.wip_ft',
                 'id_barang' => 'items.id_barang',
-                'wip_code' => 'entries.wip_code',
+                'wip_plan_code' => 'join_items.wip_code',
+                'wip_actual_code' => 'entries.wip_code',
                 'actual_meter' => 'entries.actual_meter',
                 'good_meter' => 'entries.good_meter',
+                'dofu_meter' => 'entries.dofu_meter',
                 'ng_meter' => 'defects.ng_meter',
                 'note' => 'entries.note',
                 'scanned_at' => 'entries.created_at',
@@ -855,9 +865,16 @@ class ProductionScanReportController extends Controller
                 'scrim' => $this->displayValue($row->scrim ?? null),
                 'wip_ft' => $this->displayValue($row->wip_ft ?? null),
                 'id_barang' => $this->displayValue($row->id_barang ?? null),
-                'wip_code' => $this->displayValue($row->wip_code ?? null),
+                'wip_plan_code' => $this->displayValue($row->plan_wip_code ?? $row->wip_code ?? null),
+                'wip_actual_code' => $this->displayValue($row->wip_code ?? null),
+                'substitute_reason' => $this->joinWipSubstituteReason(
+                    $row->plan_wip_code ?? null,
+                    $row->wip_code ?? null,
+                    $row->substitute_reason ?? null,
+                ),
                 'actual_meter' => $this->displayValue($row->actual_meter ?? null),
                 'good_meter' => $this->displayValue($row->good_meter ?? null),
+                'dofu_meter' => $this->displayValue($row->dofu_meter ?? null),
                 'ng_meter' => $this->displayValue($row->ng_meter ?? null),
                 ...$defectValues,
                 'note' => $this->displayValue($row->note ?? null),
@@ -910,6 +927,23 @@ class ProductionScanReportController extends Controller
         }
 
         return (string) $this->displayValue($productionCode);
+    }
+
+    private function joinWipSubstituteReason(mixed $planCode, mixed $actualCode, mixed $storedReason): mixed
+    {
+        if (
+            mb_strtoupper(trim((string) $planCode)) === mb_strtoupper(trim((string) $actualCode))
+            || trim((string) $actualCode) === ''
+        ) {
+            return '-';
+        }
+
+        return match ($storedReason) {
+            'spesifikasi_sama' => 'Pengganti · Spesifikasi sama',
+            'foam_alt' => 'Pengganti · Foam alt',
+            'plan' => '-',
+            default => 'Pengganti',
+        };
     }
 
     private function productionScheduleSearch(string $scheduleId): string

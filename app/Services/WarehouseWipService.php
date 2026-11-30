@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\JoinFoamScan;
+use App\Models\JoinWipEntry;
 use App\Models\SchWip;
 use App\Models\WarehouseWip;
 use App\Models\WarehouseWipMovement;
@@ -269,6 +270,98 @@ class WarehouseWipService
             }
 
             return $reversals;
+        }, attempts: 3);
+    }
+
+    public function cleanupCanceledEntryStock(Model $reference, int $userId): bool
+    {
+        return DB::transaction(function () use ($reference, $userId): bool {
+            $movementRollIds = WarehouseWipMovement::query()
+                ->where('reference_type', $reference->getMorphClass())
+                ->where('reference_id', $reference->getKey())
+                ->whereIn('type', [
+                    WarehouseWipMovement::TYPE_IN,
+                    WarehouseWipMovement::TYPE_OUT,
+                    WarehouseWipMovement::TYPE_ADJUSTMENT,
+                ])
+                ->pluck('warehouse_wip_id')
+                ->merge(
+                    WarehouseWip::query()
+                        ->where('source', WarehouseWip::SOURCE_AUTO_SCAN)
+                        ->where('auto_ref', $reference->getKey())
+                        ->pluck('id'),
+                )
+                ->unique()
+                ->values();
+
+            $canceledRoll = false;
+            foreach ($movementRollIds as $rollId) {
+                $roll = WarehouseWip::query()->lockForUpdate()->find($rollId);
+                if (
+                    $roll === null
+                    || $roll->source !== WarehouseWip::SOURCE_AUTO_SCAN
+                    || (float) $roll->qty_remaining <= 0
+                ) {
+                    continue;
+                }
+
+                $activeEntryIds = JoinWipEntry::query()
+                    ->whereNull('canceled_at')
+                    ->pluck('id');
+                $hasActiveUsage = WarehouseWipMovement::query()
+                    ->where('warehouse_wip_id', $roll->getKey())
+                    ->where('type', WarehouseWipMovement::TYPE_OUT)
+                    ->where('reference_type', (new JoinWipEntry)->getMorphClass())
+                    ->whereIn('reference_id', $activeEntryIds)
+                    ->exists();
+                if ($hasActiveUsage) {
+                    continue;
+                }
+
+                $inMovements = WarehouseWipMovement::query()
+                    ->where('warehouse_wip_id', $roll->getKey())
+                    ->where('type', WarehouseWipMovement::TYPE_IN)
+                    ->where('reference_type', $reference->getMorphClass())
+                    ->where('reference_id', $reference->getKey())
+                    ->whereNotExists(function ($query): void {
+                        $query->selectRaw('1')
+                            ->from('warehouse_wip_movements as reversals')
+                            ->whereColumn('reversals.reverses_movement_id', 'warehouse_wip_movements.id')
+                            ->where('reversals.type', WarehouseWipMovement::TYPE_REVERSE);
+                    })
+                    ->lockForUpdate()
+                    ->get();
+
+                foreach ($inMovements as $inMovement) {
+                    $before = (float) $roll->qty_remaining;
+                    $after = max(round($before - (float) $inMovement->qty, 2), 0);
+                    $roll->setRemainingQuantity($after);
+                    $roll->save();
+
+                    WarehouseWipMovement::query()->create([
+                        'warehouse_wip_id' => $roll->getKey(),
+                        'type' => WarehouseWipMovement::TYPE_REVERSE,
+                        'qty' => $inMovement->qty,
+                        'qty_before' => $before,
+                        'qty_after' => $after,
+                        'reference_type' => $inMovement->reference_type,
+                        'reference_id' => $inMovement->reference_id,
+                        'reverses_movement_id' => $inMovement->getKey(),
+                        'note' => 'Pembatalan stok otomatis dari scan Join WIP.',
+                        'user_id' => $userId,
+                        'created_at' => now(),
+                    ]);
+                }
+
+                $roll->refresh();
+                if ((float) $roll->qty_remaining === 0.0) {
+                    $roll->cancel();
+                    $roll->save();
+                    $canceledRoll = true;
+                }
+            }
+
+            return $canceledRoll;
         }, attempts: 3);
     }
 

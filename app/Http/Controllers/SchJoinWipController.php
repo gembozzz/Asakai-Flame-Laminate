@@ -169,7 +169,7 @@ class SchJoinWipController extends Controller
     private function latestHeadersQuery(): EloquentBuilder
     {
         return SchProdHeader::query()->whereRaw(
-            'revisi = (SELECT MAX(latest.revisi) FROM sch_prod_headers AS latest WHERE latest.schedule_date = sch_prod_headers.schedule_date AND latest.shift = sch_prod_headers.shift)'
+            'id = (SELECT latest.id FROM sch_prod_headers AS latest WHERE latest.schedule_date = sch_prod_headers.schedule_date AND latest.shift = sch_prod_headers.shift ORDER BY latest.id DESC LIMIT 1)'
         )->whereHas('items.joinWip');
     }
 
@@ -178,7 +178,7 @@ class SchJoinWipController extends Controller
         return SchJoinWip::query()
             ->with('productionRow.header')
             ->whereHas('productionRow.header', fn ($headers) => $headers->whereRaw(
-                'revisi = (SELECT MAX(latest.revisi) FROM sch_prod_headers AS latest WHERE latest.schedule_date = sch_prod_headers.schedule_date AND latest.shift = sch_prod_headers.shift)'
+                'id = (SELECT latest.id FROM sch_prod_headers AS latest WHERE latest.schedule_date = sch_prod_headers.schedule_date AND latest.shift = sch_prod_headers.shift ORDER BY latest.id DESC LIMIT 1)'
             ));
     }
 

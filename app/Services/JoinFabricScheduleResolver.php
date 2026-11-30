@@ -28,7 +28,6 @@ class JoinFabricScheduleResolver
         $header = SchProdHeader::query()
             ->whereDate('schedule_date', $scheduleDate)
             ->whereRaw('LOWER(TRIM(shift)) = ?', [mb_strtolower(trim($shift))])
-            ->orderByDesc('revisi')
             ->orderByDesc('id')
             ->first();
 
@@ -63,7 +62,6 @@ class JoinFabricScheduleResolver
         return SchProdHeader::query()
             ->whereDate('schedule_date', $header->schedule_date->toDateString())
             ->whereRaw('LOWER(TRIM(shift)) = ?', [mb_strtolower(trim($header->shift))])
-            ->orderByDesc('revisi')
             ->orderByDesc('id')
             ->firstOrFail();
     }

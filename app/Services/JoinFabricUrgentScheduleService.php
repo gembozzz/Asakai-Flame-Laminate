@@ -199,7 +199,6 @@ class JoinFabricUrgentScheduleService
             $latestHeader = SchProdHeader::query()
                 ->whereDate('schedule_date', $header->schedule_date->toDateString())
                 ->where('shift', $header->shift)
-                ->orderByDesc('revisi')
                 ->orderByDesc('id')
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -267,12 +266,12 @@ class JoinFabricUrgentScheduleService
             $latestHeader = SchProdHeader::query()
                 ->whereDate('schedule_date', $header->schedule_date->toDateString())
                 ->where('shift', $header->shift)
-                ->orderByDesc('revisi')
                 ->orderByDesc('id')
                 ->lockForUpdate()
                 ->firstOrFail();
             if (
-                (int) $latestHeader->revisi !== $expectedRevision
+                (int) $latestHeader->getKey() !== (int) $header->getKey()
+                || (int) $latestHeader->revisi !== $expectedRevision
                 || (int) $latestHeader->schedule_version !== $expectedScheduleVersion
             ) {
                 throw ValidationException::withMessages([
@@ -346,7 +345,6 @@ class JoinFabricUrgentScheduleService
             $latestHeader = SchProdHeader::query()
                 ->whereDate('schedule_date', $header->schedule_date->toDateString())
                 ->where('shift', $header->shift)
-                ->orderByDesc('revisi')
                 ->orderByDesc('id')
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -1103,8 +1101,8 @@ class JoinFabricUrgentScheduleService
             ->whereNotNull('old_items.duration_minutes')
             ->whereDate('old_headers.schedule_date', $header->schedule_date->toDateString())
             ->where('old_headers.shift', $header->shift)
-            ->where('old_headers.revisi', '<', $header->revisi)
-            ->orderByDesc('old_headers.revisi')
+            ->where('old_headers.id', '<', $header->getKey())
+            ->orderByDesc('old_headers.id')
             ->value('old_items.duration_minutes');
 
         return is_numeric($duration) ? (int) $duration : null;

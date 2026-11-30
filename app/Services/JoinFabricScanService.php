@@ -333,7 +333,6 @@ class JoinFabricScanService
             $header = SchProdHeader::query()
                 ->whereDate('schedule_date', $sourceHeader->schedule_date->toDateString())
                 ->whereRaw('LOWER(TRIM(shift)) = ?', [mb_strtolower(trim($sourceHeader->shift))])
-                ->orderByDesc('revisi')
                 ->orderByDesc('id')
                 ->lockForUpdate()
                 ->firstOrFail();

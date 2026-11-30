@@ -42,16 +42,16 @@
         </button>
     </div>
 
-    <div class="join-wip-summary-grid grid grid-cols-2 gap-3 px-5 pb-5 md:grid-cols-4 sm:px-6">
+    <div class="jw-summary-grid join-wip-summary-grid gap-3 px-5 pb-5 sm:px-6">
         <div class="min-w-0 rounded-xl border border-brand-500/60 bg-brand-500/10 p-3">
             <p class="truncate text-xs font-medium text-brand-700 dark:text-brand-300">Schedule Produksi</p>
             <p id="join-wip-summary-target" class="mt-1 truncate text-xl font-bold leading-tight tabular-nums text-gray-800 dark:text-white/90 sm:text-2xl">0 m</p>
             <p class="mt-1 hidden text-xs text-gray-500 dark:text-gray-400 xl:block">Total sesuai schedule</p>
         </div>
         <div class="min-w-0 rounded-xl border border-success-500/60 bg-success-500/10 p-3">
-            <p class="truncate text-xs font-medium text-success-700 dark:text-success-300">Pemakaian Aktual WIP</p>
+            <p class="truncate text-xs font-medium text-success-700 dark:text-success-300">Pemakaian WIP</p>
             <p id="join-wip-summary-actual" class="mt-1 truncate text-xl font-bold leading-tight tabular-nums text-gray-800 dark:text-white/90 sm:text-2xl">0 m</p>
-            <p class="mt-1 hidden text-xs text-gray-500 dark:text-gray-400 xl:block">Total pemakaian aktual</p>
+            <p class="mt-1 hidden text-xs text-gray-500 dark:text-gray-400 xl:block">OK + NG + Dofu</p>
         </div>
         <div class="min-w-0 rounded-xl border border-error-500/60 bg-error-500/10 p-3">
             <p class="truncate text-xs font-medium text-error-700 dark:text-error-400">Total NG</p>
@@ -61,7 +61,12 @@
         <div class="min-w-0 rounded-xl border border-success-500/60 bg-success-500/10 p-3">
             <p class="truncate text-xs font-medium text-success-700 dark:text-success-300">Hasil OK</p>
             <p id="join-wip-summary-good" class="mt-1 truncate text-xl font-bold leading-tight tabular-nums text-gray-800 dark:text-white/90 sm:text-2xl">0 m</p>
-            <p class="mt-1 hidden text-xs text-gray-500 dark:text-gray-400 xl:block">Aktual dikurangi NG</p>
+            <p class="mt-1 hidden text-xs text-gray-500 dark:text-gray-400 xl:block">Hasil produksi bagus</p>
+        </div>
+        <div class="min-w-0 rounded-xl border border-warning-500/60 bg-warning-500/10 p-3">
+            <p class="truncate text-xs font-medium text-warning-700 dark:text-warning-300">Dofu</p>
+            <p id="join-wip-summary-dofu" class="mt-1 truncate text-xl font-bold leading-tight tabular-nums text-gray-800 dark:text-white/90 sm:text-2xl">0 m</p>
+            <p class="mt-1 hidden text-xs text-gray-500 dark:text-gray-400 xl:block">WIP sambungan awal</p>
         </div>
     </div>
 
@@ -75,18 +80,19 @@
             <table id="join-wip-table" class="join-compact-table join-compact-table--main join-compact-table--wip w-full whitespace-nowrap"
                 data-datatable-filterable>
                 <colgroup>
-                    <col style="width: 3%"><col style="width: 9%"><col style="width: 8%"><col style="width: 6%">
-                    <col style="width: 4%"><col style="width: 5%"><col style="width: 5%"><col style="width: 5%">
-                    <col style="width: 5%"><col style="width: 3%"><col style="width: 4%"><col style="width: 6%">
-                    <col style="width: 5%"><col style="width: 4%"><col style="width: 4%"><col style="width: 4%">
-                    <col style="width: 8%"><col style="width: 12%">
+                    <col style="width: 3%"><col style="width: 6.5%"><col style="width: 6.5%"><col style="width: 8%"><col style="width: 6%">
+                    <col style="width: 4%"><col style="width: 5%"><col style="width: 5%"><col style="width: 6%"><col style="width: 6%">
+                    <col style="width: 3%"><col style="width: 6%"><col style="width: 4%"><col style="width: 4%"><col style="width: 4%">
+                    <col style="width: 5%"><col style="width: 7.5%">
                 </colgroup>
                 <thead>
                     <tr class="border-b border-gray-100 dark:border-gray-800">
                         <th
                             class="sticky left-0 z-20 bg-white px-4 py-3 text-left text-xs font-medium text-gray-500 dark:bg-gray-900 dark:text-gray-400">
                             No.</th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">WIP Code
+                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">WIP Plan
+                        </th>
+                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">WIP Actual
                         </th>
                         <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Foam Code
                         </th>
@@ -101,15 +107,12 @@
                         <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Scrim Width
                         </th>
                         <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">FT</th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Roll</th>
                         <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Schedule
                         </th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Actual</th>
+                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Dofu</th>
                         <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">NG</th>
                         <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">OK</th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Status</th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Stok WIP
-                        </th>
+                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Total</th>
                         <th
                             class="sticky right-0 z-20 whitespace-nowrap bg-white px-4 py-3 text-center text-xs font-medium text-gray-500 dark:bg-gray-900 dark:text-gray-400">
                             Aksi</th>
@@ -121,62 +124,13 @@
     </div>
 </section>
 
-<div id="join-wip-actual-modal"
-    class="join-wip-detail-modal fixed inset-0 z-[999999] hidden items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6"
-    role="dialog" aria-modal="true" aria-labelledby="join-wip-actual-title">
-    <div
-        class="relative my-auto flex w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
-        <header
-            class="flex shrink-0 items-start justify-between gap-4 border-b border-gray-200 px-5 py-4 dark:border-gray-800 sm:px-6">
-            <div>
-                <h2 id="join-wip-actual-title" class="text-lg font-semibold text-gray-800 dark:text-white/90">Input
-                    Actual</h2>
-                <p id="join-wip-actual-subtitle" class="mt-1 text-sm text-gray-500 dark:text-gray-400"></p>
-            </div>
-            <button type="button" data-close-join-wip-modal
-                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-white"
-                aria-label="Tutup">✕</button>
-        </header>
-        <form id="join-wip-actual-form" class="min-h-0 space-y-4 overflow-y-auto p-5 sm:p-6">
-            <input id="join-wip-actual-row-id" type="hidden" name="sch_join_wip_id">
-            <div>
-                <label for="join-wip-actual-meter"
-                    class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Actual pemakaian
-                    (meter)</label>
-                <input id="join-wip-actual-meter" name="actual_meter" type="number" min="0.01" step="0.01" required
-                    class="h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 outline-none focus:border-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
-            </div>
-            <div>
-                <label for="join-wip-roll-select"
-                    class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Roll WIP yang
-                    dipakai</label>
-                <select id="join-wip-roll-select" name="warehouse_wip_id"
-                    class="h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 outline-none focus:border-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
-                    <option value="">Otomatis (FIFO)</option>
-                </select>
-            </div>
-            <div>
-                <label for="join-wip-actual-lot"
-                    class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Lot WIP untuk stok otomatis</label>
-                <input id="join-wip-actual-lot" name="lot_production" type="text" maxlength="255"
-                    placeholder="Wajib jika stok kurang atau belum tersedia"
-                    class="h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 outline-none focus:border-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
-            </div>
-            <div>
-                <label for="join-wip-actual-note"
-                    class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Catatan</label>
-                <textarea id="join-wip-actual-note" name="note" rows="2"
-                    class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 outline-none focus:border-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"></textarea>
-            </div>
-            <div class="flex justify-end gap-2">
-                <button type="button" data-close-join-wip-modal
-                    class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 dark:border-gray-700 dark:text-gray-300">Batal</button>
-                <button type="submit"
-                    class="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600">Simpan
-                    Actual</button>
-            </div>
-        </form>
-    </div>
+<div x-data="{ open: false }"
+    x-on:join-wip-modal-open.window="if ($event.detail === 'actual') open = true"
+    x-on:join-wip-modal-close.window="if ($event.detail === 'actual') open = false">
+    <template x-teleport="body">
+        <div id="join-wip-actual-modal" class="jw-overlay jw-anim-overlay hidden" x-show="open" x-cloak
+            x-transition:leave="jw-leave" x-transition:leave-end="jw-leave-end" aria-hidden="true"></div>
+    </template>
 </div>
 
 <div id="join-wip-defect-modal"
@@ -259,6 +213,7 @@
         historyUrl: @js(route('join-wip.history', ['schJoinWip' => '__ID__'])),
         defectStoreUrl: @js(route('join-wip.defect.store', ['entry' => '__ID__'])),
         defectUpdateUrl: @js(route('join-wip.defect.update', ['entry' => '__ID__'])),
+        lateDefectUrl: @js(route('join-wip.defect.late', ['entry' => '__ID__'])),
         cancelUrl: @js(route('join-wip.entry.destroy', ['entry' => '__ID__'])),
         csrfToken: @js(csrf_token())
     };

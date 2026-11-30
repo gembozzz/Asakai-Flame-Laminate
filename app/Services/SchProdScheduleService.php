@@ -91,13 +91,17 @@ class SchProdScheduleService
             $latestHeader = SchProdHeader::query()
                 ->whereDate('schedule_date', $lockedSource->schedule_date->toDateString())
                 ->where('shift', $lockedSource->shift)
-                ->orderByDesc('revisi')
                 ->orderByDesc('id')
                 ->lockForUpdate()
                 ->firstOrFail();
-            if ((int) $latestHeader->revisi >= 3) {
+            if ((int) $latestHeader->getKey() !== (int) $lockedSource->getKey()) {
+                $revisedBy = $latestHeader->created_by
+                    ? DB::table('users')->where('id', $latestHeader->created_by)->value('name')
+                    : null;
+                $revisedBy = $revisedBy ?: 'pengguna lain';
+
                 throw ValidationException::withMessages([
-                    'revisi' => 'Revisi schedule produksi telah mencapai batas maksimum revisi ke-3.',
+                    'base_revision' => "Jadwal sudah direvisi oleh {$revisedBy}. Muat ulang untuk melihat perubahan.",
                 ]);
             }
             $baseRevision = (int) ($validated['base_revision'] ?? $source->revisi);
@@ -368,13 +372,14 @@ class SchProdScheduleService
             ->whereDate('schedule_date', $date)
             ->where('shift', $shift)
             ->lockForUpdate();
-        $latestRevision = (clone $latestHeaders)->max('revisi');
-        $revision = $latestRevision === null ? 0 : (int) $latestRevision + 1;
+        $revisionSequence = (int) (clone $latestHeaders)->count();
+        $revision = min($revisionSequence, 3);
         $shiftIndex = array_search($shift, ScheduleShift::OPTIONS, true);
         if ($shiftIndex === false) {
             throw new \LogicException('Shift schedule produksi tidak valid.');
         }
-        $prodId = 'PS'.($shiftIndex + 1).'-'.str_replace('-', '', substr($date, 2, 8)).'-R'.$revision;
+        $prodId = 'PS'.($shiftIndex + 1).'-'.str_replace('-', '', substr($date, 2, 8)).'-R'.$revision
+            .($revisionSequence > 3 ? '-V'.$revisionSequence : '');
 
         $header = SchProdHeader::query()->create([
             'prod_id' => $prodId,
@@ -685,9 +690,25 @@ class SchProdScheduleService
         bool $allowUrgentRemoval = false,
     ): void {
         $submittedUids = collect($items)
-            ->pluck('product_uid')
+            ->map(fn (array $item): ?string => $item['source_product_uid'] ?? $item['product_uid'] ?? null)
             ->filter()
+            ->unique()
             ->flip();
+        $rollsBySourceUid = [];
+        foreach ($items as $item) {
+            $sourceUid = $item['source_product_uid'] ?? $item['product_uid'] ?? null;
+            if (! $sourceUid) {
+                continue;
+            }
+
+            $roll = $this->plannedRoll($item);
+            if (! array_key_exists($sourceUid, $rollsBySourceUid)) {
+                $rollsBySourceUid[$sourceUid] = 0;
+            }
+            $rollsBySourceUid[$sourceUid] = $roll === null || $rollsBySourceUid[$sourceUid] === null
+                ? null
+                : $rollsBySourceUid[$sourceUid] + $roll;
+        }
 
         foreach ($sourceProducts as $uid => $source) {
             if ($submittedUids->has((string) $uid) || ($allowUrgentRemoval && (bool) $source->is_urgent)) {
@@ -702,7 +723,7 @@ class SchProdScheduleService
         }
 
         foreach (array_values($items) as $index => $item) {
-            $uid = $item['product_uid'] ?? null;
+            $uid = $item['source_product_uid'] ?? $item['product_uid'] ?? null;
             if (! $uid) {
                 continue;
             }
@@ -718,7 +739,9 @@ class SchProdScheduleService
                 continue;
             }
 
-            $roll = $this->plannedRoll($item);
+            $roll = array_key_exists($uid, $rollsBySourceUid)
+                ? $rollsBySourceUid[$uid]
+                : $this->plannedRoll($item);
             $snapshotChanged = collect(self::SNAPSHOT_FIELDS)->contains(
                 fn (string $field): bool => $this->normalized($source->{$field}) !== $this->normalized(
                     $field === 'production_type' ? ($item[$field] ?? 'regular') : ($item[$field] ?? null),
@@ -733,7 +756,10 @@ class SchProdScheduleService
             }
 
             if (! $remainsTrial) {
-                if ($roll === null || $roll < $history['used_roll']) {
+                if (
+                    $roll === null
+                    || ($roll < $history['used_roll'] && $roll < (int) $source->roll)
+                ) {
                     throw ValidationException::withMessages([
                         "items.$index.total_roll" => "Roll tidak boleh di bawah {$history['used_roll']} yang sudah di-scan.",
                     ]);

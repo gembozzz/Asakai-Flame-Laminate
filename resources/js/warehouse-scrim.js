@@ -36,15 +36,15 @@ document.addEventListener('DOMContentLoaded', () => {
             {
                 data: 'scrim_type',
                 render: (value, type) => type === 'display'
-                    ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(value)}</span>`
+                    ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(value || '-')}</span>`
                     : value,
             },
-            { data: 'scrim_width', render: (value, type) => type === 'display' ? formatNumber(value) : Number(value) },
+            { data: 'scrim_width', render: (value, type) => type === 'display' ? (value === null ? '-' : formatNumber(value)) : Number(value || 0) },
             {
                 data: 'lot_production',
                 render: (value, type) => type === 'display'
-                    ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(value)}</span>`
-                    : value,
+                    ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(value || '-')}</span>`
+                    : value || '',
             },
             {
                 data: 'roll_no',
@@ -82,22 +82,32 @@ document.addEventListener('DOMContentLoaded', () => {
                     : Number(value),
             },
             {
+                data: 'source',
+                render: (value, type, row) => type === 'display'
+                    ? value === 'auto_scan'
+                        ? `<span title="Join Foam #${escapeHtml(row.auto_ref || '-')}" class="inline-flex rounded-full bg-warning-50 px-2.5 py-1 text-xs font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">${row.completed_at ? 'Auto (dilengkapi)' : 'Auto'}</span>`
+                        : '<span class="text-gray-600 dark:text-gray-400">Manual</span>'
+                    : value,
+            },
+            {
                 data: null,
                 orderable: false,
                 searchable: false,
                 render: (value, type, row) => {
                     if (type !== 'display') return '';
+                    const completeAction = canUpdate && row.source === 'auto_scan' && !row.completed_at
+                        ? `<button type="button" data-warehouse-scrim-complete="${escapeHtml(row.id)}" class="inline-flex h-8 items-center rounded-lg border border-warning-200 px-2 text-xs font-medium text-warning-700 hover:bg-warning-50 dark:border-warning-500/30 dark:text-warning-400" title="Lengkapi data auto">Lengkapi</button>`
+                        : '';
                     const manageButton = canUpdate
                         ? `<button type="button" data-warehouse-scrim-manage="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Kelola stok scrim" aria-label="Kelola stok scrim">${warehouseGearIcon}</button>`
                         : '';
                     const movementsButton = `<button type="button" data-warehouse-scrim-movements="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Riwayat stok scrim" aria-label="Riwayat stok scrim"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
 
-                    return `<div class="flex items-center gap-1">${manageButton}${movementsButton}</div>`;
+                    return `<div class="flex items-center gap-1 whitespace-nowrap">${completeAction}${manageButton}${movementsButton}</div>`;
                 },
             },
         ],
         autoWidth: false,
-        scrollX: true,
         order: [[10, 'desc']],
         pageLength: 10,
         lengthMenu: [10, 25, 50, 100],
@@ -118,7 +128,7 @@ document.addEventListener('DOMContentLoaded', () => {
             paginate: { first: 'Pertama', last: 'Terakhir', next: 'Berikutnya', previous: 'Sebelumnya' },
         },
         columnDefs: [
-            { targets: [0, 11], orderable: false, searchable: false },
+            { targets: [0, 12], orderable: false, searchable: false },
             { targets: '_all', orderable: false },
         ],
         initComplete() {
@@ -221,6 +231,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (exportLink) exportLink.href = withPageFilters(exportLink.href);
             if (pdfLink) pdfLink.href = withPageFilters(pdfLink.href);
             dataTable.clear().rows.add(data.items).draw();
+            dataTable.columns.adjust();
             availableCount.textContent = formatNumber(data.summary.available_count);
             availableQty.textContent = formatNumber(data.summary.available_qty);
             exhaustedCount.textContent = formatNumber(data.summary.exhausted_count);
@@ -262,6 +273,38 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    async function completeAuto(button) {
+        const row = dataTable.row(button.closest('tr')).data();
+        if (!row || !window.Swal?.fire) return;
+
+        const result = await window.Swal.fire({
+            title: 'Lengkapi stok Scrim',
+            input: 'text',
+            inputValue: row.lot_production || '',
+            inputAttributes: { maxlength: 255, autocapitalize: 'off' },
+            inputPlaceholder: 'Lot Production',
+            inputValidator: (value) => String(value ?? '').trim() ? undefined : 'Lot Production wajib diisi.',
+            showCancelButton: true,
+            confirmButtonText: 'Simpan',
+            cancelButtonText: 'Batal',
+        });
+        if (!result.isConfirmed) return;
+
+        button.disabled = true;
+        try {
+            const response = await requestJson(
+                `${app.dataset.completeUrl}/${encodeURIComponent(row.id)}/complete-auto`,
+                'PUT',
+                { lot_production: result.value.trim() },
+            );
+            showNotice(response.message, 'success');
+            await loadData();
+        } catch (error) {
+            showNotice(error.message);
+            button.disabled = false;
+        }
+    }
+
     async function manageStock(button) {
         const row = dataTable.row(button.closest('tr')).data();
         if (!row) return;
@@ -289,6 +332,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     table.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;
+        const completeButton = event.target.closest('[data-warehouse-scrim-complete]');
+        if (completeButton instanceof HTMLButtonElement) {
+            void completeAuto(completeButton);
+            return;
+        }
         const manageButton = event.target.closest('[data-warehouse-scrim-manage]');
         if (manageButton instanceof HTMLButtonElement) {
             void manageStock(manageButton);

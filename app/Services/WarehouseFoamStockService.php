@@ -53,9 +53,12 @@ class WarehouseFoamStockService
         string $foamCode,
         string $lotLooper,
         string $lotFoaming,
+        ?string $typeFoam,
+        ?string $sizeFoam,
         float $quantity,
         string $autoKey,
         Model $reference,
+        string $receivedAt,
         int $userId,
     ): WarehouseFoam {
         $quantity = $this->validatedQuantity($quantity);
@@ -65,13 +68,13 @@ class WarehouseFoamStockService
             'foam_code' => $foamCode,
             'lot_looper' => $lotLooper,
             'lot_foaming' => $lotFoaming,
-            'type_foam' => null,
-            'size_foam' => null,
+            'type_foam' => $typeFoam,
+            'size_foam' => $sizeFoam,
             'qty' => $quantity,
             'qty_remaining' => $quantity,
             'location' => null,
             'status' => WarehouseFoam::STATUS_IN_STOCK,
-            'received_at' => null,
+            'received_at' => $receivedAt,
             'issued_at' => null,
             'issued_by' => null,
             'created_by' => $userId,
@@ -97,7 +100,7 @@ class WarehouseFoamStockService
                 'reference_id' => $reference->getKey(),
                 'note' => 'Stok warehouse otomatis dari scan Join Foam.',
                 'user_id' => $userId,
-                'created_at' => $now,
+                'created_at' => $receivedAt,
             ]);
         }
 

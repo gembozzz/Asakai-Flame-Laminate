@@ -121,7 +121,7 @@ class SchJoinWipSyncService
         if ($joinWip->product_uid) {
             foreach (['join_wip_entries', 'join_wip_activities', 'join_wip_scans', 'join_fabric_activities', 'join_fabric_scans'] as $table) {
                 if (Schema::hasTable($table) && Schema::hasColumn($table, 'product_uid')
-                    && DB::table($table)->where('product_uid', $joinWip->product_uid)->exists()) {
+                    && $this->activeActivityQuery($table)->where('product_uid', $joinWip->product_uid)->exists()) {
                     return true;
                 }
             }
@@ -134,13 +134,26 @@ class SchJoinWipSyncService
 
             foreach (['sch_join_wip_id', 'schedule_join_wip_id'] as $column) {
                 if (Schema::hasColumn($table, $column)
-                    && DB::table($table)->where($column, $joinWip->id)->exists()) {
+                    && $this->activeActivityQuery($table)->where($column, $joinWip->id)->exists()) {
                     return true;
                 }
             }
         }
 
         return false;
+    }
+
+    private function activeActivityQuery(string $table)
+    {
+        $query = DB::table($table);
+        if (Schema::hasColumn($table, 'canceled_at')) {
+            $query->whereNull('canceled_at');
+        }
+        if (Schema::hasColumn($table, 'deleted_at')) {
+            $query->whereNull('deleted_at');
+        }
+
+        return $query;
     }
 
     private function specificationFor(string $wipCode): array

@@ -9,6 +9,7 @@ class JoinWipEntryDefect extends Model
 {
     protected $fillable = [
         'join_wip_entry_id',
+        'entry_roll_id',
         'defect_type_id',
         'defect_name_other',
         'needs_review',
@@ -31,5 +32,10 @@ class JoinWipEntryDefect extends Model
     public function defectType(): BelongsTo
     {
         return $this->belongsTo(DefectType::class);
+    }
+
+    public function roll(): BelongsTo
+    {
+        return $this->belongsTo(JoinWipEntryRoll::class, 'entry_roll_id');
     }
 }

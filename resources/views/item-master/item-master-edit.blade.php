@@ -69,7 +69,7 @@
 
     <template x-teleport="body">
         <div x-show="showEditItemMaster" x-transition.opacity
-            class="fixed inset-0 z-[99999] flex items-start justify-center overflow-y-auto bg-gray-900/50 p-2 sm:p-4"
+            class="fixed inset-0 z-[99999] flex items-center justify-center overflow-y-auto bg-gray-900/50 p-2 sm:p-4"
             style="display: none; z-index: 999999;" role="dialog" aria-modal="true"
             aria-labelledby="edit-item-master-title">
 

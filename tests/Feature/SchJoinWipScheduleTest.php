@@ -14,6 +14,7 @@ use App\Services\ItemMasterColumnFilter;
 use App\Services\SchJoinWipPresentationService;
 use App\Services\SchJoinWipStockAvailabilityService;
 use App\Services\SchJoinWipSyncService;
+use App\Services\JoinFabricScheduleResolver;
 use App\Services\SchProdDisplayService;
 use App\Services\SchProdHistoryService;
 use App\Services\SchProdPrintFormatter;
@@ -83,7 +84,6 @@ class SchJoinWipScheduleTest extends TestCase
             $table->timestamp('archived_at')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
             $table->timestamps();
-            $table->unique(['schedule_date', 'shift', 'revisi']);
         });
 
         Schema::create('sch_prods', function (Blueprint $table): void {
@@ -844,6 +844,73 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertSame(2, SchProdHeader::query()->count());
     }
 
+    public function test_schedule_can_be_revised_after_revision_three_without_increasing_display_revision(): void
+    {
+        $this->createItemMaster();
+        $service = app(SchProdScheduleService::class);
+        $header = $service->create($this->scheduleData(), null);
+
+        for ($revision = 1; $revision <= 4; $revision++) {
+            $header = $service->revise($header, $this->scheduleData(meter: 120 + $revision), null);
+            $this->assertSame(min($revision, 3), (int) $header->revisi);
+        }
+
+        $this->assertSame('PS1-261022-R3-V4', $header->prod_id);
+        $this->assertSame('PJWS1-261022-R3-V4', ScheduleCode::toJoinWip($header->prod_id));
+        $this->assertSame($header->prod_id, ScheduleCode::toProduction(ScheduleCode::toJoinWip($header->prod_id)));
+        $this->assertSame(5, SchProdHeader::query()->count());
+
+        try {
+            $service->revise(
+                SchProdHeader::query()->where('prod_id', 'PS1-261022-R3')->firstOrFail(),
+                $this->scheduleData(meter: 200),
+                null,
+            );
+            $this->fail('A revision based on the previous third revision must be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('base_revision', $exception->errors());
+        }
+    }
+
+    public function test_new_capped_revision_supersedes_legacy_revision_above_three(): void
+    {
+        $this->createItemMaster();
+        $service = app(SchProdScheduleService::class);
+        $legacy = $service->create($this->scheduleData('2026-11-24'), null);
+        $originalCode = $legacy->prod_id;
+        $legacyCode = 'PS1-261124-R47';
+        $legacy->forceFill(['prod_id' => $legacyCode, 'revisi' => 47])->save();
+        SchProd::query()->where('schprod_id', $originalCode)->update(['schprod_id' => $legacyCode]);
+        $legacy->refresh();
+
+        $revisionData = $this->scheduleData('2026-11-24', meter: 125);
+        $revisionData['items'][0]['product_uid'] = $legacy->products->firstOrFail()->product_uid;
+        $latest = $service->revise($legacy, $revisionData, null);
+
+        $this->assertSame(1, (int) $latest->revisi);
+        $this->assertSame($latest->getKey(), app(JoinFabricScheduleResolver::class)
+            ->resolveByIdentity('2026-11-24', 'Shift 1')
+            ->getKey());
+
+        $productionView = app(SchProdController::class)->index(Request::create(
+            '/sch-prod?start_date=2026-11-24&end_date=2026-11-24',
+            'GET',
+        ));
+        $listedHeaders = $productionView->getData()['headers']->getCollection();
+        $this->assertCount(1, $listedHeaders);
+        $this->assertSame($latest->prod_id, $listedHeaders->first()->prod_id);
+
+        $joinWipView = app(SchJoinWipController::class)->index(Request::create(
+            '/sch-join-wip?start_date=2026-11-24&end_date=2026-11-24',
+            'GET',
+        ));
+        $joinWipData = $joinWipView->getData();
+        $joinWipHeaders = $joinWipData['headers']->getCollection();
+        $this->assertCount(1, $joinWipHeaders);
+        $this->assertSame($latest->prod_id, $joinWipHeaders->first()->prod_id);
+        $this->assertNotEmpty($joinWipHeaders->first()->items);
+    }
+
     public function test_revision_keeps_fabric_actuals_visible_on_latest_production_schedule(): void
     {
         $this->createItemMaster();
@@ -1026,6 +1093,89 @@ class SchJoinWipScheduleTest extends TestCase
 
         $this->assertSame($product->product_uid, $revision->products->firstOrFail()->product_uid);
         $this->assertSame(2, $revision->products->firstOrFail()->roll);
+    }
+
+    public function test_existing_roll_below_scan_count_can_be_kept_during_revision(): void
+    {
+        $this->createItemMaster();
+        $service = app(SchProdScheduleService::class);
+        $initialData = $this->scheduleData(meter: 30);
+        $initialData['items'][0]['qty_roll'] = 30;
+        $header = $service->create($initialData, null);
+        $product = $header->products->firstOrFail();
+
+        $scans = [];
+        for ($slot = 1; $slot <= 3; $slot++) {
+            $scans[] = [
+                'sch_prod_id' => $product->id,
+                'product_uid' => $product->product_uid,
+                'id_barang' => $product->id_barang,
+                'qty_fabric' => 10,
+                'slot_no' => $slot,
+                'scanned_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ];
+        }
+        DB::table('join_fabric_scans')->insert($scans);
+
+        $revisionData = $this->scheduleData(meter: 30);
+        $revisionData['items'][0]['qty_roll'] = 30;
+        $revisionData['items'][0]['roll'] = 1;
+        $revisionData['items'][0]['total_roll'] = 1;
+        $revisionData['items'][0]['product_uid'] = $product->product_uid;
+
+        $revision = $service->revise($header, $revisionData, null);
+        $this->assertSame(1, $revision->products->firstOrFail()->roll);
+
+        $revisionData['items'][0]['roll'] = 0;
+        $revisionData['items'][0]['total_roll'] = 0;
+        try {
+            $service->revise($revision, $revisionData, null);
+            $this->fail('A revision must not reduce the existing roll count further.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('items.0.total_roll', $exception->errors());
+        }
+    }
+
+    public function test_revision_accepts_continuation_rows_linked_to_their_source_product(): void
+    {
+        $this->createItemMaster();
+        $service = app(SchProdScheduleService::class);
+        $header = $service->create($this->scheduleData(meter: 80), null);
+        $product = $header->products->firstOrFail();
+        $baseItem = $this->scheduleData(meter: 80)['items'][0];
+        $firstChunk = [
+            ...$baseItem,
+            'product_uid' => $product->product_uid,
+            'source_product_uid' => $product->product_uid,
+            'continuation_index' => 0,
+            'meter' => 40,
+            'total_meter' => 40,
+            'roll' => 1,
+            'total_roll' => 1,
+            'start_time' => '08:00',
+            'finish_time' => '08:30',
+        ];
+        $continuation = [
+            ...$firstChunk,
+            'product_uid' => (string) Str::uuid(),
+            'continuation_index' => 1,
+            'meter' => 40,
+            'total_meter' => 40,
+            'start_time' => '08:30',
+            'finish_time' => '09:00',
+        ];
+        $revisionData = $this->scheduleData(meter: 80);
+        $revisionData['items'] = [$firstChunk, $continuation];
+
+        $revision = $service->revise($header, $revisionData, null);
+        $revisionProducts = $revision->products()->orderBy('continuation_index')->get();
+
+        $this->assertCount(2, $revisionProducts);
+        $this->assertSame($product->product_uid, $revisionProducts[0]->product_uid);
+        $this->assertSame($product->product_uid, $revisionProducts[1]->source_product_uid);
+        $this->assertSame(1, $revisionProducts[1]->continuation_index);
     }
 
     public function test_revision_can_reorder_historical_items_and_edit_items_without_history(): void

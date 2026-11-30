@@ -79,7 +79,7 @@
 
 <section id="schedule-content"
     class="mt-6 hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
-    <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3 sm:px-6">
+    <div id="join-fabric-schedule-header" class="flex flex-wrap items-center justify-between gap-2 px-5 py-3 sm:px-6">
         <div>
             <h3 id="schedule-heading" class="text-lg font-semibold capitalize text-gray-800 dark:text-white/90"></h3>
         </div>
@@ -119,7 +119,7 @@
                 @endcan
             </div>
             <div class="mb-3 flex w-full flex-wrap items-end gap-3">
-                <div class="inline-flex max-w-full shrink-0 items-center gap-2">
+                <div class="flex max-w-full shrink-0 flex-col items-start gap-1">
                     <span id="join-fabric-status-label"
                         class="whitespace-nowrap text-xs font-medium text-gray-700 dark:text-gray-300">Status</span>
                     <div class="flex h-9 w-56 max-w-full items-center rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-gray-700 dark:bg-gray-800"
@@ -143,7 +143,7 @@
                         <option value="repair">Repair</option>
                     </select>
                 </div>
-                <div class="inline-flex max-w-full shrink-0 items-center gap-2">
+                <div class="flex max-w-full shrink-0 flex-col items-start gap-1">
                     <span id="join-fabric-empty-slots-label"
                         class="whitespace-nowrap text-xs font-medium text-gray-700 dark:text-gray-300">Slot kosong</span>
                     <div class="flex h-9 w-56 max-w-full items-center rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-gray-700 dark:bg-gray-800"

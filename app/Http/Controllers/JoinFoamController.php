@@ -12,6 +12,7 @@ use App\Models\WarehouseScrim;
 use App\Services\WarehouseFoamStockService;
 use App\Services\WarehouseScrimStockService;
 use App\Services\WarehouseWipService;
+use App\Services\SchWipPrintFormatter;
 use App\Support\ScheduleCode;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
@@ -416,6 +417,7 @@ class JoinFoamController extends Controller
                         'warehouse_foam_movement_id' => $movement->id,
                     ])->save();
                 } elseif ($allowAutoWarehouse) {
+                    $autoFoamMetadata = $this->autoFoamMetadata($item, $segments[2], $segments);
                     $autoKey = hash('sha256', implode("\0", [
                         mb_strtoupper(trim((string) $segments[2])),
                         mb_strtoupper(trim((string) $segments[1])),
@@ -425,9 +427,12 @@ class JoinFoamController extends Controller
                         trim((string) $segments[2]),
                         trim((string) $segments[1]),
                         trim((string) $segments[7]),
+                        $autoFoamMetadata['type_foam'],
+                        $autoFoamMetadata['size_foam'],
                         $actual,
                         $autoKey,
                         $scan,
+                        $scan->scanned_at->toDateTimeString(),
                         (int) $request->user()->getKey(),
                     );
                     $movement = $stockService->consume(
@@ -445,7 +450,21 @@ class JoinFoamController extends Controller
                 }
 
                 $scrimResult = ['movements' => collect(), 'shortage' => 0.0];
+                $autoScrimQuantity = 0.0;
                 if ($scrimCode !== '') {
+                    $availability = $scrimStockService->lockedAvailability($scrimCode, $actual);
+                    if ($availability['shortage'] > 0) {
+                        $autoScrimQuantity = $availability['shortage'];
+                        $autoScrimMetadata = $this->autoScrimMetadata($item);
+                        $scrimStockService->createAutoScanRoll(
+                            $scrimCode,
+                            $autoScrimQuantity,
+                            $scan,
+                            (int) $request->user()->getKey(),
+                            $autoScrimMetadata['scrim_type'],
+                            $autoScrimMetadata['scrim_width'],
+                        );
+                    }
                     $scrimResult = $scrimStockService->consumeFifo(
                         $scrimCode,
                         $actual,
@@ -513,6 +532,10 @@ class JoinFoamController extends Controller
                     }
                     if ($scrimResult['shortage'] > 0) {
                         $message .= ' Stok scrim '.$scrimCode.' kurang '.$this->formatMeters($scrimResult['shortage']).' m (tercatat).';
+                    }
+                    if ($autoScrimQuantity > 0) {
+                        $message .= ' Stok scrim otomatis ditambahkan '.$this->formatMeters($autoScrimQuantity)
+                            .' m; lengkapi detailnya di Warehouse Scrim.';
                     }
                 }
                 if (! $item->isTrial()) {
@@ -1006,6 +1029,78 @@ class JoinFoamController extends Controller
             ->whereRaw('LOWER(TRIM(wip_code)) = ?', [$wipCode])
             ->orderByDesc('id_barang')
             ->value('foam_code') ?? ''));
+    }
+
+    /**
+     * @param array<int, string> $segments
+     * @return array{type_foam: ?string, size_foam: ?string}
+     */
+    private function autoFoamMetadata(SchWip $item, string $foamCode, array $segments): array
+    {
+        $wipCode = mb_strtolower(trim((string) $item->wip_code));
+        $itemMaster = ItemMaster::query()
+            ->whereRaw('LOWER(TRIM(wip_code)) = ?', [$wipCode])
+            ->orderByDesc('id_barang')
+            ->first(['id_barang', 'foam', 'foam_code', 'foam_width']);
+        $masterFoamCode = trim((string) $itemMaster?->foam_code);
+        $foamDetails = app(SchWipPrintFormatter::class)->parseFoamCode($foamCode);
+        $qtyFoam = $foamDetails['qty_foam'] ?? (is_numeric($item->qty_foam) ? (float) $item->qty_foam : null);
+        $width = strcasecmp($masterFoamCode, trim($foamCode)) === 0 && is_numeric($itemMaster?->foam_width)
+            ? (float) $itemMaster->foam_width
+            : ($foamDetails['width'] ?? (is_numeric($itemMaster?->foam_width) ? (float) $itemMaster->foam_width : null));
+        $thickness = $foamDetails['thickness'] ?? (is_numeric($item->thickness) ? (float) $item->thickness : null);
+        $sizeFoam = null;
+
+        if ($qtyFoam !== null && $width !== null && $thickness !== null) {
+            $sizeFoam = $this->formatFoamSizeNumber($qtyFoam * 1000)
+                .'X'.$this->formatFoamSizeNumber($width)
+                .'X'.$this->formatFoamSizeNumber($thickness);
+        } elseif (trim((string) ($segments[5] ?? '')) !== '') {
+            $sizeFoam = trim($segments[5]);
+        }
+
+        $typeFoam = trim((string) $itemMaster?->foam);
+        if ($typeFoam === '') {
+            $typeFoam = trim((string) $item->type_foam);
+        }
+
+        return [
+            'type_foam' => $typeFoam !== '' ? $typeFoam : null,
+            'size_foam' => $sizeFoam,
+        ];
+    }
+
+    /**
+     * @return array{scrim_type: ?string, scrim_width: ?float}
+     */
+    private function autoScrimMetadata(SchWip $item): array
+    {
+        $wipCode = mb_strtolower(trim((string) $item->wip_code));
+        $scrimCode = mb_strtolower(trim((string) $item->scrim_code));
+        $itemMaster = ItemMaster::query()
+            ->whereRaw('LOWER(TRIM(wip_code)) = ?', [$wipCode])
+            ->whereRaw('LOWER(TRIM(scrim_code)) = ?', [$scrimCode])
+            ->orderByDesc('id_barang')
+            ->first(['backing', 'scrim_width']);
+
+        $scrimType = trim((string) ($itemMaster?->backing ?? ''));
+        if ($scrimType === '') {
+            $scrimType = trim((string) $item->scrim);
+        }
+
+        $scrimWidth = is_numeric($itemMaster?->scrim_width)
+            ? (float) $itemMaster->scrim_width
+            : (is_numeric($item->scrim_width) ? (float) $item->scrim_width : null);
+
+        return [
+            'scrim_type' => $scrimType !== '' ? $scrimType : null,
+            'scrim_width' => $scrimWidth,
+        ];
+    }
+
+    private function formatFoamSizeNumber(float $value): string
+    {
+        return rtrim(rtrim(number_format($value, 3, '.', ''), '0'), '.');
     }
 
     private function matchesFoam(SchWip $item, string $foamCode): ?string

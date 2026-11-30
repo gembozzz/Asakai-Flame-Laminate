@@ -12,6 +12,10 @@ class WarehouseScrim extends Model
 
     public const STATUS_ISSUED = 'issued';
 
+    public const SOURCE_MANUAL = 'manual';
+
+    public const SOURCE_AUTO_SCAN = 'auto_scan';
+
     protected $fillable = [
         'scrim_receiving_id',
         'scrim_code',
@@ -24,6 +28,12 @@ class WarehouseScrim extends Model
         'location',
         'received_at',
         'created_by',
+        'source',
+        'auto_created_at',
+        'auto_created_by',
+        'auto_ref',
+        'auto_key',
+        'completed_at',
     ];
 
     protected function casts(): array
@@ -33,6 +43,8 @@ class WarehouseScrim extends Model
             'qty' => 'decimal:2',
             'qty_remaining' => 'decimal:2',
             'received_at' => 'datetime',
+            'auto_created_at' => 'datetime',
+            'completed_at' => 'datetime',
         ];
     }
 

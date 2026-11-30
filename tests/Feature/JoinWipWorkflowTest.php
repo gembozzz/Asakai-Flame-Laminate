@@ -5,14 +5,19 @@ namespace Tests\Feature;
 use App\Http\Controllers\JoinFoamController;
 use App\Models\DefectType;
 use App\Models\JoinWipEntry;
+use App\Models\JoinWipEntryRoll;
 use App\Models\SchJoinWip;
+use App\Models\SchWip;
 use App\Models\SchProd;
+use App\Models\ItemMaster;
 use App\Models\SchProdHeader;
 use App\Models\User;
 use App\Models\WarehouseWip;
 use App\Models\WarehouseWipMovement;
 use App\Services\JoinWipDefectSummaryService;
 use App\Services\SchJoinWipStockAvailabilityService;
+use App\Services\SchProdHistoryService;
+use App\Services\SchJoinWipSyncService;
 use App\Support\ScheduleCode;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
@@ -31,6 +36,7 @@ class JoinWipWorkflowTest extends TestCase
     {
         parent::setUp();
         URL::forceRootUrl('http://localhost');
+        URL::forceScheme('http');
         $this->createSchema();
         DefectType::query()->create([
             'name' => 'curl',
@@ -46,11 +52,14 @@ class JoinWipWorkflowTest extends TestCase
     {
         foreach ([
             'join_wip_entry_defects',
+            'join_wip_entry_rolls',
             'join_wip_entries',
             'defect_types',
             'warehouse_wip_movements',
             'warehouse_wips',
             'sch_join_wips',
+            'sch_wips',
+            'item_masters',
             'sch_prods',
             'sch_prod_headers',
             'model_has_permissions',
@@ -68,13 +77,13 @@ class JoinWipWorkflowTest extends TestCase
 
     public function test_join_wip_qr_prefix_and_latest_revision_are_enforced(): void
     {
-        $this->createSchedule();
         $old = SchProdHeader::query()->create([
-            'prod_id' => 'prod-261025-shift-1-bd0f53-r1',
+            'prod_id' => 'prod-261025-shift-1-bd0f53-r47',
             'schedule_date' => '2026-10-25',
             'shift' => 'Shift 1',
-            'revisi' => 1,
+            'revisi' => 47,
         ]);
+        $this->createSchedule();
 
         $this->actingAs($this->user)
             ->postJson(route('join-wip.schedule'), ['schedule_code' => 'prod-261025-shift-1-bd0f53-r3'])
@@ -110,6 +119,31 @@ class JoinWipWorkflowTest extends TestCase
         $this->assertSame('Ini QR Join WIP. Gunakan halaman Join WIP.', $foamResponse->getData(true)['message']);
     }
 
+    public function test_join_wip_treats_newer_capped_header_as_latest_than_legacy_revision(): void
+    {
+        $legacy = SchProdHeader::query()->create([
+            'prod_id' => 'prod-261025-shift-1-bd0f53-r47',
+            'schedule_date' => '2026-10-25',
+            'shift' => 'Shift 1',
+            'revisi' => 47,
+        ]);
+        $this->createSchedule();
+
+        $this->actingAs($this->user)
+            ->postJson(route('join-wip.schedule'), [
+                'schedule_code' => ScheduleCode::toJoinWip($legacy->prod_id),
+            ])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Jadwal sudah direvisi, gunakan QR revisi terbaru');
+
+        $this->actingAs($this->user)
+            ->postJson(route('join-wip.schedule'), [
+                'schedule_code' => 'jwip-261025-shift-1-bd0f53-r3',
+            ])
+            ->assertOk()
+            ->assertJsonPath('schedule.code', 'jwip-261025-shift-1-bd0f53-r3');
+    }
+
     public function test_new_production_code_is_resolved_from_its_join_wip_qr(): void
     {
         SchProdHeader::query()->create([
@@ -126,7 +160,7 @@ class JoinWipWorkflowTest extends TestCase
             ->assertJsonPath('schedule.production_code', 'PS1-261124-R0');
     }
 
-    public function test_actual_consumes_fifo_across_rolls_and_accumulates_actual(): void
+    public function test_operator_selects_actual_rolls_and_actual_accumulates_over_plan(): void
     {
         $rows = $this->createScheduleRows();
         $first = $this->createRoll($rows[0]->wip_code, 1000, '2026-10-24 08:00:00');
@@ -135,13 +169,23 @@ class JoinWipWorkflowTest extends TestCase
         $this->actingAs($this->user)
             ->postJson(route('join-wip.entry.store'), [
                 'sch_join_wip_id' => $rows[0]->id,
-                'actual_meter' => 1650,
+                'actual_meter' => 1000,
+                'warehouse_wip_id' => $first->id,
             ])
             ->assertCreated()
             ->assertJsonPath('stock_shortage', 0)
-            ->assertJsonPath('progress.actual_meter', 1650)
+            ->assertJsonPath('progress.actual_meter', 1000)
             ->assertJsonPath('progress.defect_meter', 0)
-            ->assertJsonPath('progress.good_meter', 1650);
+            ->assertJsonPath('progress.good_meter', 1000);
+
+        $this->actingAs($this->user)
+            ->postJson(route('join-wip.entry.store'), [
+                'sch_join_wip_id' => $rows[0]->id,
+                'actual_meter' => 650,
+                'warehouse_wip_id' => $second->id,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('progress.actual_meter', 1650);
 
         $this->assertSame(0.0, (float) $first->fresh()->qty_remaining);
         $this->assertSame(150.0, (float) $second->fresh()->qty_remaining);
@@ -152,6 +196,7 @@ class JoinWipWorkflowTest extends TestCase
             ->postJson(route('join-wip.entry.store'), [
                 'sch_join_wip_id' => $rows[1]->id,
                 'actual_meter' => 100,
+                'warehouse_wip_id' => $second->id,
             ])
             ->assertCreated();
 
@@ -169,9 +214,148 @@ class JoinWipWorkflowTest extends TestCase
             $this->aggregateScheduleRows($rows),
         ]));
         $this->assertSame(50.0, $stockIndicators[$rows[0]->id]['remaining_need']);
+
+        $extraRoll = $this->createRoll($rows[0]->wip_code, 500);
+        $this->actingAs($this->user)
+            ->postJson(route('join-wip.entry.store'), [
+                'sch_join_wip_id' => $rows[0]->id,
+                'actual_meter' => 100,
+                'warehouse_wip_id' => $extraRoll->id,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('progress.actual_meter', 1850);
+
+        $schedule = $this->actingAs($this->user)->postJson(route('join-wip.schedule'), [
+            'schedule_code' => ScheduleCode::toJoinWip('prod-261025-shift-1-bd0f53-r3'),
+        ])->assertOk()->json();
+        $this->assertEquals(1850, $schedule['items'][0]['actual_meter']);
+        $this->assertCount(4, $schedule['items'][0]['actual_entries']);
     }
 
-    public function test_shortage_policy_persists_or_rejects_and_selected_roll_must_be_sufficient(): void
+    public function test_wip_candidates_accept_specification_and_foam_alt_but_reject_other_rolls(): void
+    {
+        config([
+            'warehouse.join_wip_require_stock' => false,
+            'warehouse.allow_auto_warehouse_on_scan' => false,
+        ]);
+        $rows = $this->createScheduleRows(1);
+        foreach ($rows as $sourceRow) {
+            $sourceRow->productionRow()->update(['id_barang' => 'ITEM-ALT']);
+        }
+        $row = $rows[0];
+
+        ItemMaster::query()->create([
+            'id_barang' => 'ITEM-ALT',
+            'foam_code' => 'F100',
+            'foam_alt' => 'FALT1',
+            'foam' => 'Foam',
+            'foam_width' => 1000,
+            'backing' => 'Scrim',
+            'scrim_code' => 'S100',
+        ]);
+
+        $plan = SchWip::query()->create([
+            'wip_code' => 'LWE14',
+            'foam_code' => 'F100',
+            'type_foam' => 'Foam',
+            'width' => '1000',
+            'thickness' => '10',
+            'scrim' => 'Scrim',
+        ]);
+        $spec = SchWip::query()->create([
+            'wip_code' => 'LWESAME',
+            'foam_code' => 'F200',
+            'type_foam' => 'Foam',
+            'width' => '1500',
+            'thickness' => '10',
+            'scrim' => 'Scrim',
+        ]);
+        $alt = SchWip::query()->create([
+            'wip_code' => 'LWEALT',
+            'foam_code' => 'FALT1',
+            'type_foam' => 'Different',
+            'width' => '1200',
+            'thickness' => '20',
+            'scrim' => 'Scrim',
+        ]);
+        $invalid = SchWip::query()->create([
+            'wip_code' => 'LWEINVALID',
+            'foam_code' => 'F999',
+            'type_foam' => 'Different',
+            'width' => '1300',
+            'thickness' => '30',
+            'scrim' => 'Scrim',
+        ]);
+
+        $planRoll = $this->createRoll('LWE14', 100);
+        $planRoll->forceFill(['sch_wip_id' => $plan->id])->save();
+        $specRoll = $this->createRoll('LWESAME', 100);
+        $specRoll->forceFill(['sch_wip_id' => $spec->id])->save();
+        $altRoll = $this->createRoll('LWEALT', 100);
+        $altRoll->forceFill(['sch_wip_id' => $alt->id])->save();
+        $invalidRoll = $this->createRoll('LWEINVALID', 100);
+        $invalidRoll->forceFill(['sch_wip_id' => $invalid->id])->save();
+
+        $rolls = $this->actingAs($this->user)
+            ->getJson(route('join-wip.rolls', ['schJoinWip' => $row->id]))
+            ->assertOk()
+            ->json('rolls');
+        $this->assertSame(['Plan', 'Spesifikasi sama', 'Foam alt'], collect($rolls)->pluck('reason_label')->all());
+
+        $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
+            'sch_join_wip_id' => $row->id,
+            'actual_meter' => 10,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('wip_actual_code');
+
+        $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
+            'sch_join_wip_id' => $row->id,
+            'actual_meter' => 15,
+            'warehouse_wip_id' => $planRoll->id,
+        ])->assertCreated();
+
+        $response = $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
+            'sch_join_wip_id' => $row->id,
+            'rolls' => [[
+                'ok' => 7,
+                'dofu' => 1,
+                'defects' => [['type' => 'deform', 'meter' => 1]],
+            ]],
+            'warehouse_wip_id' => $altRoll->id,
+        ])->assertCreated();
+        $entry = JoinWipEntry::query()->findOrFail($response->json('entry_id'));
+        $this->assertSame('LWEALT', $entry->wip_code);
+        $this->assertSame('foam_alt', $entry->substitute_reason);
+
+        $schedule = $this->actingAs($this->user)->postJson(route('join-wip.schedule'), [
+            'schedule_code' => ScheduleCode::toJoinWip('prod-261025-shift-1-bd0f53-r3'),
+        ])->assertOk()->json();
+        $this->assertEquals(24, $schedule['items'][0]['actual_meter']);
+        $this->assertSame(['LWE14', 'LWEALT'], array_column($schedule['items'][0]['actual_entries'], 'wip_code'));
+        $this->assertSame('Plan', $schedule['items'][0]['actual_entries'][0]['reason_label']);
+        $this->assertSame('Foam alt', $schedule['items'][0]['actual_entries'][1]['reason_label']);
+        $this->assertEquals(15, $schedule['items'][0]['actual_entries'][0]['actual_meter']);
+        $this->assertEquals(15, $schedule['items'][0]['actual_entries'][0]['good_meter']);
+        $this->assertEquals(0, $schedule['items'][0]['actual_entries'][0]['defect_meter']);
+        $this->assertEquals(0, $schedule['items'][0]['actual_entries'][0]['dofu_meter']);
+        $this->assertEquals(9, $schedule['items'][0]['actual_entries'][1]['actual_meter']);
+        $this->assertEquals(7, $schedule['items'][0]['actual_entries'][1]['good_meter']);
+        $this->assertEquals(1, $schedule['items'][0]['actual_entries'][1]['defect_meter']);
+        $this->assertEquals(1, $schedule['items'][0]['actual_entries'][1]['dofu_meter']);
+        $this->assertSame('FALT1', $schedule['items'][0]['actual_entries'][1]['actual_specifications'][0]['foam_code']);
+        $this->assertSame('Different', $schedule['items'][0]['actual_entries'][1]['actual_specifications'][0]['type_foam']);
+        $this->assertSame('1200', $schedule['items'][0]['actual_entries'][1]['actual_specifications'][0]['width']);
+        $this->assertSame('20', $schedule['items'][0]['actual_entries'][1]['actual_specifications'][0]['thickness']);
+
+        $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
+            'sch_join_wip_id' => $row->id,
+            'actual_meter' => 10,
+            'warehouse_wip_id' => $invalidRoll->id,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('warehouse_wip_id');
+    }
+
+    public function test_selected_roll_must_have_sufficient_stock(): void
     {
         config(['warehouse.allow_auto_warehouse_on_scan' => false]);
         $rows = $this->createScheduleRows(1);
@@ -181,17 +365,20 @@ class JoinWipWorkflowTest extends TestCase
         $response = $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
             'sch_join_wip_id' => $rows[0]->id,
             'actual_meter' => 50,
-        ])->assertCreated();
-        $entry = JoinWipEntry::query()->findOrFail($response->json('entry_id'));
-        $this->assertSame(20.0, (float) $entry->stock_shortage);
-        $this->assertSame(0.0, (float) $roll->fresh()->qty_remaining);
+            'warehouse_wip_id' => $roll->id,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('warehouse_wip_id');
+        $this->assertDatabaseCount('join_wip_entries', 0);
+        $this->assertSame(30.0, (float) $roll->fresh()->qty_remaining);
 
         config(['warehouse.join_wip_require_stock' => true]);
         $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
             'sch_join_wip_id' => $rows[0]->id,
             'actual_meter' => 40,
-        ])->assertUnprocessable();
-        $this->assertSame(1, JoinWipEntry::query()->count());
+            'warehouse_wip_id' => $roll->id,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('warehouse_wip_id');
+        $this->assertSame(0, JoinWipEntry::query()->count());
 
         config(['warehouse.join_wip_require_stock' => false]);
         $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
@@ -202,6 +389,192 @@ class JoinWipWorkflowTest extends TestCase
             ->assertJsonValidationErrors('warehouse_wip_id');
     }
 
+    public function test_unstocked_foam_alt_is_shown_and_auto_received_then_consumed(): void
+    {
+        config([
+            'warehouse.allow_auto_warehouse_on_scan' => true,
+            'warehouse.join_wip_require_stock' => true,
+        ]);
+        $rows = $this->createScheduleRows(1);
+        foreach ($rows as $sourceRow) {
+            $sourceRow->productionRow()->update(['id_barang' => 'ITEM-ALT']);
+        }
+        $row = $rows[0];
+
+        ItemMaster::query()->create([
+            'id_barang' => 'ITEM-ALT',
+            'foam_code' => 'F100',
+            'foam_alt' => 'FALT1',
+            'foam' => 'Foam',
+            'foam_width' => 1000,
+            'backing' => 'Scrim',
+            'scrim_code' => 'S100',
+        ]);
+        SchWip::query()->create([
+            'wip_code' => $row->wip_code,
+            'foam_code' => 'F100',
+            'type_foam' => 'Foam',
+            'width' => 1000,
+            'thickness' => 10,
+            'scrim' => 'Scrim',
+        ]);
+        SchWip::query()->create([
+            'wip_code' => 'LWESAME-NOSTOCK',
+            'foam_code' => 'F200',
+            'type_foam' => 'Foam',
+            'width' => 1500,
+            'thickness' => 10,
+            'scrim' => 'Scrim',
+        ]);
+        ItemMaster::query()->create([
+            'id_barang' => 'WIPALT-MASTER',
+            'wip_code' => 'LWEALT',
+            'foam_code' => 'FALT1',
+            'foam' => 'Different',
+            'foam_width' => 1200,
+            'backing' => 'Scrim',
+        ]);
+        ItemMaster::query()->create([
+            'id_barang' => 'WIPALT-DIFFSCRIM',
+            'wip_code' => 'LWEALT-DIFFSCRIM',
+            'foam_code' => 'FALT1',
+            'foam' => 'Different',
+            'foam_width' => 1200,
+            'backing' => 'Different Scrim',
+        ]);
+
+        $candidates = collect($this->actingAs($this->user)
+            ->getJson(route('join-wip.rolls', ['schJoinWip' => $row->id]))
+            ->assertOk()
+            ->json('rolls'));
+        $candidate = $candidates->firstWhere('wip_code', 'LWEALT');
+        $this->assertNotNull($candidate);
+        $this->assertNull($candidate['id']);
+        $this->assertSame('Foam alt', $candidate['reason_label']);
+        $this->assertTrue($candidate['requires_auto_stock']);
+        $sameSpecCandidate = $candidates->firstWhere('wip_code', 'LWESAME-NOSTOCK');
+        $this->assertNotNull($sameSpecCandidate);
+        $this->assertSame('Spesifikasi sama', $sameSpecCandidate['reason_label']);
+        $this->assertFalse($candidates->contains(
+            fn (array $candidate): bool => $candidate['wip_code'] === 'LWEALT-DIFFSCRIM',
+        ));
+
+        $response = $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
+            'sch_join_wip_id' => $row->id,
+            'wip_actual_code' => 'LWEALT',
+            'warehouse_wip_id' => null,
+            'actual_meter' => 25,
+            'lot_production' => 'LOT-ALT-AUTO',
+        ])->assertCreated();
+        $entryId = $response->json('entry_id');
+        $this->assertDatabaseHas('join_wip_entries', [
+            'id' => $entryId,
+            'wip_code' => 'LWEALT',
+            'substitute_reason' => 'foam_alt',
+        ]);
+        $this->assertSame(25.0, (float) WarehouseWip::query()
+            ->where('wip_code', 'LWEALT')
+            ->value('qty'));
+        $this->assertSame(0.0, (float) WarehouseWip::query()
+            ->where('wip_code', 'LWEALT')
+            ->value('qty_remaining'));
+        $this->assertSame(25.0, (float) WarehouseWipMovement::query()
+            ->where('reference_type', (new JoinWipEntry)->getMorphClass())
+            ->where('reference_id', $entryId)
+            ->where('type', 'in')
+            ->sum('qty'));
+        $this->assertSame(25.0, (float) WarehouseWipMovement::query()
+            ->where('reference_type', (new JoinWipEntry)->getMorphClass())
+            ->where('reference_id', $entryId)
+            ->where('type', 'out')
+            ->sum('qty'));
+
+        $this->actingAs($this->user)
+            ->deleteJson(route('join-wip.entry.destroy', ['entry' => $entryId]))
+            ->assertOk()
+            ->assertJsonFragment([
+                'message' => 'Pemakaian dibatalkan; stok WIP otomatis juga dibatalkan dan dikembalikan.',
+            ]);
+
+        $autoRoll = WarehouseWip::query()
+            ->where('wip_code', 'LWEALT')
+            ->firstOrFail();
+        $this->assertSame(WarehouseWip::STATUS_CANCELLED, $autoRoll->status);
+        $this->assertSame(0.0, (float) $autoRoll->qty_remaining);
+        $this->assertSame(2, WarehouseWipMovement::query()
+            ->where('warehouse_wip_id', $autoRoll->id)
+            ->where('type', WarehouseWipMovement::TYPE_REVERSE)
+            ->count());
+    }
+
+    public function test_stage_form_roll_flow_calculates_usage_and_late_defects(): void
+    {
+        config([
+            'warehouse.allow_auto_warehouse_on_scan' => true,
+            'warehouse.join_wip_require_stock' => false,
+        ]);
+        $row = $this->createScheduleRows(1)[0];
+        $roll = $this->createRoll($row->wip_code, 1000);
+        DefectType::query()->firstOrCreate(
+            ['name' => 'deform'],
+            ['sort_order' => 2, 'is_active' => true, 'is_system' => true],
+        );
+
+        $response = $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
+            'sch_join_wip_id' => $row->id,
+            'wip_type' => 'plan',
+            'warehouse_wip_id' => $roll->id,
+            'lot_production' => 'LOT-NEW-FLOW',
+            'rolls' => [
+                [
+                    'ok' => 50,
+                    'dofu' => 2,
+                    'defects' => [['type' => 'deform', 'meter' => 4]],
+                ],
+                [
+                    'ok' => 30,
+                    'dofu' => 0,
+                    'defects' => [],
+                ],
+            ],
+        ])->assertCreated();
+
+        $entryId = $response->json('entry_id');
+        $entry = JoinWipEntry::query()->findOrFail($entryId);
+        $this->assertSame(86.0, (float) $entry->actual_meter);
+        $this->assertSame(80.0, (float) $entry->good_meter);
+        $this->assertSame(2.0, (float) $entry->dofu_meter);
+        $this->assertSame(2, JoinWipEntryRoll::query()->where('join_wip_entry_id', $entryId)->count());
+        $this->assertSame(4.0, (float) $entry->defects()->sum('meter'));
+
+        $entryRoll = JoinWipEntryRoll::query()
+            ->where('join_wip_entry_id', $entryId)
+            ->where('roll_no', 1)
+            ->firstOrFail();
+        $this->actingAs($this->user)
+            ->postJson(route('join-wip.defect.late', ['entry' => $entryId]), [
+                'rolls' => [[
+                    'entry_roll_id' => $entryRoll->id,
+                    'defects' => [['type' => 'curl', 'meter' => 3]],
+                ]],
+            ])->assertOk()
+            ->assertJsonPath('defect_meter', 3);
+
+        $entry->refresh();
+        $this->assertSame(77.0, (float) $entry->good_meter);
+        $this->assertSame(86.0, (float) $entry->actual_meter);
+        $this->assertSame(7.0, (float) $entry->defects()->sum('meter'));
+
+        $this->actingAs($this->user)
+            ->postJson(route('join-wip.defect.late', ['entry' => $entryId]), [
+                'rolls' => [[
+                    'entry_roll_id' => $entryRoll->id,
+                    'defects' => [['type' => 'curl', 'meter' => 48]],
+                ]],
+            ])
+            ->assertUnprocessable();
+    }
+
     public function test_defects_replace_per_entry_enforce_limits_and_calculate_good_meter(): void
     {
         config([
@@ -209,9 +582,11 @@ class JoinWipWorkflowTest extends TestCase
             'warehouse.allow_auto_warehouse_on_scan' => false,
         ]);
         $row = $this->createScheduleRows(1)[0];
+        $roll = $this->createRoll($row->wip_code, 100);
         $response = $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
             'sch_join_wip_id' => $row->id,
             'actual_meter' => 100,
+            'warehouse_wip_id' => $roll->id,
         ])->assertCreated();
         $entryId = $response->json('entry_id');
         $type = DefectType::query()->firstOrFail();
@@ -253,27 +628,19 @@ class JoinWipWorkflowTest extends TestCase
         $this->assertSame(2, DB::table('join_wip_entry_defects')->where('join_wip_entry_id', $entryId)->count());
     }
 
-    public function test_missing_wip_lot_is_created_and_consumed_automatically(): void
+    public function test_actual_wip_must_be_selected_even_when_automatic_stock_creation_is_enabled(): void
     {
         config(['warehouse.allow_auto_warehouse_on_scan' => true]);
         $row = $this->createScheduleRows(1)[0];
 
-        $response = $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
+        $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
             'sch_join_wip_id' => $row->id,
             'actual_meter' => 50,
             'lot_production' => 'LOT-AUTO',
-        ])->assertCreated();
-        $entryId = $response->json('entry_id');
-
-        $this->assertDatabaseHas('warehouse_wips', [
-            'wip_code' => $row->wip_code,
-            'lot_production' => 'LOT-AUTO',
-            'source' => 'auto_scan',
-            'qty' => 50,
-            'qty_remaining' => 0,
-            'auto_ref' => $entryId,
-        ]);
-        $this->assertSame(1, WarehouseWip::query()->where('source', 'auto_scan')->count());
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('wip_actual_code');
+        $this->assertDatabaseCount('join_wip_entries', 0);
+        $this->assertSame(0, WarehouseWip::query()->where('source', 'auto_scan')->count());
     }
 
     public function test_wip_stock_shortage_requires_confirmation_then_adjusts_auto_stock(): void
@@ -284,6 +651,7 @@ class JoinWipWorkflowTest extends TestCase
         $payload = [
             'sch_join_wip_id' => $row->id,
             'actual_meter' => 50,
+            'warehouse_wip_id' => $roll->id,
             'lot_production' => 'LOT-ADJUST',
         ];
 
@@ -314,17 +682,20 @@ class JoinWipWorkflowTest extends TestCase
         $actualResponse = $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
             'sch_join_wip_id' => $row->id,
             'actual_meter' => 80,
-        ])->assertCreated();
+            'warehouse_wip_id' => $roll->id,
+        ])->assertCreated()
+            ->assertJsonPath('progress.actual_entries.0.wip_code', $row->wip_code);
         $entryId = $actualResponse->json('entry_id');
         $this->actingAs($this->user)->postJson(route('join-wip.defect.store', ['entry' => $entryId]), [
             'defects' => [['defect_name_other' => 'Other defect', 'meter' => 5]],
         ])->assertOk();
 
-        $this->actingAs($this->user)->deleteJson(route('join-wip.entry.destroy', ['entry' => $entryId]))
+        $cancelResponse = $this->actingAs($this->user)->deleteJson(route('join-wip.entry.destroy', ['entry' => $entryId]))
             ->assertOk()
             ->assertJsonPath('progress.actual_meter', 0)
             ->assertJsonPath('progress.defect_meter', 0)
             ->assertJsonPath('progress.good_meter', 0);
+        $this->assertSame([], $cancelResponse->json('progress.actual_entries'));
 
         $this->assertSame(200.0, (float) $roll->fresh()->qty_remaining);
         $this->assertSame(1, WarehouseWipMovement::query()->where('type', 'out')->count());
@@ -332,6 +703,9 @@ class JoinWipWorkflowTest extends TestCase
         $this->assertSame(0, DB::table('join_wip_entry_defects')->where('join_wip_entry_id', $entryId)->count());
         $this->assertNotNull(JoinWipEntry::query()->findOrFail($entryId)->canceled_at);
         $this->assertSame(0.0, (float) $row->fresh()->actual_meter);
+        $productionRow = $row->fresh()->productionRow;
+        $this->assertFalse(app(SchProdHistoryService::class)->summary($productionRow)['has_history']);
+        $this->assertFalse(app(SchJoinWipSyncService::class)->hasActivity($row->fresh()));
     }
 
     public function test_entry_moved_to_latest_revision_can_be_canceled_and_reverses_stock(): void
@@ -341,6 +715,7 @@ class JoinWipWorkflowTest extends TestCase
         $entryResponse = $this->actingAs($this->user)->postJson(route('join-wip.entry.store'), [
             'sch_join_wip_id' => $oldRow->id,
             'actual_meter' => 80,
+            'warehouse_wip_id' => $roll->id,
         ])->assertCreated();
         $entry = JoinWipEntry::query()->findOrFail($entryResponse->json('entry_id'));
 
@@ -449,6 +824,18 @@ class JoinWipWorkflowTest extends TestCase
             $table->unsignedInteger('revisi');
             $table->timestamps();
         });
+        Schema::create('item_masters', function (Blueprint $table): void {
+            $table->string('id_barang')->primary();
+            $table->string('wip_code')->nullable();
+            $table->string('foam_code')->nullable();
+            $table->string('foam_alt')->nullable();
+            $table->string('foam')->nullable();
+            $table->double('foam_width')->nullable();
+            $table->string('backing')->nullable();
+            $table->string('scrim_code')->nullable();
+            $table->double('scrim_width')->nullable();
+            $table->timestamps();
+        });
         Schema::create('sch_prods', function (Blueprint $table): void {
             $table->id();
             $table->string('schprod_id');
@@ -483,6 +870,20 @@ class JoinWipWorkflowTest extends TestCase
             $table->string('shift')->nullable();
             $table->text('keterangan')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('sch_wips', function (Blueprint $table): void {
+            $table->id();
+            $table->string('wip_code')->nullable();
+            $table->string('foam_code')->nullable();
+            $table->string('foam_alt')->nullable();
+            $table->string('type_foam')->nullable();
+            $table->string('width')->nullable();
+            $table->string('thickness')->nullable();
+            $table->string('scrim')->nullable();
+            $table->string('scrim_code')->nullable();
+            $table->string('scrim_width')->nullable();
+            $table->string('wip_ft')->nullable();
             $table->timestamps();
         });
         Schema::create('warehouse_wips', function (Blueprint $table): void {
@@ -535,8 +936,10 @@ class JoinWipWorkflowTest extends TestCase
             $table->uuid('product_uid')->nullable()->index();
             $table->json('product_snapshot')->nullable();
             $table->string('wip_code');
+            $table->string('substitute_reason', 30)->nullable();
             $table->decimal('actual_meter', 10, 2);
             $table->decimal('good_meter', 10, 2);
+            $table->decimal('dofu_meter', 10, 2)->default(0);
             $table->decimal('stock_shortage', 10, 2)->default(0);
             $table->text('note')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
@@ -546,9 +949,18 @@ class JoinWipWorkflowTest extends TestCase
             $table->unsignedBigInteger('canceled_by')->nullable();
             $table->timestamps();
         });
+        Schema::create('join_wip_entry_rolls', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('join_wip_entry_id');
+            $table->unsignedInteger('roll_no');
+            $table->decimal('ok_meter', 10, 2)->default(0);
+            $table->decimal('dofu_meter', 10, 2)->default(0);
+            $table->timestamps();
+        });
         Schema::create('join_wip_entry_defects', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('join_wip_entry_id');
+            $table->unsignedBigInteger('entry_roll_id')->nullable();
             $table->unsignedBigInteger('defect_type_id')->nullable();
             $table->string('defect_name_other', 100)->nullable();
             $table->boolean('needs_review')->default(false);

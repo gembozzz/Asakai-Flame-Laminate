@@ -63,11 +63,10 @@ class DashboardRealtimeService
             ? null
             : $headers
                 ->where('shift', (string) $selectedShift)
-                ->sortByDesc('revisi')
                 ->sortByDesc('id')
                 ->first();
 
-        $cacheKey = 'production-realtime:'.($selectedDate->toDateString()).':'.($selectedShift ?? 'none').':'.($header?->revisi ?? 'none');
+        $cacheKey = 'production-realtime:'.($selectedDate->toDateString()).':'.($selectedShift ?? 'none').':'.($header?->getKey() ?? 'none');
         $ttl = max(1, (int) config('dashboard_realtime.cache_seconds', 5));
 
         return Cache::remember($cacheKey, now()->addSeconds($ttl), function () use (

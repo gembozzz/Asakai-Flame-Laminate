@@ -13,8 +13,10 @@ class JoinWipEntry extends Model
         'product_uid',
         'product_snapshot',
         'wip_code',
+        'substitute_reason',
         'actual_meter',
         'good_meter',
+        'dofu_meter',
         'stock_shortage',
         'note',
         'created_by',
@@ -29,6 +31,7 @@ class JoinWipEntry extends Model
         return [
             'actual_meter' => 'decimal:2',
             'good_meter' => 'decimal:2',
+            'dofu_meter' => 'decimal:2',
             'stock_shortage' => 'decimal:2',
             'product_snapshot' => 'array',
             'defects_updated_at' => 'datetime',
@@ -59,6 +62,11 @@ class JoinWipEntry extends Model
     public function defects(): HasMany
     {
         return $this->hasMany(JoinWipEntryDefect::class);
+    }
+
+    public function rolls(): HasMany
+    {
+        return $this->hasMany(JoinWipEntryRoll::class);
     }
 
     public function movements(): HasMany

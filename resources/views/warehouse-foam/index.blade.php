@@ -12,7 +12,6 @@
     data-data-url="{{ route('warehouse-foam.data') }}"
     data-update-url="{{ url('/warehouse-foam') }}"
     data-adjust-url="{{ url('/warehouse-foam') }}"
-    data-complete-url="{{ url('/warehouse-foam') }}"
     data-issue-url="{{ url('/warehouse-foam') }}"
     data-undo-issue-url="{{ url('/warehouse-foam') }}"
     data-movements-url="{{ url('/warehouse-foam') }}"
@@ -97,7 +96,7 @@
             </div>
             @endcan
         </div>
-        <div class="warehouse-foam-table-scroll min-w-0">
+        <div class="warehouse-foam-table-scroll min-w-0 overflow-x-auto">
             <table id="warehouse-foam-table" class="warehouse-foam-data-table w-full whitespace-nowrap text-left" style="min-width: 1250px;" data-datatable-filterable data-datatable-no-order>
                 <thead>
                     <tr class="border-b border-gray-100 dark:border-gray-800">

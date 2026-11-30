@@ -1016,6 +1016,27 @@ class JoinFabricScanServiceTest extends TestCase
             'base_schedule_version' => (int) $movedHeader->schedule_version + 1,
             'items' => [],
         ], $this->operator->id), 'Jadwal berubah saat form revisi dibuka');
+
+        SchProdHeader::query()->create([
+            'prod_id' => 'stale-position-test',
+            'schedule_date' => $movedHeader->schedule_date,
+            'shift' => $movedHeader->shift,
+            'revisi' => $movedHeader->revisi,
+            'schedule_version' => $movedHeader->schedule_version,
+        ]);
+        try {
+            $positionService->movePosition(
+                $movedHeader,
+                $urgentUid,
+                '6a',
+                $this->operator->id,
+                $movedHeader->revisi,
+                $movedHeader->schedule_version,
+            );
+            $this->fail('A stale schedule header must not accept an urgent position update.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('schedule_code', $exception->errors());
+        }
     }
 
     public function test_canceling_urgent_scan_restores_stock_and_removes_product_from_latest_schedule(): void

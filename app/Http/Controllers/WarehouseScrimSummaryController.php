@@ -133,7 +133,9 @@ class WarehouseScrimSummaryController extends Controller
 
     private function filteredRowsQuery(array $filters): Builder
     {
-        $query = DB::table('warehouse_scrims');
+        $query = DB::table('warehouse_scrims')
+            ->whereNotNull('scrim_type')
+            ->whereNotNull('scrim_width');
 
         if (isset($filters['start_date'])) {
             $query->whereDate('received_at', '>=', $filters['start_date']);
@@ -153,6 +155,8 @@ class WarehouseScrimSummaryController extends Controller
     private function typeOptions(): Collection
     {
         return DB::table('warehouse_scrims')
+            ->whereNotNull('scrim_type')
+            ->whereNotNull('scrim_width')
             ->select('scrim_type')
             ->distinct()
             ->orderBy('scrim_type')

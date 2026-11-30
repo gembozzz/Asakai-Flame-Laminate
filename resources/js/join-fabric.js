@@ -276,6 +276,8 @@ function initializeJoinFabric() {
     const tableScroll = table.closest('.join-table-scroll');
     const contentArea = document.querySelector('.content-area');
     const appHeader = contentArea?.querySelector(':scope > header');
+    const pageHeading = document.querySelector('.join-fabric-page-heading');
+    const scheduleCardHeader = document.querySelector('#join-fabric-schedule-header');
     const stickyControls = document.querySelector('#join-fabric-sticky-controls');
     const changeSchedule = document.querySelector('#change-schedule');
     const scanInput = document.querySelector('#fabric-barcode');
@@ -338,6 +340,19 @@ function initializeJoinFabric() {
 
     const updateStickyHeader = () => {
         stickyHeaderFrame = null;
+        const appHeaderBottom = appHeader?.getBoundingClientRect().bottom ?? 0;
+        const extendedStickyHeader = window.matchMedia('(min-width: 1024px)').matches
+            && pageHeading?.classList.contains('has-active-schedule');
+        if (extendedStickyHeader) {
+            const pageHeadingHeight = pageHeading.getBoundingClientRect().height;
+            const scheduleHeaderTop = appHeaderBottom + pageHeadingHeight;
+            const scheduleHeaderHeight = scheduleCardHeader?.getBoundingClientRect().height ?? 0;
+            pageHeading.style.setProperty('--join-fabric-page-heading-top', `${appHeaderBottom}px`);
+            scheduleCardHeader?.style.setProperty('--join-fabric-schedule-header-top', `${scheduleHeaderTop}px`);
+            stickyControls?.style.setProperty('--join-fabric-sticky-top', `${scheduleHeaderTop + scheduleHeaderHeight}px`);
+        } else {
+            stickyControls?.style.setProperty('--join-fabric-sticky-top', `${appHeaderBottom}px`);
+        }
         if (!dataTable || !tableScroll || !table.tHead || scheduleContent.classList.contains('hidden')
             || tableContainer.classList.contains('hidden')) {
             stickyHeader.classList.remove('is-visible');
@@ -347,13 +362,17 @@ function initializeJoinFabric() {
         const headerRect = table.tHead.getBoundingClientRect();
         const tableRect = table.getBoundingClientRect();
         const scrollRect = tableScroll.getBoundingClientRect();
-        const appHeaderBottom = appHeader?.getBoundingClientRect().bottom ?? 0;
-        stickyControls?.style.setProperty('--join-fabric-sticky-top', `${appHeaderBottom}px`);
         const controlsRect = stickyControls?.getBoundingClientRect();
-        const controlsArePinned = controlsRect && controlsRect.top <= appHeaderBottom + 1;
-        const stickyTop = controlsArePinned
-            ? Math.max(appHeaderBottom, controlsRect.bottom)
-            : appHeaderBottom;
+        const stickyTop = extendedStickyHeader
+            ? Math.max(
+                appHeaderBottom,
+                pageHeading.getBoundingClientRect().bottom,
+                scheduleCardHeader?.getBoundingClientRect().bottom ?? 0,
+                controlsRect?.bottom ?? 0,
+            )
+            : controlsRect && controlsRect.top <= appHeaderBottom + 1
+                ? Math.max(appHeaderBottom, controlsRect.bottom)
+                : appHeaderBottom;
         const headerHeight = headerRect.height;
         if (headerRect.bottom > stickyTop || tableRect.bottom <= stickyTop + headerHeight) {
             stickyHeader.classList.remove('is-visible');
@@ -1140,6 +1159,7 @@ function initializeJoinFabric() {
             updateScheduleHistory();
             scheduleSection.classList.add('hidden');
             scheduleContent.classList.remove('hidden');
+            pageHeading?.classList.add('has-active-schedule');
             const targetSlotCount = Math.max(Number(summary.target_roll) || 0, 0)
                 + Math.max(Number(summary.trial_target_roll) || 0, 0);
             const hasScannedRows = items.some((item) => hasCompleteScanData(item));
@@ -1153,6 +1173,7 @@ function initializeJoinFabric() {
                 scanSubmit.disabled = targetSlotCount === 0;
             }
             drawItems();
+            scheduleStickyHeaderUpdate();
             if (requestedScanId) {
                 const targetScan = items.find((item) => String(item.scan_id) === requestedScanId);
                 if (targetScan) {
@@ -1507,9 +1528,11 @@ function initializeJoinFabric() {
             dataTable.clear().draw(false);
         }
         scheduleContent.classList.add('hidden');
+        pageHeading?.classList.remove('has-active-schedule');
         scheduleSection.classList.remove('hidden');
         scheduleInput.value = '';
         scheduleInput.focus();
+        scheduleStickyHeaderUpdate();
     });
 
     const query = new URLSearchParams(window.location.search);

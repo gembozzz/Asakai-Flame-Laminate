@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\JoinFoamController;
+use App\Http\Controllers\WarehouseScrimController;
 use App\Models\JoinFoamScan;
 use App\Models\JoinFoamTrialUsage;
 use App\Models\SchWip;
@@ -39,8 +40,12 @@ class JoinFoamTest extends TestCase
             $table->string('id_barang')->primary();
             $table->string('wip_code')->nullable();
             $table->string('scrim_code')->nullable();
+            $table->string('backing')->nullable();
+            $table->double('scrim_width')->nullable();
+            $table->string('foam')->nullable();
             $table->string('foam_code')->nullable();
             $table->string('foam_alt')->nullable();
+            $table->double('foam_width')->nullable();
         });
 
         Schema::create('foam_receiving', function (Blueprint $table): void {
@@ -71,6 +76,8 @@ class JoinFoamTest extends TestCase
             $table->unsignedInteger('roll')->nullable();
             $table->unsignedInteger('roll_alt')->default(0);
             $table->decimal('meter', 12, 3)->nullable();
+            $table->string('scrim')->nullable();
+            $table->double('scrim_width')->nullable();
             $table->unsignedInteger('actual_roll')->default(0);
             $table->unsignedInteger('actual_roll_alt')->default(0);
             $table->decimal('actual_meter', 12, 3)->default(0);
@@ -197,9 +204,9 @@ class JoinFoamTest extends TestCase
             $table->id();
             $table->unsignedBigInteger('scrim_receiving_id')->nullable();
             $table->string('scrim_code');
-            $table->string('scrim_type');
-            $table->decimal('scrim_width', 10, 2);
-            $table->string('lot_production');
+            $table->string('scrim_type')->nullable();
+            $table->decimal('scrim_width', 10, 2)->nullable();
+            $table->string('lot_production')->nullable();
             $table->string('roll_no', 50)->nullable();
             $table->decimal('qty', 10, 2);
             $table->decimal('qty_remaining', 10, 2)->default(0);
@@ -435,7 +442,9 @@ class JoinFoamTest extends TestCase
         DB::table('item_masters')->insert([
             'id_barang' => 'ITEM-1',
             'wip_code' => ' wip-01 ',
+            'foam' => 'ULQ-GR',
             'foam_code' => 'GRULGHGR24014503.1',
+            'foam_width' => 1450,
         ]);
 
         $response = app(JoinFoamController::class)->scan(
@@ -1138,10 +1147,17 @@ class JoinFoamTest extends TestCase
     public function test_missing_foam_warehouse_roll_is_created_and_consumed_automatically(): void
     {
         config(['warehouse.allow_auto_warehouse_on_scan' => true]);
-        $item = $this->createWipItem(['foam_code' => 'FOAM-01', 'roll' => 1]);
+        $item = $this->createWipItem(['foam_code' => null, 'scrim_code' => 'SCRIM-01', 'roll' => 1]);
+        DB::table('item_masters')->insert([
+            'id_barang' => 'ITEM-AUTO',
+            'wip_code' => 'WIP-01',
+            'foam' => 'ULQ-GR',
+            'foam_code' => 'GRULQGR24015302.6',
+            'foam_width' => 1530,
+        ]);
         $request = Request::create('/production/join-foam/scan', 'POST', [
             'schedule_code' => $item->schwip_id,
-            'barcode' => 'K|A|FOAM-01|240|B|C|60|LOT-AUTO',
+            'barcode' => 'K|A|GRULQGR24015302.6|240|GFGTK|240000X1530X2.6|60|LOT-AUTO',
         ]);
         $request->setUserResolver(fn (): User => $this->operator);
         $response = app(JoinFoamController::class)->scan(
@@ -1156,8 +1172,15 @@ class JoinFoamTest extends TestCase
             'qty' => 60,
             'qty_remaining' => 0,
             'auto_ref' => $scan->id,
+            'type_foam' => 'ULQ-GR',
+            'size_foam' => '240000X1530X2.6',
         ]);
+        $foam = WarehouseFoam::query()->findOrFail($scan->warehouse_foam_id);
+        $this->assertSame($scan->scanned_at->toDateString(), $foam->received_at->toDateString());
         $this->assertDatabaseCount('warehouse_foams', 1);
+        $autoScrim = WarehouseScrim::query()->where('source', 'auto_scan')->firstOrFail();
+        $this->assertSame(60.0, (float) $autoScrim->qty);
+        $this->assertSame(0.0, (float) $autoScrim->qty_remaining);
     }
 
     public function test_foam_shortage_requires_confirmation_before_adjusting_stock(): void
@@ -1342,19 +1365,59 @@ class JoinFoamTest extends TestCase
         $this->assertSame(2, DB::table('warehouse_scrim_movements')->where('type', 'reverse')->count());
     }
 
-    public function test_scrim_shortage_is_recorded_when_stock_requirement_is_disabled(): void
+    public function test_scrim_shortage_is_auto_stocked_when_stock_requirement_is_disabled(): void
     {
         config()->set('warehouse.join_foam_require_receiving', false);
-        $item = $this->createWipItem(['scrim_code' => 'TRI20020']);
+        $item = $this->createWipItem([
+            'scrim' => 'HT-75',
+            'scrim_code' => 'TRI20020',
+            'scrim_width' => 1650,
+        ]);
+        DB::table('item_masters')->insert([
+            'id_barang' => 'ITEM-SCRIM-AUTO',
+            'wip_code' => 'WIP-01',
+            'scrim_code' => 'TRI20020',
+            'backing' => 'HT-75',
+            'scrim_width' => 1650,
+        ]);
         $scrimRoll = $this->createScrimRoll('TRI20020', 'LOT-SHORT', 'S', 20, 20, '2026-10-01');
         $barcode = 'K|GR60923566|FOAM-01|240|GFGTK|240000X1450X3.1|240|0809261026';
 
         config()->set('warehouse.join_foam_require_scrim_stock', false);
         $allowed = app(JoinFoamController::class)->scan($this->scanRequest($item, $barcode));
         $this->assertSame(200, $allowed->getStatusCode());
-        $this->assertStringContainsString('Stok scrim TRI20020 kurang 220 m (tercatat).', $allowed->getData(true)['message']);
-        $this->assertDatabaseHas('join_foam_scans', ['scrim_code_used' => 'TRI20020', 'scrim_shortage' => 220]);
+        $this->assertStringContainsString('Stok scrim otomatis ditambahkan 220 m', $allowed->getData(true)['message']);
+        $this->assertDatabaseHas('join_foam_scans', ['scrim_code_used' => 'TRI20020', 'scrim_shortage' => 0]);
         $this->assertDatabaseHas('warehouse_scrims', ['id' => $scrimRoll->id, 'qty_remaining' => 0]);
+        $scan = JoinFoamScan::query()->firstOrFail();
+        $autoRoll = WarehouseScrim::query()->where('source', 'auto_scan')->firstOrFail();
+        $this->assertSame(220.0, (float) $autoRoll->qty);
+        $this->assertSame(0.0, (float) $autoRoll->qty_remaining);
+        $this->assertSame('HT-75', $autoRoll->scrim_type);
+        $this->assertSame(1650.0, (float) $autoRoll->scrim_width);
+        $this->assertNull($autoRoll->lot_production);
+        $this->assertSame($scan->id, (int) $autoRoll->auto_ref);
+        $this->assertSame($scan->scanned_at->toDateString(), $autoRoll->received_at->toDateString());
+        $this->assertDatabaseHas('warehouse_scrim_movements', [
+            'warehouse_scrim_id' => $autoRoll->id,
+            'type' => 'in',
+            'qty' => 220,
+        ]);
+        $this->assertDatabaseHas('warehouse_scrim_movements', [
+            'warehouse_scrim_id' => $autoRoll->id,
+            'type' => 'out',
+            'qty' => 220,
+        ]);
+
+        $request = Request::create('/warehouse-scrim/'.$autoRoll->id.'/complete-auto', 'PUT', [
+            'lot_production' => 'LOT-AUTO-SCRIM',
+        ]);
+        $request->setUserResolver(fn (): User => $this->operator);
+        $completed = app(WarehouseScrimController::class)->completeAuto($request, $autoRoll->id);
+        $this->assertSame(200, $completed->getStatusCode());
+        $this->assertSame('LOT-AUTO-SCRIM', $autoRoll->fresh()->lot_production);
+        $this->assertNull($autoRoll->fresh()->roll_no);
+        $this->assertNotNull($autoRoll->fresh()->completed_at);
 
     }
 

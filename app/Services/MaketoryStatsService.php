@@ -34,7 +34,7 @@ class MaketoryStatsService
             ->whereDate('schedule_date', $date->toDateString())
             ->whereNull('archived_at')
             ->whereRaw(
-                'revisi = (SELECT MAX(latest.revisi) FROM sch_prod_headers AS latest WHERE latest.schedule_date = sch_prod_headers.schedule_date AND latest.shift = sch_prod_headers.shift AND latest.archived_at IS NULL)'
+                'id = (SELECT latest.id FROM sch_prod_headers AS latest WHERE latest.schedule_date = sch_prod_headers.schedule_date AND latest.shift = sch_prod_headers.shift AND latest.archived_at IS NULL ORDER BY latest.id DESC LIMIT 1)'
             )
             ->whereHas('items')
             ->select('prod_id');

@@ -4,7 +4,8 @@
 
 @section('report-toolbar-filters')
     <x-report-search-select id="report-filter-id-barang" field="id_barang" label="ID Barang" all-label="Semua ID Barang" :options-url="$optionsUrl" />
-    <x-report-search-select id="report-filter-wip-code" field="wip_code" label="WIP Code" all-label="Semua WIP Code" :options-url="$optionsUrl" />
+    <x-report-search-select id="report-filter-wip-plan-code" field="wip_plan_code" label="WIP Plan" all-label="Semua WIP Plan" :options-url="$optionsUrl" />
+    <x-report-search-select id="report-filter-wip-actual-code" field="wip_actual_code" label="WIP Actual" all-label="Semua WIP Actual" :options-url="$optionsUrl" />
     <x-report-search-select id="report-filter-operator" field="operator" label="Operator" all-label="Semua operator" :options-url="$optionsUrl" />
 @endsection
 
@@ -22,6 +23,8 @@
     <col style="width: 70px">
     <col style="width: 150px">
     <col style="width: 150px">
+    <col style="width: 150px">
+    <col style="width: 160px">
     <col style="width: 110px">
     <col style="width: 130px">
     <col style="width: 100px">
@@ -43,9 +46,12 @@
     <th data-datatable-column="scrim" data-filterable class="px-4 py-3 font-semibold" scope="col">Scrim</th>
     <th data-datatable-column="wip_ft" data-filterable class="px-4 py-3 font-semibold" scope="col">FT</th>
     <th data-datatable-column="id_barang" data-filterable class="px-4 py-3 font-semibold" scope="col">ID Barang</th>
-    <th data-datatable-column="wip_code" data-filterable class="px-4 py-3 font-semibold" scope="col">WIP Code</th>
-    <th data-datatable-column="actual_meter" data-filterable class="px-4 py-3 font-semibold" scope="col">Aktual (M)</th>
+    <th data-datatable-column="wip_plan_code" data-filterable class="px-4 py-3 font-semibold" scope="col">WIP Plan</th>
+    <th data-datatable-column="wip_actual_code" data-filterable class="px-4 py-3 font-semibold" scope="col">WIP Actual</th>
+    <th data-datatable-column="substitute_reason" data-filterable class="px-4 py-3 font-semibold" scope="col">Alasan pengganti</th>
+    <th data-datatable-column="actual_meter" data-filterable class="px-4 py-3 font-semibold" scope="col">Pemakaian (M)</th>
     <th data-datatable-column="good_meter" data-filterable class="px-4 py-3 font-semibold" scope="col">OK</th>
+    <th data-datatable-column="dofu_meter" data-filterable class="px-4 py-3 font-semibold" scope="col">Dofu</th>
     <th data-datatable-column="ng_meter" data-filterable class="px-4 py-3 font-semibold" scope="col">NG</th>
     @foreach ($defectColumns as $defectColumn)
         <th data-datatable-column="{{ $defectColumn['key'] }}" data-filterable class="px-4 py-3 font-semibold" scope="col">

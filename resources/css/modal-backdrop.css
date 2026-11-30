@@ -1,0 +1,8 @@
+.fixed.inset-0[role="dialog"],
+.fixed.inset-0[aria-modal="true"],
+.fixed.inset-0[class*="bg-gray-900/"],
+.fixed.inset-0[class*="bg-black/"],
+.swal2-container.swal2-backdrop-show {
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+}

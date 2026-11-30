@@ -15,7 +15,7 @@ class SchProdRevisionHistoryService
             ->with(['creator', 'urgentLogs.user'])
             ->whereDate('schedule_date', $header->schedule_date->toDateString())
             ->whereRaw('LOWER(TRIM(shift)) = ?', [mb_strtolower(trim($header->shift))])
-            ->orderBy('revisi')
+            ->orderBy('id')
             ->get()
             ->map(fn (SchProdHeader $revision): array => [
                 'revision' => (int) $revision->revisi,

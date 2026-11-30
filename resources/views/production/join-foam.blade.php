@@ -792,6 +792,9 @@
         table.addEventListener('datatable:initialized', (event) => {
             dataTable = event.detail.dataTable;
             dataTable.on('draw', updateVisibleRows);
+            if (schedule && itemsById.size > 0) {
+                populateScheduleTable();
+            }
         }, { once: true });
 
         window.addEventListener('resize', () => {
@@ -1116,6 +1119,18 @@
             ];
         }
 
+        function populateScheduleTable(items = [...itemsById.values()]) {
+            if (!dataTable) return;
+            dataTable.clear();
+            rowIndexesById.clear();
+            items.forEach((item) => {
+                const row = dataTable.row.add(renderRow(item));
+                rowIndexesById.set(Number(item.id), row.index());
+            });
+            dataTable.draw(false);
+            dataTable.columns.adjust();
+        }
+
         function updateSummary() {
             if (!schedule || !summary) {
                 return;
@@ -1249,7 +1264,6 @@
                 window.localStorage.setItem(savedScheduleKey, data.schedule.wip_id);
                 summary = data.summary;
                 itemsById = new Map(data.items.map((item) => [Number(item.id), item]));
-                rowIndexesById.clear();
                 scheduleHeading.textContent = data.schedule.schedule_title || data.schedule.wip_id;
                 updateSummary();
                 scheduleSection.classList.add('hidden');
@@ -1257,15 +1271,7 @@
                 scheduleEmpty.classList.toggle('hidden', data.items.length > 0);
                 tableContainer.classList.toggle('hidden', data.items.length === 0);
 
-                if (dataTable) {
-                    dataTable.clear();
-                    data.items.forEach((item) => {
-                        const row = dataTable.row.add(renderRow(item));
-                        rowIndexesById.set(Number(item.id), row.index());
-                    });
-                    dataTable.draw(false);
-                    dataTable.columns.adjust();
-                }
+                populateScheduleTable(data.items);
 
                 scanInput.disabled = data.items.length === 0;
                 scanSubmit.disabled = data.items.length === 0;

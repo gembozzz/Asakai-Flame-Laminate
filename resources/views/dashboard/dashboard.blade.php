@@ -817,7 +817,7 @@
                 <span class="badge" id="trendSourceBadge"></span>
                 <p class="trend-period-subtitle" id="trendPeriodSubtitle"></p>
             </div>
-            <button type="button" class="acc-modal-close" id="trendClose" aria-label="Tutup">&times;</button>
+            <button type="button" class="acc-modal-close" id="trendClose" aria-label="Tutup"><span class="trend-close-icon" aria-hidden="true">&times;</span></button>
         </header>
         <div class="trend-content">
             <section class="trend-controls" aria-label="Filter tren defect">

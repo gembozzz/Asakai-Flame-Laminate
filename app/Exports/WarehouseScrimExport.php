@@ -71,6 +71,7 @@ class WarehouseScrimExport extends DefaultValueBinder implements FromCollection,
             'Lokasi',
             'Status',
             'Tanggal Masuk',
+            'Sumber',
             'Aksi',
         ];
     }
@@ -84,22 +85,25 @@ class WarehouseScrimExport extends DefaultValueBinder implements FromCollection,
         return [
             ++$this->rowNumber,
             $scrim->scrim_code,
-            $scrim->scrim_type,
-            (float) $scrim->scrim_width,
-            $scrim->lot_production,
-            $scrim->roll_no,
+            $scrim->scrim_type ?: '-',
+            $scrim->scrim_width === null ? '-' : (float) $scrim->scrim_width,
+            $scrim->lot_production ?: '-',
+            $scrim->roll_no ?: '-',
             (float) $scrim->qty,
             (float) $scrim->qty_remaining,
-            $scrim->location,
+            $scrim->location ?: '-',
             $scrim->status === WarehouseScrim::STATUS_IN_STOCK ? 'Tersedia' : 'Habis',
             $scrim->received_at->timezone('Asia/Jakarta')->format('d/m/Y H:i:s'),
+            $scrim->source === WarehouseScrim::SOURCE_AUTO_SCAN
+                ? ($scrim->completed_at ? 'Auto (dilengkapi)' : 'Auto')
+                : 'Manual',
             'Ubah Lokasi',
         ];
     }
 
     public function bindValue(Cell $cell, mixed $value): bool
     {
-        if (in_array($cell->getColumn(), ['B', 'C', 'E', 'F'], true) && $cell->getRow() > 1) {
+        if (in_array($cell->getColumn(), ['B', 'C', 'E', 'F', 'L'], true) && $cell->getRow() > 1) {
             $cell->setValueExplicit((string) $value, DataType::TYPE_STRING);
 
             return true;
