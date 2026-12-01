@@ -38,6 +38,7 @@ use App\Http\Controllers\WarehouseWipSummaryController;
 use App\Http\Controllers\WarehouseFinishGoodController;
 use App\Http\Controllers\WarehouseFinishGoodSummaryController;
 use App\Http\Controllers\WorkAccidentController;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
 // Route::get('/dashboard', function () {
@@ -51,7 +52,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     Route::get('/', function () {
-        return auth()->user()->hasAnyRole(['Admin Flame Laminate', 'Asakai Flame Laminate'])
+        return Auth::user()->hasAnyRole(['Admin Flame Laminate', 'Asakai Flame Laminate'])
             ? redirect()->route('dashboard')
             : redirect()->route('dashboard.production.realtime');
     })->name('home');
