@@ -262,9 +262,15 @@
             margin-top: 0.7mm;
         }
 
+        .schedule-print-table td.schedule-notes {
+            font-size: {{ $schProdPrint['font_sizes_pt']['table'] }}pt;
+            padding: 0 1px;
+            text-align: left;
+        }
+
         .schedule-print-footer {
             border-collapse: collapse;
-            margin-top: 1.5mm;
+            margin-top: 2.5mm;
             page-break-inside: avoid;
             table-layout: fixed;
             width: 100%;

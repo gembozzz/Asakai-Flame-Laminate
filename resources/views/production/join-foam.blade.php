@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Join Foam | Asakai Flame Laminate')
+@section('title', 'Join Foam')
 
 @section('content')
 <div class="mb-6">
@@ -488,11 +488,27 @@
     </div>
 
     <div id="schedule-table-container" class="hidden min-w-0 px-5 pb-5 sm:px-6 sm:pb-6">
+        <div class="mb-3 flex justify-end">
+            <div id="join-foam-scan-toolbar" class="w-full max-w-[26rem]">
+                <form id="foam-scan-form" class="flex items-end gap-2">
+                    <div class="min-w-0 flex-1">
+                        <label for="foam-barcode" class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Scan
+                            Barcode Foam</label>
+                        <input id="foam-barcode" name="barcode" type="text" autocomplete="off" disabled
+                            placeholder="Scan barcode foam di sini..."
+                            class="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 disabled:cursor-not-allowed disabled:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:disabled:bg-gray-800">
+                    </div>
+                    <button id="foam-scan-submit" type="submit" disabled
+                        class="inline-flex h-10 shrink-0 items-center justify-center rounded-lg bg-brand-500 px-3 text-xs font-medium text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50">
+                        Scan
+                    </button>
+                </form>
+            </div>
+        </div>
         <div
             class="join-table-scroll min-w-0 rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
             <table id="join-foam-table" class="join-compact-table join-compact-table--main join-compact-table--foam w-full whitespace-nowrap" data-datatable
-                data-datatable-no-search data-datatable-top-end="#join-foam-scan-toolbar"
-                data-datatable-page-length="10">
+                data-datatable-no-search data-datatable-no-pagination data-datatable-hide-order-indicators data-datatable-page-length="10">
                 <colgroup>
                     <col style="width: 3%"><col style="width: 4%"><col style="width: 10%"><col style="width: 7%">
                     <col style="width: 11%"><col style="width: 6%"><col style="width: 7%"><col style="width: 4%">
@@ -561,22 +577,6 @@
         </div>
     </div>
 </section>
-
-<div id="join-foam-scan-toolbar" class="w-full min-w-[18rem] sm:w-[26rem]">
-    <form id="foam-scan-form" class="flex items-end gap-2">
-        <div class="min-w-0 flex-1">
-            <label for="foam-barcode" class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Scan
-                Barcode Foam</label>
-            <input id="foam-barcode" name="barcode" type="text" autocomplete="off" disabled
-                placeholder="Scan barcode foam di sini..."
-                class="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 disabled:cursor-not-allowed disabled:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500 dark:disabled:bg-gray-800">
-        </div>
-        <button id="foam-scan-submit" type="submit" disabled
-            class="inline-flex h-10 shrink-0 items-center justify-center rounded-lg bg-brand-500 px-3 text-xs font-medium text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50">
-            Scan
-        </button>
-    </form>
-</div>
 
 <div id="join-foam-history-modal"
     class="join-foam-detail-modal fixed inset-0 z-[999999] hidden items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6"

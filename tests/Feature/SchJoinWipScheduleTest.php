@@ -2447,6 +2447,7 @@ class SchJoinWipScheduleTest extends TestCase
             $this->assertNotFalse($productionView);
             $this->assertStringContainsString('JOIN WIP', $productionView);
             $this->assertStringContainsString('JOIN FABRIC', $productionView);
+            $this->assertStringContainsString('Notes :', $productionView);
             $this->assertStringNotContainsString('sch-join-wip', $productionView);
             $productionWorkbook->disconnectWorksheets();
         } finally {

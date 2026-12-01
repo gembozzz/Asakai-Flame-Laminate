@@ -553,7 +553,9 @@ class SchProdController extends Controller
             $normalizedRows = [];
             for ($rowNumber = $layout['first_data_row']; $rowNumber <= $lastRow; $rowNumber++) {
                 if ($this->isScheduleTotalRow($sheet, $rowNumber, $layout['columns'])
-                    || $this->isScheduleTotalLabelRow($sheet, $rowNumber, $layout['columns'])) {
+                    || $this->isScheduleTotalLabelRow($sheet, $rowNumber, $layout['columns'])
+                    || $this->isScheduleFooterRow($sheet, $rowNumber)
+                    || $this->isScheduleFooterTotalRow($sheet, $rowNumber, $layout['columns'])) {
                     continue;
                 }
 
@@ -906,14 +908,82 @@ class SchProdController extends Controller
 
     private function isScheduleTotalRow(Worksheet $sheet, int $rowNumber, array $columns): bool
     {
-        return mb_strtoupper((string) $sheet->getCell($columns['meter'].($rowNumber + 1))->getFormattedValue()) === 'METER'
-            && mb_strtoupper((string) $sheet->getCell($columns['roll'].($rowNumber + 1))->getFormattedValue()) === 'ROLL';
+        $nextMeterLabel = $this->scheduleImportLabel($sheet, $columns['meter'], $rowNumber + 1);
+        $nextRollLabel = $this->scheduleImportLabel($sheet, $columns['roll'], $rowNumber + 1);
+        if ($nextMeterLabel === 'METER' && $nextRollLabel === 'ROLL') {
+            return true;
+        }
+
+        if ($nextRollLabel !== 'ROLL' || ! $this->isScheduleQuantityOnlyRow($sheet, $rowNumber, $columns)) {
+            return false;
+        }
+
+        $meter = $this->importNumeric($sheet->getCell($columns['meter'].$rowNumber)->getFormattedValue());
+        $roll = $this->importNumeric($sheet->getCell($columns['roll'].$rowNumber)->getFormattedValue());
+
+        return is_numeric($meter) || is_numeric($roll);
     }
 
     private function isScheduleTotalLabelRow(Worksheet $sheet, int $rowNumber, array $columns): bool
     {
-        return mb_strtoupper((string) $sheet->getCell($columns['meter'].$rowNumber)->getFormattedValue()) === 'METER'
-            && mb_strtoupper((string) $sheet->getCell($columns['roll'].$rowNumber)->getFormattedValue()) === 'ROLL';
+        $meterLabel = $this->scheduleImportLabel($sheet, $columns['meter'], $rowNumber);
+        $rollLabel = $this->scheduleImportLabel($sheet, $columns['roll'], $rowNumber);
+
+        return ($meterLabel === 'METER' && $rollLabel === 'ROLL')
+            || ($rollLabel === 'ROLL' && $this->isScheduleQuantityOnlyRow($sheet, $rowNumber, $columns));
+    }
+
+    private function isScheduleQuantityOnlyRow(Worksheet $sheet, int $rowNumber, array $columns): bool
+    {
+        foreach ($columns as $field => $column) {
+            if ($column === null || in_array($field, ['meter', 'roll'], true)) {
+                continue;
+            }
+
+            if ($this->importText($sheet->getCell($column.$rowNumber)->getFormattedValue()) !== null) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function scheduleImportLabel(Worksheet $sheet, string $column, int $rowNumber): string
+    {
+        $value = mb_strtoupper(trim((string) $sheet->getCell($column.$rowNumber)->getFormattedValue()));
+
+        return preg_replace('/[^A-Z0-9]/', '', $value) ?? '';
+    }
+
+    private function isScheduleFooterRow(Worksheet $sheet, int $rowNumber): bool
+    {
+        $signatureLabels = ['PRODUCTION', 'PPIC', 'APPROVED', 'CHECKED', 'PREPARED'];
+        $foundLabels = [];
+
+        foreach (range('A', 'V') as $column) {
+            $label = $this->scheduleImportLabel($sheet, $column, $rowNumber);
+
+            if (in_array($label, $signatureLabels, true)) {
+                $foundLabels[$label] = true;
+            }
+
+            if (in_array($label, ['JOINWIP', 'JOINFABRIC'], true)) {
+                return true;
+            }
+        }
+
+        return count($foundLabels) >= 2;
+    }
+
+    private function isScheduleFooterTotalRow(Worksheet $sheet, int $rowNumber, array $columns): bool
+    {
+        if (! $this->isScheduleFooterRow($sheet, $rowNumber + 1)) {
+            return false;
+        }
+
+        return $this->isScheduleQuantityOnlyRow($sheet, $rowNumber, $columns)
+            && ($this->importText($sheet->getCell($columns['meter'].$rowNumber)->getFormattedValue()) !== null
+                || $this->importText($sheet->getCell($columns['roll'].$rowNumber)->getFormattedValue()) !== null);
     }
 
     private function scheduleDuration(?string $startTime, ?string $finishTime): ?int

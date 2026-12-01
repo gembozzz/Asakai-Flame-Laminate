@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', (isset($header) ? 'Buat Revisi Jadwal WIP' : 'Buat Jadwal WIP').' | Asakai Flame Laminate')
+@section('title', (isset($header) ? 'Buat Revisi Jadwal WIP' : 'Buat Jadwal WIP'))
 
 @section('content')
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">

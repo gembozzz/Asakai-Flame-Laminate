@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Downtime | Asakai Flame Laminate')
+@section('title', 'Downtime')
 
 @section('content')
 <div x-data="{ pageName: 'Daftar Downtime' }">

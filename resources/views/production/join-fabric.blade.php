@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Join Fabric | Asakai Flame Laminate')
+@section('title', 'Join Fabric')
 
 @section('content')
 <div class="join-fabric-page-heading mb-6">

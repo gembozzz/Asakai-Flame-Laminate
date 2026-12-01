@@ -16,6 +16,16 @@ export function requiresManualSchProdProcess(item) {
         || !hasPositiveValue(item.speed);
 }
 
+export function getSchProdCalculatedFields(result) {
+    const firstSegment = result?.segments?.[0];
+    if (!firstSegment) return null;
+
+    return {
+        preparation: firstSegment.preparation_minutes ?? 0,
+        process: result.process_minutes ?? 0,
+    };
+}
+
 export function calculateSchProdSchedule(items, configuration) {
     const toMinute = (time) => {
         const [hour, minute] = time.split(':').map(Number);

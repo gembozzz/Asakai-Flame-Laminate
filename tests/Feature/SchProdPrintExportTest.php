@@ -237,7 +237,7 @@ class SchProdPrintExportTest extends TestCase
         $this->assertStringContainsString('Meter', $html);
         $this->assertStringContainsString('Roll', $html);
         $this->assertMatchesRegularExpression('/<td class="act-column"[^>]*>H<\/td>/', $html);
-        $this->assertSame(4, substr_count($html, 'class="schedule-total-empty"'));
+        $this->assertSame(3, substr_count($html, 'class="schedule-total-empty"'));
     }
 
     public function test_actual_meter_and_integer_ft_are_written_to_schedule_pdf_and_excel(): void
@@ -667,6 +667,19 @@ class SchProdPrintExportTest extends TestCase
 
         $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
         $this->assertStringStartsWith('%PDF-', $response->getContent());
+        $this->assertStringContainsString(
+            'Notes : jwip-261113-shift-1-test-r1, prod-261113-shift-1-test-r1',
+            $html,
+        );
+        $scheduleTableStart = strpos($html, '<table class="schedule-print-table">');
+        $notesPosition = strpos($html, 'Notes :');
+        $scheduleTableEnd = strpos($html, '</table>', $scheduleTableStart);
+        $this->assertGreaterThan($scheduleTableStart, $notesPosition);
+        $this->assertLessThan($scheduleTableEnd, $notesPosition);
+        $this->assertLessThan(
+            strpos($html, 'class="schedule-print-footer"'),
+            $notesPosition,
+        );
         $this->assertStringContainsString('>7577</td>', $html);
         $this->assertStringNotContainsString('7.577', $html);
         $this->assertStringContainsString('>13</td>', $html);

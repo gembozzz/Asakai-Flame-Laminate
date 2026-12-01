@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Maketory | Asakai Flame Laminate')
+@section('title', 'Maketory')
 
 @push('styles')
 @vite('resources/css/app.css')

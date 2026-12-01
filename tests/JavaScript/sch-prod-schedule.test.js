@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
     calculateSchProdSchedule,
+    getSchProdCalculatedFields,
     getSchProdConfigurationForDate,
     getVisibleSchProdPauses,
     moveSchProdRow,
@@ -96,6 +97,23 @@ test('regular production rows keep Item Master lookup fields read-only', () => {
         /itemMasterFields\.forEach\(\(field\) => \{\s*row\.querySelector\(`\[data-field="\$\{field\}"\]`\)\.readOnly =\s*!isTrial \|\| field === 'qty_roll' \|\| field === 'speed';/,
         'regular rows should lock Item Master fields while retaining Trial behavior',
     );
+});
+
+test('incomplete schedule calculations do not overwrite preparation or process inputs', () => {
+    assert.equal(getSchProdCalculatedFields({ segments: [] }), null);
+});
+
+test('calculated process field retains total process duration across schedule segments', () => {
+    assert.deepEqual(getSchProdCalculatedFields({
+        process_minutes: 30,
+        segments: [
+            { preparation_minutes: 5, process_minutes: 10 },
+            { preparation_minutes: 0, process_minutes: 20 },
+        ],
+    }), {
+        preparation: 5,
+        process: 30,
+    });
 });
 
 test('production type controls use a separate accessible column and read-only schedule rows', () => {
@@ -232,10 +250,13 @@ test('schedule form exposes each calculator used during recalculation', () => {
     const formView = readFileSync('resources/views/sch-prod/form.blade.php', 'utf8');
 
     assert.match(formModule, /window\.getVisibleSchProdPauses = getVisibleSchProdPauses;/);
+    assert.match(formModule, /window\.getSchProdCalculatedFields = getSchProdCalculatedFields;/);
     assert.match(formModule, /window\.moveSchProdRow = moveSchProdRow;/);
     assert.match(formModule, /window\.orderSchProdEvents = orderSchProdEvents;/);
     assert.match(formModule, /window\.reanchorSchProdTrial = reanchorSchProdTrial;/);
     assert.match(formView, /process\.readOnly = !isManualTime;/);
+    assert.match(formView, /const calculatedFields = window\.getSchProdCalculatedFields\(result\);/);
+    assert.match(formView, /if \(row\.dataset\.manualTime !== 'true' && calculatedFields\)/);
     assert.match(
         formView,
         /event\.target\.matches\('\[data-field="no_setting"\]'\)[\s\S]*?configureProductionType\(row, row\.dataset\.productionType\)/,

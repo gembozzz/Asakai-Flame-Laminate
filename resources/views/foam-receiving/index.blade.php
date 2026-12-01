@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Foam Receiving | Asakai Flame Laminate')
+@section('title', 'Foam Receiving')
 
 @section('content')
 <div class="mb-6">

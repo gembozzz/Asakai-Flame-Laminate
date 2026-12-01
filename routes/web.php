@@ -50,7 +50,11 @@ Route::middleware('auth')->group(function () {
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
-    Route::redirect('/', '/dashboard')->name('home');
+    Route::get('/', function () {
+        return auth()->user()->hasAnyRole(['Admin Flame Laminate', 'Asakai Flame Laminate'])
+            ? redirect()->route('dashboard')
+            : redirect()->route('dashboard.production.realtime');
+    })->name('home');
     Route::get('/dashboard', [DashboardController::class, 'index'])->middleware('permission:dashboard.view')->name('dashboard');
     Route::get('/dashboard/production', [DashboardRealtimeController::class, 'production'])
         ->middleware('permission:dashboard.production.view')
@@ -440,6 +444,8 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:join-wip.entry')->name('join-wip.entry.store');
     Route::get('/production/join-wip/rows/{schJoinWip}/history', [JoinWipController::class, 'history'])
         ->middleware('permission:join-wip.view')->whereNumber('schJoinWip')->name('join-wip.history');
+    Route::put('/production/join-wip/entries/{entry}', [JoinWipController::class, 'updateEntry'])
+        ->middleware('permission:join-wip.entry')->whereNumber('entry')->name('join-wip.entry.update');
     Route::post('/production/join-wip/entries/{entry}/defects', [JoinWipController::class, 'storeDefects'])
         ->middleware('permission:join-wip.defect')->whereNumber('entry')->name('join-wip.defect.store');
     Route::put('/production/join-wip/entries/{entry}/defects', [JoinWipController::class, 'updateDefects'])

@@ -6,3 +6,8 @@
     -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);
 }
+
+body.swal2-toast-shown .swal2-container {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}

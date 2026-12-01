@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', ($isRevision ? 'Revisi Schedule Produksi' : 'Buat Schedule Produksi').' | Asakai Flame Laminate')
+@section('title', ($isRevision ? 'Revisi Schedule Produksi' : 'Buat Schedule Produksi'))
 
 @section('content')
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -667,7 +667,7 @@
             meter: row.dataset.totalMeter,
             speed: row.querySelector('[data-field="speed"]').value,
         });
-        if (row.dataset.manualTime !== undefined && wasManualTime !== isManualTime) {
+        if (row.dataset.manualTime !== undefined && wasManualTime !== isManualTime && isManualTime) {
             row.querySelector('[data-field="process_minutes"]').value = '';
         }
         row.dataset.manualTime = String(isManualTime);
@@ -1204,6 +1204,7 @@
             const status = row.querySelector('[data-time-status]');
             const segments = result?.segments ?? [];
             const firstSegment = segments[0];
+            const calculatedFields = window.getSchProdCalculatedFields(result);
             startInput.value = result?.start_time || '';
             finishInput.value = result?.finish_time || '';
             const totalMeter = Number(row.dataset.totalMeter);
@@ -1222,12 +1223,10 @@
             }
             meterInput.value = firstSegment ? firstSegment.meter ?? '' : row.dataset.totalMeter;
             rollInput.value = firstSegment ? firstSegment.roll ?? '' : row.dataset.totalRoll;
-            if (row.dataset.manualTime !== 'true') {
-                row.querySelector('[data-field="preparation_menit"]').value = firstSegment?.preparation_minutes ?? 0;
-            }
             validateHistoryRollMinimum(row);
-            if (row.dataset.manualTime !== 'true') {
-                row.querySelector('[data-field="process_minutes"]').value = firstSegment?.process_minutes ?? 0;
+            if (row.dataset.manualTime !== 'true' && calculatedFields) {
+                row.querySelector('[data-field="preparation_menit"]').value = calculatedFields.preparation;
+                row.querySelector('[data-field="process_minutes"]').value = calculatedFields.process;
             }
             const manualDuration = Math.max(0, Math.trunc(Number(
                 row.querySelector('[data-total-field="preparation"]').value,
@@ -1245,6 +1244,10 @@
 
             if (result?.time_status === 'overlap') {
                 status.textContent = 'Waktu bertumpang tindih';
+            } else if (result?.time_status === 'incomplete') {
+                status.textContent = 'Lengkapi data proses agar jadwal dapat dihitung.';
+            } else if (result?.time_status === 'blocked') {
+                status.textContent = 'Menunggu kelengkapan data pada baris sebelumnya.';
             }
 
             productEvents.push({ start: startInput.value || '99:99', node: row });

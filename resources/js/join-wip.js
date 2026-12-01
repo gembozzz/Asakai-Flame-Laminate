@@ -1,7 +1,7 @@
 import DataTable from 'datatables.net';
 import '../css/data-tables.css';
 import '../css/join-wip-modal.css';
-import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
+import '../css/join-wip-history.css';
 
 const TABLE_COLUMN_WIDTHS = ['3%', '6.5%', '6.5%', '8%', '6%', '4%', '5%', '5%', '6%', '6%', '3%', '6%', '4%', '4%', '4%', '5%', '7.5%'];
 
@@ -31,16 +31,13 @@ const bootJoinWip = () => {
     const table = document.getElementById('join-wip-table');
     const tbody = table.querySelector('tbody');
     const actualModal = document.getElementById('join-wip-actual-modal');
-    const historyModal = document.getElementById('join-wip-history-modal');
-    const historyContent = document.getElementById('join-wip-history-content');
-    const modals = [actualModal, historyModal];
+    const modals = [actualModal];
     document.body.append(...modals);
     let schedule = null;
     let permissions = {};
     let dataTable = null;
     let columnAdjustTimer = null;
     let defectHistory = [];
-    let activeHistoryRow = null;
     let activeDefectRow = null;
     let notificationAudioContext = null;
     let productionState = null;
@@ -139,6 +136,7 @@ const bootJoinWip = () => {
         if (window.Swal?.fire) {
             window.Swal.fire({
                 toast: true,
+                backdrop: false,
                 position: 'top-end',
                 icon,
                 title: message,
@@ -375,7 +373,6 @@ const bootJoinWip = () => {
             return;
         }
 
-        configureColumnFilters(table, {});
         dataTable = new DataTable(table, {
             data: rows,
             columns: [
@@ -399,8 +396,10 @@ const bootJoinWip = () => {
             ],
             autoWidth: false,
             order: [],
+            ordering: false,
             paging: false,
             lengthChange: false,
+            searching: false,
             scrollX: false,
             columnDefs: [
                 { targets: [0, 16], orderable: false, searchable: false },
@@ -421,14 +420,7 @@ const bootJoinWip = () => {
                 emptyTable: 'Schedule ini belum memiliki baris Join WIP.',
                 info: 'Menampilkan _START_ sampai _END_ dari _TOTAL_ data',
                 infoEmpty: 'Menampilkan 0 sampai 0 dari 0 data',
-                search: 'Cari:',
                 zeroRecords: 'Data yang dicari tidak ditemukan.',
-            },
-            initComplete() {
-                initializeColumnFilters(table, this.api());
-            },
-            drawCallback() {
-                initializeColumnFilters(table, this.api());
             },
         });
     };
@@ -553,22 +545,21 @@ const bootJoinWip = () => {
             return total;
         }, { ok: 0, ng: 0, dofu: 0, usage: 0 });
     };
-    const stateRollCount = () => productionState?.rolls?.length || 0;
     const renderProductionRollEditor = () => {
-        const roll = productionState.rolls[productionState.selectedRoll];
+        const roll = productionState.rolls[0];
         if (!roll) return '';
         const ng = Object.values(roll.defects || {}).reduce((sum, meter) => sum + Number(meter || 0), 0);
         return `<div class="jw-result-grid">
-            <div class="jw-result-card border-success-200 bg-success-50"><label class="block text-xs font-semibold text-success-700">Hasil OK (meter) · Roll ${productionState.selectedRoll + 1}<input data-production-ok type="number" min="0" step="1" value="${roll.ok}" class="jw-input mt-1 text-lg text-success-700 outline-none dark:border-gray-700 dark:bg-gray-800"></label></div>
-            <div class="jw-result-card border-error-200 bg-error-50"><p class="text-xs font-semibold text-error-700">NG (otomatis dari rincian defect)</p><p class="mt-1 text-2xl font-bold text-error-700">${ng} m</p></div>
+            <div class="jw-result-card border-success-200 bg-success-50"><label class="block text-xs font-semibold text-success-700">Total hasil OK (meter)<input data-production-ok type="number" min="0" step="1" value="${roll.ok}" class="jw-input mt-1 text-lg text-success-700 outline-none dark:border-gray-700 dark:bg-gray-800"></label></div>
+            <div class="jw-result-card border-error-200 bg-error-50"><p class="text-xs font-semibold text-error-700">Total NG (otomatis dari rincian defect)</p><p class="mt-1 text-2xl font-bold text-error-700">${ng} m</p></div>
             </div><section class="jw-defect-section mt-3">
-            <div class="mb-3"><h3 class="text-sm font-semibold text-gray-800 dark:text-white/90">Rincian defect</h3><p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Masukkan jumlah meter untuk setiap jenis defect. Total NG dihitung otomatis.</p></div><div class="jw-defects">
+            <div class="mb-3"><h3 class="text-sm font-semibold text-gray-800 dark:text-white/90">Akumulasi defect produksi</h3><p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Masukkan total meter untuk setiap jenis defect dari input produksi ini.</p></div><div class="jw-defects">
             ${productionDefectNames().map((name) => {
                 const meter = Number(roll.defects[name] || 0);
                 const safeName = escapeHtml(name);
                 return `<div class="jw-defect ${meter > 0 ? 'is-filled border-error-300 bg-error-50' : 'border-gray-200 dark:border-gray-700'}"><p class="jw-defect-name">${safeName}</p><div class="jw-defect-controls"><button type="button" data-defect-minus="${safeName}" aria-label="Kurangi ${safeName}" class="jw-square text-xl">−</button><input data-defect-meter="${safeName}" aria-label="Meter defect ${safeName}" type="number" min="0" step="1" value="${meter}" class="jw-defect-meter-input"><button type="button" data-defect-plus="${safeName}" aria-label="Tambah ${safeName}" class="jw-square text-xl">+</button></div></div>`;
             }).join('')}</div></section><div class="mt-4 flex flex-col gap-2 sm:flex-row">
-            <div class="flex min-w-0 flex-1 gap-2"><input id="join-wip-other-defect" type="text" maxlength="100" placeholder="Nama defect lain" class="h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"><button type="button" id="join-wip-add-other-defect" class="h-11 shrink-0 rounded-lg border border-brand-200 px-4 font-semibold text-brand-600 hover:bg-brand-50 dark:border-brand-500/30 dark:text-brand-400 dark:hover:bg-brand-500/10">+ Tambah</button></div>${stateRollCount() > 1 ? `<button type="button" id="join-wip-remove-roll" class="h-11 shrink-0 rounded-lg border border-error-200 px-4 font-semibold text-error-600 hover:bg-error-50 sm:ml-auto dark:border-error-500/30 dark:text-error-400 dark:hover:bg-error-500/10">Hapus roll ini</button>` : ''}</div>`;
+            <div class="flex min-w-0 flex-1 gap-2"><input id="join-wip-other-defect" type="text" maxlength="100" placeholder="Nama defect lain" class="h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"><button type="button" id="join-wip-add-other-defect" class="h-11 shrink-0 rounded-lg border border-brand-200 px-4 font-semibold text-brand-600 hover:bg-brand-50 dark:border-brand-500/30 dark:text-brand-400 dark:hover:bg-brand-500/10">+ Tambah</button></div></div>`;
     };
     const validateProductionStep = (step) => {
         const state = productionState;
@@ -583,7 +574,7 @@ const bootJoinWip = () => {
                 const ng = Object.values(roll.defects || {}).reduce((sum, meter) => sum + Number(meter || 0), 0);
                 return Number(roll.ok || 0) + ng === 0;
             });
-            if (emptyIndex >= 0) return `Isi OK atau NG pada Roll ${emptyIndex + 1}.`;
+            if (emptyIndex >= 0) return 'Isi total hasil OK atau NG terlebih dahulu.';
         }
         return '';
     };
@@ -614,8 +605,11 @@ const bootJoinWip = () => {
                         const selected = state.selectedCandidate?.wip_code === candidate.wip_code;
                         const detail = candidate.requires_auto_stock
                             ? 'Belum ada stok · stok otomatis saat disimpan'
-                            : `Lot ${candidate.lot_production} · Roll ${candidate.roll_no} · sisa ${formatMeter(candidate.qty_remaining)} m`;
-                        return `<label class="jw-card jw-wip-card cursor-pointer transition ${selected ? 'is-active border-brand-500 bg-brand-50/60 dark:bg-brand-500/10' : 'border-gray-200 dark:border-gray-700'}">
+                            : `${candidate.stock_roll_count} roll · total sisa ${formatMeter(candidate.qty_remaining)} m`;
+                        const stockDetails = (candidate.stock_rolls || [])
+                            .map((roll) => `Lot ${roll.lot_production} · Roll ${roll.roll_no} · sisa ${formatMeter(roll.qty_remaining)} m`)
+                            .join(' | ');
+                        return `<label title="${escapeHtml(stockDetails)}" class="jw-card jw-wip-card cursor-pointer transition ${selected ? 'is-active border-brand-500 bg-brand-50/60 dark:bg-brand-500/10' : 'border-gray-200 dark:border-gray-700'}">
                         <span class="jw-wip-card-heading"><input type="radio" name="production-wip" value="${index}" ${selected ? 'checked' : ''} class="h-4 w-4 accent-brand-500"><b class="min-w-0 flex-1 truncate text-sm">${escapeHtml(candidate.wip_code)}</b>
                         ${candidate.reason === 'plan' ? '<span class="jw-wip-badge bg-brand-500 text-white">Plan</span>' : `<span class="jw-wip-badge bg-warning-50 text-warning-700">${escapeHtml(candidate.reason_label)}</span>`}</span>
                         <span class="jw-wip-detail">${escapeHtml(detail)}</span>
@@ -630,21 +624,14 @@ const bootJoinWip = () => {
                 <div class="jw-lot-field"><label for="join-wip-production-lot" class="text-sm font-semibold">Tanggal lot WIP</label><input id="join-wip-production-lot" type="date" value="${escapeHtml(state.lot)}" class="jw-input jw-date-input mt-2 outline-none focus:border-brand-500 dark:border-gray-700 dark:bg-gray-800"><p class="mt-1 text-xs text-gray-500">Wajib jika stok WIP belum tersedia atau kurang.</p></div>
             </div>`;
         } else if (state.step === 1) {
-            body = `<div class="jw-stack">
-                <div class="jw-rolls">${state.rolls.map((roll, index) => {
-                    const ng = Object.values(roll.defects || {}).reduce((sum, meter) => sum + Number(meter || 0), 0);
-                    return `<button type="button" data-production-roll="${index}" class="jw-card jw-roll ${state.selectedRoll === index ? 'is-active border-brand-500 bg-brand-50/60' : 'border-gray-200 dark:border-gray-700'}"><b>Roll ${index + 1}</b><div class="mt-1 text-sm"><span class="font-semibold text-success-700">OK ${roll.ok}</span> · <span class="font-semibold text-error-600">NG ${ng}</span></div></button>`;
-                }).join('')}<button type="button" id="join-wip-add-roll" class="inline-flex h-11 shrink-0 items-center justify-center rounded-lg border border-brand-200 px-4 text-sm font-semibold text-brand-600 transition hover:bg-brand-50 dark:border-brand-500/30 dark:text-brand-400 dark:hover:bg-brand-500/10">+ Tambah roll</button></div>
-                ${renderProductionRollEditor()}
-            </div>`;
+            body = `<div class="jw-stack">${renderProductionRollEditor()}</div>`;
         } else if (state.step === 2) {
+            const roll = state.rolls[0];
+            const ng = Object.values(roll.defects || {}).reduce((sum, meter) => sum + Number(meter || 0), 0);
+            const usage = Number(roll.ok || 0) + ng + Number(roll.dofu || 0);
+            const percent = (value) => usage > 0 ? `${(value / usage) * 100}%` : '0%';
             body = `<div class="jw-stack"><div class="rounded-2xl border border-warning-200 bg-warning-50 p-4 text-sm text-warning-800">Dofu adalah WIP yang dipakai di awal proses untuk menyambung agar proses tidak berhenti. Isi 0 jika tidak ada.</div>
-                ${state.rolls.map((roll, index) => {
-                    const ng = Object.values(roll.defects || {}).reduce((sum, meter) => sum + Number(meter || 0), 0);
-                    const usage = Number(roll.ok || 0) + ng + Number(roll.dofu || 0);
-                    const percent = (value) => usage > 0 ? `${(value / usage) * 100}%` : '0%';
-                    return `<div class="jw-card rounded-2xl p-4 dark:border-gray-700"><div class="flex flex-wrap items-center gap-2"><b class="w-20">Roll ${index + 1}</b><button type="button" data-dofu-minus="${index}" class="jw-square">−</button><input data-dofu-input="${index}" type="number" min="0" step="1" value="${roll.dofu}" class="jw-input w-32 border-warning-300 text-center text-2xl font-semibold"><button type="button" data-dofu-plus="${index}" class="jw-square">+</button><button type="button" data-dofu-quick="${index}:1" class="h-11 rounded-full border px-4">1 m</button><button type="button" data-dofu-quick="${index}:2" class="h-11 rounded-full border px-4">2 m</button><button type="button" data-dofu-quick="${index}:3" class="h-11 rounded-full border px-4">3 m</button><span class="ml-auto">Pemakaian <b>${usage} m</b></span></div><div class="jw-bar mt-3" role="img" aria-label="Komposisi OK, NG, dan Dofu"><span style="width:${percent(Number(roll.ok || 0))};background:#12b76a"></span><span style="width:${percent(ng)};background:#f04438"></span><span style="width:${percent(Number(roll.dofu || 0))};background:#fdb022"></span></div><p class="mt-2 text-sm text-gray-500">OK ${roll.ok} m · NG ${ng} m · Dofu ${roll.dofu} m</p></div>`;
-                }).join('')}</div>`;
+                <div class="jw-card rounded-2xl p-4 dark:border-gray-700"><div class="flex flex-wrap items-center gap-2"><b class="w-24">Total Dofu</b><button type="button" data-dofu-minus="0" class="jw-square">−</button><input data-dofu-input="0" type="number" min="0" step="1" value="${roll.dofu}" class="jw-input w-32 border-warning-300 text-center text-2xl font-semibold"><button type="button" data-dofu-plus="0" class="jw-square">+</button><button type="button" data-dofu-quick="0:1" class="h-11 rounded-full border px-4">1 m</button><button type="button" data-dofu-quick="0:2" class="h-11 rounded-full border px-4">2 m</button><button type="button" data-dofu-quick="0:3" class="h-11 rounded-full border px-4">3 m</button><span class="ml-auto">Total pemakaian <b>${usage} m</b></span></div><div class="jw-bar mt-3" role="img" aria-label="Komposisi OK, NG, dan Dofu"><span style="width:${percent(Number(roll.ok || 0))};background:#12b76a"></span><span style="width:${percent(ng)};background:#f04438"></span><span style="width:${percent(Number(roll.dofu || 0))};background:#fdb022"></span></div><p class="mt-2 text-sm text-gray-500">OK ${roll.ok} m · NG ${ng} m · Dofu ${roll.dofu} m</p></div></div>`;
         } else if (state.step === 3) {
             const warn = totals.usage > target ? 'Pemakaian melebihi target schedule. Periksa lagi.' : totals.ok > remaining ? `OK pada input ini melebihi sisa target sebesar ${totals.ok - remaining} m.` : '';
             body = `<div class="jw-stack"><div class="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -893,24 +880,6 @@ const bootJoinWip = () => {
             renderProductionModal();
             return;
         }
-        const rollButton = event.target.closest('[data-production-roll]');
-        if (rollButton) {
-            productionState.selectedRoll = Number(rollButton.dataset.productionRoll);
-            renderProductionModal();
-            return;
-        }
-        if (event.target.closest('#join-wip-add-roll')) {
-            productionState.rolls.push({ ok: 0, dofu: 0, defects: {} });
-            productionState.selectedRoll = productionState.rolls.length - 1;
-            renderProductionModal();
-            return;
-        }
-        if (event.target.closest('#join-wip-remove-roll') && productionState.rolls.length > 1) {
-            productionState.rolls.splice(productionState.selectedRoll, 1);
-            productionState.selectedRoll = Math.max(0, productionState.selectedRoll - 1);
-            renderProductionModal();
-            return;
-        }
         if (event.target.closest('#join-wip-add-other-defect')) {
             const input = actualModal.querySelector('#join-wip-other-defect');
             const name = input?.value.trim();
@@ -933,7 +902,7 @@ const bootJoinWip = () => {
         const plus = event.target.closest('[data-defect-plus]');
         if (minus || plus) {
             const name = (minus || plus).dataset.defectMinus || (plus).dataset.defectPlus;
-            const roll = productionState.rolls[productionState.selectedRoll];
+            const roll = productionState.rolls[0];
             roll.defects[name] = Math.max(0, Number(roll.defects[name] || 0) + (plus ? 1 : -1));
             renderProductionModal();
             return;
@@ -990,14 +959,14 @@ const bootJoinWip = () => {
         if (event.target.id === 'join-wip-production-lot') productionState.lot = event.target.value;
         if (event.target.id === 'join-wip-substitute-code') productionState.substituteCode = event.target.value;
         if (event.target.id === 'join-wip-production-note') productionState.note = event.target.value;
-        if (event.target.matches('[data-production-ok]')) productionState.rolls[productionState.selectedRoll].ok = Math.max(0, Math.floor(Number(event.target.value) || 0));
+        if (event.target.matches('[data-production-ok]')) productionState.rolls[0].ok = Math.max(0, Math.floor(Number(event.target.value) || 0));
         if (event.target.matches('[data-dofu-input]')) {
             const index = Number(event.target.dataset.dofuInput);
             productionState.rolls[index].dofu = Math.max(0, Math.floor(Number(event.target.value) || 0));
         }
         if (event.target.matches('[data-defect-meter]')) {
             const name = event.target.dataset.defectMeter;
-            productionState.rolls[productionState.selectedRoll].defects[name] = Math.max(0, Math.floor(Number(event.target.value) || 0));
+            productionState.rolls[0].defects[name] = Math.max(0, Math.floor(Number(event.target.value) || 0));
         }
     });
     actualModal.addEventListener('input', (event) => {
@@ -1091,7 +1060,6 @@ const bootJoinWip = () => {
                 lot: '',
                 note: '',
                 rolls: [{ ok: 0, dofu: 0, defects: {} }],
-                selectedRoll: 0,
                 extraDefects: [],
                 error: '',
             };
@@ -1142,129 +1110,15 @@ const bootJoinWip = () => {
             await alertUser('error', 'Tidak dapat memuat riwayat actual', error.message);
         }
     };
-    const openHistory = async (row) => {
-        activeHistoryRow = row;
-        document.getElementById('join-wip-history-subtitle').textContent = `${row.wip_code} · ${schedule.schedule.date} · ${schedule.schedule.shift}`;
-        historyContent.innerHTML = '<p class="text-sm text-gray-500 dark:text-gray-400">Memuat riwayat...</p>';
-        showModal(historyModal);
-        try {
-            const result = await request(rowUrl(config.historyUrl, row.entry_row_id));
-            if (result.entries.length === 0) {
-                historyContent.innerHTML = '<p class="text-sm text-gray-500 dark:text-gray-400">Belum ada actual yang dicatat.</p>';
-                return;
-            }
-            const entries = [...result.entries].reverse();
-            const headerCell = 'sticky top-0 z-20 bg-gray-50 px-3 py-3 text-left text-xs font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400';
-            const detailEntries = entries.map((entry, index) => {
-                const defects = entry.defects || [];
-                const rolls = entry.rolls || [];
-                const actual = Number(entry.actual_meter || 0);
-                const defectTotal = Number(entry.defect_meter || 0);
-                const usedMeters = rolls.reduce((total, roll) => total + Number(roll.meter || 0), 0);
-                const shortage = Math.max(0, Number((actual - usedMeters).toFixed(2)));
-                const detailId = `join-wip-history-detail-${entry.id}`;
-                const reasonBadge = entry.is_substitute
-                    ? `<span class="ml-2 inline-flex whitespace-nowrap rounded-full bg-warning-50 px-2.5 py-1 text-xs font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">Pengganti · ${escapeHtml(entry.reason_label || 'WIP pengganti')}</span>`
-                    : '';
-                const defectBadge = defects.length > 0
-                    ? `<span class="inline-flex whitespace-nowrap rounded-full bg-error-50 px-2.5 py-1 text-xs font-medium text-error-700 dark:bg-error-500/10 dark:text-error-400">${defects.length} NG · ${escapeHtml(formatMeter(defectTotal))}</span>`
-                    : '<span class="inline-flex whitespace-nowrap rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300">Tanpa NG</span>';
-                const rollTitle = rolls.map((roll) => `${roll.label} · ${formatMeter(roll.meter)}`).join('\n');
-                const rollSummary = rolls.length === 0
-                    ? '<span class="text-gray-500 dark:text-gray-400">Otomatis (FIFO)</span>'
-                    : rolls.length === 1
-                        ? `<span class="block max-w-[10rem] truncate" title="${escapeHtml(rollTitle)}">${escapeHtml(rolls[0].label.match(/Roll\s+\d+/i)?.[0] || '1 roll')} · ${escapeHtml(formatMeter(rolls[0].meter))}</span>`
-                        : `<span class="cursor-help underline decoration-dotted underline-offset-2" title="${escapeHtml(rollTitle)}">${rolls.length} roll</span>`;
-                const defectList = defects.length > 0
-                    ? `<ul class="space-y-2">${defects.map((defect) => {
-                        const percentage = actual > 0 ? (Number(defect.meter || 0) / actual) * 100 : 0;
-                        return `<li class="flex items-start justify-between gap-3 text-sm"><span class="min-w-0 break-words text-gray-700 dark:text-gray-300">${escapeHtml(defect.name)}</span><span class="whitespace-nowrap tabular-nums text-gray-600 dark:text-gray-400">${escapeHtml(formatMeter(defect.meter))} <span class="text-xs">(${escapeHtml(formatNumber(percentage, 1))}%)</span></span></li>`;
-                    }).join('')}</ul>`
-                    : `<div class="flex flex-wrap items-center justify-between gap-3"><p class="text-sm text-gray-500 dark:text-gray-400">Tidak ada NG pada actual ini</p>${permissions.defect && !entry.canceled_at ? window.joinIconActionButton('warning', 'warning', 'Input Defect', { 'data-history-input-defect': '' }) : ''}</div>`;
-                const rollDetails = rolls.length > 0
-                    ? `<ul class="space-y-2">${rolls.map((roll) => `<li class="min-w-0 text-sm"><span class="block truncate text-gray-700 dark:text-gray-300" title="${escapeHtml(roll.label)}">${escapeHtml(roll.label)} ${roll.automatic ? `<span title="Join #${escapeHtml(roll.auto_ref || '-')}" class="inline-flex rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">stok otomatis</span>` : ''}</span><span class="text-xs text-gray-500 dark:text-gray-400">Roll ${escapeHtml(roll.label.match(/Roll\s+(\d+)/i)?.[1] || '-')} · ${escapeHtml(formatMeter(roll.meter))}</span></li>`).join('')}</ul>`
-                    : '<p class="text-sm text-gray-500 dark:text-gray-400">Tidak ada roll WIP tercatat.</p>';
-                const snapshot = entry.product_snapshot || {};
-                const snapshotFields = [
-                    ['ID Barang', snapshot.id_barang],
-                    ['WIP Plan', snapshot.wip_code || entry.plan_wip_code],
-                    ['WIP Actual', entry.wip_code],
-                    ['Fabric Code', snapshot.fabric_code],
-                    ['Foam Code', snapshot.foam_code],
-                ].filter(([, value]) => value !== null && value !== undefined && value !== '');
-                const snapshotDetails = snapshotFields.length > 0
-                    ? `<dl class="mb-4 grid grid-cols-2 gap-3 rounded-lg border border-gray-200 bg-gray-50/80 p-3 dark:border-gray-700 dark:bg-gray-800/50 sm:grid-cols-4">${snapshotFields.map(([label, value]) => `<div><dt class="text-xs text-gray-500 dark:text-gray-400">${label}</dt><dd class="mt-1 break-words text-sm font-medium text-gray-700 dark:text-gray-300">${escapeHtml(value)}</dd></div>`).join('')}</dl>`
-                    : '';
-                const cancelButton = permissions.delete && !entry.canceled_at
-                    ? window.joinIconActionButton('trash', 'danger', 'Batalkan actual', { 'data-cancel-entry': entry.id })
-                    : '';
-                const canceledDetails = entry.canceled_at
-                    ? `<p class="mt-3 text-xs text-gray-500 dark:text-gray-400">Dibatalkan ${escapeHtml(entry.canceled_at)}${entry.canceled_by ? ` oleh ${escapeHtml(entry.canceled_by)}` : ''}</p>`
-                    : '';
-                const background = index === 0 ? 'bg-brand-50/50 dark:bg-brand-500/[0.06]' : 'bg-white dark:bg-gray-900';
-                const stickyBackground = index === 0 ? 'bg-brand-50/50 dark:bg-gray-900' : 'bg-white dark:bg-gray-900';
-
-                return `<tr class="h-14 border-b border-gray-100 text-sm dark:border-gray-800 ${background}">
-                    <td class="h-14 w-10 px-2 text-center align-middle">
-                        <button type="button" data-history-toggle="${escapeHtml(entry.id)}" aria-label="Lihat rincian actual" title="Lihat rincian actual" aria-expanded="false" aria-controls="${detailId}" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition hover:bg-gray-100 hover:text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-500 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white">
-                            <svg data-history-chevron class="h-4 w-4 transition-transform duration-200" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                        </button>
-                    </td>
-                    <td class="h-14 max-w-[9rem] whitespace-nowrap px-3 align-middle text-xs text-gray-600 dark:text-gray-400" title="${escapeHtml(entry.created_at)}">${escapeHtml(entry.created_at)}</td>
-                    <td class="h-14 whitespace-nowrap px-3 text-right align-middle tabular-nums font-medium text-gray-800 dark:text-white/90">${escapeHtml(formatMeter(actual))}${reasonBadge}</td>
-                    <td class="h-14 whitespace-nowrap px-3 text-right align-middle">${defectBadge}</td>
-                    <td class="h-14 whitespace-nowrap px-3 text-right align-middle tabular-nums font-medium text-success-700 dark:text-success-400">${escapeHtml(formatMeter(entry.good_meter))}</td>
-                    <td class="h-14 whitespace-nowrap px-3 text-right align-middle tabular-nums font-medium text-warning-700 dark:text-warning-400">${escapeHtml(formatMeter(entry.dofu_meter))}</td>
-                    <td class="h-14 max-w-[12rem] whitespace-nowrap px-3 align-middle text-xs text-gray-700 dark:text-gray-300" title="${escapeHtml(rollTitle)}">${rollSummary}</td>
-                    <td class="h-14 max-w-[8rem] overflow-hidden text-ellipsis whitespace-nowrap px-3 align-middle text-xs text-gray-600 dark:text-gray-400" title="${escapeHtml(entry.user)}">${escapeHtml(entry.user)}</td>
-                    <td class="sticky right-0 z-10 h-14 whitespace-nowrap px-3 text-center align-middle ${stickyBackground}"><div class="join-table-actions">${cancelButton}</div></td>
-                </tr>
-                <tr id="${detailId}" data-history-detail-row class="hidden">
-                    <td colspan="9" class="border-b border-gray-200 bg-gray-50/80 p-3 dark:border-gray-800 dark:bg-gray-800/40 sm:p-4">
-                        ${snapshotDetails}
-                        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                            <section class="min-w-0 rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-900 sm:p-4">
-                                <h3 class="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">NG & hasil</h3>
-                                ${defectList}
-                                <dl class="mt-4 grid grid-cols-2 gap-3 border-t border-gray-100 pt-3 dark:border-gray-800">
-                                    <div><dt class="text-xs text-gray-500 dark:text-gray-400">Total NG</dt><dd class="mt-1 whitespace-nowrap tabular-nums text-sm font-medium text-error-600 dark:text-error-400">${escapeHtml(formatMeter(defectTotal))}</dd></div>
-                                    <div><dt class="text-xs text-gray-500 dark:text-gray-400">Hasil OK</dt><dd class="mt-1 whitespace-nowrap tabular-nums text-sm font-medium text-success-700 dark:text-success-400">${escapeHtml(formatMeter(entry.good_meter))}</dd></div>
-                                </dl>
-                            </section>
-                            <section class="min-w-0 rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-900 sm:p-4">
-                                <h3 class="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Roll WIP yang dipakai</h3>
-                                ${rollDetails}
-                                <div class="mt-4 border-t border-gray-100 pt-3 dark:border-gray-800">
-                                    <h4 class="text-xs font-medium text-gray-500 dark:text-gray-400">Catatan</h4>
-                                    <p class="mt-1 break-words text-sm text-gray-700 dark:text-gray-300">${entry.note ? escapeHtml(entry.note) : '<span class="text-gray-400 dark:text-gray-500">Tidak ada catatan</span>'}</p>
-                                </div>
-                                ${shortage > 0 ? `<p class="mt-3 rounded-lg bg-warning-50 px-3 py-2 text-sm font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">Stok kurang ${escapeHtml(formatMeter(shortage))}</p>` : ''}
-                                ${canceledDetails}
-                            </section>
-                        </div>
-                    </td>
-                </tr>`;
-            }).join('');
-            historyContent.innerHTML = `<div class="join-table-scroll max-h-[65dvh] overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-800">
-                <table class="join-compact-table join-compact-table--history w-full border-separate border-spacing-0 text-left">
-                    <colgroup><col style="width: 5%"><col style="width: 13%"><col style="width: 10%"><col style="width: 13%"><col style="width: 10%"><col style="width: 9%"><col style="width: 18%"><col style="width: 12%"><col style="width: 10%"></colgroup>
-                    <thead><tr>
-                        <th class="${headerCell} rounded-tl-xl px-2 text-center" aria-label="Rincian"></th>
-                        <th class="${headerCell}">Waktu</th>
-                        <th class="${headerCell} text-right">Pemakaian</th>
-                        <th class="${headerCell} text-right">NG</th>
-                        <th class="${headerCell} text-right">OK</th>
-                        <th class="${headerCell} text-right">Dofu</th>
-                        <th class="${headerCell}">Roll yang dipakai</th>
-                        <th class="${headerCell}">User</th>
-                        <th class="sticky right-0 top-0 z-30 whitespace-nowrap rounded-tr-xl bg-gray-50 px-3 py-3 text-center text-xs font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400">Aksi</th>
-                    </tr></thead>
-                    <tbody class="divide-y divide-gray-100 dark:divide-gray-800">${detailEntries}</tbody>
-                </table>
-            </div>`;
-        } catch (error) {
-            historyContent.innerHTML = `<p class="text-sm text-error-600">${escapeHtml(error.message)}</p>`;
-        }
+    const openHistory = (row) => {
+        window.dispatchEvent(new CustomEvent('join-wip-history:open', {
+            detail: {
+                row,
+                schedule,
+                canEdit: permissions.entry,
+                canDelete: permissions.delete,
+            },
+        }));
     };
 
     scanForm.addEventListener('submit', (event) => {
@@ -1331,68 +1185,13 @@ const bootJoinWip = () => {
             }
         }
     });
-    historyContent.addEventListener('click', (event) => {
-        if (!(event.target instanceof Element)) {
-            return;
-        }
-        const toggleButton = event.target.closest('[data-history-toggle]');
-        if (toggleButton) {
-            const detailRow = document.getElementById(`join-wip-history-detail-${toggleButton.dataset.historyToggle}`);
-            if (!detailRow) {
-                return;
-            }
-            const expanded = toggleButton.getAttribute('aria-expanded') === 'true';
-            toggleButton.setAttribute('aria-expanded', String(!expanded));
-            detailRow.classList.toggle('hidden', expanded);
-            toggleButton.querySelector('[data-history-chevron]')?.classList.toggle('rotate-180', !expanded);
-            return;
-        }
-        if (event.target.closest('[data-history-input-defect]')) {
-            if (activeHistoryRow) {
-                openDefects(activeHistoryRow);
-            }
-            return;
-        }
-        const cancelButton = event.target.closest('[data-cancel-entry]');
-        if (cancelButton) {
-            cancelEntry(cancelButton.dataset.cancelEntry);
+    window.addEventListener('join-wip-history:updated', (event) => {
+        const { rowId, progress, action, message } = event.detail;
+        applyProgress(rowId, progress);
+        if (action === 'delete' && message) {
+            showNotice(message, 'success');
         }
     });
-    async function cancelEntry(entryId) {
-        if (!window.Swal?.fire) {
-            console.error('SweetAlert2 tidak tersedia untuk konfirmasi pembatalan actual.');
-            return;
-        }
-        let confirmed = false;
-        try {
-            confirmed = (await window.Swal.fire({
-                icon: 'warning',
-                title: 'Batalkan pemakaian?',
-                text: 'Stok yang terpakai akan dikembalikan ke Warehouse WIP.',
-                showCancelButton: true,
-                confirmButtonText: 'Ya, batalkan',
-                cancelButtonText: 'Kembali',
-                confirmButtonColor: '#d92d20',
-                cancelButtonColor: '#667085',
-                reverseButtons: true,
-                focusCancel: true,
-            })).isConfirmed;
-        } catch (error) {
-            console.error('Gagal menampilkan konfirmasi pembatalan actual.', error);
-            return;
-        }
-        if (!confirmed) {
-            return;
-        }
-        try {
-            const result = await request(rowUrl(config.cancelUrl, entryId), 'DELETE', {});
-            applyProgress(activeHistoryRow?.entry_row_id, result.progress);
-            await showNotice(result.message, 'success');
-            closeModal(historyModal);
-        } catch (error) {
-            await showNotice(`Pembatalan gagal: ${error.message}`);
-        }
-    }
 };
 
 if (document.readyState === 'loading') {

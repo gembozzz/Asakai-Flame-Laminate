@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Production Realtime | Asakai Flame Laminate')
+@section('title', 'Production Realtime')
 
 @push('styles')
     <link rel="preconnect" href="https://fonts.googleapis.com">

@@ -120,7 +120,13 @@
             <td class="schedule-total-empty" style="width: {{ config('sch_prod_print.column_widths_mm.P') }}mm"></td>
         </tr>
         <tr class="schedule-total-labels">
-            <td class="schedule-total-empty" colspan="12" style="width: {{ config('sch_prod_print.column_widths_mm.A_to_L') }}mm"></td>
+            <td class="schedule-total-empty schedule-notes" colspan="12" style="width: {{ config('sch_prod_print.column_widths_mm.A_to_L') }}mm">
+                @if (filled($schedule['join_wip_code'] ?? null))
+                Notes : {{ $schedule['join_wip_code'] }}, {{ $schedule['production_code'] ?? $schedule['header']->prod_id }}
+                @else
+                Notes : {{ $schedule['production_code'] ?? $schedule['header']->prod_id }}
+                @endif
+            </td>
             <td style="width: {{ config('sch_prod_print.column_widths_mm.M') }}mm">Meter</td>
             <td style="width: {{ config('sch_prod_print.column_widths_mm.N') }}mm">Roll</td>
             <td class="act-column" style="width: {{ config('sch_prod_print.column_widths_mm.O') }}mm">H</td>

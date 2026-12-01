@@ -4,6 +4,8 @@ namespace Tests\Feature\Auth;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
@@ -21,13 +23,15 @@ class AuthenticationTest extends TestCase
     {
         $user = User::factory()->create();
 
-        $response = $this->post('/login', [
+        $response = $this->withSession([
+            'url.intended' => route('dashboard', absolute: false),
+        ])->post('/login', [
             'login' => $user->email,
             'password' => 'password',
         ]);
 
         $this->assertAuthenticated();
-        $response->assertRedirect(route('dashboard', absolute: false));
+        $response->assertRedirect(route('dashboard.production.realtime', absolute: false));
     }
 
     public function test_users_can_authenticate_using_their_nip(): void
@@ -40,7 +44,50 @@ class AuthenticationTest extends TestCase
         ]);
 
         $this->assertAuthenticatedAs($user);
-        $response->assertRedirect(route('dashboard', absolute: false));
+        $response->assertRedirect(route('dashboard.production.realtime', absolute: false));
+    }
+
+    public function test_admin_is_redirected_to_production_dashboard_after_login(): void
+    {
+        $user = $this->userWithRole('Admin Flame Laminate');
+
+        $response = $this->post('/login', [
+            'login' => $user->email,
+            'password' => 'password',
+        ]);
+
+        $response->assertRedirect(route('dashboard.production.realtime', absolute: false));
+    }
+
+    public function test_asakai_is_redirected_to_production_dashboard_after_login(): void
+    {
+        $user = $this->userWithRole('Asakai Flame Laminate');
+
+        $response = $this->post('/login', [
+            'login' => $user->email,
+            'password' => 'password',
+        ]);
+
+        $response->assertRedirect(route('dashboard.production.realtime', absolute: false));
+    }
+
+    public function test_other_roles_are_redirected_to_production_realtime_from_home_and_ignore_intended_url(): void
+    {
+        $user = $this->userWithRole('Operator');
+
+        $this->actingAs($user)
+            ->get(route('home'))
+            ->assertRedirect(route('dashboard.production.realtime'));
+
+        $this->post('/logout');
+        $this->get(route('dashboard'));
+
+        $response = $this->post('/login', [
+            'login' => $user->email,
+            'password' => 'password',
+        ]);
+
+        $response->assertRedirect(route('dashboard.production.realtime', absolute: false));
     }
 
     public function test_users_can_not_authenticate_with_invalid_password(): void
@@ -66,5 +113,14 @@ class AuthenticationTest extends TestCase
 
         $this->assertGuest();
         $response->assertRedirect(route('login'));
+    }
+
+    private function userWithRole(string $roleName): User
+    {
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $user = User::factory()->create();
+        $user->assignRole(Role::findOrCreate($roleName, 'web'));
+
+        return $user;
     }
 }

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Join WIP | Asakai Flame Laminate')
+@section('title', 'Join WIP')
 
 @section('content')
 <div class="mb-6">
@@ -77,8 +77,7 @@
     <div id="join-wip-table-container" class="hidden min-w-0 px-5 pb-5 sm:px-6 sm:pb-6">
         <div
             class="join-table-scroll min-w-0 rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
-            <table id="join-wip-table" class="join-compact-table join-compact-table--main join-compact-table--wip w-full whitespace-nowrap"
-                data-datatable-filterable>
+            <table id="join-wip-table" class="join-compact-table join-compact-table--main join-compact-table--wip w-full whitespace-nowrap">
                 <colgroup>
                     <col style="width: 3%"><col style="width: 6.5%"><col style="width: 6.5%"><col style="width: 8%"><col style="width: 6%">
                     <col style="width: 4%"><col style="width: 5%"><col style="width: 5%"><col style="width: 6%"><col style="width: 6%">
@@ -90,29 +89,29 @@
                         <th
                             class="sticky left-0 z-20 bg-white px-4 py-3 text-left text-xs font-medium text-gray-500 dark:bg-gray-900 dark:text-gray-400">
                             No.</th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">WIP Plan
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">WIP Plan
                         </th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">WIP Actual
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">WIP Actual
                         </th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Foam Code
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Foam Code
                         </th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Type Foam
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Type Foam
                         </th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Width</th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Thickness
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Width</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Thickness
                         </th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Scrim</th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Scrim Code
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Scrim</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Scrim Code
                         </th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Scrim Width
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Scrim Width
                         </th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">FT</th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Schedule
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">FT</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Schedule
                         </th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Dofu</th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">NG</th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">OK</th>
-                        <th data-filterable class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Total</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Dofu</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">NG</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">OK</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Total</th>
                         <th
                             class="sticky right-0 z-20 whitespace-nowrap bg-white px-4 py-3 text-center text-xs font-medium text-gray-500 dark:bg-gray-900 dark:text-gray-400">
                             Aksi</th>
@@ -184,25 +183,7 @@
     </div>
 </div>
 
-<div id="join-wip-history-modal"
-    class="join-wip-detail-modal fixed inset-0 z-[999999] hidden items-center justify-center overflow-y-auto bg-gray-900/50 p-4 sm:p-6"
-    role="dialog" aria-modal="true" aria-labelledby="join-wip-history-title">
-    <div
-        class="relative my-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
-        <header
-            class="flex shrink-0 items-start justify-between gap-4 border-b border-gray-200 px-5 py-4 dark:border-gray-800 sm:px-6">
-            <div>
-                <h2 id="join-wip-history-title" class="text-lg font-semibold text-gray-800 dark:text-white/90">Riwayat
-                    Join WIP</h2>
-                <p id="join-wip-history-subtitle" class="mt-1 text-sm text-gray-500 dark:text-gray-400"></p>
-            </div>
-            <button type="button" data-close-join-wip-modal
-                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-white"
-                aria-label="Tutup">✕</button>
-        </header>
-        <div id="join-wip-history-content" class="min-h-0 flex-1 overflow-auto p-3 sm:p-5"></div>
-    </div>
-</div>
+@include('production.partials.join-wip-history-modal')
 
 <script>
     window.joinWipPageConfig = {
@@ -211,6 +192,7 @@
         entryUrl: @js(route('join-wip.entry.store')),
         rollsUrl: @js(route('join-wip.rolls', ['schJoinWip' => '__ID__'])),
         historyUrl: @js(route('join-wip.history', ['schJoinWip' => '__ID__'])),
+        editUrl: @js(route('join-wip.entry.update', ['entry' => '__ID__'])),
         defectStoreUrl: @js(route('join-wip.defect.store', ['entry' => '__ID__'])),
         defectUpdateUrl: @js(route('join-wip.defect.update', ['entry' => '__ID__'])),
         lateDefectUrl: @js(route('join-wip.defect.late', ['entry' => '__ID__'])),

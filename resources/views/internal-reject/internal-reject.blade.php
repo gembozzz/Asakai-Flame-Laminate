@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Internal | Asakai Flame Laminate')
+@section('title', 'Internal')
 
 @section('content')
 <!-- Breadcrumb Start -->

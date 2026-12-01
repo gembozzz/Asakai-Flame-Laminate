@@ -121,7 +121,10 @@ class SchProdScheduleImportTest extends TestCase
 
         $response = $this->postJson(route('sch-prod.import'), [
             'schedule_date' => '2026-11-24',
-            'file' => $this->productionScheduleUpload(),
+            'file' => $this->productionScheduleUpload([
+                74 => ['O' => 219, 'R' => 368.5, 'S' => 575, 'T' => 2.48333333333333],
+                75 => ['O' => 'Roll', 'R' => 'M', 'S' => 'M', 'T' => 'M', 'U' => 'H'],
+            ]),
         ]);
 
         $response->assertOk()
@@ -184,6 +187,54 @@ class SchProdScheduleImportTest extends TestCase
         $this->assertSame(0, SchProdHeader::query()->count());
     }
 
+    public function test_schedule_import_skips_totals_signatures_and_qr_footer_rows(): void
+    {
+        ItemMaster::query()->create([
+            'id_barang' => 'ITEM-FOOTER',
+            'id_setting' => 'SET-FOOTER',
+            'customer' => 'Footer Test Customer',
+            'qty_roll' => 80,
+            'speed' => 10,
+        ]);
+        ItemMaster::query()->create([
+            'id_barang' => 'ITEM-LAST-ROW',
+            'id_setting' => 'SET-LAST',
+            'customer' => 'Last Schedule Row',
+            'qty_roll' => 80,
+            'speed' => 10,
+        ]);
+        $this->actingAs($this->userWithSchedulePermission());
+        URL::forceRootUrl('http://localhost');
+
+        $this->postJson(route('sch-prod.import'), [
+            'file' => $this->scheduleUpload([
+                'D' => 'ITEM-FOOTER',
+                'E' => 'SET-FOOTER',
+                'F' => 'Footer Test Customer',
+                'M' => 120,
+                'N' => 2,
+            ], [
+                74 => ['A' => 'PRODUCTION', 'B' => 'PPIC', 'M' => 219, 'N' => 13],
+                75 => ['A' => 'APPROVED', 'B' => 'CHECKED', 'C' => 'PREPARED', 'M' => 'Roll', 'N' => 'H'],
+                76 => ['M' => 'JOIN WIP', 'N' => 'JOIN FABRIC'],
+                77 => ['M' => 219, 'N' => 13],
+                78 => ['A' => 'APPROVED', 'B' => 'CHECKED'],
+                73 => [
+                    'B' => '15:00',
+                    'C' => '15:15',
+                    'D' => 'ITEM-LAST-ROW',
+                    'E' => 'SET-LAST',
+                    'F' => 'Last Schedule Row',
+                    'M' => 30,
+                    'N' => 1,
+                ],
+            ]),
+        ])->assertOk()
+            ->assertJsonPath('count', 2)
+            ->assertJsonPath('items.0.id_barang', 'ITEM-FOOTER')
+            ->assertJsonPath('items.1.id_barang', 'ITEM-LAST-ROW');
+    }
+
     public function test_trial_rows_can_be_imported_without_an_item_master_id(): void
     {
         $this->actingAs($this->userWithSchedulePermission());
@@ -204,7 +255,7 @@ class SchProdScheduleImportTest extends TestCase
             ->assertJsonPath('items.0.customer', 'Trial Customer');
     }
 
-    private function scheduleUpload(array $cells): UploadedFile
+    private function scheduleUpload(array $cells, array $additionalRows = []): UploadedFile
     {
         $workbook = IOFactory::load(storage_path('app/templates/schedule-production.xlsx'));
         $sheet = $workbook->getSheetByName('SCHEDULE');
@@ -220,6 +271,11 @@ class SchProdScheduleImportTest extends TestCase
         $sheet->setCellValue('C7', '07:45');
         foreach ($cells as $column => $value) {
             $sheet->setCellValue($column.'7', $value);
+        }
+        foreach ($additionalRows as $rowNumber => $rowCells) {
+            foreach ($rowCells as $column => $value) {
+                $sheet->setCellValue($column.$rowNumber, $value);
+            }
         }
 
         $temporaryPath = tempnam(sys_get_temp_dir(), 'schedule-import-');
@@ -237,7 +293,7 @@ class SchProdScheduleImportTest extends TestCase
         return UploadedFile::fake()->createWithContent('schedule.xlsx', $contents);
     }
 
-    private function productionScheduleUpload(): UploadedFile
+    private function productionScheduleUpload(array $additionalRows = []): UploadedFile
     {
         $workbook = new Spreadsheet;
         $sheet = $workbook->getActiveSheet();
@@ -290,6 +346,11 @@ class SchProdScheduleImportTest extends TestCase
             'O21' => 'Roll',
         ] as $cell => $value) {
             $sheet->setCellValue($cell, $value);
+        }
+        foreach ($additionalRows as $rowNumber => $rowCells) {
+            foreach ($rowCells as $column => $value) {
+                $sheet->setCellValue($column.$rowNumber, $value);
+            }
         }
         $sheet->mergeCells('N6:O6');
 

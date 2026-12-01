@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Role & Permission | Asakai Flame Laminate')
+@section('title', 'Role & Permission')
 
 @section('content')
 

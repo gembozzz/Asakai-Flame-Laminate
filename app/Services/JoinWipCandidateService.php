@@ -79,6 +79,35 @@ class JoinWipCandidateService
             ];
         })->filter();
 
+        $stockCandidates = $stockCandidates
+            ->groupBy(fn (array $candidate): string => $this->normalizeCode($candidate['wip_code']))
+            ->map(function (Collection $group): array {
+                $group = $group->sortBy([
+                    ['rank', 'asc'],
+                    ['sort_produced_at', 'asc'],
+                    ['id', 'asc'],
+                ])->values();
+                $first = $group->first();
+                $stockRolls = $group->map(fn (array $roll): array => [
+                    'lot_production' => $roll['lot_production'],
+                    'roll_no' => $roll['roll_no'],
+                    'qty_remaining' => $roll['qty_remaining'],
+                ])->all();
+
+                return [
+                    ...$first,
+                    'id' => null,
+                    'lot_production' => $group->count() === 1 ? $first['lot_production'] : null,
+                    'roll_no' => $group->count() === 1 ? $first['roll_no'] : null,
+                    'qty_remaining' => round((float) $group->sum('qty_remaining'), 2),
+                    'stock_roll_count' => $group->count(),
+                    'stock_rolls' => $stockRolls,
+                    'stock_wip_ids' => $group->pluck('id')->map(fn ($id): int => (int) $id)->all(),
+                    'sort_produced_at' => $group->min('sort_produced_at'),
+                ];
+            })
+            ->values();
+
         return $stockCandidates
             ->concat($this->unstockedCandidates($scheduleRow, $intersectedFoamAltCodes, $stockedCodes))
             ->sortBy([
@@ -102,12 +131,11 @@ class JoinWipCandidateService
             $normalizedCode,
         ): bool {
             if ($warehouseWipId !== null) {
-                return (int) $roll['id'] === $warehouseWipId
+                return in_array($warehouseWipId, $roll['stock_wip_ids'], true)
                     && ($normalizedCode === '' || $this->normalizeCode($roll['wip_code']) === $normalizedCode);
             }
 
-            return $roll['id'] === null
-                && $normalizedCode !== ''
+            return $normalizedCode !== ''
                 && $this->normalizeCode($roll['wip_code']) === $normalizedCode;
         });
         if (! $candidate) {
@@ -120,6 +148,9 @@ class JoinWipCandidateService
             'wip_code' => $candidate['wip_code'],
             'reason' => $candidate['reason'],
             'requires_auto_stock' => $candidate['requires_auto_stock'],
+            'warehouse_wip_ids' => $warehouseWipId !== null
+                ? [$warehouseWipId]
+                : $candidate['stock_wip_ids'],
         ];
     }
 
@@ -269,6 +300,9 @@ class JoinWipCandidateService
                     'lot_production' => null,
                     'roll_no' => null,
                     'qty_remaining' => 0.0,
+                    'stock_roll_count' => 0,
+                    'stock_rolls' => [],
+                    'stock_wip_ids' => [],
                     'reason' => $reason,
                     'reason_label' => $this->reasonLabel($reason),
                     'rank' => $rank,

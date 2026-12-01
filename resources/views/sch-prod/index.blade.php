@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Schedule Produksi | Asakai Flame Laminate')
+@section('title', 'Schedule Produksi')
 
 @section('content')
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">

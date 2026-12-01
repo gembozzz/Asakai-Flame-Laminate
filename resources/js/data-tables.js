@@ -103,6 +103,7 @@ const initializeDataTables = () => {
         const topEnd = topEndSelector
             ? document.querySelector(topEndSelector)
             : (table.hasAttribute('data-datatable-no-search') ? null : 'search');
+        const paginationEnabled = !table.hasAttribute('data-datatable-no-pagination');
 
         const configEvent = new CustomEvent('datatable:configuring', {
             detail: { options: {} },
@@ -131,13 +132,15 @@ const initializeDataTables = () => {
                 processing: true,
                 serverSide: true,
             }),
+            searching: !table.hasAttribute('data-datatable-no-search'),
             scrollX: table.hasAttribute('data-datatable-scroll'),
+            paging: paginationEnabled,
             lengthMenu: [10, 25, 50, 100],
             layout: {
-                topStart: 'pageLength',
+                topStart: paginationEnabled ? 'pageLength' : null,
                 topEnd,
                 bottomStart: 'info',
-                bottomEnd: 'paging',
+                bottomEnd: paginationEnabled ? 'paging' : null,
             },
             language: {
                 emptyTable: 'Belum ada data untuk ditampilkan.',

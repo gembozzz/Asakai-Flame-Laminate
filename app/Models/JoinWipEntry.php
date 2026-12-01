@@ -69,6 +69,16 @@ class JoinWipEntry extends Model
         return $this->hasMany(JoinWipEntryRoll::class);
     }
 
+    public function audits(): HasMany
+    {
+        return $this->hasMany(JoinWipEntryAudit::class);
+    }
+
+    public function latestEditAudit(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(JoinWipEntryAudit::class)->latestOfMany('id');
+    }
+
     public function movements(): HasMany
     {
         return $this->hasMany(WarehouseWipMovement::class, 'reference_id')

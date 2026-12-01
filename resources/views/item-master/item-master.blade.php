@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Item Master | Asakai Flame Laminate')
+@section('title', 'Item Master')
 
 @section('content')
 <style>

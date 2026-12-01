@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ItemMaster;
 use App\Models\SchProdHeader;
 use App\Models\WarehouseFoam;
+use App\Support\ScheduleCode;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -161,9 +162,14 @@ class SchProdPrintFormatter
                 ->timezone('Asia/Jakarta')
                 ->locale('id');
             $revision = (int) $header->revisi;
+            $productionCode = (string) $header->prod_id;
 
             return [
                 'header' => $header,
+                'production_code' => $productionCode,
+                'join_wip_code' => ScheduleCode::isProduction($productionCode)
+                    ? ScheduleCode::toJoinWip($productionCode)
+                    : '',
                 'rows' => $rows,
                 'weekday' => mb_strtoupper($date->translatedFormat('l'), 'UTF-8'),
                 'date' => mb_strtoupper($date->translatedFormat('d F Y'), 'UTF-8'),

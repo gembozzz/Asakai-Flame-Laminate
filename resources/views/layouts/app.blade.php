@@ -6,10 +6,12 @@
     <meta name="viewport"
         content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0" />
     <meta http-equiv="X-UA-Compatible" content="ie=edge" />
-    <title>
-        @yield('title')
-    </title>
-    <link rel="icon" href="{{ asset('assets/src/images/logo/asafl.png') }}">
+    @hasSection('title')
+        <title>@yield('title') | Smartflame</title>
+    @else
+        <title>Smartflame</title>
+    @endif
+    <link rel="icon" href="{{ asset('assets/src/images/logo/inoac.png') }}">
     <link href="{{ asset('assets/style.css') }}" rel="stylesheet">
     @stack('styles')
     @if (request()->routeIs('internal-reject', 'outflow-defect'))
@@ -162,6 +164,7 @@
         }
 
         @media (prefers-reduced-motion: reduce) {
+
             button[aria-label^="Tutup"]:not([aria-label="Tutup menu"]):not([aria-label^="Tutup notifikasi"]),
             button[title="Tutup"] {
                 transition-duration: 0.01ms;
@@ -201,8 +204,7 @@
              const isDesktop = window.innerWidth >= 1280;
              desktopSidebarPinnedOpen = isDesktop && localStorage.getItem('desktopSidebarPinnedOpen') === 'true';
              sidebarToggle = isDesktop ? !desktopSidebarPinnedOpen : false;
-         })"
-    :class="{'dark bg-gray-900': darkMode === true}">
+         })" :class="{'dark bg-gray-900': darkMode === true}">
     @if (!session()->has('success') && !$errors->any())
     <!-- ===== Preloader Start ===== -->
     <div x-show="loaded"
@@ -250,7 +252,8 @@
                 <!-- Sidebar Menu -->
                 @php
                 $selectedMenu = match (true) {
-                request()->routeIs('dashboard.production.realtime') => 'Dashboard',
+                request()->routeIs('dashboard') => 'Dashboard Asakai',
+                request()->routeIs('dashboard.production.realtime') => 'Dashboard Production',
                 request()->routeIs('attendance') => 'Morality',
                 request()->routeIs('ppe', 'work-accident') => 'Safety',
                 request()->routeIs('prod-achiev') => 'Production A',
@@ -273,6 +276,7 @@
                 };
                 @endphp
                 <nav x-data="{ selected: '{{ $selectedMenu }}' }">
+                    @canany(['dashboard.view', 'dashboard.production.view'])
                     <!-- Menu Group 0-->
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
@@ -288,30 +292,10 @@
                         </h3>
 
                         <ul class="mb-6 flex flex-col gap-1">
-                            @can('dashboard.view')
-                            <!-- Menu Item Dashboard -->
-                            <li>
-                                <a href="{{ route('dashboard') }}"
-                                    @click="selected = (selected === 'Dashboard' ? '':'Dashboard')"
-                                    class="menu-item group {{ request()->routeIs('dashboard') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                                    <svg class="{{ request()->routeIs('dashboard') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
-                                        width="24" height="24" viewBox="0 0 24 24" fill="none"
-                                        xmlns="http://www.w3.org/2000/svg">
-                                        <path fill-rule="evenodd" clip-rule="evenodd"
-                                            d="M5.5 3.25C4.25736 3.25 3.25 4.25736 3.25 5.5V8.99998C3.25 10.2426 4.25736 11.25 5.5 11.25H9C10.2426 11.25 11.25 10.2426 11.25 8.99998V5.5C11.25 4.25736 10.2426 3.25 9 3.25H5.5ZM4.75 5.5C4.75 5.08579 5.08579 4.75 5.5 4.75H9C9.41421 4.75 9.75 5.08579 9.75 5.5V8.99998C9.75 9.41419 9.41421 9.74998 9 9.74998H5.5C5.08579 9.74998 4.75 9.41419 4.75 8.99998V5.5ZM5.5 12.75C4.25736 12.75 3.25 13.7574 3.25 15V18.5C3.25 19.7426 4.25736 20.75 5.5 20.75H9C10.2426 20.75 11.25 19.7427 11.25 18.5V15C11.25 13.7574 10.2426 12.75 9 12.75H5.5ZM4.75 15C4.75 14.5858 5.08579 14.25 5.5 14.25H9C9.41421 14.25 9.75 14.5858 9.75 15V18.5C9.75 18.9142 9.41421 19.25 9 19.25H5.5C5.08579 19.25 4.75 18.9142 4.75 18.5V15ZM12.75 5.5C12.75 4.25736 13.7574 3.25 15 3.25H18.5C19.7426 3.25 20.75 4.25736 20.75 5.5V8.99998C20.75 10.2426 19.7426 11.25 18.5 11.25H15C13.7574 11.25 12.75 10.2426 12.75 8.99998V5.5ZM15 4.75C14.5858 4.75 14.25 5.08579 14.25 5.5V8.99998C14.25 9.41419 14.5858 9.74998 15 9.74998H18.5C18.9142 9.74998 19.25 9.41419 19.25 8.99998V5.5C19.25 5.08579 18.9142 4.75 18.5 4.75H15ZM15 12.75C13.7574 12.75 12.75 13.7574 12.75 15V18.5C12.75 19.7426 13.7574 20.75 15 20.75H18.5C19.7426 20.75 20.75 19.7427 20.75 18.5V15C20.75 13.7574 19.7426 12.75 18.5 12.75H15ZM14.25 15C14.25 14.5858 14.5858 14.25 15 14.25H18.5C18.9142 14.25 19.25 14.5858 19.25 15V18.5C19.25 18.9142 18.9142 19.25 18.5 19.25H15C14.5858 19.25 14.25 18.9142 14.25 18.5V15Z"
-                                            fill="currentColor" />
-                                    </svg>
-
-                                    <span class="menu-item-text" :class="sidebarToggle ? 'xl:hidden' : ''">
-                                        Dashboard
-                                    </span>
-                                </a>
-                            </li>
-                            <!-- Menu Item Dashboard -->
-                            @endcan
                             @can('dashboard.production.view')
                             <li>
                                 <a href="{{ route('dashboard.production.realtime') }}"
+                                    @click="selected = (selected === 'Dashboard Production' ? '' : 'Dashboard Production')"
                                     class="menu-item group {{ request()->routeIs('dashboard.production.realtime') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                     <svg class="{{ request()->routeIs('dashboard.production.realtime') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
                                         width="24" height="24" viewBox="0 0 24 24" fill="none"
@@ -328,13 +312,37 @@
                                     </svg>
 
                                     <span class="menu-item-text" :class="sidebarToggle ? 'xl:hidden' : ''">
-                                        Production Realtime
+                                        Dashboard Production
                                     </span>
                                 </a>
                             </li>
                             @endcan
+                            @can('dashboard.view')
+                            <!-- Menu Item Dashboard -->
+                            <li>
+                                <a href="{{ route('dashboard') }}"
+                                    @click="selected = (selected === 'Dashboard Asakai' ? '':'Dashboard Asakai')"
+                                    class="menu-item group {{ request()->routeIs('dashboard') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    <svg class="{{ request()->routeIs('dashboard') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                        width="24" height="24" viewBox="0 0 24 24" fill="none"
+                                        xmlns="http://www.w3.org/2000/svg">
+                                        <path fill-rule="evenodd" clip-rule="evenodd"
+                                            d="M5.5 3.25C4.25736 3.25 3.25 4.25736 3.25 5.5V8.99998C3.25 10.2426 4.25736 11.25 5.5 11.25H9C10.2426 11.25 11.25 10.2426 11.25 8.99998V5.5C11.25 4.25736 10.2426 3.25 9 3.25H5.5ZM4.75 5.5C4.75 5.08579 5.08579 4.75 5.5 4.75H9C9.41421 4.75 9.75 5.08579 9.75 5.5V8.99998C9.75 9.41419 9.41421 9.74998 9 9.74998H5.5C5.08579 9.74998 4.75 9.41419 4.75 8.99998V5.5ZM5.5 12.75C4.25736 12.75 3.25 13.7574 3.25 15V18.5C3.25 19.7426 4.25736 20.75 5.5 20.75H9C10.2426 20.75 11.25 19.7427 11.25 18.5V15C11.25 13.7574 10.2426 12.75 9 12.75H5.5ZM4.75 15C4.75 14.5858 5.08579 14.25 5.5 14.25H9C9.41421 14.25 9.75 14.5858 9.75 15V18.5C9.75 18.9142 9.41421 19.25 9 19.25H5.5C5.08579 19.25 4.75 18.9142 4.75 18.5V15ZM12.75 5.5C12.75 4.25736 13.7574 3.25 15 3.25H18.5C19.7426 3.25 20.75 4.25736 20.75 5.5V8.99998C20.75 10.2426 19.7426 11.25 18.5 11.25H15C13.7574 11.25 12.75 10.2426 12.75 8.99998V5.5ZM15 4.75C14.5858 4.75 14.25 5.08579 14.25 5.5V8.99998C14.25 9.41419 14.5858 9.74998 15 9.74998H18.5C18.9142 9.74998 19.25 9.41419 19.25 8.99998V5.5C19.25 5.08579 18.9142 4.75 18.5 4.75H15ZM15 12.75C13.7574 12.75 12.75 13.7574 12.75 15V18.5C12.75 19.7426 13.7574 20.75 15 20.75H18.5C19.7426 20.75 20.75 19.7427 20.75 18.5V15C20.75 13.7574 19.7426 12.75 18.5 12.75H15ZM14.25 15C14.25 14.5858 14.5858 14.25 15 14.25H18.5C18.9142 14.25 19.25 14.5858 19.25 15V18.5C19.25 18.9142 18.9142 19.25 18.5 19.25H15C14.5858 19.25 14.25 18.9142 14.25 18.5V15Z"
+                                            fill="currentColor" />
+                                    </svg>
+
+                                    <span class="menu-item-text" :class="sidebarToggle ? 'xl:hidden' : ''">
+                                        Dashboard Asakai
+                                    </span>
+                                </a>
+                            </li>
+                            <!-- Menu Item Dashboard -->
+                            @endcan
                         </ul>
                     </div>
+                    @endcanany
+
+                    @canany(['employee.view', 'item-master.view'])
                     <!-- Menu Group 1-->
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
@@ -397,7 +405,10 @@
                             @endcan
                         </ul>
                     </div>
+                    @endcanany
 
+                    @canany(['internal-reject.view', 'outflow-defect.view', 'prod-achiev.view',
+                    'ppe.view', 'work-accident.view', 'attendance.view'])
                     <!-- Menu Group 2-->
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
@@ -656,6 +667,7 @@
                             @endcan
                         </ul>
                     </div>
+                    @endcanany
 
                     <!-- Menu Group 3-->
                     @canany(['sch-prod.view', 'sch-wip.view', 'sch-join-wip.view',
@@ -857,7 +869,7 @@
 
                     <!-- Menu Group 4-->
                     @canany(['fabric-receiving.view', 'foam-receiving.view', 'scrim-receiving.view',
-                    'warehouse-fabric.view', 'warehouse-fabric-summary.view', 'warehouse-foam.view',
+                    'warehouse-fabric.view', 'warehouse-foam.view',
                     'warehouse-scrim.view', 'warehouse-wip.view', 'finish-good.view'])
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
@@ -1047,6 +1059,8 @@
                         </h3>
 
                         <ul class="mb-6 flex flex-col gap-1">
+                            @canany(['warehouse-foam-summary.view', 'warehouse-scrim-summary.view',
+                            'warehouse-fabric-summary.view', 'warehouse-wip-summary.view', 'finish-good-summary.view'])
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'Summary' ? '' : 'Summary')"
                                     class="menu-item group {{ $selectedMenu === 'Summary' ? 'menu-item-active' : 'menu-item-inactive' }}">
@@ -1114,6 +1128,7 @@
                                     </ul>
                                 </div>
                             </li>
+                            @endcanany
                             @canany(['join-fabric.view', 'join-wip.view', 'join-foam.view', 'join-foam.track'])
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'Report' ? '' : 'Report')"
@@ -1318,8 +1333,7 @@
                             class="fs-hide z-99999 flex h-10 w-10 items-center justify-center rounded-lg border-gray-200 text-gray-500 xl:h-11 xl:w-11 xl:border dark:border-gray-800 dark:text-gray-400"
                             :aria-label="window.innerWidth >= 1280
                                 ? (desktopSidebarPinnedOpen ? 'Minimalkan sidebar' : 'Buka sidebar')
-                                : (sidebarToggle ? 'Tutup sidebar' : 'Buka sidebar')"
-                            @click.stop="
+                                : (sidebarToggle ? 'Tutup sidebar' : 'Buka sidebar')" @click.stop="
                                 if (window.innerWidth >= 1280) {
                                     desktopSidebarPinnedOpen = !desktopSidebarPinnedOpen;
                                     localStorage.setItem('desktopSidebarPinnedOpen', String(desktopSidebarPinnedOpen));
@@ -1391,7 +1405,7 @@
                         </div>
 
                         <a href="{{ route('dashboard') }}" class="xl:hidden">
-                            <img src="{{ asset('assets/src/images/logo/asafl.png') }}" alt="Logo"
+                            <img src="{{ asset('assets/src/images/logo/inoac.png') }}" alt="Logo"
                                 style="width: 120px !important; height: auto !important;">
                         </a>
 
@@ -1517,30 +1531,32 @@
                     class="pointer-events-none absolute inset-0 hidden items-center justify-center xl:flex {{ $productionRealtime ? 'flex-col' : '' }} {{ $productionRealtime ? 'production-realtime-title-block' : '' }}">
                     <p class="m-0 whitespace-nowrap font-semibold text-gray-800 dark:text-white"
                         style="font-size: {{ $dashboardAsakai && !$productionRealtime ? '36px' : '18px' }} !important; line-height: 1.2;">
-                        {{ $productionRealtime ? 'Flame Laminate' : ($dashboardAsakai || $dataAsakai ? 'Asakai Flame Laminate' : 'Flame Laminate') }}
+                        {{ $productionRealtime ? 'Flame Laminate' : ($dashboardAsakai || $dataAsakai ? 'Asakai Flame
+                        Laminate' : 'Flame Laminate') }}
                     </p>
                     @if ($productionRealtime)
-                        <div class="production-realtime-header-meta">
-                            <strong class="pr-page-title" id="pr-page-title">Monitoring Produksi</strong>
-                            <span class="production-realtime-header-divider" aria-hidden="true">·</span>
-                            <label class="pr-date-picker" title="Pilih tanggal produksi">
-                                <svg aria-hidden="true" viewBox="0 0 24 24">
-                                    <rect x="3" y="5" width="18" height="16" rx="3"></rect>
-                                    <path d="M16 3v4M8 3v4M3 10h18"></path>
-                                </svg>
-                                <span class="pr-selected-date">{{ request()->query('date', now('Asia/Jakarta')->toDateString()) }}</span>
-                                <input class="pr-date-picker-input" type="date"
-                                    aria-label="Pilih tanggal pencapaian produksi"
-                                    value="{{ request()->query('date', now('Asia/Jakarta')->toDateString()) }}"
-                                    max="{{ now('Asia/Jakarta')->toDateString() }}">
-                            </label>
-                            <span class="production-realtime-header-divider" aria-hidden="true">·</span>
-                            <span class="pr-shift-label">Shift —</span>
-                            <span class="pr-live pr-live-state" id="pr-live-state" role="status" aria-live="polite">
-                                <span aria-hidden="true"></span>
-                                <b class="pr-live-label" id="pr-live-label">POLLING</b>
-                            </span>
-                        </div>
+                    <div class="production-realtime-header-meta">
+                        <strong class="pr-page-title" id="pr-page-title">Monitoring Produksi</strong>
+                        <span class="production-realtime-header-divider" aria-hidden="true">·</span>
+                        <label class="pr-date-picker" title="Pilih tanggal produksi">
+                            <svg aria-hidden="true" viewBox="0 0 24 24">
+                                <rect x="3" y="5" width="18" height="16" rx="3"></rect>
+                                <path d="M16 3v4M8 3v4M3 10h18"></path>
+                            </svg>
+                            <span class="pr-selected-date">{{ request()->query('date',
+                                now('Asia/Jakarta')->toDateString()) }}</span>
+                            <input class="pr-date-picker-input" type="date"
+                                aria-label="Pilih tanggal pencapaian produksi"
+                                value="{{ request()->query('date', now('Asia/Jakarta')->toDateString()) }}"
+                                max="{{ now('Asia/Jakarta')->toDateString() }}">
+                        </label>
+                        <span class="production-realtime-header-divider" aria-hidden="true">·</span>
+                        <span class="pr-shift-label">Shift —</span>
+                        <span class="pr-live pr-live-state" id="pr-live-state" role="status" aria-live="polite">
+                            <span aria-hidden="true"></span>
+                            <b class="pr-live-label" id="pr-live-label">POLLING</b>
+                        </span>
+                    </div>
                     @endif
                 </div>
             </header>

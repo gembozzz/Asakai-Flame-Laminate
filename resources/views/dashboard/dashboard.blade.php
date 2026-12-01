@@ -1,6 +1,6 @@
 @extends('layouts.app') {{-- ganti sesuai nama file layout kamu --}}
 
-@section('title', 'Dashboard | Asakai Flame Laminate')
+@section('title', 'Dashboard')
 
 @section('content')
 
