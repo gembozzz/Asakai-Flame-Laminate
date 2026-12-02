@@ -7,6 +7,84 @@ use Illuminate\Validation\ValidationException;
 
 class SchProdTimeCalculator
 {
+    public function hasPauseGapBetweenSegments(iterable $segments): bool
+    {
+        $previousFinish = null;
+
+        foreach ($this->standaloneSegments($segments) as $segment) {
+            $start = substr((string) ($segment['process_start_time'] ?? $segment['start_time'] ?? ''), 0, 5);
+            $finish = substr((string) ($segment['finish_time'] ?? ''), 0, 5);
+            $startMinute = $this->minuteOrNull($start);
+            $finishMinute = $this->minuteOrNull($finish);
+
+            if ($previousFinish !== null && $startMinute !== null && $startMinute > $previousFinish) {
+                return true;
+            }
+
+            $previousFinish = $finishMinute;
+        }
+
+        return false;
+    }
+
+    public function standaloneSegments(iterable $segments): array
+    {
+        $standaloneSegments = [];
+        $pending = [
+            'start_time' => null,
+            'finish_time' => null,
+            'preparation_minutes' => 0,
+            'process_minutes' => 0,
+        ];
+
+        foreach ($segments as $segment) {
+            $values = is_array($segment) ? $segment : $segment->toArray();
+            $preparation = max(0, (int) ($values['preparation_minutes'] ?? 0));
+            $process = max(0, (int) ($values['process_minutes'] ?? 0));
+            $meter = is_numeric($values['meter'] ?? null) ? (float) $values['meter'] : 0;
+            $roll = is_numeric($values['roll'] ?? null) ? (float) $values['roll'] : 0;
+            $hasMeter = is_numeric($values['meter'] ?? null);
+            $hasProductionOutput = $hasMeter ? $meter > 0 : $roll > 0;
+            $start = substr((string) ($values['start_time'] ?? ''), 0, 5);
+            $finish = substr((string) ($values['finish_time'] ?? ''), 0, 5);
+
+            if ($process <= 0 || ! $hasProductionOutput) {
+                $pending['start_time'] ??= $start;
+                $pending['finish_time'] = $finish;
+                $pending['preparation_minutes'] += $preparation;
+                $pending['process_minutes'] += $process;
+
+                continue;
+            }
+
+            $values['process_start_time'] = $values['process_start_time'] ?? $start;
+            $values['start_time'] = $pending['start_time'] ?? $start;
+            $values['preparation_minutes'] = $preparation + $pending['preparation_minutes'];
+            $values['process_minutes'] = $process + $pending['process_minutes'];
+            $values['duration_minutes'] = $values['preparation_minutes'] + $values['process_minutes'];
+            $standaloneSegments[] = $values;
+            $pending = [
+                'start_time' => null,
+                'finish_time' => null,
+                'preparation_minutes' => 0,
+                'process_minutes' => 0,
+            ];
+        }
+
+        if ($standaloneSegments !== [] && ($pending['preparation_minutes'] > 0 || $pending['process_minutes'] > 0)) {
+            $lastIndex = array_key_last($standaloneSegments);
+            $standaloneSegments[$lastIndex]['preparation_minutes'] += $pending['preparation_minutes'];
+            $standaloneSegments[$lastIndex]['process_minutes'] += $pending['process_minutes'];
+            $standaloneSegments[$lastIndex]['duration_minutes'] =
+                $standaloneSegments[$lastIndex]['preparation_minutes']
+                + $standaloneSegments[$lastIndex]['process_minutes'];
+            $standaloneSegments[$lastIndex]['finish_time'] = $pending['finish_time']
+                ?: $standaloneSegments[$lastIndex]['finish_time'];
+        }
+
+        return $standaloneSegments;
+    }
+
     /**
      * @param array<int, array{roll?: int|null, speed: int|float|string|null, meter?: int|float|string|null, preparation_menit?: int|string|null}> $items
      * @return array{products: array<int, array{start_time: string|null, finish_time: string|null, time_status: string, process_minutes: int|null, preparation_minutes: int, duration_minutes: int|null, segments: array<int, array{seq: int, segment_type: string, start_time: string, finish_time: string, meter: float|null, roll: int|null, preparation_minutes: int, process_minutes: int, duration_minutes: int}>}>, pauses: array<int, array{start_time: string, finish_time: string, label: string, class: string}>, finish_time: string|null, overtime: bool}

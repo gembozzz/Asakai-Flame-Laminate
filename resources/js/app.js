@@ -17,6 +17,10 @@ document.addEventListener('submit', (event) => {
         return;
     }
 
+    if (form.dataset.submissionPending !== 'true') {
+        return;
+    }
+
     const submitButton = form.querySelector('button[type="submit"]');
     if (!submitButton) {
         return;

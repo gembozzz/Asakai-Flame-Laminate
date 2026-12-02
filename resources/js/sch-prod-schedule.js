@@ -17,13 +17,117 @@ export function requiresManualSchProdProcess(item) {
 }
 
 export function getSchProdCalculatedFields(result) {
-    const firstSegment = result?.segments?.[0];
+    const segments = result?.segments ?? [];
+    const firstSegment = segments[0];
     if (!firstSegment) return null;
 
     return {
-        preparation: firstSegment.preparation_minutes ?? 0,
+        preparation: segments.reduce((total, segment) => total + (Number(segment.preparation_minutes) || 0), 0),
         process: result.process_minutes ?? 0,
     };
+}
+
+export function getSchProdStandaloneSegments(segments) {
+    const standaloneSegments = [];
+    let pending = {
+        start_time: null,
+        finish_time: null,
+        preparation_minutes: 0,
+        process_minutes: 0,
+    };
+
+    segments.forEach((segment) => {
+        const preparation = Math.max(0, Math.trunc(Number(segment.preparation_minutes) || 0));
+        const process = Math.max(0, Math.trunc(Number(segment.process_minutes) || 0));
+        const meter = Number(segment.meter) || 0;
+        const hasMeter = segment.meter !== null && segment.meter !== undefined && segment.meter !== '';
+        const roll = Number(segment.roll) || 0;
+        const hasProductionOutput = hasMeter ? meter > 0 : roll > 0;
+
+        if (process <= 0 || !hasProductionOutput) {
+            pending.start_time ??= segment.start_time ?? null;
+            pending.finish_time = segment.finish_time ?? null;
+            pending.preparation_minutes += preparation;
+            pending.process_minutes += process;
+
+            return;
+        }
+
+        standaloneSegments.push({
+            ...segment,
+            process_start_time: segment.process_start_time ?? segment.start_time,
+            start_time: pending.start_time ?? segment.start_time,
+            preparation_minutes: preparation + pending.preparation_minutes,
+            process_minutes: process + pending.process_minutes,
+            duration_minutes: preparation + pending.preparation_minutes + process + pending.process_minutes,
+        });
+        pending = {
+            start_time: null,
+            finish_time: null,
+            preparation_minutes: 0,
+            process_minutes: 0,
+        };
+    });
+
+    if (standaloneSegments.length && (pending.preparation_minutes || pending.process_minutes)) {
+        const lastSegment = standaloneSegments[standaloneSegments.length - 1];
+        lastSegment.preparation_minutes += pending.preparation_minutes;
+        lastSegment.process_minutes += pending.process_minutes;
+        lastSegment.duration_minutes = lastSegment.preparation_minutes + lastSegment.process_minutes;
+        lastSegment.finish_time = pending.finish_time || lastSegment.finish_time;
+    }
+
+    return standaloneSegments;
+}
+
+export function hasSchProdPauseGap(segments) {
+    const toMinute = (time) => {
+        if (typeof time !== 'string' || !/^\d{2}:\d{2}$/.test(time)) return null;
+        const [hour, minute] = time.split(':').map(Number);
+        return hour * 60 + minute;
+    };
+    const standaloneSegments = getSchProdStandaloneSegments(segments);
+
+    return standaloneSegments.some((segment, index) => {
+        const nextSegment = standaloneSegments[index + 1];
+        const finishMinute = toMinute(segment.finish_time);
+        const nextStartMinute = toMinute(nextSegment?.process_start_time ?? nextSegment?.start_time);
+
+        return finishMinute !== null && nextStartMinute !== null && nextStartMinute > finishMinute;
+    });
+}
+
+export function groupSchProdRowsByLineage(rows) {
+    const groups = new Map();
+
+    rows.forEach((row) => {
+        const sourceUid = row.source_product_uid || row.product_uid;
+        if (!sourceUid) return;
+        if (!groups.has(sourceUid)) groups.set(sourceUid, []);
+        groups.get(sourceUid).push(row);
+    });
+
+    return [...groups.entries()]
+        .filter(([sourceUid, group]) => (
+            group.length > 1 && group.some((row) => row.product_uid === sourceUid)
+        ))
+        .map(([source_product_uid, group]) => ({ source_product_uid, rows: group }));
+}
+
+export function getSchProdUrgentAnchorForPosition(rows, rowIndex) {
+    const anchor = rows
+        .slice(0, rowIndex)
+        .reverse()
+        .find((row) => (
+            !row.isUrgent
+            && row.productionType !== 'trial'
+            && row.productUid
+            && Number(row.roll) > 0
+        ));
+
+    return anchor
+        ? { product_uid: anchor.productUid, slot_no: Math.trunc(Number(anchor.roll)) }
+        : { product_uid: '', slot_no: 0 };
 }
 
 export function calculateSchProdSchedule(items, configuration) {

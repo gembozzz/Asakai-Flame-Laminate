@@ -25,11 +25,13 @@ document.addEventListener('DOMContentLoaded', () => {
     let noticeTimeout;
     let audioContext;
 
+    function setButtonVisibility(button, visible) {
+        button.classList.toggle('hidden', !visible);
+        button.classList.toggle('inline-flex', visible);
+    }
+
     function updateClearFilterVisibility() {
-        clearFilterButton.classList.toggle(
-            'hidden',
-            !startDateInput.value && !endDateInput.value,
-        );
+        setButtonVisibility(clearFilterButton, Boolean(startDateInput.value || endDateInput.value));
     }
 
     function escapeHtml(value) {
@@ -405,7 +407,7 @@ document.addEventListener('DOMContentLoaded', () => {
             data.dates.forEach(mergeCardGroup);
             page = data.page + 1;
             hasMore = data.has_more;
-            loadMoreButton.classList.toggle('hidden', !hasMore);
+            setButtonVisibility(loadMoreButton, hasMore);
             updateEmptyState();
         } catch (error) {
             showNotice(error.message, 'error');

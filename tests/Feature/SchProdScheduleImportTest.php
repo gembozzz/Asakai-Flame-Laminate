@@ -5,10 +5,13 @@ namespace Tests\Feature;
 use App\Models\ItemMaster;
 use App\Models\SchProdHeader;
 use App\Models\User;
+use App\Services\SchProdScheduleService;
 use App\Services\SchProdTimeCalculator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -29,6 +32,11 @@ class SchProdScheduleImportTest extends TestCase
             ->assertSee('Import Excel')
             ->assertSee('Unduh Template')
             ->assertSee('data-import-url=');
+
+        $form = file_get_contents(resource_path('views/sch-prod/form.blade.php'));
+        $this->assertIsString($form);
+        $this->assertStringContainsString("payload.append('source_prod_id', form.dataset.sourceProdId);", $form);
+        $this->assertStringContainsString('reanchorUrgentPositionToRowOrder(row)', $form);
     }
 
     public function test_schedule_import_template_downloads_an_excel_file(): void
@@ -105,6 +113,279 @@ class SchProdScheduleImportTest extends TestCase
         $this->assertSame('07:45', $schedule['products'][0]['finish_time']);
 
         $this->assertSame(0, SchProdHeader::query()->count());
+    }
+
+    public function test_revision_import_preserves_product_identity_and_allows_roll_reduction_to_scanned_count(): void
+    {
+        ItemMaster::query()->create([
+            'id_barang' => 'ITEM-REV',
+            'id_setting' => 'SET-REV',
+            'customer' => 'Sample Customer',
+            'qty_roll' => 80,
+            'speed' => 10,
+        ]);
+        $user = $this->userWithSchedulePermission();
+        $user->givePermissionTo(Permission::findOrCreate('sch-prod.edit', 'web'));
+        $this->actingAs($user);
+        URL::forceRootUrl('http://localhost');
+
+        $header = app(SchProdScheduleService::class)->create([
+            'schedule_date' => '2026-11-24',
+            'shift' => 'Shift 1',
+            'items' => [[
+                'production_type' => 'regular',
+                'id_barang' => 'ITEM-REV',
+                'no_setting' => 'SET-REV',
+                'customer' => 'Sample Customer',
+                'meter' => 120,
+                'roll' => 3,
+                'qty_roll' => 80,
+                'speed' => 10,
+                'preparation_menit' => 0,
+                'process_minutes' => 12,
+            ]],
+        ], $user->id);
+        $product = $header->products->firstOrFail();
+
+        DB::table('join_fabric_scans')->insert([
+            [
+                'sch_prod_id' => $product->id,
+                'product_uid' => $product->product_uid,
+                'id_barang' => $product->id_barang,
+                'lot_fabric' => 'LOT-1',
+                'qty_fabric' => 40,
+                'barcode' => 'BARCODE-1',
+                'slot_no' => 1,
+                'scanned_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'sch_prod_id' => $product->id,
+                'product_uid' => $product->product_uid,
+                'id_barang' => $product->id_barang,
+                'lot_fabric' => 'LOT-2',
+                'qty_fabric' => 40,
+                'barcode' => 'BARCODE-2',
+                'slot_no' => 2,
+                'scanned_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
+
+        $response = $this->postJson(route('sch-prod.import'), [
+            'schedule_date' => '2026-11-24',
+            'source_prod_id' => $header->prod_id,
+            'file' => $this->scheduleUpload([
+                'D' => 'ITEM-REV',
+                'E' => 'SET-REV',
+                'F' => 'Sample Customer',
+                'M' => 120,
+                'N' => 2,
+            ]),
+        ])->assertOk()
+            ->assertJsonPath('items.0.product_uid', $product->product_uid)
+            ->assertJsonPath('items.0.has_history', true)
+            ->assertJsonPath('items.0.used_roll', 2);
+
+        $importedItem = $response->json('items.0');
+        $importedItem['total_meter'] = $importedItem['meter'];
+        $importedItem['total_roll'] = $importedItem['roll'];
+        $importedItem['preparation_segments'] = [$importedItem['preparation_menit']];
+
+        $revision = app(SchProdScheduleService::class)->revise($header, [
+            'schedule_date' => '2026-11-24',
+            'shift' => 'Shift 1',
+            'base_revision' => $header->revisi,
+            'base_schedule_version' => $header->schedule_version,
+            'items' => [$importedItem],
+        ], $user->id, allowUrgent: true);
+
+        $revisedProduct = $revision->products->firstOrFail();
+        $this->assertSame($product->product_uid, $revisedProduct->product_uid);
+        $this->assertSame(2, (int) $revisedProduct->roll);
+        $this->assertSame(2, DB::table('join_fabric_scans')->where('product_uid', $product->product_uid)->count());
+    }
+
+    public function test_carryover_preview_uses_remaining_production_and_saves_source_link(): void
+    {
+        foreach ([
+            ['ITEM-YESTERDAY', 'SET-Y', 30],
+            ['ITEM-TODAY', 'SET-T', 20],
+        ] as [$id, $setting, $qtyRoll]) {
+            ItemMaster::query()->create([
+                'id_barang' => $id,
+                'id_setting' => $setting,
+                'customer' => 'Carryover Customer',
+                'qty_roll' => $qtyRoll,
+                'speed' => 10,
+            ]);
+        }
+        $user = $this->userWithSchedulePermission();
+        $user->givePermissionTo(Permission::findOrCreate('sch-prod.edit', 'web'));
+        $this->actingAs($user);
+        URL::forceRootUrl('http://localhost');
+
+        $service = app(SchProdScheduleService::class);
+        $yesterday = $service->create([
+            'schedule_date' => '2026-11-23',
+            'shift' => 'Shift 1',
+            'items' => [[
+                'production_type' => 'regular',
+                'id_barang' => 'ITEM-YESTERDAY',
+                'no_setting' => 'SET-Y',
+                'customer' => 'Carryover Customer',
+                'meter' => 120,
+                'roll' => 4,
+                'qty_roll' => 30,
+                'speed' => 10,
+                'preparation_menit' => 0,
+            ]],
+        ], $user->id);
+        $sourceProduct = $yesterday->products->firstOrFail();
+        $today = $service->create([
+            'schedule_date' => '2026-11-24',
+            'shift' => 'Shift 1',
+            'items' => [[
+                'production_type' => 'regular',
+                'id_barang' => 'ITEM-TODAY',
+                'no_setting' => 'SET-T',
+                'customer' => 'Carryover Customer',
+                'meter' => 40,
+                'roll' => 2,
+                'qty_roll' => 20,
+                'speed' => 10,
+                'preparation_menit' => 0,
+            ]],
+        ], $user->id);
+        $todayProduct = $today->products->firstOrFail();
+        $this->get(route('sch-prod.edit', $todayProduct->id))
+            ->assertOk()
+            ->assertSee('Ambil Sisa Kemarin')
+            ->assertSee(route('sch-prod.carryover-preview'));
+
+        DB::table('join_fabric_scans')->insert([
+            [
+                'sch_prod_id' => $sourceProduct->id,
+                'product_uid' => $sourceProduct->product_uid,
+                'id_barang' => $sourceProduct->id_barang,
+                'lot_fabric' => 'Y-LOT-1',
+                'qty_fabric' => 30,
+                'barcode' => 'Y-BARCODE-1',
+                'slot_no' => 1,
+                'scanned_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'sch_prod_id' => $sourceProduct->id,
+                'product_uid' => $sourceProduct->product_uid,
+                'id_barang' => $sourceProduct->id_barang,
+                'lot_fabric' => 'Y-LOT-2',
+                'qty_fabric' => 30,
+                'barcode' => 'Y-BARCODE-2',
+                'slot_no' => 2,
+                'scanned_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
+
+        $previewResponse = $this->postJson(route('sch-prod.carryover-preview'), [
+            'source_prod_id' => $today->prod_id,
+        ])->assertOk()
+            ->assertJsonPath('source_schedule.prod_id', $yesterday->prod_id)
+            ->assertJsonPath('items.0.id_barang', 'ITEM-YESTERDAY')
+            ->assertJsonPath('items.0.roll', 2)
+            ->assertJsonPath('items.0.meter', 60)
+            ->assertJsonPath('items.0.carryover_source_product_uid', $sourceProduct->product_uid);
+
+        $carryoverItem = $previewResponse->json('items.0');
+        $carryoverItem['total_meter'] = $carryoverItem['meter'];
+        $carryoverItem['total_roll'] = $carryoverItem['roll'];
+        $carryoverItem['preparation_segments'] = [0];
+        $todayItem = [
+            'production_type' => 'regular',
+            'product_uid' => $todayProduct->product_uid,
+            'source_product_uid' => $todayProduct->source_product_uid,
+            'product_group' => (string) $todayProduct->id,
+            'id_barang' => $todayProduct->id_barang,
+            'no_setting' => $todayProduct->no_setting,
+            'customer' => $todayProduct->customer,
+            'qty_roll' => $todayProduct->qty_roll,
+            'speed' => $todayProduct->speed,
+            'meter' => $todayProduct->meter,
+            'total_meter' => $todayProduct->meter,
+            'roll' => $todayProduct->roll,
+            'total_roll' => $todayProduct->roll,
+            'preparation_menit' => 0,
+            'preparation_segments' => [0],
+        ];
+
+        DB::table('join_fabric_scans')->insert([
+            'sch_prod_id' => $sourceProduct->id,
+            'product_uid' => $sourceProduct->product_uid,
+            'id_barang' => $sourceProduct->id_barang,
+            'lot_fabric' => 'Y-LOT-3',
+            'qty_fabric' => 30,
+            'barcode' => 'Y-BARCODE-3',
+            'slot_no' => 3,
+            'scanned_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        try {
+            $service->revise($today, [
+                'schedule_date' => '2026-11-24',
+                'shift' => 'Shift 1',
+                'base_revision' => $today->revisi,
+                'base_schedule_version' => $today->schedule_version,
+                'items' => [$carryoverItem, $todayItem],
+            ], $user->id, allowUrgent: true);
+            $this->fail('A carryover preview with newer production scans must be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('items.0.carryover_source_product_uid', $exception->errors());
+        }
+
+        $refreshedPreview = $this->postJson(route('sch-prod.carryover-preview'), [
+            'source_prod_id' => $today->prod_id,
+        ])->assertOk()
+            ->assertJsonPath('items.0.roll', 1)
+            ->assertJsonPath('items.0.meter', 30);
+        $carryoverItem = $refreshedPreview->json('items.0');
+        $carryoverItem['total_meter'] = $carryoverItem['meter'];
+        $carryoverItem['total_roll'] = $carryoverItem['roll'];
+        $carryoverItem['preparation_segments'] = [0];
+
+        $revision = $service->revise($today, [
+            'schedule_date' => '2026-11-24',
+            'shift' => 'Shift 1',
+            'base_revision' => $today->revisi,
+            'base_schedule_version' => $today->schedule_version,
+            'items' => [$carryoverItem, $todayItem],
+        ], $user->id, allowUrgent: true);
+
+        $savedCarryover = $revision->products()
+            ->where('carryover_source_product_uid', $sourceProduct->product_uid)
+            ->firstOrFail();
+        $this->postJson(route('sch-prod.carryover-preview'), [
+            'source_prod_id' => $revision->prod_id,
+        ])->assertOk()->assertJsonCount(0, 'items');
+        $this->assertSame(1, (int) $savedCarryover->roll);
+        $this->assertLessThan(
+            (int) $revision->products()->where('product_uid', $todayProduct->product_uid)->value('no_urut'),
+            (int) $savedCarryover->no_urut,
+        );
+        $this->assertNotSame($sourceProduct->product_uid, $savedCarryover->product_uid);
+        $this->assertSame(
+            3,
+            DB::table('join_fabric_scans')->where('product_uid', $sourceProduct->product_uid)->count(),
+        );
+        $this->assertSame(
+            0,
+            DB::table('join_fabric_scans')->where('product_uid', $savedCarryover->product_uid)->count(),
+        );
     }
 
     public function test_production_schedule_layout_can_be_imported_from_a_date_named_sheet(): void

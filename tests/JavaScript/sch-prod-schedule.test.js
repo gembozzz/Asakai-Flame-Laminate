@@ -6,6 +6,10 @@ import {
     calculateSchProdSchedule,
     getSchProdCalculatedFields,
     getSchProdConfigurationForDate,
+    getSchProdStandaloneSegments,
+    getSchProdUrgentAnchorForPosition,
+    groupSchProdRowsByLineage,
+    hasSchProdPauseGap,
     getVisibleSchProdPauses,
     moveSchProdRow,
     orderSchProdEvents,
@@ -103,6 +107,39 @@ test('incomplete schedule calculations do not overwrite preparation or process i
     assert.equal(getSchProdCalculatedFields({ segments: [] }), null);
 });
 
+test('only generated split rows with a matching source UID are grouped for recalculation', () => {
+    const root = { product_uid: 'root', source_product_uid: '', id_barang: '529' };
+    const generatedChild = { product_uid: 'child', source_product_uid: 'root', id_barang: '529' };
+    const independentSameItem = { product_uid: 'independent', source_product_uid: '', id_barang: '529' };
+
+    assert.deepEqual(groupSchProdRowsByLineage([root, generatedChild, independentSameItem]), [
+        { source_product_uid: 'root', rows: [root, generatedChild] },
+    ]);
+});
+
+test('moving an urgent row anchors it after the preceding regular product', () => {
+    const rows = [
+        { isUrgent: false, productionType: 'regular', productUid: 'regular-1', roll: 4 },
+        { isUrgent: true, productionType: 'regular', productUid: 'urgent-1', roll: 1 },
+        { isUrgent: false, productionType: 'regular', productUid: 'regular-2', roll: 2 },
+        { isUrgent: true, productionType: 'regular', productUid: 'urgent-2', roll: 1 },
+        { isUrgent: false, productionType: 'trial', productUid: 'trial-1', roll: 1 },
+    ];
+
+    assert.deepEqual(getSchProdUrgentAnchorForPosition(rows, 1), {
+        product_uid: 'regular-1',
+        slot_no: 4,
+    });
+    assert.deepEqual(getSchProdUrgentAnchorForPosition(rows, 3), {
+        product_uid: 'regular-2',
+        slot_no: 2,
+    });
+    assert.deepEqual(getSchProdUrgentAnchorForPosition(rows, 0), {
+        product_uid: '',
+        slot_no: 0,
+    });
+});
+
 test('calculated process field retains total process duration across schedule segments', () => {
     assert.deepEqual(getSchProdCalculatedFields({
         process_minutes: 30,
@@ -116,19 +153,22 @@ test('calculated process field retains total process duration across schedule se
     });
 });
 
-test('production type controls use a separate accessible column and read-only schedule rows', () => {
+test('production type controls use a separate accessible column and split rows stand alone', () => {
     const form = readFileSync('resources/views/sch-prod/form.blade.php', 'utf8');
 
     assert.match(form, /<th class="w-\[136px\] min-w-\[136px\][^"]*">\s*Prod Tipe<\/th>/);
-    assert.match(form, /sticky left-0 z-30 w-\[128px\] min-w-\[128px\]/);
+    assert.match(form, /sticky left-0 z-30 w-\[152px\] min-w-\[152px\]/);
     assert.match(form, /data-production-type="regular" role="radio" aria-checked="true"[\s\S]*?>\s*Reguler\s*<\/button>/);
     assert.match(form, /data-production-type="trial" role="radio" aria-checked="false"[\s\S]*?>\s*Trial\s*<\/button>/);
     assert.match(form, /role="radiogroup" aria-label="Tipe produksi"/);
     assert.match(form, /event\.key === 'ArrowRight'[\s\S]*?changeProductionType/);
     assert.match(form, /aria-disabled="false" title="Pindahkan item ke atas"/);
+    assert.match(form, /class="add-sch-prod-row-below[^"]*"[\s\S]*?aria-label="Tambah baris di bawah"/);
     assert.match(form, /id="sch-prod-readonly-row-template"/);
     assert.match(form, /<td colspan="19"/);
-    assert.match(form, /Lanjutan/);
+    assert.match(form, /function createStandaloneSegmentRow/);
+    assert.match(form, /row\.dataset\.standaloneSplit = 'true'/);
+    assert.match(form, /continuation_index: 0/);
     assert.match(form, /Dampak perubahan prioritas stok WIP/);
     assert.doesNotMatch(form, /data-production-type-badge/);
     assert.match(form, /remove-sch-prod-row[^"]*h-9 w-9/);
@@ -256,7 +296,7 @@ test('schedule form exposes each calculator used during recalculation', () => {
     assert.match(formModule, /window\.reanchorSchProdTrial = reanchorSchProdTrial;/);
     assert.match(formView, /process\.readOnly = !isManualTime;/);
     assert.match(formView, /const calculatedFields = window\.getSchProdCalculatedFields\(result\);/);
-    assert.match(formView, /if \(row\.dataset\.manualTime !== 'true' && calculatedFields\)/);
+    assert.match(formView, /if \(!isSplit && row\.dataset\.manualTime !== 'true' && calculatedFields\)/);
     assert.match(
         formView,
         /event\.target\.matches\('\[data-field="no_setting"\]'\)[\s\S]*?configureProductionType\(row, row\.dataset\.productionType\)/,
@@ -493,6 +533,49 @@ test('split product preview preserves totals across one and multiple pause block
         quantityBasedAllocation.segments.map(({ roll, meter }) => [roll, meter]),
         [[18, 713], [2, 67]],
     );
+});
+
+test('only segments separated by a pause gap become standalone rows', () => {
+    assert.equal(hasSchProdPauseGap([
+        { start_time: '13:30', finish_time: '13:34', meter: 4, roll: 1, process_minutes: 4 },
+        { start_time: '13:34', finish_time: '13:35', meter: 1, roll: 1, process_minutes: 1 },
+        { start_time: '13:35', finish_time: '13:36', meter: 1, roll: 1, process_minutes: 1 },
+    ]), false);
+    assert.equal(hasSchProdPauseGap([
+        { start_time: '10:25', finish_time: '10:40', meter: 10, roll: 1, process_minutes: 15 },
+        { start_time: '10:55', finish_time: '11:00', meter: 5, roll: 1, process_minutes: 5 },
+    ]), true);
+
+    const preparationOnly = getSchProdStandaloneSegments([
+        {
+            start_time: '10:25',
+            finish_time: '10:40',
+            meter: 0,
+            roll: 0,
+            preparation_minutes: 15,
+            process_minutes: 0,
+        },
+        {
+            start_time: '10:40',
+            finish_time: '10:42',
+            meter: 0,
+            roll: 1,
+            preparation_minutes: 0,
+            process_minutes: 2,
+        },
+        {
+            start_time: '10:55',
+            finish_time: '11:00',
+            meter: 5,
+            roll: 1,
+            preparation_minutes: 0,
+            process_minutes: 5,
+        },
+    ]);
+    assert.equal(preparationOnly.length, 1);
+    assert.equal(preparationOnly[0].preparation_minutes, 15);
+    assert.equal(preparationOnly[0].start_time, '10:25');
+    assert.equal(preparationOnly[0].process_minutes, 7);
 });
 
 test('schedule uses short gaps when the next product fits before a pause', () => {

@@ -18,6 +18,7 @@ use Illuminate\Validation\ValidationException;
 class SchProdScheduleService
 {
     private readonly SchProdHistoryService $historyService;
+    private readonly SchProdCarryoverService $carryoverService;
 
     private const SNAPSHOT_FIELDS = [
         'production_type',
@@ -53,8 +54,10 @@ class SchProdScheduleService
         private readonly SchJoinWipSyncService $joinWipSync,
         private readonly SchProdTimeCalculator $timeCalculator,
         ?SchProdHistoryService $historyService = null,
+        ?SchProdCarryoverService $carryoverService = null,
     ) {
         $this->historyService = $historyService ?? new SchProdHistoryService;
+        $this->carryoverService = $carryoverService ?? new SchProdCarryoverService;
     }
 
     public function create(array $validated, ?int $userId): SchProdHeader
@@ -149,6 +152,7 @@ class SchProdScheduleService
                 fn (SchProd $product): bool => (bool) $product->is_urgent,
             ));
             $sourceHistories = [];
+            $this->assertCarryoversAreValid($lockedSource, $validated['items'], $sourceProducts);
             $this->assertRevisionChangesAllowed(
                 $sourceProducts,
                 $validated['items'],
@@ -392,8 +396,18 @@ class SchProdScheduleService
             'archived_at' => $archived ? now() : null,
         ]);
 
+        $submittedProductUids = collect($validated['items'] ?? [])
+            ->pluck('product_uid')
+            ->filter(fn ($uid): bool => is_string($uid) && Str::isUuid($uid))
+            ->flip();
+        $submittedSourceUids = collect($validated['items'] ?? [])
+            ->pluck('source_product_uid')
+            ->filter(fn ($uid): bool => is_string($uid) && Str::isUuid($uid))
+            ->flip();
         $items = array_map(function (array $item) use (
             $sourceProducts,
+            $submittedProductUids,
+            $submittedSourceUids,
             $allowUrgent,
             $preserveRegularNumbers,
             $userId,
@@ -421,6 +435,15 @@ class SchProdScheduleService
             $uid = $item['product_uid'] ?? null;
             $sourceUid = $item['source_product_uid'] ?? $uid;
             $source = $sourceProducts?->get($sourceUid);
+            $hasSourceProduct = $uid && $sourceProducts?->has($uid);
+            $hasValidNewUid = $uid
+                && Str::isUuid($uid)
+                && (
+                    (filled($item['source_product_uid'] ?? null)
+                        && ($sourceProducts?->has((string) $item['source_product_uid'])
+                            || $submittedProductUids->has((string) $item['source_product_uid'])))
+                    || $submittedSourceUids->has($uid)
+                );
             $isUrgent = $source !== null
                 ? (bool) $source->is_urgent
                 : ($allowUrgent && filter_var($item['is_urgent'] ?? false, FILTER_VALIDATE_BOOLEAN));
@@ -434,7 +457,7 @@ class SchProdScheduleService
             if ($preserveRegularNumbers && $source !== null && ! $isUrgent) {
                 $item['no_urut'] = $source->no_urut;
             }
-            $item['product_uid'] = $sourceProducts && $uid && $sourceProducts->has($uid)
+            $item['product_uid'] = $hasSourceProduct || $hasValidNewUid
                 ? $uid
                 : (string) Str::uuid();
             unset(
@@ -452,8 +475,7 @@ class SchProdScheduleService
         foreach ($items as $itemIndex => $item) {
             $continuationIndex = (int) ($item['continuation_index'] ?? 0);
             $sourceUid = (string) ($item['source_product_uid'] ?? $item['product_uid'] ?? '');
-            $hasExistingContinuation = $continuationIndex > 0
-                || ($item['source_product_uid'] ?? null) !== null;
+            $hasExistingContinuation = $continuationIndex > 0;
             $time = $schedule['products'][$itemIndex] ?? [
                 'start_time' => $item['start_time'] ?? null,
                 'finish_time' => $item['finish_time'] ?? null,
@@ -467,9 +489,9 @@ class SchProdScheduleService
             if (
                 ! $hasExistingContinuation
                 && $item['production_type'] === 'regular'
-                && count($time['segments'] ?? []) > 1
+                && $this->timeCalculator->hasPauseGapBetweenSegments($time['segments'] ?? [])
             ) {
-                foreach ($time['segments'] as $segmentIndex => $segment) {
+                foreach ($this->timeCalculator->standaloneSegments($time['segments'] ?? []) as $segmentIndex => $segment) {
                     $chunk = $item;
                     $chunk['continuation_index'] = $segmentIndex;
                     $chunk['source_product_uid'] = $sourceUid ?: null;
@@ -486,6 +508,19 @@ class SchProdScheduleService
                     $chunk['preparation_segments'] = [(int) $segment['preparation_minutes']];
                     $chunk['process_minutes'] = (int) $segment['process_minutes'];
                     $chunk['duration_minutes'] = (int) $segment['duration_minutes'];
+                    if ($segmentIndex > 0) {
+                        foreach ([
+                            'carryover_source_prod_id',
+                            'carryover_source_product_uid',
+                            'carryover_source_planned_roll',
+                            'carryover_source_actual_roll',
+                            'carryover_source_planned_meter',
+                            'carryover_source_actual_meter',
+                            'carryover_meter_estimated',
+                        ] as $field) {
+                            $chunk[$field] = null;
+                        }
+                    }
                     $standaloneItems[] = [$chunk, [
                         'start_time' => $segment['start_time'],
                         'finish_time' => $segment['finish_time'],
@@ -524,7 +559,9 @@ class SchProdScheduleService
                 'process_minutes' => $time['process_minutes'] ?? null,
                 'preparation_minutes' => $time['preparation_minutes'] ?? 0,
                 'duration_minutes' => $time['duration_minutes'] ?? null,
-                'segments' => $fallbackSegments,
+                'segments' => count($time['segments'] ?? []) > 1
+                    ? $time['segments']
+                    : $fallbackSegments,
             ]];
         }
 
@@ -538,6 +575,13 @@ class SchProdScheduleService
                 'product_uid' => $item['product_uid'],
                 'source_product_uid' => $item['source_product_uid'] ?? null,
                 'continuation_index' => (int) ($item['continuation_index'] ?? 0),
+                'carryover_source_prod_id' => $item['carryover_source_prod_id'] ?? null,
+                'carryover_source_product_uid' => $item['carryover_source_product_uid'] ?? null,
+                'carryover_source_planned_roll' => $item['carryover_source_planned_roll'] ?? null,
+                'carryover_source_actual_roll' => $item['carryover_source_actual_roll'] ?? null,
+                'carryover_source_planned_meter' => $item['carryover_source_planned_meter'] ?? null,
+                'carryover_source_actual_meter' => $item['carryover_source_actual_meter'] ?? null,
+                'carryover_meter_estimated' => (bool) ($item['carryover_meter_estimated'] ?? false),
                 'break_label' => null,
                 'start_time' => $time['start_time'],
                 'finish_time' => $time['finish_time'],
@@ -683,12 +727,102 @@ class SchProdScheduleService
         }
     }
 
+    private function assertCarryoversAreValid(
+        SchProdHeader $target,
+        array $items,
+        Collection $currentProducts,
+    ): void {
+        $seenSourceUids = [];
+        foreach (array_values($items) as $index => $item) {
+            $sourceProdId = $item['carryover_source_prod_id'] ?? null;
+            $sourceUid = $item['carryover_source_product_uid'] ?? null;
+            if (! filled($sourceProdId) && ! filled($sourceUid)) {
+                continue;
+            }
+            if (! filled($sourceProdId) || ! filled($sourceUid)) {
+                throw ValidationException::withMessages([
+                    "items.$index.carryover_source_product_uid" => 'Asal item sisa schedule tidak lengkap. Ambil ulang sisa schedule kemarin.',
+                ]);
+            }
+            if (isset($seenSourceUids[$sourceUid])) {
+                throw ValidationException::withMessages([
+                    "items.$index.carryover_source_product_uid" => 'Item dari schedule kemarin sudah ditambahkan.',
+                ]);
+            }
+            $seenSourceUids[$sourceUid] = true;
+
+            $currentProductUid = $item['product_uid'] ?? null;
+            $existingProduct = filled($currentProductUid)
+                ? $currentProducts->get((string) $currentProductUid)
+                : null;
+            if ($existingProduct) {
+                if (
+                    $existingProduct->carryover_source_prod_id !== $sourceProdId
+                    || $existingProduct->carryover_source_product_uid !== $sourceUid
+                ) {
+                    throw ValidationException::withMessages([
+                        "items.$index.carryover_source_product_uid" => 'Asal item sisa tidak boleh diubah saat revisi.',
+                    ]);
+                }
+
+                continue;
+            }
+
+            $sourceDate = $target->schedule_date->copy()->subDay()->toDateString();
+            $latestSource = SchProdHeader::query()
+                ->whereDate('schedule_date', $sourceDate)
+                ->where('shift', $target->shift)
+                ->whereNull('archived_at')
+                ->whereHas('products')
+                ->orderByDesc('id')
+                ->first();
+            if (! $latestSource || $latestSource->prod_id !== $sourceProdId) {
+                throw ValidationException::withMessages([
+                    "items.$index.carryover_source_product_uid" => 'Schedule kemarin sudah berubah. Muat ulang lalu ambil kembali sisa schedule.',
+                ]);
+            }
+
+            $sourceRows = $latestSource->products()
+                ->where('product_uid', $sourceUid)
+                ->get();
+            if ($sourceRows->isEmpty()) {
+                throw ValidationException::withMessages([
+                    "items.$index.carryover_source_product_uid" => 'Item sumber sisa schedule tidak ditemukan.',
+                ]);
+            }
+
+            $sourceProduct = $sourceRows->first();
+            $actual = $this->carryoverService->productionActuals($sourceRows);
+            $sourcePlannedRoll = (int) $sourceRows->sum('roll');
+            $sourcePlannedMeter = (float) $sourceRows->sum('meter');
+            $snapshotMatches = (int) ($item['carryover_source_planned_roll'] ?? -1) === $sourcePlannedRoll
+                && (int) ($item['carryover_source_actual_roll'] ?? -1) === $actual['roll']
+                && abs((float) ($item['carryover_source_planned_meter'] ?? -1) - $sourcePlannedMeter) < 0.01
+                && abs((float) ($item['carryover_source_actual_meter'] ?? -1) - $actual['meter']) < 0.01;
+            if (! $snapshotMatches) {
+                throw ValidationException::withMessages([
+                    "items.$index.carryover_source_product_uid" => 'Jumlah scan atau rencana sumber berubah. Muat ulang lalu hitung kembali sisa schedule.',
+                ]);
+            }
+
+            if (($item['production_type'] ?? 'regular') !== ($sourceProduct->production_type ?: 'regular')) {
+                throw ValidationException::withMessages([
+                    "items.$index.carryover_source_product_uid" => 'Tipe produksi item sisa tidak sesuai dengan item sumber.',
+                ]);
+            }
+        }
+    }
+
     private function assertRevisionChangesAllowed(
         Collection $sourceProducts,
         array $items,
         array &$sourceHistories,
         bool $allowUrgentRemoval = false,
     ): void {
+        $submittedProductUids = collect($items)
+            ->pluck('product_uid')
+            ->filter(fn ($uid): bool => is_string($uid) && Str::isUuid($uid))
+            ->flip();
         $submittedUids = collect($items)
             ->map(fn (array $item): ?string => $item['source_product_uid'] ?? $item['product_uid'] ?? null)
             ->filter()
@@ -730,6 +864,11 @@ class SchProdScheduleService
 
             $source = $sourceProducts->get($uid);
             if (! $source) {
+                $parentUid = $item['source_product_uid'] ?? null;
+                if (! filled($parentUid) || $submittedProductUids->has((string) $parentUid)) {
+                    continue;
+                }
+
                 throw ValidationException::withMessages([
                     "items.$index.product_uid" => 'Identitas produk revisi tidak valid.',
                 ]);

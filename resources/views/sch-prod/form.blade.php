@@ -36,6 +36,7 @@
     <form method="POST" action="{{ $isRevision ? route('sch-prod.update', $rowId) : route('sch-prod.store') }}"
         id="sch-prod-form" data-stock-impact-url="{{ route('sch-prod.stock-impact-preview') }}"
         data-import-url="{{ route('sch-prod.import') }}"
+        data-carryover-url="{{ route('sch-prod.carryover-preview') }}"
         data-source-prod-id="{{ $isRevision ? $header->prod_id : '' }}">
         @csrf
         <input type="hidden" name="_items_payload" value="">
@@ -121,6 +122,23 @@
                 </div>
             </section>
 
+            @if ($isRevision)
+            <section class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-200 bg-brand-50/60 p-4 dark:border-brand-500/30 dark:bg-brand-500/5"
+                aria-label="Ambil sisa schedule kemarin">
+                <div>
+                    <p class="text-sm font-medium text-gray-800 dark:text-white/90">Sisa schedule kemarin</p>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        Tambahkan item yang belum selesai di awal schedule. Roll sisa dihitung dari scan produksi yang masih aktif.
+                    </p>
+                    <p id="sch-prod-carryover-status" class="mt-1 hidden whitespace-pre-line text-xs" role="status" aria-live="polite"></p>
+                </div>
+                <button id="sch-prod-carryover-button" type="button"
+                    class="inline-flex items-center gap-2 rounded-lg border border-brand-300 bg-white px-3 py-2 text-sm font-medium text-brand-700 transition hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-brand-500/40 dark:bg-gray-900 dark:text-brand-300">
+                    Ambil Sisa Kemarin
+                </button>
+            </section>
+            @endif
+
             <section class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-900/40"
                 aria-label="Import schedule dari file">
                 <div>
@@ -151,7 +169,7 @@
                     <thead class="bg-gray-50 dark:bg-gray-800/50">
                         <tr class="border-b border-gray-100 dark:border-gray-800">
                             <th
-                                class="sticky left-0 z-30 w-[128px] min-w-[128px] border-r border-gray-200 bg-gray-50 px-2 py-3 text-center text-xs font-medium text-gray-500 dark:border-gray-700 dark:bg-gray-800/50">
+                                class="sticky left-0 z-30 w-[152px] min-w-[152px] border-r border-gray-200 bg-gray-50 px-2 py-3 text-center text-xs font-medium text-gray-500 dark:border-gray-700 dark:bg-gray-800/50">
                                 Urut</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Start</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Finish</th>
@@ -232,8 +250,8 @@
 <template id="sch-prod-table-row-template">
     <tr class="sch-prod-row h-14">
         <td
-            class="sticky left-0 z-20 w-[128px] min-w-[128px] border-r border-gray-200 bg-white px-3 py-0 dark:border-gray-700 dark:bg-gray-900">
-            <div class="flex h-14 items-center justify-center gap-2">
+            class="sticky left-0 z-20 w-[152px] min-w-[152px] border-r border-gray-200 bg-white px-3 py-0 dark:border-gray-700 dark:bg-gray-900">
+            <div class="flex h-14 items-center justify-center gap-1">
                 <span data-row-number
                     class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-gray-100 text-xs font-semibold tabular-nums text-gray-700 dark:bg-white/5 dark:text-gray-300"></span>
                 <button type="button"
@@ -241,6 +259,14 @@
                     aria-label="Pindahkan item ke atas" aria-disabled="false" title="Pindahkan item ke atas">
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                         <path d="m8 14 4-4 4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                            stroke-linejoin="round" />
+                    </svg>
+                </button>
+                <button type="button"
+                    class="add-sch-prod-row-below -ml-1 inline-flex h-7 w-7 items-center justify-center border border-gray-200 text-brand-600 transition hover:bg-brand-50 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-brand-500/10"
+                    aria-label="Tambah baris di bawah" title="Tambah baris di bawah">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M12 5v14m-7-7h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
                             stroke-linejoin="round" />
                     </svg>
                 </button>
@@ -264,7 +290,8 @@
         <td class="px-2 py-2 align-middle">
             <input data-field="finish_time" type="time" readonly
                 class="h-9 w-20 rounded border border-gray-300 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
-            <span data-time-status class="block text-[10px] text-warning-600 dark:text-warning-400"></span>
+            <span data-time-status
+                class="{{ $isRevision ? 'hidden' : 'block' }} text-[10px] text-warning-600 dark:text-warning-400"></span>
             <p data-error-for="finish_time" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 text-center align-middle">
@@ -298,6 +325,7 @@
                 </button>
             </div>
             <p data-error-for="id_barang" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
+            <span data-carryover-badge class="mt-1 hidden rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-300"></span>
         </td>
         <td class="px-2 py-2 align-top">
             <input data-field="no_setting" type="text"
@@ -433,6 +461,13 @@
                 <input data-total-field="product_uid" type="hidden">
                 <input data-total-field="source_product_uid" type="hidden">
                 <input data-total-field="continuation_index" type="hidden" value="0">
+                <input data-total-field="carryover_source_prod_id" type="hidden">
+                <input data-total-field="carryover_source_product_uid" type="hidden">
+                <input data-total-field="carryover_source_planned_roll" type="hidden">
+                <input data-total-field="carryover_source_actual_roll" type="hidden">
+                <input data-total-field="carryover_source_planned_meter" type="hidden">
+                <input data-total-field="carryover_source_actual_meter" type="hidden">
+                <input data-total-field="carryover_meter_estimated" type="hidden" value="0">
                 <input data-total-field="is_urgent" type="hidden" value="0">
                 <input data-total-field="urgent_note" type="hidden">
                 <input data-total-field="anchor_product_uid" type="hidden">
@@ -466,7 +501,7 @@
 <template id="sch-prod-readonly-row-template">
     <tr class="sch-prod-readonly-row h-11 bg-gray-50 dark:bg-white/[0.03]">
         <td
-            class="sticky left-0 z-20 w-[128px] min-w-[128px] border-r border-gray-200 bg-gray-50 px-3 py-1 text-center dark:border-gray-700 dark:bg-gray-800">
+            class="sticky left-0 z-20 w-[152px] min-w-[152px] border-r border-gray-200 bg-gray-50 px-3 py-1 text-center dark:border-gray-700 dark:bg-gray-800">
             <span data-readonly-kind
                 class="inline-flex items-center gap-1 text-[10px] font-medium text-gray-500 dark:text-gray-400">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -530,6 +565,8 @@
     const importButton = document.getElementById('sch-prod-import-button');
     const importFile = document.getElementById('sch-prod-import-file');
     const importStatus = document.getElementById('sch-prod-import-status');
+    const carryoverButton = document.getElementById('sch-prod-carryover-button');
+    const carryoverStatus = document.getElementById('sch-prod-carryover-status');
     const timeWarning = document.getElementById('sch-prod-time-warning');
     const summaryRegular = document.getElementById('sch-prod-summary-regular');
     const summaryTrial = document.getElementById('sch-prod-summary-trial');
@@ -540,6 +577,7 @@
     const snapshotFields = ['production_type', 'id_barang', 'no_setting', 'customer', 'model', 'fabric_code', 'fabric', 'color', 'ft', 'foam', 'size_foam', 'tricot', 'wip_code', 'foam_code', 'foam_alt', 'scrim_code', 'qty_roll', 'speed'];
     const itemMasterFields = ['no_setting', 'customer', 'model', 'fabric_code', 'fabric', 'color', 'ft', 'foam', 'size_foam', 'tricot', 'wip_code', 'foam_code', 'foam_alt', 'scrim_code', 'qty_roll', 'speed'];
     let nextIndex = 0;
+    let deferUrgentPositionRefresh = false;
 
     function updateShiftSegment() {
         const buttons = [...shiftSegment.querySelectorAll('[data-shift-option]')];
@@ -726,6 +764,20 @@
             row.querySelector('[data-total-field="product_group"]').name = `items[${index}][product_group]`;
             row.querySelector('[data-total-field="product_uid"]').name = `items[${index}][product_uid]`;
             row.querySelector('[data-total-field="source_product_uid"]').name = `items[${index}][source_product_uid]`;
+            row.querySelector('[data-total-field="carryover_source_prod_id"]').name =
+                `items[${index}][carryover_source_prod_id]`;
+            row.querySelector('[data-total-field="carryover_source_product_uid"]').name =
+                `items[${index}][carryover_source_product_uid]`;
+            row.querySelector('[data-total-field="carryover_source_planned_roll"]').name =
+                `items[${index}][carryover_source_planned_roll]`;
+            row.querySelector('[data-total-field="carryover_source_actual_roll"]').name =
+                `items[${index}][carryover_source_actual_roll]`;
+            row.querySelector('[data-total-field="carryover_source_planned_meter"]').name =
+                `items[${index}][carryover_source_planned_meter]`;
+            row.querySelector('[data-total-field="carryover_source_actual_meter"]').name =
+                `items[${index}][carryover_source_actual_meter]`;
+            row.querySelector('[data-total-field="carryover_meter_estimated"]').name =
+                `items[${index}][carryover_meter_estimated]`;
             row.querySelector('[data-total-field="continuation_index"]').name = `items[${index}][continuation_index]`;
             row.querySelector('[data-total-field="is_urgent"]').name = `items[${index}][is_urgent]`;
             row.querySelector('[data-total-field="urgent_note"]').name = `items[${index}][urgent_note]`;
@@ -736,14 +788,10 @@
             row.querySelector('[data-field="process_minutes"]').name = row.dataset.manualTime === 'true'
                 ? `items[${index}][process_minutes]`
                 : '';
-            (row._schProdContinuationRows ?? []).forEach((continuation, continuationIndex) => {
-                continuation.querySelector('[data-readonly-preparation]').name =
-                    `items[${index}][preparation_segments][${continuationIndex + 1}]`;
-            });
         });
     }
 
-    function addRow(item = {}, errorIndex = nextIndex) {
+    function addRow(item = {}, errorIndex = nextIndex, insertAfter = null) {
         const row = template.content.firstElementChild.cloneNode(true);
         const index = nextIndex++;
         const productionType = item.production_type === 'trial' ? 'trial' : 'regular';
@@ -805,6 +853,30 @@
         row.querySelector('[data-total-field="product_uid"]').value = item.product_uid ?? '';
         row.querySelector('[data-total-field="source_product_uid"]').name = `items[${index}][source_product_uid]`;
         row.querySelector('[data-total-field="source_product_uid"]').value = item.source_product_uid ?? '';
+        [
+            'carryover_source_prod_id',
+            'carryover_source_product_uid',
+            'carryover_source_planned_roll',
+            'carryover_source_actual_roll',
+            'carryover_source_planned_meter',
+            'carryover_source_actual_meter',
+        ].forEach((field) => {
+            const input = row.querySelector(`[data-total-field="${field}"]`);
+            input.name = `items[${index}][${field}]`;
+            input.value = item[field] ?? '';
+        });
+        const carryoverMeterEstimated = [true, 1, '1'].includes(item.carryover_meter_estimated);
+        const carryoverMeterEstimatedInput = row.querySelector('[data-total-field="carryover_meter_estimated"]');
+        carryoverMeterEstimatedInput.name = `items[${index}][carryover_meter_estimated]`;
+        carryoverMeterEstimatedInput.value = carryoverMeterEstimated ? '1' : '0';
+        const carryoverBadge = row.querySelector('[data-carryover-badge]');
+        if (item.carryover_source_prod_id) {
+            carryoverBadge.textContent = `Sisa dari ${item.carryover_source_prod_id}`;
+            carryoverBadge.title = carryoverMeterEstimated
+                ? 'Meter sisa memakai estimasi; periksa sebelum menyimpan.'
+                : 'Item dibawa dari schedule sebelumnya.';
+            carryoverBadge.classList.remove('hidden');
+        }
         row.querySelector('[data-total-field="continuation_index"]').name = `items[${index}][continuation_index]`;
         row.querySelector('[data-total-field="continuation_index"]').value = item.continuation_index ?? 0;
         row.querySelector('[data-total-field="is_urgent"]').name = `items[${index}][is_urgent]`;
@@ -832,8 +904,14 @@
         }
         row.dataset.originalSnapshot = JSON.stringify(originalSnapshot);
         row.dataset.currentSnapshot = JSON.stringify(currentSnapshot);
-        rows.appendChild(row);
-        updateUrgentPositionOptions();
+        if (insertAfter?.parentNode === rows) {
+            rows.insertBefore(row, insertAfter.nextElementSibling);
+        } else {
+            rows.appendChild(row);
+        }
+        if (!deferUrgentPositionRefresh) {
+            updateUrgentPositionOptions();
+        }
         if (item.has_history && !item.confirm_history_change && snapshotsDiffer(originalSnapshot, currentSnapshot)) {
             window.setTimeout(async () => {
                 if (await confirmHistoricalChange(row)) {
@@ -917,9 +995,10 @@
         let regularNumber = 0;
         regularRows.forEach((row) => {
             const productUid = row.querySelector('[data-total-field="product_uid"]').value;
-            const rollCount = Number(row.querySelector('[data-field="roll"]').value)
-                || Number(row.querySelector('[data-total-field="roll"]').value)
-                || 0;
+            const totalRoll = row.dataset.totalRoll;
+            const rollCount = totalRoll === ''
+                ? Number(row.querySelector('[data-field="roll"]').value) || 0
+                : Number(totalRoll) || 0;
             for (let slot = 1; slot <= rollCount; slot += 1) {
                 if (productUid) {
                     positions.push({
@@ -947,6 +1026,21 @@
                 anchorSlotInput.value = '0';
             }
         });
+    }
+
+    function reanchorUrgentPositionToRowOrder(row) {
+        const currentRows = [...rows.querySelectorAll('.sch-prod-row')];
+        const anchor = window.getSchProdUrgentAnchorForPosition(
+            currentRows.map((currentRow) => ({
+                isUrgent: currentRow.dataset.isUrgent === 'true',
+                productionType: currentRow.dataset.productionType,
+                productUid: currentRow.querySelector('[data-total-field="product_uid"]').value,
+                roll: currentRow.dataset.totalRoll,
+            })),
+            currentRows.indexOf(row),
+        );
+        row.querySelector('[data-total-field="anchor_product_uid"]').value = anchor.product_uid;
+        row.querySelector('[data-total-field="anchor_slot_no"]').value = String(anchor.slot_no);
     }
 
     rows.addEventListener('change', (event) => {
@@ -1083,7 +1177,15 @@
     function validateHistoryRollMinimum(row) {
         const minimum = Number(row.dataset.usedRoll) || 0;
         const sourceRoll = Number(row.dataset.sourceRoll) || 0;
-        const value = Number(row.dataset.totalRoll) || 0;
+        const sourceUid = row.querySelector('[data-total-field="source_product_uid"]').value
+            || row.querySelector('[data-total-field="product_uid"]').value;
+        const value = [...rows.querySelectorAll('.sch-prod-row')]
+            .filter((candidate) => {
+                const candidateSourceUid = candidate.querySelector('[data-total-field="source_product_uid"]').value
+                    || candidate.querySelector('[data-total-field="product_uid"]').value;
+                return sourceUid && candidateSourceUid === sourceUid;
+            })
+            .reduce((total, candidate) => total + (Number(candidate.dataset.totalRoll) || 0), 0);
         const input = row.querySelector('[data-field="roll"]');
         const invalid = row.dataset.hasHistory === 'true' && value < minimum && value < sourceRoll;
         input.setCustomValidity(invalid
@@ -1127,34 +1229,190 @@
         recalculateSchedule();
     }
 
-    function configureSegmentRow(parentRow, segment, row) {
-        if (!row) {
-            row = readonlyRowTemplate.content.firstElementChild.cloneNode(true);
-            row.classList.add('sch-prod-continuation-row');
+    function createProductUid() {
+        if (window.crypto?.randomUUID) {
+            return window.crypto.randomUUID();
         }
 
-        row.querySelector('[data-readonly-kind-label]').textContent = 'Lanjutan';
-        row.querySelector('[data-readonly-start]').textContent = segment.start_time || '—';
-        row.querySelector('[data-readonly-finish]').textContent = segment.finish_time || '—';
-        const model = parentRow.querySelector('[data-field="model"]').value.trim();
-        const detail = [
-            model ? `Model ${model}` : '',
-            segment.meter === null || segment.meter === undefined ? '' : `${Number(segment.meter).toLocaleString('id-ID')} m`,
-            segment.roll === null || segment.roll === undefined ? '' : `${Number(segment.roll).toLocaleString('id-ID')} roll`,
-        ].filter(Boolean).join(' · ');
-        row.querySelector('[data-readonly-label]').textContent = detail;
-        row.dataset.preparationMinutes = String(segment.preparation_minutes ?? 0);
-        const preparationInput = row.querySelector('[data-readonly-preparation]');
-        preparationInput.name = parentRow.querySelector('[data-field="preparation_menit"]').name
-            .replace(/\[\d+\]$/, `[${segment.seq - 1}]`);
-        preparationInput.value = row.dataset.preparationMinutes;
+        const bytes = new Uint8Array(16);
+        window.crypto.getRandomValues(bytes);
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 
+        return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    }
+
+    function createStandaloneSegmentRow(parentRow, segment, insertAfter) {
+        const item = Object.fromEntries([...parentRow.querySelectorAll('[data-field]')]
+            .map((input) => [input.dataset.field, input.value]));
+        const parentProductUidInput = parentRow.querySelector('[data-total-field="product_uid"]');
+        if (!parentProductUidInput.value) {
+            parentProductUidInput.value = createProductUid();
+        }
+        const sourceProductUid = parentRow.querySelector('[data-total-field="source_product_uid"]').value
+            || parentProductUidInput.value
+            || '';
+        const preparation = Math.max(0, Math.trunc(Number(segment.preparation_minutes) || 0));
+        const meter = segment.meter === null || segment.meter === undefined ? '' : Number(segment.meter);
+        const roll = segment.roll === null || segment.roll === undefined ? '' : Number(segment.roll);
+        const row = addRow({
+            ...item,
+            meter,
+            total_meter: meter,
+            roll,
+            total_roll: roll,
+            preparation_menit: preparation,
+            preparation_segments: [preparation],
+            process_minutes: segment.process_minutes ?? '',
+            duration_minutes: segment.duration_minutes ?? '',
+            start_time: segment.start_time ?? '',
+            finish_time: segment.finish_time ?? '',
+            product_uid: createProductUid(),
+            source_product_uid: sourceProductUid || '',
+            continuation_index: 0,
+            is_urgent: parentRow.querySelector('[data-total-field="is_urgent"]').value === '1',
+            urgent_note: parentRow.querySelector('[data-total-field="urgent_note"]').value,
+            anchor_product_uid: parentRow.querySelector('[data-total-field="anchor_product_uid"]').value,
+            anchor_slot_no: parentRow.querySelector('[data-total-field="anchor_slot_no"]').value,
+            has_history: false,
+            history_count: 0,
+            used_meter: 0,
+            used_roll: 0,
+            confirm_history_change: false,
+        }, undefined, insertAfter);
+
+        row.dataset.standaloneSplit = 'true';
         return row;
     }
 
+    function applyStandaloneSegment(row, segment) {
+        const meter = segment.meter === null || segment.meter === undefined
+            ? ''
+            : String(Math.round(Number(segment.meter)));
+        const roll = segment.roll === null || segment.roll === undefined
+            ? ''
+            : String(Math.trunc(Number(segment.roll)));
+        const preparation = Math.max(0, Math.trunc(Number(segment.preparation_minutes) || 0));
+
+        row.dataset.standaloneSplit = 'true';
+        row.dataset.totalMeter = meter;
+        row.dataset.totalRoll = roll;
+        row.querySelector('[data-total-field="meter"]').value = meter;
+        row.querySelector('[data-total-field="roll"]').value = roll;
+        row.querySelector('[data-total-field="preparation"]').value = preparation;
+        row.querySelector('[data-field="meter"]').value = meter;
+        row.querySelector('[data-field="roll"]').value = roll;
+        row.querySelector('[data-field="preparation_menit"]').value = preparation;
+        row.querySelector('[data-field="process_minutes"]').value = segment.process_minutes ?? '';
+        row.querySelector('[data-field="duration_minutes"]').value = segment.duration_minutes ?? '';
+        row.querySelector('[data-field="start_time"]').value = segment.start_time ?? '';
+        row.querySelector('[data-field="finish_time"]').value = segment.finish_time ?? '';
+        row.querySelector('[data-total-field="continuation_index"]').value = '0';
+    }
+
+    function mergeLinkedStandaloneRows() {
+        const rowEntries = [...rows.querySelectorAll('.sch-prod-row')].map((row) => ({
+            node: row,
+            product_uid: row.querySelector('[data-total-field="product_uid"]').value,
+            source_product_uid: row.querySelector('[data-total-field="source_product_uid"]').value,
+        }));
+        const groups = window.groupSchProdRowsByLineage(rowEntries);
+        const activeElement = document.activeElement;
+
+        groups.forEach(({ source_product_uid: sourceUid, rows: group }) => {
+            const rootEntry = group.find((entry) => entry.product_uid === sourceUid);
+            if (!rootEntry) return;
+
+            const rootRow = rootEntry.node;
+            const descendants = group.filter((entry) => entry.node !== rootRow);
+            if (descendants.length === 0 || descendants.some(({ node }) => node.dataset.hasHistory === 'true')) {
+                return;
+            }
+
+            const fieldsToMatch = [...rootRow.querySelectorAll('[data-field]')]
+                .map((input) => input.dataset.field)
+                .filter((field) => ![
+                    'meter',
+                    'roll',
+                    'preparation_menit',
+                    'process_minutes',
+                    'duration_minutes',
+                    'start_time',
+                    'finish_time',
+                ].includes(field));
+            const sharedFieldsMatch = group.every(({ node }) => fieldsToMatch.every((field) => (
+                node.querySelector(`[data-field="${field}"]`)?.value
+                    === rootRow.querySelector(`[data-field="${field}"]`)?.value
+            )));
+            const sharedTotalsMatch = ['is_urgent', 'urgent_note', 'anchor_product_uid', 'anchor_slot_no']
+                .every((field) => group.every(({ node }) => (
+                    node.querySelector(`[data-total-field="${field}"]`)?.value
+                        === rootRow.querySelector(`[data-total-field="${field}"]`)?.value
+                )));
+            if (!sharedFieldsMatch || !sharedTotalsMatch) return;
+
+            const sumDataset = (field) => {
+                const values = group.map(({ node }) => node.dataset[field]);
+                if (values.some((value) => value === '' || !Number.isFinite(Number(value)))) return null;
+
+                return values.reduce((total, value) => total + Number(value), 0);
+            };
+            const totalMeter = sumDataset('totalMeter');
+            const totalRoll = sumDataset('totalRoll');
+            const sourceRoll = sumDataset('sourceRoll');
+            const preparationValues = group.map(({ node }) => Number(
+                node.querySelector('[data-field="preparation_menit"]').value,
+            ));
+            if (
+                totalMeter === null
+                || totalRoll === null
+                || preparationValues.some((value) => !Number.isFinite(value))
+            ) {
+                return;
+            }
+
+            const totalPreparation = preparationValues.reduce(
+                (total, value) => total + Math.max(0, Math.trunc(value)),
+                0,
+            );
+            const totalProcess = group.reduce((total, { node }) => (
+                total + Math.max(0, Math.trunc(Number(
+                    node.querySelector('[data-field="process_minutes"]').value,
+                ) || 0))
+            ), 0);
+            rootRow.dataset.totalMeter = String(Math.round(totalMeter));
+            rootRow.dataset.totalRoll = String(totalRoll);
+            rootRow.dataset.sourceRoll = String(Math.max(sourceRoll ?? 0, totalRoll));
+            rootRow.querySelector('[data-total-field="meter"]').value = rootRow.dataset.totalMeter;
+            rootRow.querySelector('[data-total-field="roll"]').value = rootRow.dataset.totalRoll;
+            rootRow.querySelector('[data-field="meter"]').value = rootRow.dataset.totalMeter;
+            rootRow.querySelector('[data-field="roll"]').value = rootRow.dataset.totalRoll;
+            rootRow.querySelector('[data-total-field="preparation"]').value = String(totalPreparation);
+            rootRow.querySelector('[data-field="preparation_menit"]').value = String(totalPreparation);
+            rootRow._schProdInitialPreparationSegments = [totalPreparation];
+            if (rootRow.dataset.manualTime === 'true') {
+                rootRow.querySelector('[data-field="process_minutes"]').value = String(totalProcess);
+            }
+            delete rootRow.dataset.standaloneSplit;
+
+            const focusedDescendant = descendants.find(({ node }) => node.contains(activeElement));
+            const focusedField = focusedDescendant ? activeElement.dataset.field : null;
+            descendants.forEach(({ node }) => node.remove());
+            rootRow._schProdContinuationRows = [];
+            if (focusedField) {
+                [...rootRow.querySelectorAll('[data-field]')]
+                    .find((input) => input.dataset.field === focusedField)
+                    ?.focus({ preventScroll: true });
+            }
+        });
+    }
+
     function recalculateSchedule() {
+        [...rows.querySelectorAll('.sch-prod-row')]
+            .forEach((row) => configureProductionType(row, row.dataset.productionType));
+        mergeLinkedStandaloneRows();
         const productRows = [...rows.querySelectorAll('.sch-prod-row')];
-        productRows.forEach((row) => configureProductionType(row, row.dataset.productionType));
         const activeScheduleConfiguration = window.getSchProdConfigurationForDate(
             scheduleConfiguration,
             form.querySelector('[name="schedule_date"]').value,
@@ -1162,15 +1420,11 @@
         const focusedElement = rows.contains(document.activeElement) ? document.activeElement : null;
         const activeRows = productRows.filter((row) => row.querySelector('[data-field="id_barang"]').value.trim() !== '');
         const items = activeRows.map((row) => {
-            const continuationRows = row._schProdContinuationRows ?? [];
-            const preparationSegments = [row, ...continuationRows].map((segmentRow, index) => (
-                Math.max(0, Math.trunc(Number(index === 0
-                    ? segmentRow.querySelector('[data-field="preparation_menit"]').value
-                    : segmentRow.dataset.preparationMinutes) || 0))
-            ));
-            if (continuationRows.length === 0 && row._schProdInitialPreparationSegments?.length > 1) {
-                preparationSegments.splice(0, preparationSegments.length, ...row._schProdInitialPreparationSegments);
-            }
+            const preparationSegments = row._schProdInitialPreparationSegments?.length > 1
+                ? [...row._schProdInitialPreparationSegments]
+                : [Math.max(0, Math.trunc(Number(
+                    row.querySelector('[data-field="preparation_menit"]').value,
+                ) || 0))];
             const preparationTotal = preparationSegments.reduce((sum, minutes) => sum + minutes, 0);
             row.querySelector('[data-total-field="preparation"]').value = preparationTotal;
 
@@ -1203,15 +1457,37 @@
             const finishInput = row.querySelector('[data-field="finish_time"]');
             const status = row.querySelector('[data-time-status]');
             const segments = result?.segments ?? [];
-            const firstSegment = segments[0];
+            const standaloneSegments = window.getSchProdStandaloneSegments(segments);
+            const firstSegment = standaloneSegments[0] ?? segments[0];
             const calculatedFields = window.getSchProdCalculatedFields(result);
-            startInput.value = result?.start_time || '';
-            finishInput.value = result?.finish_time || '';
+            const isSplit = standaloneSegments.length > 1 && window.hasSchProdPauseGap(segments);
+            const previousContinuations = row._schProdContinuationRows ?? [];
+            const standaloneSegmentRows = [];
+            previousContinuations.forEach((continuationRow) => continuationRow.remove());
+            row._schProdContinuationRows = [];
+
+            if (isSplit) {
+                applyStandaloneSegment(row, firstSegment);
+                let insertAfter = row;
+                standaloneSegments.slice(1).forEach((segment) => {
+                    const standaloneRow = createStandaloneSegmentRow(row, segment, insertAfter);
+                    applyStandaloneSegment(standaloneRow, segment);
+                    standaloneSegmentRows.push({ segment, row: standaloneRow });
+                    insertAfter = standaloneRow;
+                });
+                validateHistoryRollMinimum(row);
+            }
+
+            startInput.value = isSplit ? firstSegment.start_time : result?.start_time || '';
+            finishInput.value = isSplit ? firstSegment.finish_time : result?.finish_time || '';
             const totalMeter = Number(row.dataset.totalMeter);
             const totalRoll = Number(row.dataset.totalRoll);
             const meterInput = row.querySelector('[data-field="meter"]');
             const rollInput = row.querySelector('[data-field="roll"]');
-            if (segments.length > 1) {
+            if (isSplit || row.dataset.standaloneSplit === 'true') {
+                meterInput.min = '0';
+                rollInput.min = '0';
+            } else if (segments.length > 1) {
                 meterInput.removeAttribute('min');
                 rollInput.removeAttribute('min');
             } else {
@@ -1221,10 +1497,10 @@
                     Number(row.dataset.sourceRoll) || 0,
                 ));
             }
-            meterInput.value = firstSegment ? firstSegment.meter ?? '' : row.dataset.totalMeter;
-            rollInput.value = firstSegment ? firstSegment.roll ?? '' : row.dataset.totalRoll;
+            meterInput.value = isSplit ? firstSegment.meter ?? '' : row.dataset.totalMeter;
+            rollInput.value = isSplit ? firstSegment.roll ?? '' : row.dataset.totalRoll;
             validateHistoryRollMinimum(row);
-            if (row.dataset.manualTime !== 'true' && calculatedFields) {
+            if (!isSplit && row.dataset.manualTime !== 'true' && calculatedFields) {
                 row.querySelector('[data-field="preparation_menit"]').value = calculatedFields.preparation;
                 row.querySelector('[data-field="process_minutes"]').value = calculatedFields.process;
             }
@@ -1232,10 +1508,12 @@
                 row.querySelector('[data-total-field="preparation"]').value,
             ) || 0))
                 + Math.max(0, Math.trunc(Number(row.querySelector('[data-field="process_minutes"]').value) || 0));
-            row.querySelector('[data-field="duration_minutes"]').value = row.dataset.manualTime === 'true'
-                ? (manualDuration || '')
-                : (result?.duration_minutes ?? '');
-            const totalLabel = segments.length > 1
+            row.querySelector('[data-field="duration_minutes"]').value = isSplit
+                ? (firstSegment?.duration_minutes ?? '')
+                : row.dataset.manualTime === 'true'
+                    ? (manualDuration || '')
+                    : (result?.duration_minutes ?? '');
+            const totalLabel = segments.length > 1 && !isSplit
                 ? `Total produk: ${totalMeter.toLocaleString('id-ID', { maximumFractionDigits: 0 })} m / ${totalRoll.toLocaleString('id-ID')} roll`
                 : '';
             meterInput.title = totalLabel;
@@ -1250,20 +1528,14 @@
                 status.textContent = 'Menunggu kelengkapan data pada baris sebelumnya.';
             }
 
-            productEvents.push({ start: startInput.value || '99:99', node: row });
-
-            const continuationRows = row._schProdContinuationRows ?? [];
-            segments.slice(1).forEach((segment, segmentIndex) => {
-                continuationRows[segmentIndex] = configureSegmentRow(
-                    row,
-                    segment,
-                    continuationRows[segmentIndex],
-                );
-                productEvents.push({ start: segment.start_time, node: continuationRows[segmentIndex] });
+            productEvents.push({
+                start: startInput.value || productEvents[productEvents.length - 1]?.start || '00:00',
+                node: row,
             });
-            const continuationCount = Math.max(segments.length - 1, 0);
-            continuationRows.slice(continuationCount).forEach((continuationRow) => continuationRow.remove());
-            row._schProdContinuationRows = continuationRows.slice(0, continuationCount);
+            standaloneSegmentRows.forEach(({ segment, row: segmentRow }) => {
+                productEvents.push({ start: segment.start_time, node: segmentRow });
+            });
+            row._schProdContinuationRows = standaloneSegmentRows.map(({ row: segmentRow }) => segmentRow);
             row._schProdInitialPreparationSegments = null;
         });
 
@@ -1302,7 +1574,9 @@
         const warnings = [];
         timeWarning.textContent = warnings.join(' ');
         timeWarning.classList.toggle('hidden', warnings.length === 0);
-        const totals = (productionType) => activeRows
+        const currentActiveRows = [...rows.querySelectorAll('.sch-prod-row')]
+            .filter((row) => row.querySelector('[data-field="id_barang"]').value.trim() !== '');
+        const totals = (productionType) => currentActiveRows
             .filter((row) => row.dataset.productionType === productionType)
             .reduce((sum, row) => ({
                 meter: sum.meter + (Number(row.dataset.totalMeter) || 0),
@@ -1423,6 +1697,9 @@
             const payload = new FormData();
             payload.append('file', file);
             payload.append('schedule_date', form.querySelector('[name="schedule_date"]').value);
+            if (form.dataset.sourceProdId) {
+                payload.append('source_prod_id', form.dataset.sourceProdId);
+            }
             const response = await fetch(form.dataset.importUrl, {
                 method: 'POST',
                 headers: {
@@ -1455,13 +1732,13 @@
                     ? (await window.Swal.fire({
                         icon: 'warning',
                         title: 'Ganti semua baris schedule?',
-                        text: `Import akan menggantikan baris saat ini dengan ${importedItems.length} baris dari file.`,
+                        text: `Import akan menggantikan baris saat ini dengan ${importedItems.length} baris. Item yang cocok berdasarkan No. ID akan mempertahankan riwayat scan; jumlah roll tidak boleh di bawah jumlah yang sudah discan.`,
                         showCancelButton: true,
                         confirmButtonText: 'Ganti baris',
                         cancelButtonText: 'Batal',
                         reverseButtons: true,
                     })).isConfirmed
-                    : window.confirm(`Import akan menggantikan semua baris dengan ${importedItems.length} baris dari file. Lanjutkan?`);
+                    : window.confirm(`Import akan menggantikan semua baris dengan ${importedItems.length} baris. Item yang cocok berdasarkan No. ID mempertahankan riwayat scan. Lanjutkan?`);
                 if (!confirmed) {
                     importStatus.textContent = 'Import dibatalkan. Baris saat ini tidak berubah.';
                     return;
@@ -1471,7 +1748,10 @@
             rows.replaceChildren();
             nextIndex = 0;
             importedItems.forEach((item, index) => addRow(item, index));
+            rows.querySelectorAll('.sch-prod-row[data-is-urgent="true"]')
+                .forEach((row) => reanchorUrgentPositionToRowOrder(row));
             updateItemInputNames();
+            updateUrgentPositionOptions();
             recalculateSchedule();
             importStatus.textContent = `${result.count ?? importedItems.length} baris berhasil dimuat. Tinjau data, lalu pilih Simpan Schedule.`;
             importStatus.className = 'mt-1 whitespace-pre-line text-xs text-success-600 dark:text-success-400';
@@ -1484,6 +1764,123 @@
             importFile.value = '';
         }
     });
+    if (carryoverButton) {
+        carryoverButton.addEventListener('click', async () => {
+            carryoverButton.disabled = true;
+            carryoverStatus.textContent = 'Menghitung sisa schedule kemarin...';
+            carryoverStatus.className = 'mt-1 whitespace-pre-line text-xs text-gray-500 dark:text-gray-400';
+
+            try {
+                const response = await fetch(form.dataset.carryoverUrl, {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': form.querySelector('[name="_token"]').value,
+                    },
+                    body: JSON.stringify({ source_prod_id: form.dataset.sourceProdId }),
+                });
+                const result = await response.json();
+                if (!response.ok) {
+                    throw new Error(result.message ?? 'Sisa schedule kemarin gagal dihitung.');
+                }
+
+                const existingCarryovers = new Set(
+                    [...rows.querySelectorAll('[data-total-field="carryover_source_product_uid"]')]
+                        .map((input) => input.value)
+                        .filter(Boolean),
+                );
+                const candidates = (result.items ?? []).filter((item) => (
+                    item.carryover_source_product_uid
+                    && !existingCarryovers.has(item.carryover_source_product_uid)
+                ));
+                if (candidates.length === 0) {
+                    const warningText = (result.warnings ?? []).join('\n');
+                    carryoverStatus.textContent = result.source_schedule
+                        ? `Tidak ada sisa baru untuk ditambahkan.${warningText ? `\n${warningText}` : ''}`
+                        : 'Schedule kemarin untuk tanggal dan shift ini tidak ditemukan.';
+                    carryoverStatus.className = 'mt-1 whitespace-pre-line text-xs text-gray-500 dark:text-gray-400';
+                    return;
+                }
+
+                const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    '"': '&quot;',
+                    "'": '&#39;',
+                })[character]);
+                const warningHtml = (result.warnings ?? []).length
+                    ? `<p class="mb-3 text-left text-xs text-warning-600">${result.warnings.map(escapeHtml).join('<br>')}</p>`
+                    : '';
+                const rowsHtml = candidates.map((item, index) => `
+                    <tr>
+                        <td class="px-2 py-1"><input type="checkbox" data-carryover-index="${index}" checked></td>
+                        <td class="px-2 py-1 text-left">${escapeHtml(item.id_barang || 'TRIAL')}</td>
+                        <td class="px-2 py-1 text-right">${Number(item.roll).toLocaleString('id-ID')}</td>
+                        <td class="px-2 py-1 text-right">${Number(item.meter).toLocaleString('id-ID')} m${item.carryover_meter_estimated ? ' · estimasi' : ''}</td>
+                    </tr>
+                `).join('');
+                const previewHtml = `
+                    ${warningHtml}
+                    <p class="mb-2 text-left text-xs">Sumber: ${escapeHtml(result.source_schedule.prod_id)} (${escapeHtml(result.source_schedule.schedule_date)}). Item terpilih akan ditambahkan ke urutan paling awal.</p>
+                    <div class="max-h-64 overflow-auto">
+                        <table class="w-full text-xs">
+                            <thead><tr><th></th><th class="px-2 py-1 text-left">No. ID</th><th class="px-2 py-1 text-right">Sisa roll</th><th class="px-2 py-1 text-right">Sisa meter</th></tr></thead>
+                            <tbody>${rowsHtml}</tbody>
+                        </table>
+                    </div>
+                `;
+                let selectedIndexes = candidates.map((_, index) => index);
+                if (window.Swal?.fire) {
+                    const confirmation = await window.Swal.fire({
+                        icon: 'info',
+                        title: `Sisa schedule ${result.source_schedule.prod_id}`,
+                        html: previewHtml,
+                        showCancelButton: true,
+                        confirmButtonText: 'Tambahkan ke awal',
+                        cancelButtonText: 'Batal',
+                        reverseButtons: true,
+                        preConfirm: () => {
+                            const selected = [...document.querySelectorAll('[data-carryover-index]:checked')]
+                                .map((input) => Number(input.dataset.carryoverIndex));
+                            if (selected.length === 0) {
+                                window.Swal.showValidationMessage('Pilih minimal satu item sisa.');
+                            }
+                            return selected;
+                        },
+                    });
+                    if (!confirmation.isConfirmed) return;
+                    selectedIndexes = confirmation.value ?? [];
+                } else if (!window.confirm(`Tambahkan ${candidates.length} item sisa ke awal schedule?`)) {
+                    return;
+                }
+
+                const firstExistingRow = rows.querySelector('.sch-prod-row');
+                const addedRows = [];
+                selectedIndexes.forEach((index) => {
+                    const item = candidates[index];
+                    if (!item) return;
+                    addedRows.push(addRow(item));
+                });
+                addedRows.forEach((row) => rows.insertBefore(row, firstExistingRow));
+                rows.querySelectorAll('.sch-prod-row[data-is-urgent="true"]')
+                    .forEach((row) => reanchorUrgentPositionToRowOrder(row));
+                updateItemInputNames();
+                updateUrgentPositionOptions();
+                recalculateSchedule();
+                const estimatedCount = selectedIndexes.filter((index) => candidates[index]?.carryover_meter_estimated).length;
+                carryoverStatus.textContent = `${addedRows.length} item sisa ditambahkan di awal.${estimatedCount ? ` Periksa meter estimasi pada ${estimatedCount} item.` : ''}`;
+                carryoverStatus.className = 'mt-1 whitespace-pre-line text-xs text-success-600 dark:text-success-400';
+            } catch (carryoverError) {
+                console.error('Gagal mengambil sisa schedule kemarin.', carryoverError);
+                carryoverStatus.textContent = carryoverError.message || 'Sisa schedule kemarin gagal dihitung.';
+                carryoverStatus.className = 'mt-1 whitespace-pre-line text-xs text-error-500';
+            } finally {
+                carryoverButton.disabled = false;
+            }
+        });
+    }
     form.querySelector('[name="schedule_date"]').addEventListener('change', recalculateSchedule);
     rows.addEventListener('change', (event) => {
         if (event.target.matches('[data-field="id_barang"]')) {
@@ -1614,8 +2011,24 @@
         if (typeButton) {
             return;
         }
+        const addBelowButton = event.target.closest('.add-sch-prod-row-below');
+        if (addBelowButton && !addBelowButton.disabled) {
+            event.preventDefault();
+            const scrollX = window.scrollX;
+            const scrollY = window.scrollY;
+            const card = addBelowButton.closest('.sch-prod-row');
+            const newRow = addRow({}, undefined, card);
+            recalculateSchedule();
+            newRow.querySelector('[data-field="id_barang"]').focus({ preventScroll: true });
+            moveAnnouncement.textContent = `Baris baru ditambahkan setelah baris ${card.querySelector('[data-row-number]').textContent}`;
+            window.requestAnimationFrame(() => window.scrollTo(scrollX, scrollY));
+            return;
+        }
         const moveButton = event.target.closest('.move-sch-prod-item-up, .move-sch-prod-item-down');
         if (moveButton && !moveButton.disabled) {
+            event.preventDefault();
+            const scrollX = window.scrollX;
+            const scrollY = window.scrollY;
             const card = moveButton.closest('.sch-prod-row');
             const productRows = [...rows.querySelectorAll('.sch-prod-row')];
             const previousRows = stockRowsSnapshot();
@@ -1623,6 +2036,9 @@
             const direction = moveButton.classList.contains('move-sch-prod-item-up') ? 'up' : 'down';
             if (window.moveSchProdRow(productRows, card, direction)) {
                 window.reanchorSchProdTrial(card);
+                if (card.dataset.isUrgent === 'true') {
+                    reanchorUrgentPositionToRowOrder(card);
+                }
                 updateUrgentPositionOptions();
                 recalculateSchedule();
                 const newPosition = [...rows.querySelectorAll('.sch-prod-row')].indexOf(card) + 1;
@@ -1634,6 +2050,7 @@
                     card.style.transitionDuration = '';
                 }, 600);
                 moveButton.focus({ preventScroll: true });
+                window.requestAnimationFrame(() => window.scrollTo(scrollX, scrollY));
                 void previewStockImpact(previousRows, stockRowsSnapshot());
             }
             return;
@@ -1657,6 +2074,7 @@
         }
     });
 
+    deferUrgentPositionRefresh = true;
     if (Array.isArray(initialItems) && initialItems.length) {
         initialItems.forEach((item, index) => addRow(item, initialItemErrorIndexes[index] ?? index));
     } else if (initialItems && typeof initialItems === 'object' && Object.keys(initialItems).length) {
@@ -1664,6 +2082,10 @@
     } else {
         addRow();
     }
+    deferUrgentPositionRefresh = false;
+    rows.querySelectorAll('.sch-prod-row[data-is-urgent="true"]')
+        .forEach((row) => reanchorUrgentPositionToRowOrder(row));
+    updateUrgentPositionOptions();
     recalculateSchedule();
 });
 </script>

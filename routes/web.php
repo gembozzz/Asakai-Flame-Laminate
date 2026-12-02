@@ -225,6 +225,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/sch-prod/import-template', [SchProdController::class, 'downloadImportTemplate'])->middleware('permission:sch-prod.create|sch-prod.edit')->name('sch-prod.import-template');
     Route::post('/sch-prod/import', [SchProdController::class, 'importSchedule'])->middleware('permission:sch-prod.create|sch-prod.edit')->name('sch-prod.import');
     Route::post('/sch-prod/stock-impact-preview', [SchProdController::class, 'stockImpactPreview'])->middleware('permission:sch-prod.create|sch-prod.edit')->name('sch-prod.stock-impact-preview');
+    Route::post('/sch-prod/carryover-preview', [SchProdController::class, 'carryoverPreview'])->middleware('permission:sch-prod.edit')->name('sch-prod.carryover-preview');
     Route::get('/sch-prod/export', [SchProdController::class, 'export'])->middleware('permission:sch-prod.view')->name('sch-prod.export');
     Route::get('/sch-prod/pdf', [SchProdController::class, 'exportPdf'])->middleware('permission:sch-prod.view')->name('sch-prod.pdf');
     Route::get('/sch-prod/schedule/{prodId}/export', [SchProdController::class, 'exportSchedule'])->middleware('permission:sch-prod.view')->name('sch-prod.schedule.export');

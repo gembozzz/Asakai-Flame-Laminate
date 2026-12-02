@@ -14,8 +14,10 @@ use App\Services\SchJoinWipSyncService;
 use App\Services\SchProdDisplayService;
 use App\Services\SchProdPrintFormatter;
 use App\Services\SchProdHistoryService;
+use App\Services\SchProdCarryoverService;
 use App\Services\SchProdRevisionHistoryService;
 use App\Services\SchProdScheduleService;
+use App\Services\SchProdTimeCalculator;
 use App\Services\JoinFabricUrgentScheduleService;
 use App\Services\ItemMasterColumnFilter;
 use App\Support\PdfReport;
@@ -194,10 +196,27 @@ class SchProdController extends Controller
         return response()->json(['impacts' => $impacts]);
     }
 
+    public function carryoverPreview(Request $request, SchProdCarryoverService $carryoverService)
+    {
+        $validated = $request->validate([
+            'source_prod_id' => ['required', 'string', 'max:100'],
+        ]);
+        if (! $request->user()?->can('sch-prod.edit')) {
+            abort(403);
+        }
+
+        $destination = $this->scheduleListHeadersQuery(false)
+            ->where('prod_id', $validated['source_prod_id'])
+            ->firstOrFail();
+
+        return response()->json($carryoverService->preview($destination));
+    }
+
     public function edit(
         Request $request,
         SchJoinWipSyncService $joinWipSync,
         SchProdHistoryService $historyService,
+        SchProdTimeCalculator $timeCalculator,
     )
     {
         $row = SchProd::query()->with([
@@ -254,6 +273,14 @@ class SchProdController extends Controller
             'total_roll' => $rows->sum('roll'),
             'product_group' => (string) $item->getKey(),
             'product_uid' => $item->product_uid,
+            'source_product_uid' => $item->source_product_uid,
+            'carryover_source_prod_id' => $item->carryover_source_prod_id,
+            'carryover_source_product_uid' => $item->carryover_source_product_uid,
+            'carryover_source_planned_roll' => $item->carryover_source_planned_roll,
+            'carryover_source_actual_roll' => $item->carryover_source_actual_roll,
+            'carryover_source_planned_meter' => $item->carryover_source_planned_meter,
+            'carryover_source_actual_meter' => $item->carryover_source_actual_meter,
+            'carryover_meter_estimated' => (bool) $item->carryover_meter_estimated,
             'remark' => $item->remark,
             'base_no_urut' => $rows->flatMap(fn (SchProd $product): \Illuminate\Support\Collection => $product->slices)
                 ->first(fn ($slice): bool => $slice->slice_type === SchProdSliceType::REGULAR)
@@ -284,24 +311,24 @@ class SchProdController extends Controller
                     ->sortBy('seq')
                     ->values()
                 : collect();
-            if ($segments->count() <= 1) {
+            if ($segments->count() <= 1 || ! $timeCalculator->hasPauseGapBetweenSegments($segments)) {
                 return [$item];
             }
 
             $chunks = [];
-            foreach ($segments as $index => $segment) {
+            foreach ($timeCalculator->standaloneSegments($segments) as $index => $segment) {
                 $chunk = $item;
-                $chunk['start_time'] = substr((string) $segment->start_time, 0, 5);
-                $chunk['finish_time'] = substr((string) $segment->finish_time, 0, 5);
-                $chunk['meter'] = (float) $segment->meter;
-                $chunk['total_meter'] = (float) $segment->meter;
-                $chunk['roll'] = (int) $segment->roll;
-                $chunk['total_roll'] = (int) $segment->roll;
-                $chunk['process_minutes'] = (int) $segment->process_minutes;
-                $chunk['duration_minutes'] = (int) $segment->duration_minutes;
-                $chunk['preparation_menit'] = (int) $segment->preparation_minutes;
-                $chunk['preparation_segments'] = [(int) $segment->preparation_minutes];
-                $chunk['continuation_index'] = $index;
+                $chunk['start_time'] = substr((string) $segment['start_time'], 0, 5);
+                $chunk['finish_time'] = substr((string) $segment['finish_time'], 0, 5);
+                $chunk['meter'] = (float) $segment['meter'];
+                $chunk['total_meter'] = (float) $segment['meter'];
+                $chunk['roll'] = (int) $segment['roll'];
+                $chunk['total_roll'] = (int) $segment['roll'];
+                $chunk['process_minutes'] = (int) $segment['process_minutes'];
+                $chunk['duration_minutes'] = (int) $segment['duration_minutes'];
+                $chunk['preparation_menit'] = (int) $segment['preparation_minutes'];
+                $chunk['preparation_segments'] = [(int) $segment['preparation_minutes']];
+                $chunk['continuation_index'] = 0;
                 $chunk['source_product_uid'] = $sourceUid ?: null;
                 $chunk['product_uid'] = $index === 0
                     ? $sourceUid
@@ -309,6 +336,19 @@ class SchProdController extends Controller
                 $chunk['product_group'] = $index === 0
                     ? $item['product_group']
                     : $item['product_group'].'-continuation-'.$index;
+                if ($index > 0) {
+                    foreach ([
+                        'carryover_source_prod_id',
+                        'carryover_source_product_uid',
+                        'carryover_source_planned_roll',
+                        'carryover_source_actual_roll',
+                        'carryover_source_planned_meter',
+                        'carryover_source_actual_meter',
+                        'carryover_meter_estimated',
+                    ] as $field) {
+                        $chunk[$field] = null;
+                    }
+                }
                 $chunks[] = $chunk;
             }
 
@@ -366,7 +406,9 @@ class SchProdController extends Controller
             });
         foreach ($validated['items'] as &$item) {
             $uid = $item['product_uid'] ?? null;
-            $existingUrgent = $uid ? $urgentMetadata->get($uid) : null;
+            $sourceUid = $item['source_product_uid'] ?? null;
+            $existingUrgent = ($uid ? $urgentMetadata->get($uid) : null)
+                ?? ($sourceUid ? $urgentMetadata->get($sourceUid) : null);
             $item['is_urgent'] = $existingUrgent !== null;
             $item['urgent_note'] = $existingUrgent['urgent_note'] ?? null;
             if ($existingUrgent !== null && ! $request->user()->can('join-fabric.urgent')) {
@@ -507,11 +549,12 @@ class SchProdController extends Controller
         return (new SchProdScheduleImportTemplateExport)->download();
     }
 
-    public function importSchedule(Request $request)
+    public function importSchedule(Request $request, SchProdHistoryService $historyService)
     {
         $validated = $request->validate([
             'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:10240'],
             'schedule_date' => ['nullable', 'date_format:Y-m-d'],
+            'source_prod_id' => ['nullable', 'string', 'max:100'],
         ]);
 
         $filePath = $validated['file']->getRealPath();
@@ -742,10 +785,91 @@ class SchProdController extends Controller
             ], 422);
         }
 
+        if (filled($validated['source_prod_id'] ?? null)) {
+            if (! $request->user()?->can('sch-prod.edit')) {
+                abort(403);
+            }
+
+            $sourceHeader = SchProdHeader::query()
+                ->where('prod_id', $validated['source_prod_id'])
+                ->firstOrFail();
+            $latestHeader = SchProdHeader::query()
+                ->whereDate('schedule_date', $sourceHeader->schedule_date->toDateString())
+                ->where('shift', $sourceHeader->shift)
+                ->orderByDesc('id')
+                ->firstOrFail();
+            if ((int) $latestHeader->getKey() !== (int) $sourceHeader->getKey()) {
+                return response()->json([
+                    'message' => 'Jadwal sudah direvisi. Muat ulang halaman revisi sebelum mengimpor.',
+                ], 409);
+            }
+
+            $sourceQueues = [];
+            $sourceProducts = $sourceHeader->products()
+                ->with('slices')
+                ->orderBy('no_urut')
+                ->get()
+                ->unique(fn (SchProd $product): string => (string) $product->product_uid)
+                ->filter(fn (SchProd $product): bool => filled($product->product_uid));
+            foreach ($sourceProducts as $sourceProduct) {
+                $key = $this->scheduleImportMatchKey(
+                    $sourceProduct->production_type ?: 'regular',
+                    $sourceProduct->id_barang,
+                );
+                $sourceQueues[$key][] = $sourceProduct;
+            }
+
+            foreach ($items as &$item) {
+                $key = $this->scheduleImportMatchKey(
+                    $item['production_type'] ?? 'regular',
+                    $item['id_barang'] ?? null,
+                );
+                $sourceProduct = isset($sourceQueues[$key])
+                    ? array_shift($sourceQueues[$key])
+                    : null;
+                if (! $sourceProduct) {
+                    continue;
+                }
+
+                $history = $historyService->summary($sourceProduct);
+                $urgentSlice = $sourceProduct->slices->first(
+                    fn ($slice): bool => $slice->slice_type === SchProdSliceType::URGENT,
+                );
+                $item += [
+                    'product_group' => (string) $sourceProduct->getKey(),
+                    'product_uid' => $sourceProduct->product_uid,
+                    'source_product_uid' => $sourceProduct->source_product_uid,
+                    'carryover_source_prod_id' => $sourceProduct->carryover_source_prod_id,
+                    'carryover_source_product_uid' => $sourceProduct->carryover_source_product_uid,
+                    'carryover_source_planned_roll' => $sourceProduct->carryover_source_planned_roll,
+                    'carryover_source_actual_roll' => $sourceProduct->carryover_source_actual_roll,
+                    'carryover_source_planned_meter' => $sourceProduct->carryover_source_planned_meter,
+                    'carryover_source_actual_meter' => $sourceProduct->carryover_source_actual_meter,
+                    'carryover_meter_estimated' => (bool) $sourceProduct->carryover_meter_estimated,
+                    'is_urgent' => (bool) $sourceProduct->is_urgent,
+                    'urgent_note' => $sourceProduct->urgent_note,
+                    'anchor_product_uid' => $urgentSlice?->anchor_product_uid,
+                    'anchor_slot_no' => $urgentSlice?->anchor_slot_no,
+                    'has_history' => $history['has_history'],
+                    'history_count' => $history['history_count'],
+                    'used_meter' => $history['used_meter'],
+                    'used_roll' => $history['used_roll'],
+                    'history_original_snapshot' => $historyService->snapshot($sourceProduct),
+                    'base_no_urut' => $urgentSlice?->base_no_urut ?? $sourceProduct->no_urut,
+                ];
+            }
+            unset($item);
+        }
+
         return response()->json([
             'items' => $items,
             'count' => count($items),
         ]);
+    }
+
+    private function scheduleImportMatchKey(string $productionType, ?string $itemId): string
+    {
+        return $productionType.'|'.mb_strtoupper(trim((string) $itemId));
     }
 
     private function scheduleImportLayout(Worksheet $sheet): ?array

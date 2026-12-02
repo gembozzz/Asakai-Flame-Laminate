@@ -113,7 +113,6 @@ class JoinWipController extends Controller
             'rolls.*.defects.*.type' => ['nullable', 'string', 'max:100'],
             'rolls.*.defects.*.defect_type_id' => ['nullable', 'integer'],
             'rolls.*.defects.*.defect_name_other' => ['nullable', 'string', 'max:100'],
-            'rolls.*.defects.*.type' => ['nullable', 'string', 'max:100'],
             'rolls.*.defects.*.meter' => ['required_with:rolls.*.defects', 'integer', 'gte:0'],
         ]);
 

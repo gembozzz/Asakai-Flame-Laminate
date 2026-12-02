@@ -236,6 +236,10 @@
                                             </td>
                                             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{
                                                 $item->production_type === 'trial' ? 'TRIAL' : ($item->id_barang ?: '-') }}
+                                                @if (filled($item->carryover_source_prod_id))
+                                                <span title="Sisa dari {{ $item->carryover_source_prod_id }}"
+                                                    class="ml-1 rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">SISA</span>
+                                                @endif
                                                 @if ($item->is_urgent)
                                                 <span title="Urgent oleh {{ $item->urgentCreator?->name ?? 'pengguna tidak diketahui' }} · {{ $item->urgent_created_at?->format('d/m/Y H:i') ?? 'waktu tidak diketahui' }}{{ $item->urgent_note ? ' · '.$item->urgent_note : '' }}"
                                                     class="ml-1 rounded-full bg-error-50 px-2 py-0.5 text-[10px] font-semibold text-error-700 dark:bg-error-500/10 dark:text-error-300">URGENT</span>

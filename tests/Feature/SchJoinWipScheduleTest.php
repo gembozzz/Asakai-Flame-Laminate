@@ -92,6 +92,13 @@ class SchJoinWipScheduleTest extends TestCase
             $table->uuid('product_uid')->nullable()->index();
             $table->uuid('source_product_uid')->nullable();
             $table->unsignedSmallInteger('continuation_index')->default(0);
+            $table->string('carryover_source_prod_id', 100)->nullable();
+            $table->uuid('carryover_source_product_uid')->nullable();
+            $table->unsignedInteger('carryover_source_planned_roll')->nullable();
+            $table->unsignedInteger('carryover_source_actual_roll')->nullable();
+            $table->double('carryover_source_planned_meter')->nullable();
+            $table->double('carryover_source_actual_meter')->nullable();
+            $table->boolean('carryover_meter_estimated')->default(false);
             $table->unsignedInteger('no_urut')->nullable();
             $table->string('row_type', 16)->default('product');
             $table->string('break_label', 32)->nullable();
@@ -132,6 +139,10 @@ class SchJoinWipScheduleTest extends TestCase
             $table->text('remark')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
             $table->timestamps();
+            $table->unique(
+                ['schprod_id', 'carryover_source_product_uid'],
+                'sch_prods_carryover_source_unique',
+            );
         });
 
         Schema::create('sch_prod_segments', function (Blueprint $table): void {
@@ -1157,25 +1168,42 @@ class SchJoinWipScheduleTest extends TestCase
             'start_time' => '08:00',
             'finish_time' => '08:30',
         ];
+        $continuationUid = (string) Str::uuid();
         $continuation = [
             ...$firstChunk,
-            'product_uid' => (string) Str::uuid(),
+            'product_uid' => $continuationUid,
             'continuation_index' => 1,
             'meter' => 40,
             'total_meter' => 40,
             'start_time' => '08:30',
             'finish_time' => '09:00',
         ];
+        $newRootUid = (string) Str::uuid();
+        $newRoot = [
+            ...$baseItem,
+            'product_uid' => $newRootUid,
+            'source_product_uid' => null,
+            'continuation_index' => 0,
+        ];
+        $newRootChildUid = (string) Str::uuid();
+        $newRootChild = [
+            ...$newRoot,
+            'product_uid' => $newRootChildUid,
+            'source_product_uid' => $newRootUid,
+        ];
         $revisionData = $this->scheduleData(meter: 80);
-        $revisionData['items'] = [$firstChunk, $continuation];
+        $revisionData['items'] = [$firstChunk, $continuation, $newRoot, $newRootChild];
 
         $revision = $service->revise($header, $revisionData, null);
-        $revisionProducts = $revision->products()->orderBy('continuation_index')->get();
+        $revisionProducts = $revision->products()->get()->keyBy('product_uid');
 
-        $this->assertCount(2, $revisionProducts);
-        $this->assertSame($product->product_uid, $revisionProducts[0]->product_uid);
-        $this->assertSame($product->product_uid, $revisionProducts[1]->source_product_uid);
-        $this->assertSame(1, $revisionProducts[1]->continuation_index);
+        $this->assertCount(4, $revisionProducts);
+        $this->assertSame($product->product_uid, $revisionProducts->get($product->product_uid)->product_uid);
+        $this->assertSame($continuationUid, $revisionProducts->get($continuationUid)->product_uid);
+        $this->assertSame($product->product_uid, $revisionProducts->get($continuationUid)->source_product_uid);
+        $this->assertSame(1, $revisionProducts->get($continuationUid)->continuation_index);
+        $this->assertSame($newRootUid, $revisionProducts->get($newRootUid)->product_uid);
+        $this->assertSame($newRootUid, $revisionProducts->get($newRootChildUid)->source_product_uid);
     }
 
     public function test_revision_can_reorder_historical_items_and_edit_items_without_history(): void
@@ -1707,7 +1735,63 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertSame((int) $products->sum('roll'), $displayProducts->sum('roll'));
     }
 
-    public function test_schedule_form_uses_read_only_pause_rows_without_segment_preview(): void
+    public function test_schedule_segments_are_split_only_when_a_pause_gap_exists(): void
+    {
+        $calculator = app(\App\Services\SchProdTimeCalculator::class);
+
+        $this->assertFalse($calculator->hasPauseGapBetweenSegments([
+            ['start_time' => '13:30', 'finish_time' => '13:34', 'meter' => 4, 'roll' => 1, 'process_minutes' => 4],
+            ['start_time' => '13:34', 'finish_time' => '13:35', 'meter' => 1, 'roll' => 1, 'process_minutes' => 1],
+            ['start_time' => '13:35', 'finish_time' => '13:36', 'meter' => 1, 'roll' => 1, 'process_minutes' => 1],
+        ]));
+        $this->assertTrue($calculator->hasPauseGapBetweenSegments([
+            ['start_time' => '10:25', 'finish_time' => '10:40', 'meter' => 10, 'roll' => 1, 'process_minutes' => 15],
+            ['start_time' => '10:55', 'finish_time' => '11:00', 'meter' => 5, 'roll' => 1, 'process_minutes' => 5],
+        ]));
+        $standaloneSegments = $calculator->standaloneSegments([
+            [
+                'start_time' => '10:25',
+                'finish_time' => '10:40',
+                'meter' => 0,
+                'roll' => 0,
+                'preparation_minutes' => 15,
+                'process_minutes' => 0,
+            ],
+            [
+                'start_time' => '10:40',
+                'finish_time' => '10:42',
+                'meter' => 0,
+                'roll' => 1,
+                'preparation_minutes' => 0,
+                'process_minutes' => 2,
+            ],
+            [
+                'start_time' => '10:55',
+                'finish_time' => '11:00',
+                'meter' => 5,
+                'roll' => 1,
+                'preparation_minutes' => 0,
+                'process_minutes' => 5,
+            ],
+        ]);
+        $this->assertCount(1, $standaloneSegments);
+        $this->assertSame(15, $standaloneSegments[0]['preparation_minutes']);
+        $this->assertSame('10:25', $standaloneSegments[0]['start_time']);
+        $this->assertSame(7, $standaloneSegments[0]['process_minutes']);
+    }
+
+    public function test_schedule_form_can_insert_a_product_row_below_the_selected_item(): void
+    {
+        $form = file_get_contents(resource_path('views/sch-prod/form.blade.php'));
+
+        $this->assertStringContainsString('class="add-sch-prod-row-below', $form);
+        $this->assertStringContainsString('aria-label="Tambah baris di bawah"', $form);
+        $this->assertStringContainsString("const addBelowButton = event.target.closest('.add-sch-prod-row-below');", $form);
+        $this->assertStringContainsString('addRow({}, undefined, card)', $form);
+        $this->assertStringContainsString('rows.insertBefore(row, insertAfter.nextElementSibling)', $form);
+    }
+
+    public function test_schedule_form_materializes_break_segments_as_standalone_rows(): void
     {
         $form = file_get_contents(resource_path('views/sch-prod/form.blade.php'));
         $scheduleList = file_get_contents(resource_path('views/sch-prod/index.blade.php'));
@@ -1720,12 +1804,23 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertStringContainsString('id="sch-prod-readonly-row-template"', $form);
         $this->assertStringContainsString('<td colspan="19"', $form);
         $this->assertStringContainsString('`${pause.label} · ${duration} menit`', $form);
-        $this->assertStringNotContainsString('rows.replaceChildren()', $form);
+        $this->assertStringContainsString('rows.replaceChildren()', $form);
         $this->assertStringContainsString('rows.insertBefore(event.node, referenceNode)', $form);
         $this->assertStringContainsString('focusedElement.focus({ preventScroll: true })', $form);
         $this->assertStringNotContainsString('parentRow.cloneNode(true)', $form);
-        $this->assertStringContainsString('sch-prod-continuation-row', $form);
-        $this->assertStringContainsString('preparationInput.name = parentRow', $form);
+        $this->assertStringContainsString('function createStandaloneSegmentRow', $form);
+        $this->assertStringContainsString('product_uid: createProductUid()', $form);
+        $this->assertStringContainsString('if (!parentProductUidInput.value)', $form);
+        $this->assertStringContainsString('function mergeLinkedStandaloneRows()', $form);
+        $this->assertStringContainsString('mergeLinkedStandaloneRows();', $form);
+        $this->assertStringContainsString('window.groupSchProdRowsByLineage(rowEntries)', $form);
+        $this->assertStringContainsString('let deferUrgentPositionRefresh = false;', $form);
+        $this->assertStringContainsString('window.getSchProdUrgentAnchorForPosition(', $form);
+        $this->assertStringContainsString('function reanchorUrgentPositionToRowOrder(row)', $form);
+        $this->assertStringContainsString('rows.querySelectorAll(\'.sch-prod-row[data-is-urgent="true"]\')', $form);
+        $this->assertStringContainsString('deferUrgentPositionRefresh = true;', $form);
+        $this->assertStringContainsString('const isSplit = standaloneSegments.length > 1 && window.hasSchProdPauseGap(segments)', $form);
+        $this->assertStringContainsString('continuation_index: 0', $form);
         $this->assertStringContainsString('id="sch-prod-summary-regular"', $form);
         $this->assertStringContainsString('id="sch-prod-summary-trial"', $form);
         $this->assertStringContainsString('data-field="preparation_menit"', $form);
@@ -1735,14 +1830,14 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertStringContainsString('data-field="process_minutes" type="number" min="0" step="1" readonly', $form);
         $this->assertStringNotContainsString('Persiapan ·', $form);
         $this->assertStringNotContainsString('_schProdPreparationRows', $form);
-        $this->assertStringContainsString('continuationRows.slice(continuationCount).forEach', $form);
+        $this->assertStringContainsString('previousContinuations.forEach((continuationRow) => continuationRow.remove())', $form);
         $this->assertStringContainsString('.filter((row) => row.dataset.productionType === productionType)', $form);
         $this->assertStringContainsString('const initialMeter = item.total_meter ?? item.meter', $form);
         $this->assertStringContainsString('items[${index}][total_meter]', $form);
         $this->assertStringContainsString('items[${index}][product_group]', $form);
         $this->assertStringContainsString('function commitTotalInput(input)', $form);
         $this->assertStringContainsString('data-field="meter" type="number" min="0" step="1"', $form);
-        $this->assertStringContainsString("finishInput.value = result?.finish_time || ''", $form);
+        $this->assertStringContainsString("finishInput.value = isSplit ? firstSegment.finish_time : result?.finish_time || ''", $form);
         $this->assertStringContainsString('async function changeProductionType(row, productionType)', $form);
         $this->assertStringContainsString("idInput.value = isTrial ? 'TRIAL'", $form);
         $this->assertStringContainsString("row.dataset.manualTime !== 'true'", $form);
