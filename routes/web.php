@@ -38,12 +38,7 @@ use App\Http\Controllers\WarehouseWipSummaryController;
 use App\Http\Controllers\WarehouseFinishGoodController;
 use App\Http\Controllers\WarehouseFinishGoodSummaryController;
 use App\Http\Controllers\WorkAccidentController;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
-
-// Route::get('/dashboard', function () {
-//     return view('dashboard');
-// })->middleware(['auth', 'verified'])->name('dashboard');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -52,9 +47,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     Route::get('/', function () {
-        return Auth::user()->hasAnyRole(['Admin Flame Laminate', 'Asakai Flame Laminate'])
-            ? redirect()->route('dashboard')
-            : redirect()->route('dashboard.production.realtime');
+        return redirect()->route('dashboard.production.realtime');
     })->name('home');
     Route::get('/dashboard', [DashboardController::class, 'index'])->middleware('permission:dashboard.view')->name('dashboard');
     Route::get('/dashboard/production', [DashboardRealtimeController::class, 'production'])

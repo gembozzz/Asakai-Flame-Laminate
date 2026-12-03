@@ -258,15 +258,39 @@ document.addEventListener('DOMContentLoaded', () => {
         const registry = [];
         const slideOf = el => slides.indexOf(el.closest('.slide'));
 
-        const addChart = (el, buildOptions) => {
+        const addChart = (el, buildOptions, sizeBars = false) => {
             let chart;
+            const singleCategoryWidthPx = typeof sizeBars === 'object'
+                ? sizeBars.singleCategoryWidthPx
+                : null;
+            const shouldSizeBars = Boolean(sizeBars);
+            const getBarSizing = (options, series = options.series) => ({
+                categoryCount: options.xaxis?.categories?.length || series?.[0]?.data?.length || 1,
+                seriesCount: options.chart?.stacked ? 1 : Math.max(1, series?.length || 0),
+                maxPx: maxBarWidthPxFor(el),
+                defaultPct: Number.parseFloat(options.plotOptions?.bar?.columnWidth)
+                    || DEFAULT_BAR_SIZE.defaultPct,
+            });
             const item = {
                 slide: slideOf(el),
                 render() {
                     if (item.slide !== activeSlide) return;
                     if (el.dataset.productionChart && el._productionChartReady !== true) return;
                     chart?.destroy();
-                    const currentChart = new ApexCharts(el, buildOptions());
+                    const options = buildOptions();
+                    if (shouldSizeBars && options.plotOptions?.bar && options.xaxis?.categories) {
+                        if (options.xaxis.categories.length === 1 && singleCategoryWidthPx) {
+                            options.plotOptions.bar.columnWidth = `${singleCategoryWidthPx}px`;
+                        } else {
+                            const sizing = getBarSizing(options);
+                            const initialPercent = barWidthPercent({
+                                plotWidth: el.clientWidth,
+                                ...sizing,
+                            });
+                            options.plotOptions.bar.columnWidth = `${initialPercent}%`;
+                        }
+                    }
+                    const currentChart = new ApexCharts(el, options);
                     chart = currentChart;
                     currentChart.render().catch(error => {
                         if (chart === currentChart) {
@@ -856,7 +880,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     },
                     grid: { ...base().grid, padding: { left: 8, right: 16, top: 0, bottom: 0 } },
                 };
-            }),
+            }, { singleCategoryWidthPx: 100 }),
         };
 
         const productionAchievementDate = document.querySelector('[data-production-achievement-date]');
@@ -1842,10 +1866,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 chart?.destroy();
                 chart = undefined;
                 const chartOptions = options();
-                if (rangeName === 'quality') {
+                if (chartOptions.plotOptions?.bar && chartOptions.xaxis?.categories) {
                     const sizing = {
                         categoryCount: chartOptions.xaxis.categories.length,
-                        seriesCount: 1,
+                        seriesCount: chartOptions.chart.stacked
+                            ? 1
+                            : Math.max(1, chartOptions.series.length),
                         maxPx: maxBarWidthPxFor(root),
                         defaultPct: Number.parseFloat(chartOptions.plotOptions.bar.columnWidth)
                             || DEFAULT_BAR_SIZE.defaultPct,
@@ -1855,9 +1881,13 @@ document.addEventListener('DOMContentLoaded', () => {
                         ...sizing,
                     });
                     chartOptions.plotOptions.bar.columnWidth = `${initialPercent}%`;
+                    const chartEvents = chartOptions.chart.events || {};
                     chartOptions.chart.events = {
-                        ...chartOptions.chart.events,
-                        mounted: () => barSizeObserver?.update(),
+                        ...chartEvents,
+                        mounted: (...args) => {
+                            chartEvents.mounted?.(...args);
+                            barSizeObserver?.update();
+                        },
                     };
                     chart = new ApexCharts(el, chartOptions);
                     barSizeObserver = observeApexBarSize(chart, el, {

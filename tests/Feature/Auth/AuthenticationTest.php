@@ -71,10 +71,15 @@ class AuthenticationTest extends TestCase
         $response->assertRedirect(route('dashboard.production.realtime', absolute: false));
     }
 
-    public function test_other_roles_are_redirected_to_production_realtime_from_home_and_ignore_intended_url(): void
+    public function test_authenticated_users_are_redirected_to_production_realtime_from_home_and_ignore_intended_url(): void
     {
-        $user = $this->userWithRole('Operator');
+        foreach (['Admin Flame Laminate', 'Asakai Flame Laminate'] as $role) {
+            $this->actingAs($this->userWithRole($role))
+                ->get(route('home'))
+                ->assertRedirect(route('dashboard.production.realtime'));
+        }
 
+        $user = $this->userWithRole('Operator');
         $this->actingAs($user)
             ->get(route('home'))
             ->assertRedirect(route('dashboard.production.realtime'));
