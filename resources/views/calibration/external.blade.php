@@ -94,12 +94,8 @@
                         </button>
                     </div>
                     <template x-for="month in months" :key="month.number">
-                        <div class="kal-internal-header kal-month-filter-heading" :class="month.number === new Date().getMonth() + 1 ? 'kal-month-head' : ''">
+                        <div class="kal-internal-header" :class="month.number === new Date().getMonth() + 1 ? 'kal-month-head' : ''">
                             <span x-text="month.label"></span><small class="block font-normal" x-text="month.plans"></small>
-                            <button type="button" class="kal-column-filter-trigger kal-month-filter-trigger" :class="hasColumnFilter('month_' + month.number) || isColumnFilterOpen('month_' + month.number) ? 'is-active' : ''" :aria-label="`Filter ${month.label}`" :aria-pressed="hasColumnFilter('month_' + month.number)" :aria-expanded="isColumnFilterOpen('month_' + month.number)" @click.stop="openColumnFilter($event, 'month_' + month.number, month.label)">
-                                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 4h14l-5.5 6.2v4.3L8.5 16v-5.8L3 4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
-                                <span x-show="hasColumnFilter('month_' + month.number)" class="kal-column-filter-dot"></span>
-                            </button>
                         </div>
                     </template>
                     <div class="flex items-center justify-center gap-1">

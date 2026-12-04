@@ -43,7 +43,14 @@ class CalibrationFeatureTest extends TestCase
             ->assertSee('Daftar Alat Kalibrasi')
             ->assertSee('TIMBANGAN DIGITAL')
             ->assertSee('filteredSuggestions')
-            ->assertSee('Tampilkan pilihan nama alat');
+            ->assertSee('Tampilkan pilihan nama alat')
+            ->assertDontSee('Inst No. Baru')
+            ->assertDontSee('Kode Baru (Inst No. new)')
+            ->assertSee('suggestions.location')
+            ->assertSee('Karawang 1')
+            ->assertSee('Karawang 2')
+            ->assertSee('Tangerang')
+            ->assertSee('Cikupa');
         $this->get(route('calibration-internal'))
             ->assertOk()
             ->assertSee('Schedule Kalibrasi Internal')
@@ -109,6 +116,7 @@ class CalibrationFeatureTest extends TestCase
             'calibration-master.view',
             'calibration-master.edit',
             'calibration-master.delete',
+            'calibration.export',
         ]))
             ->getJson(route('calibration-master.data', [
                 'filters' => ['department' => ['QC AUTO']],
@@ -117,10 +125,19 @@ class CalibrationFeatureTest extends TestCase
             ->assertOk()
             ->assertJsonPath('recordsTotal', 2)
             ->assertJsonPath('recordsFiltered', 1)
-            ->assertJsonPath('data.0.inst_no_new', 'TB-01');
+            ->assertJsonPath('data.0.inst_no', '<strong>TB-01</strong>')
+            ->assertJsonMissingPath('data.0.inst_no_new');
         $this->assertStringContainsString('aria-label="Edit alat"', $response->json('data.0.actions'));
         $this->assertStringContainsString('<svg', $response->json('data.0.actions'));
         $this->assertStringContainsString('aria-label="Hapus alat"', $response->json('data.0.actions'));
+
+        Excel::fake();
+        $this->get(route('calibration.master.export', ['search' => 'TB-01']))->assertOk();
+        Excel::assertDownloaded('master-alat-kalibrasi.xlsx', function (CalibrationRowsExport $export): bool {
+            return $export->headings()[1] === 'Inst No.'
+                && $export->array()[0][1] === 'TB-01'
+                && $export->array()[0][2] === 'Timbangan Digital';
+        });
 
         $this->getJson(route('calibration-master.filter-options', [
             'column' => 'type',
@@ -131,17 +148,16 @@ class CalibrationFeatureTest extends TestCase
             ->assertJsonCount(1, 'values');
     }
 
-    public function test_master_accepts_manual_plant_not_in_workbook_suggestions(): void
+    public function test_master_accepts_manual_department_with_a_configured_location(): void
     {
         $this->actingAs($this->userWithPermissions(['calibration-master.create']))
             ->postJson(route('calibration-master.store'), [
                 'inst_no' => 'CUSTOM-01',
-                'inst_no_new' => 'CUSTOM-01',
                 'name' => 'Alat Custom',
                 'brand' => 'Merk Custom',
                 'capacity' => '10 unit',
                 'department' => 'DEPARTEMEN BARU',
-                'location' => 'Plant Baru',
+                'location' => 'Cikupa',
                 'calibration_type' => 'internal',
                 'first_plan_month' => 3,
                 'plan_start_year' => 2027,
@@ -150,9 +166,244 @@ class CalibrationFeatureTest extends TestCase
 
         $this->assertDatabaseHas('calibration_instruments', [
             'inst_no' => 'CUSTOM-01',
+            'inst_no_new' => 'CUSTOM-01',
             'department' => 'DEPARTEMEN BARU',
-            'location' => 'Plant Baru',
+            'location' => 'Cikupa',
         ]);
+    }
+
+    public function test_master_rejects_locations_outside_the_four_configured_plants(): void
+    {
+        $this->actingAs($this->userWithPermissions(['calibration-master.create']))
+            ->postJson(route('calibration-master.store'), [
+                'inst_no' => 'CUSTOM-02',
+                'name' => 'Alat Custom',
+                'department' => 'DEPARTEMEN BARU',
+                'location' => 'Plant Baru',
+                'calibration_type' => 'internal',
+                'first_plan_month' => 3,
+                'plan_start_year' => 2027,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('location');
+    }
+
+    public function test_master_edit_persists_updated_instrument_fields_and_refreshes_plan_configuration(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-06-15'));
+        $instrument = CalibrationInstrument::create([
+            'inst_no' => 'TB-08',
+            'inst_no_new' => 'TB-01',
+            'name' => 'Timbangan Lama',
+            'brand' => 'AND',
+            'capacity' => '300 gr',
+            'department' => 'QC AUTO',
+            'location' => 'Karawang 1',
+            'calibration_type' => 'internal',
+            'first_plan_month' => 3,
+            'plan_start_year' => 2026,
+        ]);
+        CalibrationPlan::create([
+            'instrument_id' => $instrument->id,
+            'plan_year' => 2027,
+            'plan_month' => 3,
+        ]);
+        $completedHistoricalPlan = CalibrationPlan::create([
+            'instrument_id' => $instrument->id,
+            'plan_year' => 2026,
+            'plan_month' => 3,
+        ]);
+        $instrument->records()->create([
+            'plan_id' => $completedHistoricalPlan->id,
+            'calibrated_at' => '2026-04-10',
+            'result' => 'pass',
+        ]);
+
+        try {
+            $this->actingAs($this->userWithPermissions(['calibration-master.edit']))
+                ->post(route('calibration-master.update', $instrument), [
+                    '_method' => 'PUT',
+                    'inst_no' => 'TB-01-EDIT',
+                    'name' => 'Timbangan Baru',
+                    'brand' => 'Mettler',
+                    'capacity' => '500 gr',
+                    'department' => 'QC TEXTILE',
+                    'location' => 'Tangerang',
+                    'calibration_type' => 'internal',
+                    'first_plan_month' => 4,
+                    'plan_start_year' => 2027,
+                ], ['Accept' => 'application/json'])
+                ->assertOk()
+                ->assertJsonPath('instrument.inst_no', 'TB-01-EDIT')
+                ->assertJsonPath('instrument.inst_no_new', 'TB-01-EDIT');
+
+            $this->assertDatabaseHas('calibration_instruments', [
+                'id' => $instrument->id,
+                'inst_no' => 'TB-01-EDIT',
+                'inst_no_new' => 'TB-01-EDIT',
+                'name' => 'Timbangan Baru',
+                'brand' => 'Mettler',
+                'capacity' => '500 gr',
+                'department' => 'QC TEXTILE',
+                'location' => 'Tangerang',
+                'first_plan_month' => 4,
+                'plan_start_year' => 2027,
+            ]);
+            $this->assertDatabaseHas('calibration_plans', [
+                'instrument_id' => $instrument->id,
+                'plan_year' => 2027,
+                'plan_month' => 4,
+            ]);
+            $this->assertDatabaseMissing('calibration_plans', [
+                'instrument_id' => $instrument->id,
+                'plan_year' => 2027,
+                'plan_month' => 3,
+            ]);
+            $this->assertDatabaseHas('calibration_plans', [
+                'id' => $completedHistoricalPlan->id,
+            ]);
+            $this->actingAs($this->userWithPermissions(['calibration-internal.view']))
+                ->getJson(route('calibration-internal.data', ['year' => 2027]))
+                ->assertOk()
+                ->assertJsonPath('rows.0.months.2.status', 'empty')
+                ->assertJsonPath('rows.0.months.3.plan_status', 'plan');
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+    }
+
+    public function test_master_plan_label_uses_current_configuration_instead_of_preserved_past_plans(): void
+    {
+        $instrument = CalibrationInstrument::create([
+            'inst_no' => 'TB-10',
+            'inst_no_new' => 'TB-10',
+            'name' => 'Timbangan Digital',
+            'department' => 'QC AUTO',
+            'location' => 'Karawang 1',
+            'calibration_type' => 'internal',
+            'first_plan_month' => 1,
+            'plan_start_year' => 2026,
+        ]);
+        foreach ([3, 9] as $month) {
+            CalibrationPlan::create([
+                'instrument_id' => $instrument->id,
+                'plan_year' => 2026,
+                'plan_month' => $month,
+            ]);
+        }
+
+        $this->actingAs($this->userWithPermissions(['calibration-master.view']))
+            ->getJson(route('calibration-master.data'))
+            ->assertOk()
+            ->assertJsonPath('data.0.plan', 'Jan · Jul');
+    }
+
+    public function test_saving_master_repairs_stale_schedule_even_when_plan_settings_are_unchanged(): void
+    {
+        $instrument = CalibrationInstrument::create([
+            'inst_no' => 'TB-11',
+            'inst_no_new' => 'TB-11',
+            'name' => 'Timbangan Digital',
+            'department' => 'QC AUTO',
+            'location' => 'Karawang 1',
+            'calibration_type' => 'internal',
+            'first_plan_month' => 1,
+            'plan_start_year' => 2027,
+        ]);
+        foreach ([3, 9] as $month) {
+            CalibrationPlan::create([
+                'instrument_id' => $instrument->id,
+                'plan_year' => 2027,
+                'plan_month' => $month,
+            ]);
+        }
+
+        $this->actingAs($this->userWithPermissions(['calibration-master.edit']))
+            ->putJson(route('calibration-master.update', $instrument), [
+                'inst_no' => 'TB-11',
+                'name' => 'Timbangan Digital',
+                'department' => 'QC AUTO',
+                'location' => 'Karawang 1',
+                'calibration_type' => 'internal',
+                'first_plan_month' => 1,
+                'plan_start_year' => 2027,
+            ])
+            ->assertOk();
+
+        $this->assertSame(
+            [[2027, 1], [2027, 7], [2028, 1], [2028, 7]],
+            $instrument->plans()->orderBy('plan_year')->orderBy('plan_month')->get(['plan_year', 'plan_month'])
+                ->map(fn (CalibrationPlan $plan): array => [$plan->plan_year, $plan->plan_month])
+                ->all(),
+        );
+    }
+
+    public function test_changing_internal_plan_moves_completed_plan_markers_without_moving_actual_dates(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-04'));
+        $instrument = CalibrationInstrument::create([
+            'inst_no' => 'TB-12',
+            'inst_no_new' => 'TB-12',
+            'name' => 'Timbangan Digital',
+            'department' => 'QC AUTO',
+            'location' => 'Karawang 1',
+            'calibration_type' => 'internal',
+            'first_plan_month' => 3,
+            'plan_start_year' => 2026,
+        ]);
+        $marchPlan = CalibrationPlan::create([
+            'instrument_id' => $instrument->id,
+            'plan_year' => 2026,
+            'plan_month' => 3,
+        ]);
+        $septemberPlan = CalibrationPlan::create([
+            'instrument_id' => $instrument->id,
+            'plan_year' => 2026,
+            'plan_month' => 9,
+        ]);
+        $marchRecord = $instrument->records()->create([
+            'plan_id' => $marchPlan->id,
+            'calibrated_at' => '2026-04-10',
+            'result' => 'pass',
+        ]);
+        $septemberRecord = $instrument->records()->create([
+            'plan_id' => $septemberPlan->id,
+            'calibrated_at' => '2026-10-15',
+            'result' => 'pass',
+        ]);
+
+        try {
+            $this->actingAs($this->userWithPermissions(['calibration-master.edit']))
+                ->putJson(route('calibration-master.update', $instrument), [
+                    'inst_no' => 'TB-12',
+                    'name' => 'Timbangan Digital',
+                    'department' => 'QC AUTO',
+                    'location' => 'Karawang 1',
+                    'calibration_type' => 'internal',
+                    'first_plan_month' => 1,
+                    'plan_start_year' => 2026,
+                ])
+                ->assertOk();
+
+            $this->assertSame(1, $marchRecord->refresh()->plan->plan_month);
+            $this->assertSame(7, $septemberRecord->refresh()->plan->plan_month);
+            $this->assertSame('2026-04-10', $marchRecord->calibrated_at->toDateString());
+            $this->assertSame('2026-10-15', $septemberRecord->calibrated_at->toDateString());
+
+            $this->actingAs($this->userWithPermissions(['calibration-internal.view']))
+                ->getJson(route('calibration-internal.data', ['year' => 2026]))
+                ->assertOk()
+                ->assertJsonPath('rows.0.months.0.plan_status', 'plan')
+                ->assertJsonPath('rows.0.months.2.plan_status', null)
+                ->assertJsonPath('rows.0.months.3.actual.date', '10/04')
+                ->assertJsonPath('rows.0.months.3.actual.plan_month', 1)
+                ->assertJsonPath('rows.0.months.6.plan_status', 'plan')
+                ->assertJsonPath('rows.0.months.8.plan_status', null)
+                ->assertJsonPath('rows.0.months.9.actual.date', '15/10')
+                ->assertJsonPath('rows.0.months.9.actual.plan_month', 7);
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
     }
 
     public function test_internal_plan_generation_is_idempotent_and_uses_six_month_intervals(): void
@@ -176,7 +427,7 @@ class CalibrationFeatureTest extends TestCase
         $this->assertSame([2027, 2027, 2028, 2028], $instrument->plans()->orderBy('plan_year')->orderBy('plan_month')->pluck('plan_year')->all());
     }
 
-    public function test_internal_future_plan_regeneration_uses_the_configured_start_year(): void
+    public function test_internal_plan_regeneration_replaces_uncompleted_plans_and_preserves_actual_history(): void
     {
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-06-15'));
 
@@ -190,15 +441,32 @@ class CalibrationFeatureTest extends TestCase
                 'first_plan_month' => 2,
                 'plan_start_year' => 2027,
             ]);
+            $stalePlan = CalibrationPlan::create([
+                'instrument_id' => $instrument->id,
+                'plan_year' => 2027,
+                'plan_month' => 3,
+            ]);
+            $completedPlan = CalibrationPlan::create([
+                'instrument_id' => $instrument->id,
+                'plan_year' => 2026,
+                'plan_month' => 4,
+            ]);
+            $instrument->records()->create([
+                'plan_id' => $completedPlan->id,
+                'calibrated_at' => '2026-05-01',
+                'result' => 'pass',
+            ]);
 
-            app(CalibrationScheduleService::class)->regenerateFuturePlans($instrument);
+            app(CalibrationScheduleService::class)->regeneratePlans($instrument);
 
             $this->assertSame(
-                [[2027, 2], [2027, 8], [2028, 2], [2028, 8]],
+                [[2026, 4], [2027, 2], [2027, 8], [2028, 2], [2028, 8]],
                 $instrument->plans()->orderBy('plan_year')->orderBy('plan_month')->get(['plan_year', 'plan_month'])
                     ->map(fn (CalibrationPlan $plan): array => [$plan->plan_year, $plan->plan_month])
                     ->all(),
             );
+            $this->assertDatabaseMissing('calibration_plans', ['id' => $stalePlan->id]);
+            $this->assertDatabaseHas('calibration_plans', ['id' => $completedPlan->id]);
         } finally {
             CarbonImmutable::setTestNow();
         }

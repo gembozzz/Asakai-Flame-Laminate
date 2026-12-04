@@ -135,7 +135,6 @@ document.addEventListener('alpine:init', () => {
             this.form = {
                 id: null,
                 inst_no: '',
-                inst_no_new: '',
                 name: '',
                 brand: '',
                 capacity: '',
@@ -204,6 +203,9 @@ document.addEventListener('alpine:init', () => {
             this.error = '';
             const form = event.target;
             const body = new FormData(form);
+            for (const field of ['inst_no', 'name', 'brand', 'capacity', 'department', 'location', 'calibration_type']) {
+                body.set(field, this.form[field] || '');
+            }
             body.set('first_plan_month', this.form.first_plan_month);
             if (this.form.calibration_type === 'internal') {
                 body.set('plan_start_year', this.form.plan_start_year);

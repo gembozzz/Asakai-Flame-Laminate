@@ -93,8 +93,7 @@ class CalibrationController extends Controller
             $values = $this->masterColumnValues($instrument);
             $editPayload = [
                 'id' => $instrument->id,
-                'inst_no' => $instrument->inst_no,
-                'inst_no_new' => $instrument->inst_no_new,
+                'inst_no' => $values['inst_no'],
                 'name' => $instrument->name,
                 'brand' => $instrument->brand,
                 'capacity' => $instrument->capacity,
@@ -111,7 +110,6 @@ class CalibrationController extends Controller
                 'values' => $values,
                 'row' => [
                     'inst_no' => '<strong>'.e($values['inst_no']).'</strong>',
-                    'inst_no_new' => e($values['inst_no_new']),
                     'name' => e($values['name']),
                     'brand' => e($values['brand']),
                     'capacity' => e($values['capacity']),
@@ -204,11 +202,14 @@ class CalibrationController extends Controller
 
     private function masterColumnValues(CalibrationInstrument $instrument): array
     {
+        $instrumentNo = $instrument->inst_no_new ?: $instrument->inst_no ?: '-';
         $nextDate = $instrument->calibration_type === 'external'
             ? app(CalibrationScheduleService::class)->nextExternalDate($instrument)
             : null;
-        $internalMonths = [];
-        if ($instrument->calibration_type === 'internal') {
+        $internalMonths = $instrument->calibration_type === 'internal' && $instrument->first_plan_month
+            ? app(CalibrationScheduleService::class)->internalMonths((int) $instrument->first_plan_month)
+            : [];
+        if ($instrument->calibration_type === 'internal' && $internalMonths === []) {
             $plans = $instrument->relationLoaded('plans')
                 ? $instrument->plans
                 : $instrument->plans()->get();
@@ -218,13 +219,10 @@ class CalibrationController extends Controller
                 ->pluck('plan_month')
                 ->all();
         }
-        if ($instrument->calibration_type === 'internal' && $internalMonths === [] && $instrument->first_plan_month) {
-            $internalMonths = app(CalibrationScheduleService::class)->internalMonths((int) $instrument->first_plan_month);
-        }
 
         return [
-            'inst_no' => $instrument->inst_no ?: '-',
-            'inst_no_new' => $instrument->inst_no_new ?: '-',
+            'inst_no' => $instrumentNo,
+            'inst_no_new' => $instrumentNo,
             'name' => $instrument->name,
             'brand' => $instrument->brand ?: '-',
             'capacity' => $instrument->capacity ?: '-',
@@ -258,7 +256,7 @@ class CalibrationController extends Controller
     private function masterSuggestions(): array
     {
         $suggestions = config('calibration.suggestions', []);
-        foreach (['name', 'brand', 'department', 'location'] as $column) {
+        foreach (['name', 'brand', 'department'] as $column) {
             $storedValues = CalibrationInstrument::query()
                 ->whereNotNull($column)
                 ->where($column, '<>', '')
@@ -316,16 +314,20 @@ class CalibrationController extends Controller
         $data = $this->instrumentData($request->validated());
         $previousType = $instrument->calibration_type;
         $userId = $request->user()->getAuthIdentifier();
-        $instrument->fill($data)->save();
+        $instrument = DB::transaction(function () use ($instrument, $data, $schedules, $previousType, $userId): CalibrationInstrument {
+            $instrument->fill($data)->save();
 
-        if ($instrument->calibration_type === 'internal') {
-            $schedules->regenerateFuturePlans($instrument);
-        } elseif ($previousType !== 'external' && $instrument->last_calibrated_at) {
-            $instrument->records()->firstOrCreate(
-                ['calibrated_at' => $instrument->last_calibrated_at],
-                ['result' => 'pass', 'created_by' => $userId, 'updated_by' => $userId],
-            );
-        }
+            if ($schedules->plansNeedRegeneration($instrument)) {
+                $schedules->regeneratePlans($instrument);
+            } elseif ($instrument->calibration_type === 'external' && $previousType !== 'external' && $instrument->last_calibrated_at) {
+                $instrument->records()->firstOrCreate(
+                    ['calibrated_at' => $instrument->last_calibrated_at],
+                    ['result' => 'pass', 'created_by' => $userId, 'updated_by' => $userId],
+                );
+            }
+
+            return $instrument->refresh();
+        });
 
         return response()->json([
             'message' => 'Perubahan alat '.($instrument->inst_no ?: $instrument->inst_no_new).' tersimpan. Schedule plan dibuat otomatis.',
@@ -1091,6 +1093,10 @@ class CalibrationController extends Controller
 
     private function instrumentData(array $data): array
     {
+        $instrumentNo = ($data['inst_no_new'] ?? null) ?: $data['inst_no'];
+        $data['inst_no'] = $instrumentNo;
+        $data['inst_no_new'] = $instrumentNo;
+
         if ($data['calibration_type'] === 'internal') {
             $data['interval_months'] = null;
             $data['last_calibrated_at'] = null;

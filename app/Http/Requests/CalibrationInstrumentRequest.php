@@ -9,6 +9,11 @@ class CalibrationInstrumentRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
+        $instrumentNo = $this->input('inst_no_new') ?: $this->input('inst_no');
+        if ($instrumentNo !== null) {
+            $this->merge(['inst_no' => $instrumentNo]);
+        }
+
         if ($this->input('calibration_type') === 'internal' && is_numeric($this->input('first_plan_month'))) {
             $month = (int) $this->input('first_plan_month');
             $this->merge(['first_plan_month' => $month > 6 ? $month - 6 : $month]);
@@ -38,7 +43,7 @@ class CalibrationInstrumentRequest extends FormRequest
             'brand' => ['nullable', 'string', 'max:255'],
             'capacity' => ['nullable', 'string', 'max:255'],
             'department' => ['required', 'string', 'max:255'],
-            'location' => ['required', 'string', 'max:255'],
+            'location' => ['required', Rule::in(config('calibration.suggestions.location', []))],
             'calibration_type' => ['required', Rule::in(['internal', 'external'])],
             'first_plan_month' => ['required', 'integer', 'between:1,12'],
             'plan_start_year' => [

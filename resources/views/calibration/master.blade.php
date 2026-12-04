@@ -55,12 +55,11 @@
 
                 <div class="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
                     <div class="custom-scrollbar max-w-full overflow-x-auto">
-                        <table id="calibration-master-table" class="w-full whitespace-nowrap" style="min-width:1390px" data-datatable data-datatable-filterable data-datatable-no-order data-datatable-scroll data-datatable-page-length="10" data-datatable-ajax="{{ route('calibration-master.data', ['type' => request('type', 'all')]) }}" data-datatable-filter-options="{{ route('calibration-master.filter-options', ['type' => request('type', 'all')]) }}">
+                        <table id="calibration-master-table" class="w-full whitespace-nowrap" style="min-width:1300px" data-datatable data-datatable-filterable data-datatable-no-order data-datatable-scroll data-datatable-page-length="10" data-datatable-ajax="{{ route('calibration-master.data', ['type' => request('type', 'all')]) }}" data-datatable-filter-options="{{ route('calibration-master.filter-options', ['type' => request('type', 'all')]) }}">
                             <thead>
                                 <tr class="border-b border-gray-100 dark:border-gray-800">
                                     <th data-datatable-column="number" class="px-5 py-3 text-left"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p></th>
                                     <th data-datatable-column="inst_no" data-filterable class="px-5 py-3 text-left"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Inst No.</p></th>
-                                    <th data-datatable-column="inst_no_new" data-filterable class="px-5 py-3 text-left"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Inst No. Baru</p></th>
                                     <th data-datatable-column="name" data-filterable class="px-5 py-3 text-left"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Nama Alat</p></th>
                                     <th data-datatable-column="brand" data-filterable class="px-5 py-3 text-left"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Merk</p></th>
                                     <th data-datatable-column="capacity" data-filterable class="px-5 py-3 text-left"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Kapasitas</p></th>
@@ -96,11 +95,8 @@
                         <div class="rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700" role="alert" x-text="error"></div>
                     </template>
                     <div class="grid gap-4 sm:grid-cols-2">
-                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Kode Alat (Inst No.) <span class="text-error-500">*</span>
-                            <input name="inst_no" x-model="form.inst_no" required placeholder="Contoh: TB-08" class="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                        </label>
-                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Kode Baru (Inst No. new)
-                            <input name="inst_no_new" x-model="form.inst_no_new" placeholder="Contoh: TB-01" class="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Instrument No. <span class="text-error-500">*</span>
+                            <input name="inst_no" x-model="form.inst_no" required placeholder="Contoh: TB-01" class="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white">
                         </label>
                         <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 sm:col-span-2">Nama Alat <span class="text-error-500">*</span>
                             <div class="kal-suggestion-field relative mt-1.5">
@@ -149,15 +145,14 @@
                         </label>
                         <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Plant / Lokasi <span class="text-error-500">*</span>
                             <div class="kal-suggestion-field relative mt-1.5">
-                                <input name="location" x-model="form.location" required autocomplete="off" @focus="openSuggestions('location')" @input="openSuggestions('location')" @keydown.escape="closeSuggestions()" placeholder="Pilih atau ketik plant/lokasi" class="h-11 w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 pr-11 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
+                                <input name="location" x-model="form.location" required readonly autocomplete="off" @click="toggleSuggestions('location')" @keydown.escape="closeSuggestions()" placeholder="Pilih plant/lokasi" class="h-11 w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 pr-11 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
                                 <button type="button" aria-label="Tampilkan pilihan plant atau lokasi" class="absolute inset-y-0 right-0 flex items-center px-3 text-gray-500 dark:text-gray-400" @click.stop="toggleSuggestions('location')">
                                     <svg class="h-5 w-5 transition-transform" :class="openSuggestion === 'location' ? 'rotate-180' : ''" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
                                 </button>
                                 <div x-show="openSuggestion === 'location'" x-cloak x-transition class="absolute left-0 right-0 top-full z-[999] mt-1 max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-gray-700 dark:bg-gray-800" role="listbox">
-                                    <template x-for="option in filteredSuggestions('location')" :key="option">
+                                    <template x-for="option in suggestions.location" :key="option">
                                         <button type="button" class="block w-full px-4 py-2.5 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-700" @click="selectSuggestion('location', option)" x-text="option"></button>
                                     </template>
-                                    <p x-show="filteredSuggestions('location').length === 0" class="px-4 py-2.5 text-sm text-gray-500 dark:text-gray-400">Tidak ada pilihan. Nilai manual tetap bisa digunakan.</p>
                                 </div>
                             </div>
                         </label>

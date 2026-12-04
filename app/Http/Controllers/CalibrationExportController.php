@@ -73,7 +73,7 @@ class CalibrationExportController extends Controller
         $query = CalibrationInstrument::query()->where('is_active', true);
         $this->applyType($query, $filters['type'] ?? 'all');
         $this->applySearch($query, $filters['search'] ?? '', ['inst_no', 'inst_no_new', 'name', 'brand', 'department', 'location']);
-        $rows = $query->orderByRaw('COALESCE(inst_no_new, inst_no)')->get()->map(function (CalibrationInstrument $instrument): array {
+        $rows = $query->orderByRaw('COALESCE(inst_no_new, inst_no)')->get()->map(function (CalibrationInstrument $instrument, int $index): array {
             $internalMonths = $instrument->calibration_type === 'internal' && $instrument->first_plan_month
                 ? app(\App\Services\CalibrationScheduleService::class)->internalMonths((int) $instrument->first_plan_month)
                 : [];
@@ -82,8 +82,8 @@ class CalibrationExportController extends Controller
                 : null;
 
             return [
-                $instrument->inst_no ?: '-',
-                $instrument->inst_no_new ?: '-',
+                $index + 1,
+                $instrument->inst_no_new ?: $instrument->inst_no ?: '-',
                 $instrument->name,
                 $instrument->brand ?: '-',
                 $instrument->capacity ?: '-',
@@ -98,7 +98,7 @@ class CalibrationExportController extends Controller
         })->all();
 
         return [[
-            'No.', 'Inst No.', 'Inst No. Baru', 'Nama Alat', 'Merk', 'Kapasitas', 'Dept', 'Lokasi', 'Tipe', 'Frekuensi', 'Plan',
+            'No.', 'Inst No.', 'Nama Alat', 'Merk', 'Kapasitas', 'Dept', 'Lokasi', 'Tipe', 'Frekuensi', 'Plan',
         ], $rows];
     }
 
