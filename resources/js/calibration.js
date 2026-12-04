@@ -1,0 +1,538 @@
+import DataTable from 'datatables.net';
+
+document.addEventListener('DOMContentLoaded', () => {
+    const searchInput = document.querySelector('#calibration-master-table_wrapper .dt-search input');
+    if (searchInput) searchInput.placeholder = 'Kode, nama, merk, atau dept';
+});
+
+const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content
+    ?? document.querySelector('[data-calibration-csrf]')?.dataset.calibrationCsrf
+    ?? '';
+
+const errorMessage = async (response) => {
+    const body = await response.json().catch(() => ({}));
+    if (body.errors) {
+        return Object.values(body.errors).flat().join(' ');
+    }
+
+    return body.message || 'Permintaan gagal diproses.';
+};
+
+const refreshMaster = () => {
+    const table = document.querySelector('#calibration-master-table');
+    if (table && DataTable.isDataTable(table)) {
+        new DataTable(table).ajax.reload(null, false);
+    }
+};
+
+document.addEventListener('click', async (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const exportLink = target?.closest('[data-calibration-export]');
+    if (exportLink) {
+        event.preventDefault();
+        const url = new URL(exportLink.dataset.exportUrl, window.location.origin);
+        const master = document.querySelector('#calibration-master-table');
+        if (master) {
+            const pageUrl = new URL(window.location.href);
+            url.searchParams.set('type', pageUrl.searchParams.get('type') || 'all');
+            const search = document.querySelector('#calibration-master-table_wrapper .dt-search input')?.value?.trim();
+            if (search) url.searchParams.set('search', search);
+            else url.searchParams.delete('search');
+        } else {
+            const root = exportLink.closest('[x-data]');
+            const state = root && window.Alpine?.$data(root);
+            if (state?.filter) url.searchParams.set('filter', state.filter);
+            if (state?.search) url.searchParams.set('search', state.search);
+            if (state?.year) url.searchParams.set('year', state.year);
+        }
+        if (exportLink.dataset.format === 'pdf') {
+            window.open(url.toString(), '_blank', 'noopener');
+        } else {
+            window.location.assign(url.toString());
+        }
+        return;
+    }
+
+    const edit = target?.closest('[data-calibration-edit]');
+    if (edit) {
+        try {
+            window.dispatchEvent(new CustomEvent('calibration:open-edit', {
+                detail: JSON.parse(edit.dataset.calibrationEdit || '{}'),
+            }));
+        } catch {
+            window.dispatchEvent(new CustomEvent('calibration:error', {
+                detail: 'Data alat tidak dapat dibuka. Muat ulang halaman dan coba lagi.',
+            }));
+        }
+        return;
+    }
+
+    const remove = target?.closest('[data-calibration-delete]');
+    if (!remove || !window.confirm('Arsipkan alat ini? Riwayat kalibrasi akan tetap disimpan.')) {
+        return;
+    }
+    remove.disabled = true;
+    try {
+        const response = await fetch(remove.dataset.calibrationDelete, {
+            method: 'DELETE',
+            headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+        });
+        if (!response.ok) {
+            throw new Error(await errorMessage(response));
+        }
+        window.dispatchEvent(new CustomEvent('calibration:notice', { detail: 'Alat berhasil diarsipkan.' }));
+        refreshMaster();
+    } catch (error) {
+        window.dispatchEvent(new CustomEvent('calibration:error', {
+            detail: error instanceof Error ? error.message : 'Alat gagal diarsipkan.',
+        }));
+    } finally {
+        remove.disabled = false;
+    }
+});
+
+document.addEventListener('dragover', (event) => {
+    if (event.target instanceof Element && event.target.closest('.kal-dropzone')) {
+        event.preventDefault();
+    }
+});
+
+document.addEventListener('drop', (event) => {
+    const zone = event.target instanceof Element ? event.target.closest('.kal-dropzone') : null;
+    const input = zone?.querySelector('input[type="file"]');
+    if (!input || !event.dataTransfer?.files.length) return;
+    event.preventDefault();
+    input.files = event.dataTransfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+});
+
+document.addEventListener('alpine:init', () => {
+    window.Alpine.data('calibrationMaster', (suggestions) => ({
+        suggestions,
+        modal: false,
+        saving: false,
+        message: '',
+        error: '',
+        form: {},
+        openSuggestion: null,
+        months: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
+        init() {
+            this.reset();
+            document.addEventListener('pointerdown', (event) => {
+                if (!(event.target instanceof Element) || !event.target.closest('.kal-suggestion-field')) {
+                    this.closeSuggestions();
+                }
+            });
+            window.addEventListener('calibration:open-edit', (event) => this.openEdit(event.detail));
+            window.addEventListener('calibration:notice', (event) => this.flash(event.detail, false));
+            window.addEventListener('calibration:error', (event) => this.flash(event.detail, true));
+            document.addEventListener('click', (event) => {
+                const trigger = event.target instanceof Element ? event.target.closest('[data-calibration-add]') : null;
+                if (trigger) this.openAdd();
+            });
+        },
+        reset() {
+            this.form = {
+                id: null,
+                inst_no: '',
+                inst_no_new: '',
+                name: '',
+                brand: '',
+                capacity: '',
+                department: '',
+                location: 'Karawang 1',
+                calibration_type: 'internal',
+                first_plan_month: 2,
+                plan_start_year: new Date().getFullYear(),
+                interval_months: 12,
+                last_calibrated_at: '',
+            };
+        },
+        openAdd() {
+            this.reset();
+            this.error = '';
+            this.modal = true;
+        },
+        openEdit(data) {
+            this.form = { ...this.form, ...data, id: data.id };
+            this.error = '';
+            this.modal = true;
+        },
+        openSuggestions(field) {
+            this.openSuggestion = field;
+        },
+        toggleSuggestions(field) {
+            this.openSuggestion = this.openSuggestion === field ? null : field;
+            if (this.openSuggestion) {
+                this.$nextTick(() => this.$el.querySelector(`[name="${field}"]`)?.focus());
+            }
+        },
+        closeSuggestions() {
+            this.openSuggestion = null;
+        },
+        filteredSuggestions(field) {
+            const query = String(this.form[field] || '').trim().toLocaleLowerCase();
+            return (this.suggestions[field] || [])
+                .filter((option) => !query || option.toLocaleLowerCase().includes(query));
+        },
+        selectSuggestion(field, option) {
+            this.form[field] = option;
+            this.closeSuggestions();
+        },
+        setType(type) {
+            this.form.calibration_type = type;
+        },
+        chooseMonth(month) {
+            this.form.first_plan_month = this.form.calibration_type === 'internal' && month > 6 ? month - 6 : month;
+        },
+        monthIsSelected(month) {
+            const first = Number(this.form.first_plan_month);
+            return month === first || (this.form.calibration_type === 'internal' && month === first + 6);
+        },
+        planText() {
+            const first = Number(this.form.first_plan_month || 1);
+            if (this.form.calibration_type === 'internal') {
+                const year = Number(this.form.plan_start_year || new Date().getFullYear());
+                return `Plan ${year}: ${this.months[first - 1]} dan ${this.months[first + 5]} (2× setahun, tiap 6 bulan).`;
+            }
+            const last = this.form.last_calibrated_at ? new Date(`${this.form.last_calibrated_at}T00:00:00`) : new Date();
+            const year = last.getFullYear() + Number(this.form.interval_months || 12) / 12;
+            return `Plan berikutnya: ${this.months[first - 1]} ${year}, lalu setiap ${Number(this.form.interval_months || 12) / 12} tahun.`;
+        },
+        async save(event) {
+            this.saving = true;
+            this.error = '';
+            const form = event.target;
+            const body = new FormData(form);
+            body.set('first_plan_month', this.form.first_plan_month);
+            if (this.form.calibration_type === 'internal') {
+                body.set('plan_start_year', this.form.plan_start_year);
+                body.delete('interval_months');
+                body.delete('last_calibrated_at');
+            } else {
+                body.set('interval_months', this.form.interval_months);
+                body.delete('plan_start_year');
+            }
+            if (this.form.id) body.set('_method', 'PUT');
+            const template = form.dataset.updateUrl;
+            const url = this.form.id ? template.replace('__ID__', this.form.id) : form.dataset.storeUrl;
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+                    body,
+                });
+                if (!response.ok) throw new Error(await errorMessage(response));
+                const result = await response.json();
+                this.modal = false;
+                this.flash(result.message, false);
+                refreshMaster();
+            } catch (error) {
+                this.error = error instanceof Error ? error.message : 'Alat gagal disimpan.';
+            } finally {
+                this.saving = false;
+            }
+        },
+        flash(message, isError) {
+            this.error = isError ? message : '';
+            this.message = isError ? '' : message;
+            window.setTimeout(() => {
+                this.message = '';
+                this.error = '';
+            }, 5000);
+        },
+    }));
+
+    window.Alpine.data('calibrationSchedule', (config) => ({
+        ...config,
+        loading: false,
+        rows: [],
+        pagination: { current_page: 1, last_page: 1, from: null, to: null, total: 0 },
+        summary: {},
+        months: [],
+        filterOptions: {},
+        columnFilters: {},
+        filterMenuOpen: false,
+        filterMenuColumn: '',
+        filterMenuTitle: '',
+        filterMenuSearch: '',
+        filterDraft: [],
+        filterMenuAnchor: null,
+        filterMenuStyle: {},
+        modal: false,
+        certificatePreview: null,
+        selected: null,
+        draftDate: new Date().toISOString().slice(0, 10),
+        result: 'pass',
+        vendor: '',
+        certificateNo: '',
+        notes: '',
+        file: null,
+        filePreviewUrl: null,
+        removeCertificate: false,
+        error: '',
+        message: '',
+        async init() {
+            await this.load();
+            this.$watch('year', () => { this.page = 1; this.load(); });
+            window.addEventListener('scroll', () => this.positionColumnFilter(), true);
+            window.addEventListener('resize', () => this.positionColumnFilter());
+            window.addEventListener('calibration:notice', (event) => this.flash(event.detail));
+        },
+        async load() {
+            this.loading = true;
+            this.error = '';
+            const url = new URL(this.dataUrl, window.location.origin);
+            if (this.year) url.searchParams.set('year', this.year);
+            if (this.filter) url.searchParams.set('filter', this.filter);
+            if (this.search) url.searchParams.set('search', this.search);
+            if (this.page) url.searchParams.set('page', this.page);
+            Object.entries(this.columnFilters).forEach(([column, values]) => {
+                values.forEach((value) => url.searchParams.append(`filters[${column}][]`, value));
+            });
+            try {
+                const response = await fetch(url, { headers: { Accept: 'application/json' } });
+                if (!response.ok) throw new Error(await errorMessage(response));
+                const data = await response.json();
+                this.rows = data.rows;
+                this.pagination = data.pagination;
+                this.summary = data.summary;
+                this.months = data.months || [];
+                this.filterOptions = data.filter_options || {};
+                this.message = '';
+            } catch (error) {
+                this.error = error instanceof Error ? error.message : 'Jadwal gagal dimuat.';
+            } finally {
+                this.loading = false;
+            }
+        },
+        setFilter(filter) {
+            this.filter = filter;
+            this.page = 1;
+            this.load();
+        },
+        searchRows() {
+            this.page = 1;
+            this.load();
+        },
+        openColumnFilter(event, column, title) {
+            this.filterMenuAnchor = event.currentTarget;
+            this.filterMenuColumn = column;
+            this.filterMenuTitle = title;
+            this.filterMenuSearch = '';
+            this.filterDraft = [...(this.columnFilters[column] || [])];
+            this.filterMenuOpen = true;
+            this.$nextTick(() => this.positionColumnFilter());
+        },
+        positionColumnFilter() {
+            if (!this.filterMenuOpen || !this.filterMenuAnchor?.isConnected) return;
+
+            const rect = this.filterMenuAnchor.getBoundingClientRect();
+            const menuRect = document.querySelector('.kal-column-filter-menu')?.getBoundingClientRect();
+            const width = menuRect?.width || Math.min(300, window.innerWidth - 24);
+            const height = menuRect?.height || Math.min(420, window.innerHeight - 24);
+            const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
+            let top = rect.bottom + 6;
+            if (top + height > window.innerHeight - 12) top = rect.top - height - 6;
+            top = Math.max(12, Math.min(top, window.innerHeight - height - 12));
+            this.filterMenuStyle = { left: `${left}px`, top: `${top}px` };
+        },
+        visibleColumnFilterOptions() {
+            const options = this.filterOptions[this.filterMenuColumn] || [];
+            const search = this.filterMenuSearch.trim().toLocaleLowerCase();
+            return search
+                ? options.filter((option) => String(option.label).toLocaleLowerCase().includes(search))
+                : options;
+        },
+        hasColumnFilter(column) {
+            return (this.columnFilters[column] || []).length > 0;
+        },
+        isColumnFilterOpen(column) {
+            return this.filterMenuOpen && this.filterMenuColumn === column;
+        },
+        toggleFilterDraft(value) {
+            const selected = String(value);
+            this.filterDraft = this.filterDraft.includes(selected)
+                ? this.filterDraft.filter((item) => item !== selected)
+                : [...this.filterDraft, selected];
+        },
+        selectVisibleFilterOptions() {
+            this.filterDraft = [...new Set([
+                ...this.filterDraft,
+                ...this.visibleColumnFilterOptions().map((option) => String(option.value)),
+            ])];
+        },
+        clearFilterDraft() {
+            this.filterDraft = [];
+        },
+        applyColumnFilter() {
+            const filters = { ...this.columnFilters };
+            if (this.filterDraft.length) {
+                filters[this.filterMenuColumn] = [...this.filterDraft];
+            } else {
+                delete filters[this.filterMenuColumn];
+            }
+            this.columnFilters = filters;
+            this.filterMenuOpen = false;
+            this.page = 1;
+            this.load();
+        },
+        closeColumnFilter() {
+            this.filterMenuOpen = false;
+            this.filterMenuAnchor = null;
+        },
+        closeColumnFilterOnOutside(event) {
+            if (!(event.target instanceof Element)
+                || !event.target.closest('.kal-column-filter-menu, .kal-column-filter-trigger')) {
+                this.closeColumnFilter();
+            }
+        },
+        movePage(delta) {
+            const next = this.pagination.current_page + delta;
+            if (next >= 1 && next <= this.pagination.last_page) {
+                this.page = next;
+                this.load();
+            }
+        },
+        openCertificatePreview(certificate) {
+            if (certificate?.url) this.certificatePreview = certificate;
+        },
+        closeCertificatePreview() {
+            this.certificatePreview = null;
+        },
+        openInternal(row, month, entry = 'plan') {
+            this.clearFile();
+            const record = entry === 'actual' ? month.actual : month.plan_record;
+            const selectedMonth = {
+                ...month,
+                month: entry === 'actual' ? (record?.plan_month || month.month) : month.month,
+                plan_id: entry === 'actual' ? record?.plan_id : month.plan_id,
+                plan_year: entry === 'actual'
+                    ? (record?.plan_year || this.year)
+                    : (month.plan_year || this.year),
+                record: record || null,
+            };
+            this.selected = { ...row, month: selectedMonth };
+            this.draftDate = record?.calibrated_at || new Date().toISOString().slice(0, 10);
+            this.result = record?.result || 'pass';
+            this.notes = record?.notes || '';
+            this.removeCertificate = false;
+            this.error = '';
+            this.modal = true;
+        },
+        openExternal(row, month = null) {
+            this.clearFile();
+            const record = month?.record || null;
+            this.selected = {
+                ...row,
+                record,
+                selected_plan_date: month?.plan_date || null,
+                selected_plan_label: month?.plan_date_label || null,
+            };
+            this.draftDate = record?.calibrated_at || month?.plan_date || new Date().toISOString().slice(0, 10);
+            this.vendor = record?.vendor || '';
+            this.certificateNo = record?.certificate_no || '';
+            this.notes = record?.notes || '';
+            this.removeCertificate = false;
+            this.error = '';
+            this.modal = true;
+        },
+        closeModal() {
+            this.modal = false;
+            this.clearFile();
+            this.removeCertificate = false;
+        },
+        async saveRecord(event) {
+            const form = event.target;
+            const body = new FormData(form);
+            body.set('calibrated_at', this.draftDate);
+            body.set('notes', this.notes);
+            if (this.selected.month) body.set('result', this.result);
+            if (this.selected.month) body.set('plan_id', this.selected.month.plan_id);
+            try {
+                const response = await fetch(this.recordUrl.replace('__ID__', this.selected.id), {
+                    method: 'POST',
+                    headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+                    body,
+                });
+                if (!response.ok) throw new Error(await errorMessage(response));
+                const result = await response.json();
+                this.closeModal();
+                this.flash(result.message);
+                await this.load();
+            } catch (error) {
+                this.error = error instanceof Error ? error.message : 'Aktual gagal disimpan.';
+            }
+        },
+        async deleteActual() {
+            if (!this.selected?.month?.plan_id || !window.confirm('Hapus aktual kalibrasi ini?')) return;
+            try {
+                const url = this.deleteUrl.replace('__ID__', this.selected.id).replace('__PLAN__', this.selected.month.plan_id);
+                const response = await fetch(url, {
+                    method: 'DELETE',
+                    headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+                });
+                if (!response.ok) throw new Error(await errorMessage(response));
+                const result = await response.json();
+                this.closeModal();
+                this.flash(result.message);
+                await this.load();
+            } catch (error) {
+                this.error = error instanceof Error ? error.message : 'Aktual gagal dihapus.';
+            }
+        },
+        chooseFile(event) {
+            this.clearFilePreview();
+            this.file = event.target.files?.[0] || null;
+            if (this.file && this.filePreviewType()) {
+                this.filePreviewUrl = URL.createObjectURL(this.file);
+            }
+            this.removeCertificate = false;
+        },
+        filePreviewType() {
+            const extension = this.file?.name.split('.').pop()?.toLowerCase();
+            if (['jpg', 'jpeg', 'png'].includes(extension)) return 'image';
+            if (extension === 'pdf') return 'pdf';
+            return null;
+        },
+        fileSize() {
+            if (!this.file) return '';
+            const size = this.file.size < 1024 * 1024
+                ? `${Math.max(1, Math.round(this.file.size / 1024))} KB`
+                : `${(this.file.size / (1024 * 1024)).toFixed(1)} MB`;
+            return size;
+        },
+        clearFile() {
+            this.clearFilePreview();
+            this.file = null;
+            const input = document.querySelector('[data-calibration-file]');
+            if (input) input.value = '';
+        },
+        clearFilePreview() {
+            if (this.filePreviewUrl) URL.revokeObjectURL(this.filePreviewUrl);
+            this.filePreviewUrl = null;
+        },
+        nextExternalDate() {
+            if (!this.draftDate || !this.selected) return '-';
+            const date = new Date(`${this.draftDate}T00:00:00`);
+            const day = date.getDate();
+            date.setDate(1);
+            date.setMonth(date.getMonth() + Number(this.selected.interval_months || 12));
+            const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+            date.setDate(Math.min(day, lastDay));
+            return date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+        },
+        statusClass(status) {
+            return {
+                Terlambat: 'kal-status-late',
+                Segera: 'kal-status-soon',
+                Terjadwal: 'kal-status-scheduled',
+                'Data kosong': 'kal-status-empty',
+            }[status] || 'kal-status-empty';
+        },
+        flash(message) {
+            this.message = message;
+            window.setTimeout(() => { this.message = ''; }, 5000);
+        },
+    }));
+});

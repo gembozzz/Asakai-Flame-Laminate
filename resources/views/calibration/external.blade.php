@@ -1,0 +1,254 @@
+@extends('layouts.app')
+
+@section('title', 'Schedule External')
+
+@push('styles')
+@vite('resources/css/kalibrasi.css')
+@endpush
+
+@section('content')
+<div data-calibration-csrf="{{ csrf_token() }}" x-data="calibrationSchedule({
+    dataUrl: @js(route('calibration-external.data')),
+    recordUrl: @js(route('calibration-external.record.store', ['instrument' => '__ID__'])),
+    year: new Date().getFullYear(), filter: 'all', search: '', page: 1
+})" @click.window="closeColumnFilterOnOutside($event)" @keydown.escape.window="closeColumnFilter()">
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-6">
+        <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">Schedule External</h2>
+        <nav><ol class="flex items-center gap-1.5 text-sm"><li><a class="text-gray-500 dark:text-gray-400" href="{{ route('dashboard') }}">Home</a></li><li class="text-gray-400">›</li><li class="text-gray-800 dark:text-white/90">Schedule External</li></ol></nav>
+    </div>
+
+    <section class="space-y-5 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
+        <header class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6 sm:py-5">
+            <div>
+                <h3 class="text-base font-medium text-gray-800 dark:text-white/90">Schedule Kalibrasi External</h3>
+                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Gaya, Suhu, Tekanan &amp; Kekerasan · IPI Karawang · dikalibrasi lab/vendor luar</p>
+            </div>
+            @can('calibration.export')
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="{{ route('calibration.external.export') }}" data-calibration-export data-export-url="{{ route('calibration.external.export') }}" class="kal-button inline-flex items-center gap-2 rounded-lg bg-success-500 px-4 py-2 text-sm font-medium text-white shadow-theme-xs">Download Excel</a>
+                <a href="{{ route('calibration.external.pdf') }}" data-calibration-export data-export-url="{{ route('calibration.external.pdf') }}" data-format="pdf" target="_blank" rel="noopener" class="kal-button inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-gray-50 px-4 py-2 text-sm font-medium text-gray-700 dark:border-gray-500 dark:bg-gray-700 dark:text-white">Print PDF</a>
+            </div>
+            @endcan
+        </header>
+
+        <div class="space-y-5 border-t border-gray-100 p-5 dark:border-gray-800 sm:p-6">
+            <template x-if="message"><div class="rounded-lg border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-400" role="status" x-text="message"></div></template>
+            <template x-if="error && !modal"><div class="rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400" role="alert" x-text="error"></div></template>
+
+            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <article class="rounded-xl border border-gray-200 p-4 dark:border-gray-800"><p class="text-sm text-gray-500 dark:text-gray-400">Total alat external</p><p class="mt-1 text-2xl font-bold text-gray-800 dark:text-white/90" x-text="summary.total ?? '—'"></p></article>
+                <article class="rounded-xl border border-error-200 p-4 dark:border-error-500/30"><p class="text-sm text-gray-500 dark:text-gray-400">Terlambat dikalibrasi</p><p class="mt-1 text-2xl font-bold text-error-600 dark:text-error-400" x-text="summary.late ?? 0"></p></article>
+                <article class="rounded-xl border border-warning-200 p-4 dark:border-warning-500/30"><p class="text-sm text-gray-500 dark:text-gray-400">Jatuh tempo ≤ 90 hari</p><p class="mt-1 text-2xl font-bold text-warning-700 dark:text-warning-400" x-text="summary.soon ?? 0"></p></article>
+                <article class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+                    <div class="flex items-center justify-between"><p class="text-sm text-gray-500 dark:text-gray-400">Sertifikat lengkap</p><p class="text-sm font-semibold text-success-700 dark:text-success-400"><span x-text="summary.certificate_percent ?? 0"></span>%</p></div>
+                    <p class="mt-1 text-2xl font-bold text-gray-800 dark:text-white/90"><span x-text="summary.certified ?? 0"></span><span class="text-base font-medium text-gray-500"> / <span x-text="summary.total ?? 0"></span> alat</span></p>
+                    <div class="mt-2 h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800"><div class="kal-progress" :style="`width:${summary.certificate_percent || 0}%`"></div></div>
+                </article>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-1 dark:border-gray-700 dark:bg-gray-800">
+                        <button type="button" class="rounded-md px-4 py-2 text-sm font-medium" :class="year === new Date().getFullYear() ? 'bg-white text-brand-600 shadow-theme-xs dark:bg-gray-700 dark:text-white' : 'text-gray-500 dark:text-gray-400'" @click="year = new Date().getFullYear()" x-text="new Date().getFullYear()"></button>
+                        <button type="button" class="rounded-md px-4 py-2 text-sm font-medium" :class="year === new Date().getFullYear() + 1 ? 'bg-white text-brand-600 shadow-theme-xs dark:bg-gray-700 dark:text-white' : 'text-gray-500 dark:text-gray-400'" @click="year = new Date().getFullYear() + 1" x-text="new Date().getFullYear() + 1"></button>
+                    </div>
+                    <div class="inline-flex flex-wrap rounded-lg border border-gray-200 bg-gray-50 p-1 dark:border-gray-700 dark:bg-gray-800">
+                        <button type="button" class="rounded-md px-3 py-2 text-sm" :class="filter === 'all' ? 'bg-white font-medium text-brand-600 shadow-theme-xs dark:bg-gray-700 dark:text-white' : 'text-gray-500'" @click="setFilter('all')">Semua (<span x-text="summary.total ?? 0"></span>)</button>
+                        <button type="button" class="rounded-md px-3 py-2 text-sm" :class="filter === 'late' ? 'bg-white font-medium text-brand-600 shadow-theme-xs dark:bg-gray-700 dark:text-white' : 'text-gray-500'" @click="setFilter('late')">Terlambat (<span x-text="summary.late ?? 0"></span>)</button>
+                        <button type="button" class="rounded-md px-3 py-2 text-sm" :class="filter === 'soon' ? 'bg-white font-medium text-brand-600 shadow-theme-xs dark:bg-gray-700 dark:text-white' : 'text-gray-500'" @click="setFilter('soon')">≤ 90 hari (<span x-text="summary.soon ?? 0"></span>)</button>
+                        <button type="button" class="rounded-md px-3 py-2 text-sm" :class="filter === 'scheduled' ? 'bg-white font-medium text-brand-600 shadow-theme-xs dark:bg-gray-700 dark:text-white' : 'text-gray-500'" @click="setFilter('scheduled')">Terjadwal (<span x-text="summary.scheduled ?? 0"></span>)</button>
+                        <button type="button" class="rounded-md px-3 py-2 text-sm" :class="filter === 'nocert' ? 'bg-white font-medium text-brand-600 shadow-theme-xs dark:bg-gray-700 dark:text-white' : 'text-gray-500'" @click="setFilter('nocert')">Belum ada sertifikat (<span x-text="summary.without_certificate ?? 0"></span>)</button>
+                    </div>
+                </div>
+                <label class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">Cari:
+                    <input type="search" x-model="search" @input.debounce.300ms="searchRows()" placeholder="Kode, nama, merk, dept" class="w-60 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                </label>
+            </div>
+
+            <p x-show="loading && rows.length > 0" class="text-xs text-gray-500 dark:text-gray-400" role="status">Memperbarui schedule...</p>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-gray-600 dark:text-gray-300">
+                <div class="flex flex-wrap gap-4">
+                    <span class="inline-flex items-center gap-2"><i class="h-4 w-4 rounded-full border-2 border-brand-500"></i>Plan</span>
+                    <span class="inline-flex items-center gap-2"><i class="flex h-4 w-4 items-center justify-center rounded-full bg-success-500 text-white">✓</i>Aktual selesai (tanggal di bawah)</span>
+                    <span class="inline-flex items-center gap-2"><i class="flex h-4 w-4 items-center justify-center rounded-full bg-error-500 font-bold text-white">!</i>Terlambat</span>
+                </div>
+                <span>Klik plan untuk input aktual; jadwal berikutnya dihitung dari tanggal aktual + interval</span>
+            </div>
+
+            <div class="kal-external-scroll rounded-xl border border-gray-200 dark:border-gray-800">
+                <div class="kal-external-matrix-grid kal-internal-header px-2">
+                    <div class="px-2">No.</div>
+                    <div class="flex items-center justify-between gap-1 px-2 text-left">
+                        <span>Inst No. Baru</span>
+                        <button type="button" class="kal-column-filter-trigger" :class="hasColumnFilter('inst_no_new') || isColumnFilterOpen('inst_no_new') ? 'is-active' : ''" aria-label="Filter Inst No. Baru" :aria-pressed="hasColumnFilter('inst_no_new')" :aria-expanded="isColumnFilterOpen('inst_no_new')" @click.stop="openColumnFilter($event, 'inst_no_new', 'Inst No. Baru')">
+                            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 4h14l-5.5 6.2v4.3L8.5 16v-5.8L3 4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                            <span x-show="hasColumnFilter('inst_no_new')" class="kal-column-filter-dot"></span>
+                        </button>
+                    </div>
+                    <div class="flex items-start justify-between gap-1 px-3 text-left">
+                        <span>Nama Alat <small class="block font-normal">Merk · Kapasitas · Dept · Lokasi</small></span>
+                        <button type="button" class="kal-column-filter-trigger" :class="hasColumnFilter('instrument') || isColumnFilterOpen('instrument') ? 'is-active' : ''" aria-label="Filter Nama Alat" :aria-pressed="hasColumnFilter('instrument')" :aria-expanded="isColumnFilterOpen('instrument')" @click.stop="openColumnFilter($event, 'instrument', 'Nama Alat')">
+                            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 4h14l-5.5 6.2v4.3L8.5 16v-5.8L3 4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                            <span x-show="hasColumnFilter('instrument')" class="kal-column-filter-dot"></span>
+                        </button>
+                    </div>
+                    <template x-for="month in months" :key="month.number">
+                        <div class="kal-internal-header kal-month-filter-heading" :class="month.number === new Date().getMonth() + 1 ? 'kal-month-head' : ''">
+                            <span x-text="month.label"></span><small class="block font-normal" x-text="month.plans"></small>
+                            <button type="button" class="kal-column-filter-trigger kal-month-filter-trigger" :class="hasColumnFilter('month_' + month.number) || isColumnFilterOpen('month_' + month.number) ? 'is-active' : ''" :aria-label="`Filter ${month.label}`" :aria-pressed="hasColumnFilter('month_' + month.number)" :aria-expanded="isColumnFilterOpen('month_' + month.number)" @click.stop="openColumnFilter($event, 'month_' + month.number, month.label)">
+                                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 4h14l-5.5 6.2v4.3L8.5 16v-5.8L3 4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                                <span x-show="hasColumnFilter('month_' + month.number)" class="kal-column-filter-dot"></span>
+                            </button>
+                        </div>
+                    </template>
+                    <div class="flex items-center justify-center gap-1">
+                        <span>Sertifikat</span>
+                        <button type="button" class="kal-column-filter-trigger" :class="hasColumnFilter('certificate') || isColumnFilterOpen('certificate') ? 'is-active' : ''" aria-label="Filter Sertifikat" :aria-pressed="hasColumnFilter('certificate')" :aria-expanded="isColumnFilterOpen('certificate')" @click.stop="openColumnFilter($event, 'certificate', 'Sertifikat')">
+                            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 4h14l-5.5 6.2v4.3L8.5 16v-5.8L3 4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                            <span x-show="hasColumnFilter('certificate')" class="kal-column-filter-dot"></span>
+                        </button>
+                    </div>
+                </div>
+                <template x-if="loading && rows.length === 0"><div class="p-8 text-center text-sm text-gray-500">Memuat schedule...</div></template>
+                <template x-if="!loading && !error && rows.length === 0"><div class="p-8 text-center text-sm text-gray-500">Tidak ada alat untuk filter ini.</div></template>
+                <template x-for="(row, rowIndex) in rows" :key="row.id">
+                    <div class="kal-external-matrix-grid kal-internal-row px-2 text-sm text-gray-700 dark:text-gray-300">
+                        <div class="px-2 text-center" x-text="pagination.from + rowIndex"></div>
+                        <div class="px-2 font-semibold text-gray-800 dark:text-white/90" x-text="row.inst_no_new"></div>
+                        <div class="px-3 py-2">
+                            <p class="font-medium text-gray-800 dark:text-white/90" x-text="row.name"></p>
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400" x-text="[row.brand, row.capacity, row.department, row.location].filter(value => value && value !== '-').join(' · ')"></p>
+                        </div>
+                        <template x-for="cell in row.months" :key="cell.month">
+                            <div class="kal-month-cell" :class="cell.month === new Date().getMonth() + 1 ? 'kal-month-current' : ''">
+                                <template x-if="cell.plan_status">
+                                    @can('calibration-external.record')
+                                    <button type="button" class="kal-status" :class="cell.plan_status === 'late' ? 'kal-status-late' : 'kal-status-plan'" :title="cell.plan_status === 'late' ? 'Plan terlambat' : 'Plan'" :aria-label="cell.plan_status === 'late' ? 'Input aktual untuk jadwal terlambat' : 'Input aktual sesuai plan'" @click="openExternal(row, cell)">
+                                        <span x-show="cell.plan_status === 'late'">!</span>
+                                    </button>
+                                    @else
+                                    <span class="kal-status" :class="cell.plan_status === 'late' ? 'kal-status-late' : 'kal-status-plan'" :title="cell.plan_status === 'late' ? 'Plan terlambat' : 'Plan'" aria-hidden="true"><span x-show="cell.plan_status === 'late'">!</span></span>
+                                    @endcan
+                                </template>
+                                @can('calibration-external.record')
+                                <button x-show="cell.status === 'done'" type="button" class="kal-status kal-status-done" title="Edit aktual" aria-label="Edit aktual" @click="openExternal(row, cell)">✓</button>
+                                @else
+                                <span x-show="cell.status === 'done'" class="kal-status kal-status-done" aria-label="Aktual selesai">✓</span>
+                                @endcan
+                                <span x-show="cell.status === 'done'" class="kal-status-label" x-text="cell.date"></span>
+                                <span x-show="cell.plan_status === 'plan'" class="kal-status-label">plan</span>
+                                <span x-show="cell.plan_status === 'late'" class="kal-status-label text-error-600">telat</span>
+                            </div>
+                        </template>
+                        <div class="px-2 text-center">
+                            <div class="flex flex-wrap items-center justify-center gap-1">
+                                <template x-for="certificate in row.certificates || []" :key="certificate.record_id">
+                                    <button type="button" class="kal-certificate-preview-trigger" :title="`Preview sertifikat ${certificate.date || ''}`" :aria-label="`Preview sertifikat ${certificate.type} ${certificate.date || ''}`" @click="openCertificatePreview(certificate)">
+                                        <img x-show="certificate.type === 'image'" :src="certificate.url" alt="" class="h-10 w-8 rounded object-cover">
+                                        <span x-show="certificate.type === 'pdf'" class="kal-certificate-type kal-certificate-type-pdf">PDF</span>
+                                        <span x-show="certificate.type === 'file'" class="kal-certificate-type">File</span>
+                                        <small x-text="certificate.date"></small>
+                                    </button>
+                                </template>
+                            </div>
+                            <span x-show="row.certificate === 'available' && (!row.certificates || row.certificates.length === 0)" class="kal-chip bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400">Ada</span>
+                            <span x-show="row.certificate === 'missing'" class="kal-chip bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">Belum upload</span>
+                            <span x-show="row.certificate === 'none'" class="text-gray-400">-</span>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <footer class="flex flex-wrap items-center justify-between gap-3 text-sm text-gray-500 dark:text-gray-400">
+                <p>Menampilkan <span x-text="pagination.from || 0"></span> sampai <span x-text="pagination.to || 0"></span> dari <span x-text="pagination.total"></span> data</p>
+                <div class="flex items-center gap-2"><button type="button" class="rounded-lg border border-gray-300 px-3 py-2 disabled:opacity-40 dark:border-gray-700" :disabled="pagination.current_page <= 1" @click="movePage(-1)">Sebelumnya</button><span class="px-2" x-text="`${pagination.current_page} / ${pagination.last_page}`"></span><button type="button" class="rounded-lg border border-gray-300 px-3 py-2 disabled:opacity-40 dark:border-gray-700" :disabled="pagination.current_page >= pagination.last_page" @click="movePage(1)">Berikutnya</button></div>
+            </footer>
+        </div>
+    </section>
+
+    <template x-teleport="body">
+        <div x-show="filterMenuOpen" x-transition class="kal-column-filter-menu" :style="filterMenuStyle" style="display:none" role="dialog" aria-label="Filter kolom" @click.stop>
+            <header class="kal-column-filter-header">
+                <strong x-text="`Filter ${filterMenuTitle}`"></strong>
+                <button type="button" aria-label="Tutup filter" @click="closeColumnFilter()">×</button>
+            </header>
+            <label class="kal-column-filter-search">
+                <span class="sr-only">Cari pilihan filter</span>
+                <input type="search" x-model="filterMenuSearch" placeholder="Cari pilihan..." autocomplete="off">
+            </label>
+            <div class="kal-column-filter-options">
+                <template x-if="visibleColumnFilterOptions().length === 0">
+                    <p class="px-3 py-5 text-center text-xs text-gray-500">Tidak ada pilihan.</p>
+                </template>
+                <template x-for="option in visibleColumnFilterOptions()" :key="`${filterMenuColumn}-${option.value}`">
+                    <label class="kal-column-filter-option">
+                        <input type="checkbox" :checked="filterDraft.includes(String(option.value))" @change="toggleFilterDraft(option.value)">
+                        <span x-text="option.label"></span>
+                    </label>
+                </template>
+            </div>
+            <footer class="kal-column-filter-footer">
+                <button type="button" @click="selectVisibleFilterOptions()">Pilih semua</button>
+                <button type="button" @click="clearFilterDraft()">Bersihkan</button>
+                <button type="button" class="kal-column-filter-apply" @click="applyColumnFilter()">Terapkan</button>
+            </footer>
+        </div>
+    </template>
+
+    @include('calibration.partials.certificate-preview-modal')
+
+    <template x-teleport="body">
+        <div x-show="modal" x-transition.opacity class="kal-modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="kal-external-title" @click.self="closeModal()" @keydown.escape.window="closeModal()">
+            <section class="kal-modal-panel">
+                <header class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900 sm:px-6">
+                    <div><h2 id="kal-external-title" class="text-lg font-semibold text-gray-800 dark:text-white/90" x-text="selected?.record ? 'Edit Aktual Kalibrasi External' : 'Input Aktual Kalibrasi External'"></h2><p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Catat tanggal kalibrasi oleh vendor dan unggah sertifikatnya.</p></div>
+                    <button type="button" class="rounded-lg p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800" aria-label="Tutup" @click="closeModal()">✕</button>
+                </header>
+                <form @submit.prevent="saveRecord($event)" class="space-y-4 p-5 sm:p-6">
+                    @csrf
+                    <input type="hidden" name="record_id" :value="selected?.record?.id || ''">
+                    <template x-if="error"><div class="rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700" role="alert" x-text="error"></div></template>
+                    <div class="flex flex-wrap items-start justify-between gap-3 rounded-xl bg-gray-50 p-4 dark:bg-gray-800">
+                        <div><p class="font-semibold text-gray-800 dark:text-white/90"><span x-text="selected?.inst_no_new"></span> · <span x-text="selected?.name"></span></p><p class="mt-1 text-xs text-gray-500" x-text="[selected?.brand, selected?.capacity, selected?.department, selected?.location].filter(Boolean).join(' · ')"></p></div>
+                        <div class="text-right text-sm"><span class="text-gray-500">Jadwal berikutnya</span><p class="font-semibold text-brand-600" x-text="selected?.selected_plan_label || selected?.next_date_label || 'Belum ada data'"></p></div>
+                    </div>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Tanggal kalibrasi aktual <span class="text-error-500">*</span><input type="date" name="calibrated_at" x-model="draftDate" required class="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white"></label>
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Vendor / lab kalibrasi<input name="vendor" x-model="vendor" placeholder="Contoh: PT Caltesys Indonesia" class="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white"></label>
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">No. sertifikat<input name="certificate_no" x-model="certificateNo" placeholder="Nomor sertifikat" class="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white"></label>
+                        <div class="block text-sm font-medium text-gray-700 dark:text-gray-300">Jadwal berikutnya (otomatis)<div class="mt-1.5 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-semibold text-brand-700 dark:border-gray-700 dark:bg-gray-800 dark:text-brand-300" x-text="nextExternalDate()"></div></div>
+                    </div>
+                    <div>
+                        <span class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Sertifikat kalibrasi</span>
+                        <label class="kal-dropzone block text-sm text-gray-600 dark:text-gray-300"><input type="file" name="certificate" data-calibration-file accept=".pdf,.jpg,.jpeg,.png" class="sr-only" @change="chooseFile($event)"><span x-show="!file">Pilih file atau seret ke sini</span><small class="mt-1 block text-xs text-gray-500">PDF, JPG, PNG · maks. 10 MB</small></label>
+                        <div x-show="file" class="kal-file-card mt-2"><span><span x-text="file?.name"></span><small class="ml-2" x-text="fileSize()"></small></span><button x-show="!filePreviewType()" type="button" class="text-sm font-semibold" @click="clearFile()">Hapus</button></div>
+                        <template x-if="file && filePreviewType() === 'image'">
+                            <div class="mt-3">
+                                <span class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">Preview sertifikat</span>
+                                <div class="relative inline-block h-36 w-28 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
+                                    <a :href="filePreviewUrl" target="_blank" rel="noopener" class="block h-full w-full">
+                                        <img :src="filePreviewUrl" :alt="file?.name || 'Preview sertifikat'" class="h-full w-full object-cover">
+                                    </a>
+                                    <button type="button" aria-label="Hapus preview sertifikat" class="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-gray-900/75 text-sm text-white" @click="clearFile()">×</button>
+                                </div>
+                            </div>
+                        </template>
+                        <template x-if="file && filePreviewType() === 'pdf'">
+                            <div class="mt-3 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
+                                <div class="flex items-center justify-between bg-gray-50 px-3 py-2 dark:bg-gray-800">
+                                    <p class="text-sm font-medium text-gray-700 dark:text-gray-300" x-text="`Preview sertifikat · ${file?.name || ''}`"></p>
+                                    <button type="button" aria-label="Hapus preview sertifikat" class="text-sm text-error-600" @click="clearFile()">Hapus</button>
+                                </div>
+                                <iframe :src="filePreviewUrl" title="Preview sertifikat PDF" class="h-80 w-full bg-white"></iframe>
+                            </div>
+                        </template>
+                    </div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Catatan<textarea name="notes" rows="3" x-model="notes" placeholder="Masukkan catatan (opsional)" class="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white"></textarea></label>
+                    <footer class="flex justify-end gap-3 border-t border-gray-100 pt-4 dark:border-gray-800"><button type="button" class="rounded-lg border border-gray-300 px-4 py-2 text-sm dark:border-gray-700 dark:text-gray-300" @click="closeModal()">Batal</button><button type="submit" class="kal-button rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white" x-text="selected?.record ? 'Simpan Perubahan' : 'Simpan Aktual'"></button></footer>
+                </form>
+            </section>
+        </div>
+    </template>
+</div>
+@endsection

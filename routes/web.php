@@ -38,6 +38,8 @@ use App\Http\Controllers\WarehouseWipSummaryController;
 use App\Http\Controllers\WarehouseFinishGoodController;
 use App\Http\Controllers\WarehouseFinishGoodSummaryController;
 use App\Http\Controllers\WorkAccidentController;
+use App\Http\Controllers\CalibrationController;
+use App\Http\Controllers\CalibrationExportController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->group(function () {
@@ -210,6 +212,33 @@ Route::middleware('auth')->group(function () {
     Route::get('/internal-reject/{internalReject}/edit', [InternalRejectController::class, 'edit'])->middleware('permission:internal-reject.edit')->name('internal-reject.edit');
     Route::put('/internal-reject/{internalReject}', [InternalRejectController::class, 'update'])->middleware('permission:internal-reject.edit')->name('internal-reject.update');
     Route::delete('/internal-reject/{internalReject}', [InternalRejectController::class, 'destroy'])->middleware('permission:internal-reject.delete')->name('internal-reject.destroy');
+
+    // calibration
+    Route::get('/calibration/master', [CalibrationController::class, 'master'])->middleware('permission:calibration-master.view')->name('calibration-master');
+    Route::get('/calibration/master/data', [CalibrationController::class, 'masterData'])->middleware('permission:calibration-master.view')->name('calibration-master.data');
+    Route::get('/calibration/master/filter-options', [CalibrationController::class, 'masterFilterOptions'])->middleware('permission:calibration-master.view')->name('calibration-master.filter-options');
+    Route::post('/calibration/master', [CalibrationController::class, 'storeInstrument'])->middleware('permission:calibration-master.create')->name('calibration-master.store');
+    Route::put('/calibration/master/{instrument}', [CalibrationController::class, 'updateInstrument'])->middleware('permission:calibration-master.edit')->name('calibration-master.update');
+    Route::delete('/calibration/master/{instrument}', [CalibrationController::class, 'destroyInstrument'])->middleware('permission:calibration-master.delete')->name('calibration-master.destroy');
+    Route::get('/calibration/internal', [CalibrationController::class, 'internal'])->middleware('permission:calibration-internal.view')->name('calibration-internal');
+    Route::get('/calibration/internal/data', [CalibrationController::class, 'internalData'])->middleware('permission:calibration-internal.view')->name('calibration-internal.data');
+    Route::post('/calibration/internal/{instrument}/records', [CalibrationController::class, 'storeInternalRecord'])->middleware('permission:calibration-internal.record')->name('calibration-internal.record.store');
+    Route::delete('/calibration/internal/{instrument}/plans/{plan}/records', [CalibrationController::class, 'destroyInternalRecord'])->middleware('permission:calibration-internal.delete')->name('calibration-internal.record.destroy');
+    Route::get('/calibration/external', [CalibrationController::class, 'external'])->middleware('permission:calibration-external.view')->name('calibration-external');
+    Route::get('/calibration/external/data', [CalibrationController::class, 'externalData'])->middleware('permission:calibration-external.view')->name('calibration-external.data');
+    Route::post('/calibration/external/{instrument}/records', [CalibrationController::class, 'storeExternalRecord'])->middleware('permission:calibration-external.record')->name('calibration-external.record.store');
+    Route::get('/calibration/certificates/{record}', [CalibrationController::class, 'certificate'])
+        ->middleware('permission:calibration-internal.view|calibration-external.view')
+        ->name('calibration.certificate');
+    Route::get('/calibration/certificates/{record}/preview', [CalibrationController::class, 'certificatePreview'])
+        ->middleware('permission:calibration-internal.view|calibration-external.view')
+        ->name('calibration.certificate.preview');
+    Route::get('/calibration/master/export', [CalibrationExportController::class, 'master'])->middleware('permission:calibration.export')->name('calibration.master.export');
+    Route::get('/calibration/master/pdf', [CalibrationExportController::class, 'masterPdf'])->middleware('permission:calibration.export')->name('calibration.master.pdf');
+    Route::get('/calibration/internal/export', [CalibrationExportController::class, 'internal'])->middleware('permission:calibration.export')->name('calibration.internal.export');
+    Route::get('/calibration/internal/pdf', [CalibrationExportController::class, 'internalPdf'])->middleware('permission:calibration.export')->name('calibration.internal.pdf');
+    Route::get('/calibration/external/export', [CalibrationExportController::class, 'external'])->middleware('permission:calibration.export')->name('calibration.external.export');
+    Route::get('/calibration/external/pdf', [CalibrationExportController::class, 'externalPdf'])->middleware('permission:calibration.export')->name('calibration.external.pdf');
 
     // sch-prod
     Route::get('/sch-prod', [SchProdController::class, 'index'])->middleware('permission:sch-prod.view')->name('sch-prod');

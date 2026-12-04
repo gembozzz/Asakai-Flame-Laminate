@@ -178,6 +178,28 @@ class RoleController extends Controller
                 'internal-reject.delete',
             ],
 
+            'Master Alat' => [
+                'calibration-master.view',
+                'calibration-master.create',
+                'calibration-master.edit',
+                'calibration-master.delete',
+            ],
+
+            'Kalibrasi Internal' => [
+                'calibration-internal.view',
+                'calibration-internal.record',
+                'calibration-internal.delete',
+            ],
+
+            'Kalibrasi External' => [
+                'calibration-external.view',
+                'calibration-external.record',
+            ],
+
+            'Ekspor Kalibrasi' => [
+                'calibration.export',
+            ],
+
             'Outflow Defect' => [
                 'outflow-defect.view',
                 'outflow-defect.create',

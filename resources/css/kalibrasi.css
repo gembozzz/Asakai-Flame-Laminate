@@ -1,0 +1,616 @@
+.kal-badge,
+.kal-status,
+.kal-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 18px;
+    padding: 2px 9px;
+    white-space: nowrap;
+}
+
+.kal-badge-internal {
+    background: #ecf3ff;
+    color: #3538cd;
+}
+
+.kal-badge-external {
+    background: #fff4ed;
+    color: #c4320a;
+}
+
+.kal-action-edit,
+.kal-action-delete {
+    border: 0;
+    border-radius: 7px;
+    color: #fff;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 10px;
+}
+
+.kal-action-edit {
+    background: #f79009;
+}
+
+.kal-action-delete {
+    background: #f04438;
+}
+
+.kal-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.kal-modal-backdrop {
+    align-items: flex-start;
+    background: rgb(16 24 40 / 54%);
+    display: flex;
+    inset: 0;
+    justify-content: center;
+    overflow-y: auto;
+    padding: 24px 12px;
+    position: fixed;
+    z-index: 99999;
+}
+
+.kal-modal-panel {
+    animation: kal-pop .4s cubic-bezier(.22, 1, .36, 1) both;
+    background: #fff;
+    border: 1px solid #eaecf0;
+    border-radius: 16px;
+    box-shadow: 0 20px 25px -5px rgb(16 24 40 / 12%), 0 8px 10px -6px rgb(16 24 40 / 10%);
+    max-height: calc(100dvh - 48px);
+    overflow-y: auto;
+    width: min(820px, 100%);
+}
+
+.kal-certificate-preview-panel {
+    width: min(1100px, 100%);
+}
+
+.kal-certificate-preview-content {
+    align-items: center;
+    display: flex;
+    justify-content: center;
+    min-height: 280px;
+    padding: 16px;
+}
+
+.kal-certificate-preview-image {
+    max-height: calc(100dvh - 180px);
+    max-width: 100%;
+    object-fit: contain;
+}
+
+.kal-certificate-preview-pdf {
+    border: 0;
+    height: min(74dvh, 850px);
+    width: 100%;
+}
+
+.kal-certificate-preview-trigger {
+    align-items: center;
+    background: #fff;
+    border: 1px solid #eaecf0;
+    border-radius: 6px;
+    color: #475467;
+    cursor: pointer;
+    display: inline-flex;
+    flex-direction: column;
+    gap: 2px;
+    justify-content: center;
+    min-width: 38px;
+    padding: 3px;
+}
+
+.kal-certificate-preview-trigger:hover,
+.kal-certificate-preview-trigger:focus-visible {
+    border-color: #465fff;
+    box-shadow: 0 0 0 2px rgb(70 95 255 / 12%);
+    outline: none;
+}
+
+.kal-certificate-preview-trigger small {
+    font-size: 9px;
+    line-height: 11px;
+}
+
+.kal-certificate-type {
+    align-items: center;
+    background: #f2f4f7;
+    border-radius: 4px;
+    display: inline-flex;
+    font-size: 9px;
+    font-weight: 700;
+    height: 40px;
+    justify-content: center;
+    width: 32px;
+}
+
+.kal-certificate-type-pdf {
+    background: #fef3f2;
+    color: #b42318;
+}
+
+.dark .kal-modal-panel {
+    background: #101828;
+    border-color: #344054;
+}
+
+.dark .kal-certificate-preview-trigger {
+    background: #101828;
+    border-color: #344054;
+    color: #d0d5dd;
+}
+
+.dark .kal-certificate-type {
+    background: #1d2939;
+}
+
+.dark .kal-certificate-type-pdf {
+    background: rgb(217 45 32 / 12%);
+    color: #fda29b;
+}
+
+.kal-button {
+    transition: filter .16s ease, transform .16s ease;
+}
+
+.kal-button:hover,
+.kal-action-edit:hover,
+.kal-action-delete:hover {
+    filter: brightness(.97);
+}
+
+.kal-button:active,
+.kal-action-edit:active,
+.kal-action-delete:active {
+    transform: scale(.97);
+}
+
+.kal-button:focus-visible,
+.kal-action-edit:focus-visible,
+.kal-action-delete:focus-visible,
+.kal-month-button:focus-visible,
+.kal-status:focus-visible {
+    outline: 2px solid #465fff;
+    outline-offset: 2px;
+}
+
+.kal-suggestion-field {
+    position: relative;
+    z-index: 10;
+}
+
+.kal-suggestion-field:focus-within {
+    z-index: 30;
+}
+
+.kal-month-strip {
+    display: grid;
+    gap: 6px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.kal-month-button {
+    align-items: center;
+    background: #f9fafb;
+    border: 1px solid #eaecf0;
+    border-radius: 8px;
+    color: #344054;
+    cursor: pointer;
+    display: flex;
+    font-size: 12px;
+    font-weight: 600;
+    justify-content: center;
+    min-height: 38px;
+    transition: filter .16s ease, transform .16s ease;
+}
+
+.kal-month-button:hover {
+    filter: brightness(.97);
+}
+
+.kal-month-button:active {
+    transform: scale(.97);
+}
+
+.kal-month-button.is-selected {
+    background: #465fff;
+    border-color: #465fff;
+    color: #fff;
+}
+
+.kal-month-button.is-secondary {
+    background: #ecf3ff;
+    border-color: #c7d7fe;
+    color: #3538cd;
+}
+
+.dark .kal-month-button {
+    background: #1d2939;
+    border-color: #344054;
+    color: #d0d5dd;
+}
+
+.dark .kal-month-button.is-selected {
+    background: #465fff;
+    border-color: #465fff;
+    color: #fff;
+}
+
+.kal-dropzone {
+    border: 1px dashed #98a2b3;
+    border-radius: 12px;
+    cursor: pointer;
+    padding: 18px;
+    text-align: center;
+}
+
+.kal-file-card {
+    align-items: center;
+    background: #ecfdf3;
+    border: 1px solid #abefc6;
+    border-radius: 10px;
+    color: #027a48;
+    display: flex;
+    gap: 10px;
+    justify-content: space-between;
+    padding: 10px 12px;
+}
+
+.kal-internal-scroll,
+.kal-external-scroll {
+    overflow-x: auto;
+}
+
+.kal-internal-grid {
+    align-items: center;
+    display: grid;
+    grid-template-columns: 44px 104px minmax(280px, 1fr) repeat(12, minmax(56px, 1fr)) 112px;
+    min-width: 1212px;
+    width: max(100%, 1212px);
+}
+
+.kal-internal-grid > * {
+    min-width: 0;
+}
+
+.kal-internal-header {
+    background: #f9fafb;
+    border-bottom: 1px solid #eaecf0;
+    color: #667085;
+    font-size: 11px;
+    font-weight: 600;
+    min-height: 48px;
+    text-align: center;
+}
+
+.kal-column-filter-trigger {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: 5px;
+    color: #667085;
+    cursor: pointer;
+    display: inline-flex;
+    flex: 0 0 auto;
+    height: 22px;
+    justify-content: center;
+    padding: 3px;
+    position: relative;
+    width: 22px;
+}
+
+.kal-column-filter-trigger:hover,
+.kal-column-filter-trigger.is-active {
+    background: #ecf3ff;
+    color: #3538cd;
+}
+
+.kal-column-filter-trigger[aria-expanded="true"] {
+    background: #465fff;
+    box-shadow: 0 0 0 2px rgb(70 95 255 / 14%);
+    color: #fff;
+}
+
+.kal-column-filter-trigger:focus-visible {
+    outline: 2px solid #465fff;
+    outline-offset: 1px;
+}
+
+.kal-column-filter-trigger svg {
+    height: 15px;
+    width: 15px;
+}
+
+.kal-column-filter-dot {
+    background: #f04438;
+    border: 1px solid #fff;
+    border-radius: 50%;
+    height: 6px;
+    position: absolute;
+    right: 1px;
+    top: 1px;
+    width: 6px;
+}
+
+.kal-month-filter-heading {
+    padding-right: 11px;
+    position: relative;
+}
+
+.kal-month-filter-trigger {
+    position: absolute;
+    right: 1px;
+    top: 3px;
+}
+
+.kal-column-filter-menu {
+    background: #fff;
+    border: 1px solid #eaecf0;
+    border-radius: 10px;
+    box-shadow: 0 12px 24px rgb(16 24 40 / 18%);
+    color: #344054;
+    display: flex;
+    flex-direction: column;
+    max-height: min(420px, calc(100vh - 24px));
+    position: fixed;
+    width: min(300px, calc(100vw - 24px));
+    z-index: 100000;
+}
+
+.kal-column-filter-header,
+.kal-column-filter-footer {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+    padding: 10px 12px;
+}
+
+.kal-column-filter-header {
+    border-bottom: 1px solid #eaecf0;
+    justify-content: space-between;
+}
+
+.kal-column-filter-header strong {
+    font-size: 13px;
+}
+
+.kal-column-filter-header button {
+    align-items: center;
+    border: 0;
+    border-radius: 5px;
+    color: #667085;
+    cursor: pointer;
+    display: inline-flex;
+    font-size: 20px;
+    height: 24px;
+    justify-content: center;
+    line-height: 1;
+    width: 24px;
+}
+
+.kal-column-filter-search {
+    padding: 10px 12px 6px;
+}
+
+.kal-column-filter-search input {
+    background: #fff;
+    border: 1px solid #d0d5dd;
+    border-radius: 6px;
+    color: #344054;
+    font-size: 12px;
+    outline: none;
+    padding: 7px 9px;
+    width: 100%;
+}
+
+.kal-column-filter-search input:focus {
+    border-color: #465fff;
+    box-shadow: 0 0 0 2px rgb(70 95 255 / 12%);
+}
+
+.kal-column-filter-options {
+    flex: 1 1 auto;
+    min-height: 36px;
+    overflow-y: auto;
+    padding: 4px 8px;
+}
+
+.kal-column-filter-option {
+    align-items: center;
+    border-radius: 5px;
+    cursor: pointer;
+    display: flex;
+    font-size: 12px;
+    gap: 8px;
+    min-height: 32px;
+    padding: 5px 6px;
+}
+
+.kal-column-filter-option:hover {
+    background: #f9fafb;
+}
+
+.kal-column-filter-option input {
+    accent-color: #465fff;
+    flex: 0 0 auto;
+    height: 14px;
+    width: 14px;
+}
+
+.kal-column-filter-option span {
+    overflow-wrap: anywhere;
+}
+
+.kal-column-filter-footer {
+    border-top: 1px solid #eaecf0;
+    justify-content: flex-end;
+}
+
+.kal-column-filter-footer button {
+    background: transparent;
+    border: 0;
+    border-radius: 5px;
+    color: #475467;
+    cursor: pointer;
+    font-size: 11px;
+    padding: 6px 7px;
+    white-space: nowrap;
+}
+
+.kal-column-filter-footer .kal-column-filter-apply {
+    background: #465fff;
+    color: #fff;
+    font-weight: 600;
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+.kal-internal-row {
+    animation: kal-rise .35s ease both;
+    border-bottom: 1px solid #f2f4f7;
+    min-height: 68px;
+}
+
+.kal-month-current {
+    background: #f5f8ff;
+}
+
+.kal-month-head {
+    color: #465fff;
+    background: #ecf3ff;
+}
+
+.kal-month-cell {
+    align-items: center;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    justify-content: center;
+    min-height: 62px;
+}
+
+.kal-status {
+    border: 0;
+    cursor: pointer;
+    height: 22px;
+    padding: 0;
+    width: 22px;
+}
+
+.kal-status-plan {
+    background: #fff;
+    border: 2px solid #465fff;
+}
+
+.kal-status-done {
+    background: #12b76a;
+    color: #fff;
+}
+
+.kal-status-late {
+    background: #f04438;
+    color: #fff;
+}
+
+.kal-status-label {
+    color: #667085;
+    font-size: 10px;
+    line-height: 12px;
+}
+
+.kal-external-matrix-grid {
+    align-items: center;
+    display: grid;
+    grid-template-columns: 44px 104px minmax(280px, 1fr) repeat(12, minmax(56px, 1fr)) 112px;
+    min-width: 1244px;
+    width: max(100%, 1244px);
+}
+
+.kal-external-matrix-grid > * {
+    min-width: 0;
+}
+
+.kal-external-matrix-grid.kal-internal-header {
+    text-align: center;
+}
+
+.kal-external-matrix-grid.kal-internal-row {
+    min-height: 68px;
+}
+
+.dark .kal-column-filter-menu {
+    background: #101828;
+    border-color: #344054;
+    color: #e4e7ec;
+}
+
+.dark .kal-column-filter-header,
+.dark .kal-column-filter-footer {
+    border-color: #344054;
+}
+
+.dark .kal-column-filter-header button,
+.dark .kal-column-filter-footer button {
+    color: #d0d5dd;
+}
+
+.dark .kal-column-filter-search input {
+    background: #1d2939;
+    border-color: #475467;
+    color: #f2f4f7;
+}
+
+.dark .kal-column-filter-option:hover {
+    background: #1d2939;
+}
+
+.dark .kal-column-filter-trigger[aria-expanded="true"] {
+    background: #465fff;
+    color: #fff;
+}
+
+.kal-progress {
+    animation: kal-grow .8s ease-out both;
+    background: #12b76a;
+    border-radius: inherit;
+    height: 100%;
+    transform-origin: left;
+}
+
+@keyframes kal-pop {
+    from { opacity: 0; transform: translateY(24px) scale(.96); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes kal-rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes kal-grow {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .kal-modal-panel,
+    .kal-internal-row,
+    .kal-progress {
+        animation: none;
+    }
+
+    .kal-button,
+    .kal-action-edit,
+    .kal-action-delete,
+    .kal-month-button {
+        transition: none;
+    }
+}

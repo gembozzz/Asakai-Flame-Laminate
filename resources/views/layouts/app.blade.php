@@ -277,6 +277,7 @@
                 request()->routeIs('warehouse-finish-good.summary.*') => 'Summary',
                 request()->routeIs('warehouse-foam.*', 'warehouse-scrim.*', 'warehouse-fabric.*', 'warehouse-wip.*',
                 'warehouse-finish-good.*') => 'Warehouse',
+                request()->routeIs('calibration-*', 'calibration.*') => 'Kalibrasi',
                 request()->routeIs('role.index', 'user', 'backup.index', 'settings.version') => 'Setting',
                 default => '',
                 };
@@ -1196,6 +1197,7 @@
                     @endcanany
 
                     <!-- Menu Group Kalibrasi -->
+                    @canany(['calibration-master.view', 'calibration-internal.view', 'calibration-external.view'])
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
                             <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">Kalibrasi</span>
@@ -1237,29 +1239,36 @@
                                     :class="selected === 'Kalibrasi' ? 'block' : 'hidden'">
                                     <ul :class="sidebarToggle ? 'xl:hidden' : 'flex'"
                                         class="menu-dropdown mt-2 flex flex-col gap-1 pl-9 rtl:pr-9 rtl:pl-0">
+                                        @can('calibration-master.view')
                                         <li>
-                                            <span class="menu-item menu-item-inactive cursor-not-allowed"
-                                                aria-disabled="true" title="Halaman belum tersedia">
-                                                Master Kalibrasi
-                                            </span>
+                                            <a href="{{ route('calibration-master') }}"
+                                                class="menu-item {{ request()->routeIs('calibration-master*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Master Alat
+                                            </a>
                                         </li>
+                                        @endcan
+                                        @can('calibration-internal.view')
                                         <li>
-                                            <span class="menu-item menu-item-inactive cursor-not-allowed"
-                                                aria-disabled="true" title="Halaman belum tersedia">
-                                                Internal
-                                            </span>
+                                            <a href="{{ route('calibration-internal') }}"
+                                                class="menu-item {{ request()->routeIs('calibration-internal*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Schedule Internal
+                                            </a>
                                         </li>
+                                        @endcan
+                                        @can('calibration-external.view')
                                         <li>
-                                            <span class="menu-item menu-item-inactive cursor-not-allowed"
-                                                aria-disabled="true" title="Halaman belum tersedia">
-                                                External
-                                            </span>
+                                            <a href="{{ route('calibration-external') }}"
+                                                class="menu-item {{ request()->routeIs('calibration-external*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Schedule External
+                                            </a>
                                         </li>
+                                        @endcan
                                     </ul>
                                 </div>
                             </li>
                         </ul>
                     </div>
+                    @endcanany
 
                     @canany(['role.view', 'user.view', 'backup.view', 'version.view'])
                     <!-- Menu Group 6-->

@@ -7,6 +7,7 @@ export default defineConfig({
             input: [
                 'resources/css/app.css',
                 'resources/css/quality-form-modal.css',
+                'resources/css/kalibrasi.css',
                 'resources/js/app.js',
                 'resources/css/dashboard.css',
                 'resources/css/production-realtime.css',

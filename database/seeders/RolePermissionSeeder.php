@@ -32,6 +32,17 @@ class RolePermissionSeeder extends Seeder
             'internal-reject.edit',
             'internal-reject.delete',
 
+            'calibration-master.view',
+            'calibration-master.create',
+            'calibration-master.edit',
+            'calibration-master.delete',
+            'calibration-internal.view',
+            'calibration-internal.record',
+            'calibration-internal.delete',
+            'calibration-external.view',
+            'calibration-external.record',
+            'calibration.export',
+
             'outflow-defect.view',
             'outflow-defect.create',
             'outflow-defect.edit',

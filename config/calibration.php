@@ -1,0 +1,51 @@
+<?php
+
+return [
+    'suggestions' => [
+        'name' => [
+            'AUTOGRAPH', 'CHAMBER GASFUME', 'CHAMBER HUMUDITY', 'COUNTER METER',
+            'DIGITAL CLAIMMETER', 'DIGITAL TACKHOMETER', 'DURAMETER HARDNESS',
+            'ELECTROSTATION', 'HANDY TERMOMETER', 'HARDNESS', 'HEIGH GAGE',
+            'HI TESTER', 'HUMADITY $ TEMPERATUR', 'INFRARED THERMOMETER',
+            'INSULATING CON TESTER', 'INVRARED THERMOMETER', 'JEMBATAN TIMBANG',
+            'LAVEL GAUGE', 'LUX METER', 'M/C HARDNESS 2', 'MICROMETER',
+            'MICROSCUP', 'OVEN', 'Oven 1', 'PIN GAUGE', 'PROFIL PROJECTOR',
+            'PUSH PULL', 'RADIUS GUAGE', 'REFRAKTOMETER', 'SCALE LOUP',
+            'SPECTROFOTOMETER', 'STATIC SCALE', 'STOP WATCH', 'SUHU MOLD',
+            'TENSILE STRENGHT', 'TENSILE STRENGTH', 'THERMO COUPLE',
+            'THERMOHYGRO Analog', 'THERMOHYGRO Digital', 'THERMOMETER',
+            'THERMOMETER CONTROL', 'THICKNESS GUAGE', 'TIMBANGAN ANALOG',
+            'TIMBANGAN DIGITAL', 'TORQUE', 'UTM', 'VANIER CALIPER',
+            'VIBRATION METER', 'VISCOCITY CUP',
+        ],
+        'brand' => [
+            '-', 'ACIS', 'ALFAMIRAGE', 'ALKOH', 'AND', 'AND EK 3000',
+            'AND Rs 232c', 'ANESTA IWATA', 'ANRISTU', 'ASKER / TYPE C',
+            'ASKER / TYPE F', 'ASKER C', 'ASKER F', 'ASTTECH', 'ATAGO',
+            'ATTONIC', 'AUTONIS', 'CAHAYA ADIL', 'CAS', 'CASIO', 'D-SCAL',
+            'DIAMOND', 'EDISON', 'ETAC', 'EXCELANT', 'EXCELLENT', 'EXELLANT',
+            'EXELLENT', 'FLUKE', 'FLUKE ( 568 )', 'FUJITSU', 'GoTech', 'GOTECH',
+            'GRAIN KOITECH', 'Harnic', 'HENHER', 'HIOKI 3405', 'HTC-01', 'HWH',
+            'IMADA', 'INSIZE', 'JADEVER', 'JIS UFT 5KN-2', 'JTM', 'KAIN SAIKI',
+            'KANON', 'KEYENCE', 'KONIKA MINOLTA', 'KRISBOW', 'KRISBOW 284',
+            'KYENCE', 'KYORITSU', 'KYORITSU 2007 A', 'LIBRA', 'LUTRON',
+            'MEMERT', 'METTLER TALEDO', 'MITUTOYO', 'MK CELLS', 'NAGATA',
+            'NATIONAL', 'NEWTON', 'NIKON V-20B', 'ONOSOKKI', 'OXFORD', 'PEACOCK',
+            'RKC', 'RUNSBURG', 'SANWA', 'SATO', 'SDL Atlas', 'SHIMADZU', 'SWAN',
+            'SWAN / Ci 20V', 'TEACOCK', 'TEACOCK/ 7542', 'TEACOCK/ 41306',
+            'TEACOCK/ 41631', 'TECKLOCK', 'TECKLOK', 'TINIUS OLSEN', 'TOHNICHI',
+            'TOHO', 'U2D1', 'VESSEL', 'VIBRA',
+        ],
+        'department' => [
+            'BLOW', 'CIKUPA', 'COVERING', 'CRUSHER', 'EXTRUDER', 'FOAMING',
+            'HEADLINING', 'HR-2', 'HR-7', 'HSE', 'ICMI', 'INDUSTRIAL',
+            'JOINT SEAL', 'LAB 2', 'LAB CKP', 'LAB FLEX', 'LAB TGR', 'LAMINATING',
+            'LOOPER', 'MAINT', 'MAINTENANCE', 'PAINTING', 'QC AUTO', 'QC CKP',
+            'QC FLEX', 'R&D AUTO', 'R&D Flex', 'REBONDIT', 'REBOUNDED', 'SPOILER',
+            'TPS', 'TPV',
+        ],
+        'location' => [
+            'Cikupa', 'Karawang 1', 'Karawang 2', 'Tangerang',
+        ],
+    ],
+];
