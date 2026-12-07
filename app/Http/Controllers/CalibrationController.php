@@ -8,6 +8,7 @@ use App\Http\Requests\CalibrationInternalRecordRequest;
 use App\Models\CalibrationInstrument;
 use App\Models\CalibrationPlan;
 use App\Models\CalibrationRecord;
+use App\Services\CalibrationImportService;
 use App\Services\CalibrationScheduleService;
 use App\Services\CertificateUploadService;
 use Carbon\CarbonImmutable;
@@ -277,6 +278,31 @@ class CalibrationController extends Controller
         return $suggestions;
     }
 
+    public function importInstruments(Request $request, CalibrationImportService $importer): JsonResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:20480'],
+            'dry_run' => ['sometimes', 'boolean'],
+        ]);
+
+        $file = $request->file('file');
+        $dryRun = $request->boolean('dry_run');
+
+        try {
+            $summary = $dryRun
+                ? $importer->importWorkbook($file->getPathname(), true)
+                : DB::transaction(fn (): array => $importer->importWorkbook($file->getPathname()));
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'message' => 'File Excel tidak dapat diproses. Pastikan workbook berisi sheet INTERNAL atau EXTERNAL dengan format daftar alat ukur.',
+            ], 422);
+        }
+
+        return response()->json($summary);
+    }
+
     public function storeInstrument(
         CalibrationInstrumentRequest $request,
         CalibrationScheduleService $schedules,
@@ -339,7 +365,7 @@ class CalibrationController extends Controller
     {
         $instrument->delete();
 
-        return response()->json(['message' => 'Alat berhasil diarsipkan.']);
+        return response()->json(['message' => 'Alat berhasil diarsipkan. Riwayat kalibrasi tetap disimpan.']);
     }
 
     public function internal(): \Illuminate\View\View
@@ -368,7 +394,7 @@ class CalibrationController extends Controller
             ->where('is_active', true)
             ->where('calibration_type', 'internal')
             ->when($search !== '', fn (Builder $query) => $query->where(function (Builder $query) use ($search): void {
-                foreach (['inst_no', 'inst_no_new', 'name', 'brand', 'department'] as $column) {
+                foreach (['inst_no', 'inst_no_new', 'name', 'brand', 'department', 'location'] as $column) {
                     $query->orWhere($column, 'like', '%'.$search.'%');
                 }
             }))
@@ -901,7 +927,7 @@ class CalibrationController extends Controller
     private function validateScheduleFilters(array $filters): array
     {
         $monthColumns = array_map(fn (int $month): string => 'month_'.$month, range(1, 12));
-        $allowedColumns = ['inst_no_new', 'instrument', 'certificate', ...$monthColumns];
+        $allowedColumns = ['inst_no_new', 'instrument', 'department', 'location', 'certificate', ...$monthColumns];
         $cellStatuses = ['plan', 'late', 'done', 'empty'];
         $certificateStatuses = ['available', 'missing', 'none'];
 
@@ -966,6 +992,8 @@ class CalibrationController extends Controller
                 $matches = in_array($row['inst_no_new'], $selected, true);
             } elseif ($column === 'instrument') {
                 $matches = in_array((string) $row['id'], $selected, true);
+            } elseif ($column === 'department' || $column === 'location') {
+                $matches = in_array($row[$column] ?: '-', $selected, true);
             } elseif ($column === 'certificate') {
                 $matches = in_array($row['certificate'], $selected, true);
             } else {
@@ -1012,8 +1040,6 @@ class CalibrationController extends Controller
                         $instrument->name,
                         $instrument->brand,
                         $instrument->capacity,
-                        $instrument->department,
-                        $instrument->location,
                     ], fn (?string $value): bool => $value !== null && $value !== '');
 
                     return [
@@ -1021,6 +1047,22 @@ class CalibrationController extends Controller
                         'label' => implode(' · ', $parts),
                     ];
                 })
+                ->values()
+                ->all(),
+            'department' => $instruments
+                ->map(fn (CalibrationInstrument $instrument): array => [
+                    'value' => $instrument->department ?: '-',
+                    'label' => $instrument->department ?: '-',
+                ])
+                ->unique('value')
+                ->values()
+                ->all(),
+            'location' => $instruments
+                ->map(fn (CalibrationInstrument $instrument): array => [
+                    'value' => $instrument->location ?: '-',
+                    'label' => $instrument->location ?: '-',
+                ])
+                ->unique('value')
                 ->values()
                 ->all(),
             'certificate' => [

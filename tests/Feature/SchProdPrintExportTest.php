@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Exports\SchProdExport;
+use App\Http\Controllers\SchProdController;
 use App\Models\SchProd;
 use App\Models\SchProdHeader;
 use App\Services\SchProdPrintFormatter;
@@ -99,6 +100,34 @@ class SchProdPrintExportTest extends TestCase
         $this->assertSame('240000X1450X03.6 MM', $formatter->sizeFoam(null, 'GRULGHGR24014503.6', null));
         $this->assertSame('1450 MM', $formatter->sizeFoam(null, 'UNPARSEABLE', 1450));
         $this->assertSame('', $formatter->sizeFoam(null, 'UNPARSEABLE', null));
+    }
+
+    public function test_item_master_material_displays_match_schedule_format_without_changing_saved_values(): void
+    {
+        DB::table('item_masters')->insert([
+            'id_barang' => 'FORMATTED-ITEM',
+            'foam_code' => 'GRULGHGR24014503.1',
+            'foam_width' => 1450,
+            'backing' => 'HT-75',
+            'scrim_width' => '1750',
+            'tricot_label' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('warehouse_foams')->insert([
+            'foam_code' => 'GRULGHGR24014503.1',
+            'size_foam' => '180X1620X3.4',
+            'received_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $item = app(SchProdController::class)->itemMaster('FORMATTED-ITEM')->getData(true);
+
+        $this->assertEquals(1450, $item['size_foam']);
+        $this->assertSame('180000X1620X03.4 MM', $item['size_foam_display']);
+        $this->assertSame('HT-75', $item['tricot']);
+        $this->assertSame('TRICOT HT-75 60" WIDTH 175', $item['tricot_display']);
     }
 
     public function test_schedule_formatter_removes_trailing_empty_rows(): void

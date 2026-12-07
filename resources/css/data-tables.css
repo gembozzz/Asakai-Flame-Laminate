@@ -2230,3 +2230,333 @@ table :is(th, td) * {
         min-width: 1180px !important;
     }
 }
+
+.dark {
+    --app-table-border: #344054;
+    --app-table-header-background: #1d2939;
+    --app-table-header-color: #d0d5dd;
+    --app-table-hover-background: #1d2939;
+}
+
+.dark table {
+    border-color: var(--app-table-border);
+    color: #d0d5dd;
+}
+
+.dark table :is(th, td) {
+    border-color: var(--app-table-border);
+}
+
+.dark table thead :is(th, td) {
+    background-color: var(--app-table-header-background);
+    color: var(--app-table-header-color);
+}
+
+.dark table tbody tr:not([class*="bg-"]):hover > * {
+    background-color: var(--app-table-hover-background);
+}
+
+.schedule-wip-table-wrapper {
+    overflow-x: clip;
+}
+
+.schedule-wip-table {
+    table-layout: fixed;
+    width: 100%;
+    min-width: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.schedule-wip-table :is(th, td) {
+    box-sizing: border-box;
+    min-width: 0 !important;
+    padding-right: 2px;
+    padding-left: 2px;
+}
+
+.schedule-wip-table :is(th, td):nth-child(1) { width: 9%; }
+.schedule-wip-table :is(th, td):nth-child(2) { width: 11%; }
+.schedule-wip-table :is(th, td):nth-child(3) { width: 7%; }
+.schedule-wip-table :is(th, td):nth-child(4) { width: 6%; }
+.schedule-wip-table :is(th, td):nth-child(5) { width: 5%; }
+.schedule-wip-table :is(th, td):nth-child(6) { width: 4%; }
+.schedule-wip-table :is(th, td):nth-child(7) { width: 4%; }
+.schedule-wip-table :is(th, td):nth-child(8) { width: 5%; }
+.schedule-wip-table :is(th, td):nth-child(9) { width: 8%; }
+.schedule-wip-table :is(th, td):nth-child(10) { width: 5%; }
+.schedule-wip-table :is(th, td):nth-child(11) { width: 5%; }
+.schedule-wip-table :is(th, td):nth-child(12) { width: 3%; }
+.schedule-wip-table :is(th, td):nth-child(13) { width: 3%; }
+.schedule-wip-table :is(th, td):nth-child(14) { width: 4%; }
+.schedule-wip-table :is(th, td):nth-child(15) { width: 11%; }
+.schedule-wip-table :is(th, td):nth-child(16) { width: 7%; }
+.schedule-wip-table :is(th, td):nth-child(17) { width: 3%; }
+
+.schedule-wip-table :is(th, td),
+.schedule-wip-table :is(th, td) * {
+    font-size: 9px !important;
+}
+
+.schedule-wip-table th {
+    line-height: 1.15;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.schedule-wip-table td {
+    padding-top: 3px;
+    padding-bottom: 3px;
+    vertical-align: middle;
+}
+
+.schedule-wip-table input:not([type="hidden"]),
+.schedule-wip-table select,
+.schedule-wip-table textarea {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: 28px;
+    padding: 0 3px;
+    line-height: 1;
+}
+
+.schedule-wip-table input[type="number"] {
+    appearance: textfield;
+    -moz-appearance: textfield;
+}
+
+.schedule-wip-table input[type="number"]::-webkit-inner-spin-button,
+.schedule-wip-table input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.schedule-wip-table [role="radiogroup"] {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 28px;
+}
+
+.schedule-wip-table [role="radiogroup"] button {
+    min-width: 0;
+    padding-right: 2px;
+    padding-left: 2px;
+}
+
+.schedule-wip-table .btn-wip-picker,
+.schedule-wip-table .btn-remove {
+    flex: 0 0 24px;
+    width: 24px;
+    height: 28px;
+    padding: 0;
+}
+
+.schedule-wip-table .stock-preview {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+}
+
+.schedule-wip-table thead th {
+    position: sticky;
+    top: var(--schedule-wip-sticky-offset, 4.5rem);
+    z-index: 20;
+    background-color: #f9fafb;
+}
+
+.dark .schedule-wip-table thead th {
+    background-color: var(--app-table-header-background, #1d2939);
+}
+
+.schedule-wip-table thead th:last-child {
+    z-index: 30;
+}
+
+.sch-prod-edit-table-wrapper {
+    overflow-x: clip;
+}
+
+.sch-prod-edit-table {
+    table-layout: fixed;
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.sch-prod-edit-table thead th {
+    position: sticky;
+    top: var(--sch-prod-table-sticky-offset, 4.5rem);
+    z-index: 20;
+    background-color: #f9fafb;
+}
+
+.dark .sch-prod-edit-table thead th {
+    background-color: var(--app-table-header-background, #1d2939);
+}
+
+.sch-prod-edit-table thead th:first-child,
+.sch-prod-edit-table thead th:last-child {
+    z-index: 30;
+}
+
+.sch-prod-edit-table :is(th, td) {
+    box-sizing: border-box;
+    min-width: 0 !important;
+    padding-right: 3px;
+    padding-left: 3px;
+}
+
+.sch-prod-edit-table :is(th, td):nth-child(1) { width: 7%; }
+.sch-prod-edit-table :is(th, td):nth-child(2),
+.sch-prod-edit-table :is(th, td):nth-child(3) { width: 3.5%; }
+.sch-prod-edit-table :is(th, td):nth-child(4) { width: 6.5%; }
+.sch-prod-edit-table :is(th, td):nth-child(5) { width: 6%; }
+.sch-prod-edit-table :is(th, td):nth-child(6) { width: 3%; }
+.sch-prod-edit-table :is(th, td):nth-child(7) { width: 7%; }
+.sch-prod-edit-table :is(th, td):nth-child(10) { width: 6%; }
+.sch-prod-edit-table :is(th, td):nth-child(11) { width: 5%; }
+.sch-prod-edit-table :is(th, td):nth-child(12) { width: 2.5%; }
+.sch-prod-edit-table :is(th, td):nth-child(13) { width: 4.5%; }
+.sch-prod-edit-table :is(th, td):nth-child(14) { width: 6%; }
+.sch-prod-edit-table :is(th, td):nth-child(15) { width: 6%; }
+.sch-prod-edit-table :is(th, td):nth-child(20),
+.sch-prod-edit-table :is(th, td):nth-child(21),
+.sch-prod-edit-table :is(th, td):nth-child(22) { width: 3.5%; }
+.sch-prod-edit-table :is(th, td):nth-child(23) { width: 3%; }
+.sch-prod-edit-table :is(th, td):nth-child(24),
+.sch-prod-edit-table :is(th, td):nth-child(25),
+.sch-prod-edit-table :is(th, td):nth-child(26) { width: 3.5%; }
+.sch-prod-edit-table :is(th, td):nth-child(27) { width: 5.5%; }
+.sch-prod-edit-table :is(th, td):nth-child(28) { width: 4.5%; }
+
+.sch-prod-edit-table :is(th, td),
+.sch-prod-edit-table :is(th, td) * {
+    font-size: 9px !important;
+}
+
+.sch-prod-edit-table th {
+    line-height: 1.15;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.sch-prod-edit-table td {
+    padding-top: 3px;
+    padding-bottom: 3px;
+}
+
+.sch-prod-edit-table input:not([type="hidden"]),
+.sch-prod-edit-table select,
+.sch-prod-edit-table textarea {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: 28px;
+    padding: 0 3px;
+    line-height: 1;
+}
+
+.sch-prod-edit-table input[data-field="speed"],
+.sch-prod-edit-table input[data-field="process_minutes"],
+.sch-prod-edit-table input[data-field="duration_minutes"] {
+    padding-right: 2px;
+    padding-left: 2px;
+}
+
+.sch-prod-edit-table input[type="number"] {
+    appearance: textfield;
+    -moz-appearance: textfield;
+}
+
+.sch-prod-edit-table input[type="number"]::-webkit-inner-spin-button,
+.sch-prod-edit-table input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.sch-prod-edit-table input[data-field="start_time"],
+.sch-prod-edit-table input[data-field="finish_time"] {
+    display: block;
+    width: 2.5rem;
+    margin-inline: auto;
+    text-align: center;
+}
+
+.sch-prod-edit-table .sch-prod-row {
+    height: 36px;
+}
+
+.sch-prod-edit-table .sch-prod-row > td:first-child > div {
+    min-width: 0;
+    gap: 1px;
+}
+
+.sch-prod-edit-table [data-row-number] {
+    flex: 0 0 14px;
+    width: 14px;
+    height: 20px;
+}
+
+.sch-prod-edit-table .move-sch-prod-item-up,
+.sch-prod-edit-table .add-sch-prod-row-below,
+.sch-prod-edit-table .move-sch-prod-item-down {
+    flex: 0 0 18px;
+    width: 18px;
+    height: 22px;
+    padding: 0;
+}
+
+.sch-prod-edit-table .sch-prod-row > td:first-child svg {
+    width: 13px;
+    height: 13px;
+}
+
+.sch-prod-edit-table td:nth-child(5) > div {
+    min-width: 0;
+    gap: 2px;
+}
+
+.sch-prod-edit-table [data-field="id_barang"] {
+    flex: 1 1 0;
+    width: 1%;
+}
+
+.sch-prod-edit-table .btn-item-master-picker {
+    flex: 0 0 22px;
+    width: 22px;
+    height: 26px;
+    padding: 0;
+}
+
+.sch-prod-edit-table .btn-item-master-picker svg {
+    width: 14px;
+    height: 14px;
+}
+
+.sch-prod-edit-table td:nth-child(4) [role="radiogroup"] {
+    width: 100%;
+    height: 26px;
+}
+
+.sch-prod-edit-table td:nth-child(4) [role="radio"] {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 24px;
+    padding: 0 2px;
+}
+
+.sch-prod-edit-table .remove-sch-prod-row {
+    width: 26px;
+    height: 28px;
+    padding: 0;
+}
+
+.sch-prod-edit-table .remove-sch-prod-row svg {
+    width: 15px;
+    height: 15px;
+}

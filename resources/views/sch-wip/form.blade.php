@@ -126,8 +126,8 @@
                 <div class="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
                     <h3 class="text-sm font-semibold text-gray-800 dark:text-white/90">Daftar WIP</h3>
                 </div>
-                <div class="overflow-x-auto rounded-xl border border-gray-200 bg-gray-50/70 dark:border-gray-800 dark:bg-gray-900/40">
-                    <table class="schedule-wip-table w-full min-w-[2350px] text-left">
+                <div class="schedule-wip-table-wrapper rounded-xl border border-gray-200 bg-gray-50/70 dark:border-gray-800 dark:bg-gray-900/40">
+                    <table class="schedule-wip-table w-full text-left">
                         <thead class="bg-gray-50 dark:bg-gray-800/50">
                             <tr class="border-b border-gray-100 dark:border-gray-800">
                                 <th class="px-3 py-3 text-xs font-medium text-gray-500">Tipe</th>
@@ -307,9 +307,15 @@
         </td>
         <td class="sticky right-0 bg-white px-2 py-2 align-top dark:bg-gray-900">
             <button type="button"
-                class="btn-remove inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-error-300 text-error-600 transition hover:bg-error-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error-500 disabled:cursor-not-allowed disabled:opacity-40 dark:border-error-500/40 dark:text-error-400 dark:hover:bg-error-500/10"
+                class="btn-remove inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-error-500 p-0 text-sm font-medium text-white shadow-theme-xs transition hover:bg-error-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error-500 disabled:cursor-not-allowed disabled:opacity-40"
                 aria-label="Hapus baris WIP" title="Hapus baris">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path
+                        d="M14.7223 12.7585C14.7426 12.3448 14.4237 11.9929 14.01 11.9726C13.5963 11.9522 13.2444 12.2711 13.2241 12.6848L12.9999 17.2415C12.9796 17.6552 13.2985 18.0071 13.7122 18.0274C14.1259 18.0478 14.4778 17.7289 14.4981 17.3152L14.7223 12.7585Z"
+                        fill="currentColor" />
+                    <path
+                        d="M9.98802 11.9726C9.5743 11.9929 9.25542 12.3448 9.27577 12.7585L9.49993 17.3152C9.52028 17.7289 9.87216 18.0478 10.2859 18.0274C10.6996 18.0071 11.0185 17.6552 10.9981 17.2415L10.774 12.6848C10.7536 12.2711 10.4017 11.9522 9.98802 11.9726Z"
+                        fill="currentColor" />
                     <path fill-rule="evenodd" clip-rule="evenodd"
                         d="M10.249 2C9.00638 2 7.99902 3.00736 7.99902 4.25V5H5.5C4.25736 5 3.25 6.00736 3.25 7.25C3.25 8.28958 3.95503 9.16449 4.91303 9.42267L5.54076 19.8848C5.61205 21.0729 6.59642 22 7.78672 22H16.2113C17.4016 22 18.386 21.0729 18.4573 19.8848L19.085 9.42267C20.043 9.16449 20.748 8.28958 20.748 7.25C20.748 6.00736 19.7407 5 18.498 5H15.999V4.25C15.999 3.00736 14.9917 2 13.749 2H10.249ZM14.499 5V4.25C14.499 3.83579 14.1632 3.5 13.749 3.5H10.249C9.83481 3.5 9.49902 3.83579 9.49902 4.25V5H14.499ZM5.5 6.5C5.08579 6.5 4.75 6.83579 4.75 7.25C4.75 7.66421 5.08579 8 5.5 8H18.498C18.9123 8 19.248 7.66421 19.248 7.25C19.248 6.83579 18.9123 6.5 18.498 6.5H5.5ZM6.42037 9.5H17.5777L16.96 19.7949C16.9362 20.191 16.6081 20.5 16.2113 20.5H7.78672C7.38995 20.5 7.06183 20.191 7.03807 19.7949L6.42037 9.5Z"
                         fill="currentColor" />
@@ -344,6 +350,15 @@
 <script>
     (() => {
     const rows = document.getElementById('rows');
+    const tableWrapper = document.querySelector('.schedule-wip-table-wrapper');
+    const appHeader = document.querySelector('.content-area > header');
+    const updateTableHeaderOffset = () => {
+        if (tableWrapper && appHeader) {
+            tableWrapper.style.setProperty('--schedule-wip-sticky-offset', `${appHeader.getBoundingClientRect().height}px`);
+        }
+    };
+    updateTableHeaderOffset();
+    window.addEventListener('resize', updateTableHeaderOffset);
     const template = document.getElementById('row-template');
     const pickerModal = document.getElementById('wip-picker-modal');
     const pickerTable = document.getElementById('wip-picker-table');

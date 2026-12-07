@@ -14,9 +14,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Spatie\Permission\Models\Permission;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Tests\TestCase;
 
 class CalibrationFeatureTest extends TestCase
@@ -28,6 +30,44 @@ class CalibrationFeatureTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('calibration-master'))
             ->assertForbidden();
+
+        $this->postJson(route('calibration-master.import'))
+            ->assertForbidden();
+
+        $this->actingAs($this->userWithPermissions(['calibration-master.create']))
+            ->postJson(route('calibration-master.import'))
+            ->assertForbidden();
+    }
+
+    public function test_instrument_with_calibration_history_can_be_archived_without_deleting_history(): void
+    {
+        $instrument = CalibrationInstrument::create([
+            'inst_no_new' => 'TB-01',
+            'name' => 'Timbangan Digital',
+            'department' => 'QC AUTO',
+            'location' => 'Karawang 1',
+            'calibration_type' => 'internal',
+        ]);
+        $plan = CalibrationPlan::create([
+            'instrument_id' => $instrument->id,
+            'plan_year' => 2026,
+            'plan_month' => 2,
+        ]);
+        $record = CalibrationRecord::create([
+            'instrument_id' => $instrument->id,
+            'plan_id' => $plan->id,
+            'calibrated_at' => '2026-02-15',
+            'result' => 'pass',
+        ]);
+
+        $this->actingAs($this->userWithPermissions(['calibration-master.delete']))
+            ->deleteJson(route('calibration-master.destroy', $instrument))
+            ->assertOk()
+            ->assertJsonPath('message', 'Alat berhasil diarsipkan. Riwayat kalibrasi tetap disimpan.');
+
+        $this->assertSoftDeleted('calibration_instruments', ['id' => $instrument->id]);
+        $this->assertDatabaseHas('calibration_plans', ['id' => $plan->id, 'instrument_id' => $instrument->id]);
+        $this->assertDatabaseHas('calibration_records', ['id' => $record->id, 'instrument_id' => $instrument->id]);
     }
 
     public function test_all_three_calibration_pages_render_with_view_permissions(): void
@@ -54,13 +94,76 @@ class CalibrationFeatureTest extends TestCase
         $this->get(route('calibration-internal'))
             ->assertOk()
             ->assertSee('Schedule Kalibrasi Internal')
-            ->assertSee('Merk · Kapasitas · Dept · Lokasi');
+            ->assertSee('Merk · Kapasitas')
+            ->assertSee('kal-month-header-cell')
+            ->assertSee('kal-month-subheaders')
+            ->assertDontSee('month.plans')
+            ->assertSee('Dept')
+            ->assertSee('Plant')
+            ->assertSee('aria-label="Filter Dept"', false)
+            ->assertSee('aria-label="Filter Plant"', false)
+            ->assertDontSee('Lokasi');
         $this->get(route('calibration-external'))
             ->assertOk()
             ->assertSee('Schedule Kalibrasi External')
             ->assertSee('kal-external-matrix-grid')
+            ->assertSee('kal-month-header-cell')
+            ->assertSee('kal-month-subheaders')
+            ->assertDontSee('month.plans')
+            ->assertSee('Dept')
+            ->assertSee('Plant')
+            ->assertSee('aria-label="Filter Dept"', false)
+            ->assertSee('aria-label="Filter Plant"', false)
+            ->assertDontSee('Lokasi')
             ->assertSee('Plan')
             ->assertDontSee('Action');
+    }
+
+    public function test_schedule_rows_can_be_filtered_by_department_and_plant(): void
+    {
+        CalibrationInstrument::create([
+            'inst_no_new' => 'TB-01',
+            'name' => 'Timbangan Digital',
+            'department' => 'QC AUTO',
+            'location' => 'Karawang 1',
+            'calibration_type' => 'internal',
+        ]);
+        CalibrationInstrument::create([
+            'inst_no_new' => 'TB-02',
+            'name' => 'Timbangan Presisi',
+            'department' => 'QC TEXTILE',
+            'location' => 'Tangerang',
+            'calibration_type' => 'internal',
+        ]);
+        CalibrationInstrument::create([
+            'inst_no_new' => 'LM-01',
+            'name' => 'Lux Meter',
+            'department' => 'QC AUTO',
+            'location' => 'Tangerang',
+            'calibration_type' => 'external',
+        ]);
+
+        $this->actingAs($this->userWithPermissions([
+            'calibration-internal.view',
+            'calibration-external.view',
+        ]))
+            ->getJson(route('calibration-internal.data', [
+                'year' => 2027,
+                'filters' => ['department' => ['QC AUTO']],
+            ]))
+            ->assertOk()
+            ->assertJsonCount(1, 'rows')
+            ->assertJsonPath('rows.0.department', 'QC AUTO')
+            ->assertJsonCount(2, 'filter_options.department');
+
+        $this->getJson(route('calibration-external.data', [
+            'year' => 2027,
+            'filters' => ['location' => ['Tangerang']],
+        ]))
+            ->assertOk()
+            ->assertJsonCount(1, 'rows')
+            ->assertJsonPath('rows.0.location', 'Tangerang')
+            ->assertJsonPath('filter_options.location.0.value', 'Tangerang');
     }
 
     public function test_role_page_separates_calibration_permissions_by_section(): void
@@ -542,12 +645,58 @@ class CalibrationFeatureTest extends TestCase
             ->assertJsonPath('rows.0.certificate_preview_type', 'pdf')
             ->assertJsonPath('rows.0.certificate_name', 'calibration.pdf');
 
-        Excel::fake();
-        $this->get(route('calibration.internal.export', ['year' => 2027]))->assertOk();
-        Excel::assertDownloaded('schedule-kalibrasi-internal.xlsx', function (CalibrationRowsExport $export): bool {
-            return $export->array()[0][6] === 'Plan'
-                && $export->array()[0][8] === '15/03';
-        });
+        $exportResponse = $this->get(route('calibration.internal.export', ['year' => 2027]))->assertOk();
+        $export = $this->loadWorkbookFromDownload($exportResponse)->getSheetByName('INTERNAL');
+        $this->assertSame('TB-01', $export->getCell('D13')->getValue());
+        $this->assertNull($export->getCell('C13')->getValue());
+        $this->assertSame('o', $export->getCell('L13')->getValue());
+        $this->assertSame('o', $export->getCell('Q13')->getValue());
+        $this->assertSame('Castellar', $export->getStyle('L13')->getFont()->getName());
+        $this->assertSame(20.0, $export->getStyle('Q13')->getFont()->getSize());
+        $this->assertSame(2027, $export->getCell('L10')->getValue());
+        $this->assertContains('B10:B12', $export->getMergeCells());
+
+        $this->get(route('calibration.internal.pdf', ['year' => 2027]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_schedule_export_generates_a_formatted_workbook(): void
+    {
+        foreach (['TB-01', 'TB-02'] as $instrumentNumber) {
+            CalibrationInstrument::create([
+                'inst_no_new' => $instrumentNumber,
+                'name' => 'Timbangan Digital '.$instrumentNumber,
+                'department' => 'QC AUTO',
+                'location' => 'Karawang 1',
+                'calibration_type' => 'internal',
+            ]);
+        }
+
+        $response = $this->actingAs($this->userWithPermissions([
+            'calibration-internal.view',
+            'calibration.export',
+        ]))
+            ->get(route('calibration.internal.export', ['year' => 2027]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        $spreadsheet = $this->loadWorkbookFromDownload($response);
+        $this->assertSame(['INTERNAL'], $spreadsheet->getSheetNames());
+        $this->assertContains('B10:B12', $spreadsheet->getActiveSheet()->getMergeCells());
+        $this->assertSame('TB-01', $spreadsheet->getActiveSheet()->getCell('D13')->getValue());
+        $this->assertSame('TB-02', $spreadsheet->getActiveSheet()->getCell('D14')->getValue());
+        $this->assertSame('B1:AK22', $spreadsheet->getActiveSheet()->getPageSetup()->getPrintArea());
+        $this->assertSame('AK', $spreadsheet->getActiveSheet()->getHighestColumn());
+        $this->assertTrue($spreadsheet->getActiveSheet()->getPageSetup()->getFitToPage());
+        $this->assertSame(1, $spreadsheet->getActiveSheet()->getPageSetup()->getFitToWidth());
+        $this->assertSame(1, $spreadsheet->getActiveSheet()->getPageSetup()->getFitToHeight());
+        $this->assertTrue($spreadsheet->getActiveSheet()->getRowDimension(11)->getVisible());
+        $this->assertTrue($spreadsheet->getActiveSheet()->getRowDimension(12)->getVisible());
+        $this->assertSame('B10:AK14', $spreadsheet->getActiveSheet()->getAutoFilter()->getRange());
+        $this->assertSame([], $spreadsheet->getActiveSheet()->getAutoFilter()->getColumns());
+        $this->assertTrue($spreadsheet->getActiveSheet()->getRowDimension(13)->getVisible());
+        $this->assertTrue($spreadsheet->getActiveSheet()->getRowDimension(14)->getVisible());
     }
 
     public function test_internal_schedule_returns_every_certificate_for_the_selected_year(): void
@@ -834,20 +983,30 @@ class CalibrationFeatureTest extends TestCase
                 ->assertJsonPath('rows.0.months.1.plan_date', '2027-02-05')
                 ->assertJsonPath('months.1.plans', 1);
 
-            Excel::fake();
-            $this->get(route('calibration.external.export', ['year' => 2026, 'search' => 'LM-01']))
+            $export2026 = $this->get(route('calibration.external.export', ['year' => 2026, 'search' => 'LM-01']))
                 ->assertOk();
-            Excel::assertDownloaded('schedule-kalibrasi-external.xlsx', function (CalibrationRowsExport $export): bool {
-                return $export->headings()[8] === 'Feb'
-                    && $export->array()[0][8] === '05/02';
-            });
+            $sheet2026 = $this->loadWorkbookFromDownload($export2026)->getSheetByName('EXTERNAL');
+            $this->assertSame('LM-01', $sheet2026->getCell('D13')->getValue());
+            $this->assertSame('o', $sheet2026->getCell('O13')->getValue());
+            $this->assertSame('o', $sheet2026->getCell('AJ13')->getValue());
+            $this->assertSame('Castellar', $sheet2026->getStyle('O13')->getFont()->getName());
+            $this->assertSame('B1:AL19', $sheet2026->getPageSetup()->getPrintArea());
+            $this->assertSame('AL', $sheet2026->getHighestColumn());
+            $this->assertSame('B10:AL13', $sheet2026->getAutoFilter()->getRange());
+            $this->assertSame([], $sheet2026->getAutoFilter()->getColumns());
+            $this->assertTrue($sheet2026->getRowDimension(13)->getVisible());
+            $this->assertTrue($sheet2026->getRowDimension(11)->getVisible());
+            $this->assertTrue($sheet2026->getRowDimension(12)->getVisible());
 
-            Excel::fake();
-            $this->get(route('calibration.external.export', ['year' => 2027, 'search' => 'LM-01']))
+            $export2027 = $this->get(route('calibration.external.export', ['year' => 2027, 'search' => 'LM-01']))
                 ->assertOk();
-            Excel::assertDownloaded('schedule-kalibrasi-external.xlsx', function (CalibrationRowsExport $export): bool {
-                return $export->array()[0][8] === 'Plan';
-            });
+            $sheet2027 = $this->loadWorkbookFromDownload($export2027)->getSheetByName('EXTERNAL');
+            $this->assertSame('o', $sheet2027->getCell('N13')->getValue());
+            $this->assertSame(2027, $sheet2027->getCell('L10')->getValue());
+
+            $this->get(route('calibration.external.pdf', ['year' => 2027, 'search' => 'LM-01']))
+                ->assertOk()
+                ->assertHeader('content-type', 'application/pdf');
         } finally {
             CarbonImmutable::setTestNow();
         }
@@ -890,6 +1049,89 @@ class CalibrationFeatureTest extends TestCase
         } finally {
             @unlink($path);
         }
+    }
+
+    public function test_calibration_import_endpoint_previews_then_imports_internal_and_external_sheets(): void
+    {
+        $workbook = new Spreadsheet();
+        $internal = $workbook->getActiveSheet();
+        $internal->setTitle('INTERNAL');
+        $internal->setCellValue('B6', 'SCHEDULE INTERNAL KALIBRASI TAHUN 2027');
+        $internal->fromArray(['TB-08', 'TB-01', 'TIMBANGAN DIGITAL', 'AND', '200 gr', 'QC AUTO', 'KARAWANG 1'], null, 'C13');
+        $internal->setCellValue('N13', 'o');
+
+        $external = $workbook->createSheet();
+        $external->setTitle('EXTERNAL');
+        $external->fromArray(['LM-01', 'LM-01', 'LUX METER', 'KRISBOW', '60 lx', 'QC AUTO', 'TANGERANG'], null, 'C13');
+        $external->setCellValue('K13', '06 Okt 26');
+
+        $tempPath = tempnam(sys_get_temp_dir(), 'calibration-import-');
+        $path = $tempPath.'.xlsx';
+        try {
+            (new Xlsx($workbook))->save($path);
+            $contents = file_get_contents($path);
+        } finally {
+            @unlink($tempPath);
+            @unlink($path);
+        }
+
+        $user = $this->userWithPermissions([
+            'calibration-master.view',
+            'calibration-master.create',
+            'calibration-master.edit',
+        ]);
+
+        try {
+            $this->actingAs($user)
+                ->get(route('calibration-master'))
+                ->assertOk()
+                ->assertSee('Import Excel')
+                ->assertSee('data-calibration-import-file', false);
+
+            $this->post(route('calibration-master.import'), [
+                'file' => UploadedFile::fake()->createWithContent('list-alat.xlsx', $contents),
+                'dry_run' => '1',
+            ], ['Accept' => 'application/json'])
+                ->assertOk()
+                ->assertJsonPath('internal', 1)
+                ->assertJsonPath('external', 1)
+                ->assertJsonPath('plans', 1)
+                ->assertJsonPath('records', 1)
+                ->assertJsonPath('created', 2);
+
+            $this->assertDatabaseCount('calibration_instruments', 0);
+            $this->assertDatabaseCount('calibration_plans', 0);
+            $this->assertDatabaseCount('calibration_records', 0);
+
+            $this->post(route('calibration-master.import'), [
+                'file' => UploadedFile::fake()->createWithContent('list-alat.xlsx', $contents),
+                'dry_run' => '0',
+            ], ['Accept' => 'application/json'])
+                ->assertOk()
+                ->assertJsonPath('created', 2);
+
+            $this->assertDatabaseCount('calibration_instruments', 2);
+            $this->assertDatabaseCount('calibration_plans', 1);
+            $this->assertDatabaseCount('calibration_records', 1);
+        } finally {
+            $workbook->disconnectWorksheets();
+        }
+    }
+
+    private function loadWorkbookFromDownload(\Illuminate\Testing\TestResponse $response): Spreadsheet
+    {
+        $baseResponse = $response->baseResponse;
+        if (! ($baseResponse instanceof BinaryFileResponse)) {
+            throw new \LogicException('Expected an Excel download response.');
+        }
+
+        $path = $baseResponse->getFile()->getPathname();
+        $spreadsheet = IOFactory::load($path);
+        if (is_file($path)) {
+            unlink($path);
+        }
+
+        return $spreadsheet;
     }
 
     private function userWithPermissions(array $names): User

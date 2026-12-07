@@ -6,7 +6,7 @@
                     <h2 id="kal-certificate-preview-title" class="text-lg font-semibold text-gray-800 dark:text-white/90">Preview Sertifikat</h2>
                     <p class="mt-1 text-sm text-gray-500 dark:text-gray-400" x-text="certificatePreview?.date ? `Tanggal kalibrasi ${certificatePreview.date}` : 'Dokumen sertifikat kalibrasi'"></p>
                 </div>
-                <button type="button" class="rounded-lg p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800" aria-label="Tutup preview" @click="closeCertificatePreview()">✕</button>
+                <button type="button" class="kal-modal-close" aria-label="Tutup preview" @click="closeCertificatePreview()"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
             </header>
             <div class="kal-certificate-preview-content">
                 <template x-if="certificatePreview?.type === 'image'">

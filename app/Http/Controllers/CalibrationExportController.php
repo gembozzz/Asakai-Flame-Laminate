@@ -6,6 +6,7 @@ use App\Exports\CalibrationRowsExport;
 use App\Models\CalibrationInstrument;
 use App\Models\CalibrationPlan;
 use App\Models\CalibrationRecord;
+use App\Support\CalibrationScheduleWorkbook;
 use App\Support\PdfReport;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -32,36 +33,32 @@ class CalibrationExportController extends Controller
         ], 'Master Alat Kalibrasi');
     }
 
-    public function internal(Request $request): BinaryFileResponse
+    public function internal(Request $request, CalibrationScheduleWorkbook $workbook): BinaryFileResponse
     {
-        [$headings, $rows] = $this->internalRows($request);
+        [$rows, $year] = $this->internalRows($request);
 
-        return Excel::download(new CalibrationRowsExport($headings, $rows), 'schedule-kalibrasi-internal.xlsx');
+        return $workbook->downloadExcel('internal', $year, $rows, 'schedule-kalibrasi-internal.xlsx');
     }
 
-    public function internalPdf(Request $request, PdfReport $pdf): Response
+    public function internalPdf(Request $request, CalibrationScheduleWorkbook $workbook): BinaryFileResponse
     {
-        [$headings, $rows] = $this->internalRows($request);
+        [$rows, $year] = $this->internalRows($request);
 
-        return $pdf->stream('pdf.reports.calibration', [
-            'headings' => $headings, 'rows' => $rows, 'filters' => $request->only(['year', 'filter', 'search']),
-        ], 'Schedule Kalibrasi Internal');
+        return $workbook->downloadPdf('internal', $year, $rows, 'schedule-kalibrasi-internal.pdf');
     }
 
-    public function external(Request $request): BinaryFileResponse
+    public function external(Request $request, CalibrationScheduleWorkbook $workbook): BinaryFileResponse
     {
-        [$headings, $rows] = $this->externalRows($request);
+        [$rows, $year] = $this->externalRows($request);
 
-        return Excel::download(new CalibrationRowsExport($headings, $rows), 'schedule-kalibrasi-external.xlsx');
+        return $workbook->downloadExcel('external', $year, $rows, 'schedule-kalibrasi-external.xlsx');
     }
 
-    public function externalPdf(Request $request, PdfReport $pdf): Response
+    public function externalPdf(Request $request, CalibrationScheduleWorkbook $workbook): BinaryFileResponse
     {
-        [$headings, $rows] = $this->externalRows($request);
+        [$rows, $year] = $this->externalRows($request);
 
-        return $pdf->stream('pdf.reports.calibration', [
-            'headings' => $headings, 'rows' => $rows, 'filters' => $request->only(['year', 'filter', 'search']),
-        ], 'Schedule Kalibrasi External');
+        return $workbook->downloadPdf('external', $year, $rows, 'schedule-kalibrasi-external.pdf');
     }
 
     private function masterRows(Request $request): array
@@ -124,14 +121,9 @@ class CalibrationExportController extends Controller
             });
         }
         $instruments = $query->orderByRaw('COALESCE(inst_no_new, inst_no)')->get();
-        $headings = ['No.', 'Inst No. Baru', 'Nama Alat', 'Merk', 'Kapasitas', 'Dept'];
-        foreach (range(1, 12) as $month) {
-            $headings[] = CalibrationController::monthShort($month);
-        }
-        $headings[] = 'Sertifikat';
         $rows = [];
         foreach ($instruments as $index => $instrument) {
-            $plans = $instrument->plans()->with('record')->where('plan_year', $year)->get()->keyBy('plan_month');
+            $plans = $instrument->plans()->with('record')->where('plan_year', $year)->get()->groupBy('plan_month');
             $actuals = $instrument->records()
                 ->with('plan')
                 ->whereYear('calibrated_at', $year)
@@ -140,18 +132,10 @@ class CalibrationExportController extends Controller
                 ->groupBy(fn (CalibrationRecord $record): int => (int) $record->calibrated_at->month);
             $cells = [];
             foreach (range(1, 12) as $month) {
-                $plan = $plans->get($month);
-                $parts = [];
-                if ($plan) {
-                    $parts[] = $plan->record
-                        ? 'Plan'
-                        : (CarbonImmutable::create($year, $month, 1)->lt($today->startOfMonth()) ? 'Terlambat' : 'Plan');
-                }
+                $monthPlans = $plans->get($month, collect());
                 $actual = $actuals->get($month)?->first();
-                if ($actual) {
-                    $parts[] = $actual->calibrated_at->format('d/m');
-                }
-                $cells[] = $parts ? implode(' · ', $parts) : '-';
+                $cells[] = $monthPlans->isNotEmpty() ? 'o' : '';
+                $cells[] = $actual ? 'o' : '';
             }
             $latest = $instrument->records()->whereYear('calibrated_at', $year)->orderByDesc('calibrated_at')->first();
             $rows[] = [
@@ -161,12 +145,15 @@ class CalibrationExportController extends Controller
                 $instrument->brand ?: '-',
                 $instrument->capacity ?: '-',
                 $instrument->department,
+                $instrument->location,
+                '6 Bln',
+                'Internal',
                 ...$cells,
                 ! $latest ? '-' : (($latest->certificate_path || $latest->certificate_legacy) ? 'Ada' : 'Belum upload'),
             ];
         }
 
-        return [$headings, $rows];
+        return [$rows, $year];
     }
 
     private function externalRows(Request $request): array
@@ -192,21 +179,20 @@ class CalibrationExportController extends Controller
             $recordsByMonth = $instrument->records
                 ->filter(fn (CalibrationRecord $item): bool => (int) $item->calibrated_at->year === $year)
                 ->groupBy(fn (CalibrationRecord $item): int => (int) $item->calibrated_at->month);
-            $months = collect(range(1, 12))->map(function (int $month) use ($recordsByMonth, $nextDate, $today, $year): string {
+            $months = collect(range(1, 12))->map(function (int $month) use ($recordsByMonth, $nextDate, $year): array {
                 $actual = $recordsByMonth->get($month)?->first();
-                if ($actual) {
-                    return $actual->calibrated_at->format('d/m');
-                }
-                if (! $nextDate || $nextDate->year !== $year || $nextDate->month !== $month) {
-                    return '-';
-                }
+                $planned = $nextDate && $nextDate->year === $year && $nextDate->month === $month;
 
-                return CarbonImmutable::create($year, $month, 1)->lt($today->startOfMonth()) ? 'Terlambat' : 'Plan';
+                return [
+                    $planned ? 'o' : '',
+                    $actual ? 'o' : '',
+                ];
             })->all();
 
             return [
                 'instrument' => $instrument,
                 'next_date' => $nextDate,
+                'last_date' => ($record?->calibrated_at ?: $instrument->last_calibrated_at)?->format('Y-m-d'),
                 'days' => $days,
                 'status' => $status,
                 'certificate' => $certificate,
@@ -222,12 +208,7 @@ class CalibrationExportController extends Controller
                 default => true,
             };
         })->sortBy(fn (array $row) => $row['next_date']?->format('Y-m-d') ?? '9999-12-31')->values();
-        $headings = ['No.', 'Inst No. Baru', 'Nama Alat', 'Merk', 'Kapasitas', 'Dept', 'Lokasi'];
-        foreach (range(1, 12) as $month) {
-            $headings[] = CalibrationController::monthShort($month);
-        }
-        $headings[] = 'Sertifikat';
-        $rows = $data->map(function (array $row, int $index): array {
+        $rows = $data->map(function (array $row, int $index) use ($year): array {
             /** @var CalibrationInstrument $instrument */
             $instrument = $row['instrument'];
 
@@ -239,12 +220,15 @@ class CalibrationExportController extends Controller
                 $instrument->capacity ?: '-',
                 $instrument->department,
                 $instrument->location,
-                ...$row['months'],
+                ((int) ($instrument->interval_months ?: 12) / 12).' Tahun',
+                $row['last_date'],
+                ...collect($row['months'])->flatten()->all(),
+                $row['next_date']?->year === $year + 1 ? 'o' : '',
                 ! $row['has_record'] ? '-' : ($row['certificate'] ? 'Ada' : 'Belum upload'),
             ];
         })->all();
 
-        return [$headings, $rows];
+        return [$rows, $year];
     }
 
     private function applyType(Builder $query, string $type): void

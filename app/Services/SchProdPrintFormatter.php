@@ -38,16 +38,7 @@ class SchProdPrintFormatter
 
             return $item->foam_code ?: $master?->foam_code;
         })->filter()->unique()->values();
-        $foamRolls = $foamCodes->isEmpty()
-            ? collect()
-            : WarehouseFoam::query()
-                ->whereIn('foam_code', $foamCodes)
-                ->orderByDesc('received_at')
-                ->orderByDesc('created_at')
-                ->orderByDesc('id')
-                ->get(['id', 'foam_code', 'size_foam'])
-                ->groupBy('foam_code')
-                ->map(fn (Collection $rolls) => $rolls->first());
+        $foamRolls = $this->latestWarehouseFoamRolls($foamCodes);
         $missingSizes = [];
 
         $formatted = $headers->map(function (SchProdHeader $header) use (
@@ -125,9 +116,7 @@ class SchProdPrintFormatter
                     'ft' => $this->ft($item->ft),
                     'foam' => $this->foam($isTrial ? $item->foam : ($master?->foam ?? $item->foam)),
                     'size_foam' => $sizeFoam,
-                    'tricot' => $isTrial
-                        ? (string) ($item->tricot ?? '')
-                        : $this->upper($this->tricot($master, $item)),
+                    'tricot' => $this->formatTricot($master, $item->tricot, $isTrial),
                     'meter' => $item->meter,
                     'roll' => $item->roll,
                     'act' => $this->formatActual($item->actual_meter),
@@ -221,6 +210,23 @@ class SchProdPrintFormatter
         return '';
     }
 
+    public function latestWarehouseFoamRolls(Collection $foamCodes): Collection
+    {
+        $foamCodes = $foamCodes->filter()->unique()->values();
+        if ($foamCodes->isEmpty()) {
+            return collect();
+        }
+
+        return WarehouseFoam::query()
+            ->whereIn('foam_code', $foamCodes)
+            ->orderByDesc('received_at')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get(['id', 'foam_code', 'size_foam'])
+            ->groupBy('foam_code')
+            ->map(fn (Collection $rolls) => $rolls->first());
+    }
+
     private function dimensions(mixed $value): ?string
     {
         if (! is_string($value) || ! preg_match(
@@ -248,17 +254,21 @@ class SchProdPrintFormatter
         return $this->number($lengthMm).'X'.$this->number($width).'X'.$thickness.' MM';
     }
 
-    private function tricot(?ItemMaster $master, object $item): string
+    public function formatTricot(?ItemMaster $master, ?string $tricot, bool $isTrial = false): string
     {
-        if (filled($master?->tricot_label)) {
-            return (string) $master->tricot_label;
+        if ($isTrial) {
+            return $tricot ?? '';
         }
 
-        $backing = (string) ($master?->backing ?? $item->tricot ?? '');
+        if (filled($master?->tricot_label)) {
+            return $this->upper((string) $master->tricot_label);
+        }
+
+        $backing = (string) ($master?->backing ?? $tricot ?? '');
         $scrimWidth = (string) ($master?->scrim_width ?? '');
         $widthCm = is_numeric($scrimWidth) ? $this->number((float) $scrimWidth / 10) : '';
 
-        return 'TRICOT '.$backing.' 60" WIDTH '.$widthCm;
+        return $this->upper('TRICOT '.$backing.' 60" WIDTH '.$widthCm);
     }
 
     private function technicalValues(object $item, bool $isBreak): array

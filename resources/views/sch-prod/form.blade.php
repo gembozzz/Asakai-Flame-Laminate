@@ -164,17 +164,17 @@
                 </div>
             </section>
 
-            <div class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
-                <table class="w-full min-w-[2200px] text-left">
-                    <thead class="bg-gray-50 dark:bg-gray-800/50">
+            <div class="sch-prod-edit-table-wrapper rounded-xl border border-gray-200 dark:border-gray-800">
+                <table class="sch-prod-edit-table w-full text-left">
+                    <thead class="bg-gray-50 dark:bg-gray-800">
                         <tr class="border-b border-gray-100 dark:border-gray-800">
                             <th
-                                class="sticky left-0 z-30 w-[152px] min-w-[152px] border-r border-gray-200 bg-gray-50 px-2 py-3 text-center text-xs font-medium text-gray-500 dark:border-gray-700 dark:bg-gray-800/50">
-                                Urut</th>
-                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Start</th>
-                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Finish</th>
+                                class="sticky left-0 z-30 border-r border-gray-200 bg-gray-50 px-2 py-3 text-center text-xs font-medium text-gray-500 dark:border-gray-700 dark:bg-gray-800">
+                                No Urut</th>
+                            <th class="px-3 py-3 text-center text-xs font-medium text-gray-500">Start</th>
+                            <th class="px-3 py-3 text-center text-xs font-medium text-gray-500">Finish</th>
                             <th class="w-[136px] min-w-[136px] px-3 py-3 text-center text-xs font-medium text-gray-500">
-                                Prod Tipe</th>
+                                Prod Type</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">No. ID</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">No. Set</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Customer</th>
@@ -194,12 +194,12 @@
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Speed</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Meter</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Roll</th>
-                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Preparation</th>
+                            <th class="px-3 py-3 text-xs font-medium text-gray-500">Prep</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Proses</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Durasi</th>
                             <th class="px-3 py-3 text-xs font-medium text-gray-500">Remark</th>
                             <th
-                                class="sticky right-0 bg-gray-50 px-3 py-3 text-xs font-medium text-gray-500 dark:bg-gray-800/50">
+                                class="sticky right-0 z-30 bg-gray-50 px-3 py-3 text-center text-xs font-medium text-gray-500 dark:bg-gray-800">
                                 Aksi</th>
                         </tr>
                     </thead>
@@ -214,7 +214,7 @@
             </style>
             <p id="item-master-error" class="hidden text-sm text-error-500" role="alert"></p>
             <p class="text-xs text-gray-500 dark:text-gray-400">Preparation dapat diisi manual untuk semua tipe.
-                Proses reguler dapat diisi manual jika No. Sett kosong atau data Qty/Roll, Meter, dan Speed belum lengkap.</p>
+                Proses reguler dapat diisi manual jika No. Set kosong atau data Qty/Roll, Meter, dan Speed belum lengkap.</p>
             <p id="sch-prod-time-warning"
                 class="hidden rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-400"
                 role="status"></p>
@@ -250,7 +250,7 @@
 <template id="sch-prod-table-row-template">
     <tr class="sch-prod-row h-14">
         <td
-            class="sticky left-0 z-20 w-[152px] min-w-[152px] border-r border-gray-200 bg-white px-3 py-0 dark:border-gray-700 dark:bg-gray-900">
+            class="sticky left-0 z-20 border-r border-gray-200 bg-white px-3 py-0 dark:border-gray-700 dark:bg-gray-900">
             <div class="flex h-14 items-center justify-center gap-1">
                 <span data-row-number
                     class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-gray-100 text-xs font-semibold tabular-nums text-gray-700 dark:bg-white/5 dark:text-gray-300"></span>
@@ -282,14 +282,14 @@
         </td>
         <td class="px-2 py-2 align-middle">
             <input data-field="start_time" type="time" readonly
-                class="h-9 w-20 rounded border border-gray-300 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
+                class="h-9 rounded border border-gray-300 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
             <span data-segment-note
                 class="hidden whitespace-nowrap text-[10px] text-indigo-600 dark:text-indigo-400"></span>
             <p data-error-for="start_time" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-middle">
             <input data-field="finish_time" type="time" readonly
-                class="h-9 w-20 rounded border border-gray-300 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
+                class="h-9 rounded border border-gray-300 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
             <span data-time-status
                 class="{{ $isRevision ? 'hidden' : 'block' }} text-[10px] text-warning-600 dark:text-warning-400"></span>
             <p data-error-for="finish_time" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
@@ -314,7 +314,7 @@
             <div class="flex items-center gap-1">
                 <input data-field="id_barang" type="text" required
                     class="h-9 w-16 rounded border border-gray-300 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
-                    placeholder="Pilih ID">
+                    placeholder="No. ID">
                 <button type="button"
                     class="btn-item-master-picker inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-600 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
                     aria-label="Pilih No. ID">
@@ -330,7 +330,7 @@
         <td class="px-2 py-2 align-top">
             <input data-field="no_setting" type="text"
                 class="h-9 w-12 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
-                placeholder="Sett">
+                placeholder="Set">
             <p data-error-for="no_setting" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
@@ -378,13 +378,15 @@
         <td class="px-2 py-2 align-top">
             <input data-field="size_foam"
                 class="h-9 w-12 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
-                placeholder="Size">
+                placeholder="Size Foam" title="Format: 180000X1620X03.4 MM">
+            <input data-size-foam-value type="hidden">
             <p data-error-for="size_foam" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
             <input data-field="tricot"
                 class="h-9 w-16 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
                 placeholder="Tricot">
+            <input data-tricot-value type="hidden">
             <p data-error-for="tricot" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="hidden px-2 py-2 align-top">
@@ -420,7 +422,7 @@
         <td class="px-2 py-2 align-top">
             <input data-field="speed" type="text" min="0" step="0.01"
                 class="h-9 w-12 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90"
-                placeholder="Spd">
+                placeholder="Speed">
             <p data-error-for="speed" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
@@ -431,28 +433,29 @@
         <td class="px-2 py-2 align-top">
             <input data-field="roll" type="number" min="0" step="1"
                 class="h-9 w-16 rounded border border-gray-300 bg-transparent px-2 text-xs dark:border-gray-700 dark:text-white/90"
-                placeholder="R">
+                placeholder="Roll">
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="preparation_menit" type="number" min="0" step="1" value="0" placeholder="Menit"
+            <input data-field="preparation_menit" type="number" min="0" step="1" value="0" placeholder="Prep"
                 title="Preparation dapat diisi manual untuk semua tipe produksi"
                 class="h-9 w-16 rounded border border-gray-300 bg-transparent px-2 text-xs dark:border-gray-700 dark:text-white/90">
             <p data-error-for="preparation_menit" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="process_minutes" type="number" min="0" step="1" readonly
+            <input data-field="process_minutes" type="number" min="0" step="1" readonly placeholder="Proses"
                 class="h-9 w-16 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
         </td>
         <td class="px-2 py-2 align-top">
-            <input data-field="duration_minutes" type="number" readonly
+            <input data-field="duration_minutes" type="number" readonly placeholder="Durasi"
                 class="h-9 w-16 rounded border border-gray-200 bg-gray-50 px-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
         </td>
         <td class="px-2 py-2 align-top">
             <input data-field="remark" maxlength="5000"
-                class="h-9 w-32 rounded border border-gray-300 bg-transparent px-2 text-xs dark:border-gray-700 dark:text-white/90">
+                class="h-9 w-32 rounded border border-gray-300 bg-transparent px-2 text-xs dark:border-gray-700 dark:text-white/90"
+                placeholder="Remark">
             <p data-error-for="remark" class="mt-1 hidden text-xs text-error-500" role="alert"></p>
         </td>
-        <td class="sticky right-0 bg-white px-2 py-2 dark:bg-gray-900">
+        <td class="sticky right-0 z-20 bg-white px-2 py-2 dark:bg-gray-900">
             <div class="flex min-w-12 items-center justify-center">
                 <input data-total-field="meter" type="hidden">
                 <input data-total-field="roll" type="hidden">
@@ -501,7 +504,7 @@
 <template id="sch-prod-readonly-row-template">
     <tr class="sch-prod-readonly-row h-11 bg-gray-50 dark:bg-white/[0.03]">
         <td
-            class="sticky left-0 z-20 w-[152px] min-w-[152px] border-r border-gray-200 bg-gray-50 px-3 py-1 text-center dark:border-gray-700 dark:bg-gray-800">
+            class="sticky left-0 z-20 border-r border-gray-200 bg-gray-50 px-3 py-1 text-center dark:border-gray-700 dark:bg-gray-800">
             <span data-readonly-kind
                 class="inline-flex items-center gap-1 text-[10px] font-medium text-gray-500 dark:text-gray-400">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -553,6 +556,15 @@
     const template = document.getElementById('sch-prod-table-row-template');
     const readonlyRowTemplate = document.getElementById('sch-prod-readonly-row-template');
     const form = document.getElementById('sch-prod-form');
+    const tableWrapper = form.querySelector('.sch-prod-edit-table-wrapper');
+    const appHeader = document.querySelector('.content-area > header');
+    const updateTableHeaderOffset = () => {
+        if (tableWrapper && appHeader) {
+            tableWrapper.style.setProperty('--sch-prod-table-sticky-offset', `${appHeader.getBoundingClientRect().height}px`);
+        }
+    };
+    updateTableHeaderOffset();
+    window.addEventListener('resize', updateTableHeaderOffset);
     const shiftInput = document.getElementById('shift');
     const shiftSegment = form.querySelector('[data-shift-segment]');
     const moveAnnouncement = document.getElementById('sch-prod-move-announcement');
@@ -618,7 +630,11 @@
     updateShiftSegment();
 
     function snapshotFrom(item) {
-        return Object.fromEntries(snapshotFields.map((field) => [field, item[field] ?? '']));
+        return {
+            ...Object.fromEntries(snapshotFields.map((field) => [field, item[field] ?? ''])),
+            size_foam_display: item.size_foam_display ?? item.size_foam ?? '',
+            tricot_display: item.tricot_display ?? item.tricot ?? '',
+        };
     }
 
     function snapshotsDiffer(left, right) {
@@ -652,6 +668,16 @@
             const input = row.querySelector(`[data-field="${field}"]`);
             if (input) input.value = snapshot[field] ?? '';
         });
+        const sizeFoamInput = row.querySelector('[data-field="size_foam"]');
+        const sizeFoamValue = snapshot.size_foam ?? '';
+        row.querySelector('[data-size-foam-value]').value = sizeFoamValue;
+        sizeFoamInput.value = snapshot.size_foam_display ?? sizeFoamValue;
+        sizeFoamInput.title = sizeFoamInput.value || 'Format: 180000X1620X03.4 MM';
+        const tricotInput = row.querySelector('[data-field="tricot"]');
+        const tricotValue = snapshot.tricot ?? '';
+        row.querySelector('[data-tricot-value]').value = tricotValue;
+        tricotInput.value = snapshot.tricot_display ?? tricotValue;
+        tricotInput.title = tricotInput.value;
     }
 
     function configureProductionType(row, productionType) {
@@ -716,6 +742,8 @@
             row.querySelector(`[data-field="${field}"]`).readOnly =
                 !isTrial || field === 'qty_roll' || field === 'speed';
         });
+        const sizeFoamInput = row.querySelector('[data-field="size_foam"]');
+        sizeFoamInput.title = sizeFoamInput.value || 'Format: 180000X1620X03.4 MM';
         [idInput, noSettingInput].forEach((input) => {
             input.classList.toggle('bg-amber-100/70', isTrial);
             input.classList.toggle('dark:bg-amber-500/10', isTrial);
@@ -730,9 +758,8 @@
         row.querySelector('[data-field="preparation_menit"]').readOnly = false;
         const process = row.querySelector('[data-field="process_minutes"]');
         process.readOnly = !isManualTime;
-        process.placeholder = isManualTime ? 'Manual' : '';
         process.title = isManualTime
-            ? 'Isi durasi proses manual karena No. Sett atau data Qty/Roll dan Speed belum lengkap.'
+            ? 'Isi durasi proses manual karena No. Set atau data Qty/Roll dan Speed belum lengkap.'
             : 'Durasi proses dihitung dari Meter ÷ Speed.';
         process.classList.toggle('bg-gray-50', !isManualTime);
         process.classList.toggle('dark:bg-gray-800', !isManualTime);
@@ -753,10 +780,14 @@
         rows.querySelectorAll('.sch-prod-row').forEach((row, index) => {
             row.querySelectorAll('[data-field]').forEach((input) => {
                 const field = input.dataset.field;
-                if (!['meter', 'roll', 'preparation_menit', 'process_minutes', 'duration_minutes'].includes(field)) {
+                if (field === 'size_foam' || field === 'tricot') {
+                    input.name = '';
+                } else if (!['meter', 'roll', 'preparation_menit', 'process_minutes', 'duration_minutes'].includes(field)) {
                     input.name = `items[${index}][${field}]`;
                 }
             });
+            row.querySelector('[data-size-foam-value]').name = `items[${index}][size_foam]`;
+            row.querySelector('[data-tricot-value]').name = `items[${index}][tricot]`;
             row.querySelector('[data-total-field="meter"]').name = `items[${index}][total_meter]`;
             row.querySelector('[data-total-field="roll"]').name = `items[${index}][total_roll]`;
             row.querySelector('[data-total-field="preparation"]').name = `items[${index}][preparation_menit]`;
@@ -811,7 +842,9 @@
         row.dataset.historyCount = String(item.history_count ?? 0);
         row.querySelectorAll('[data-field]').forEach((input) => {
             const field = input.dataset.field;
-            if (!['meter', 'roll', 'preparation_menit', 'process_minutes', 'duration_minutes'].includes(field)) {
+            if (field === 'size_foam' || field === 'tricot') {
+                input.name = '';
+            } else if (!['meter', 'roll', 'preparation_menit', 'process_minutes', 'duration_minutes'].includes(field)) {
                 input.name = `items[${index}][${field}]`;
             }
             input.value = field === 'production_type'
@@ -822,6 +855,10 @@
                 ? row.dataset.totalMeter
                 : field === 'preparation_menit'
                     ? preparationSegments[0] ?? 0
+                    : field === 'size_foam'
+                        ? item.size_foam_display ?? item.size_foam ?? ''
+                    : field === 'tricot'
+                        ? item.tricot_display ?? item.tricot ?? ''
                     : item[field] ?? '';
             const fieldError = row.querySelector(`[data-error-for="${field}"]`);
             const validationField = field === 'meter' ? 'total_meter' : field === 'roll' ? 'total_roll' : field;
@@ -832,6 +869,16 @@
                 input.setAttribute('aria-invalid', 'true');
             }
         });
+        const sizeFoamInput = row.querySelector('[data-field="size_foam"]');
+        sizeFoamInput.title = sizeFoamInput.value || 'Format: 180000X1620X03.4 MM';
+        const sizeFoamValue = row.querySelector('[data-size-foam-value]');
+        sizeFoamValue.value = item.size_foam ?? '';
+        sizeFoamValue.name = `items[${index}][size_foam]`;
+        const tricotInput = row.querySelector('[data-field="tricot"]');
+        tricotInput.title = tricotInput.value;
+        const tricotValue = row.querySelector('[data-tricot-value]');
+        tricotValue.value = item.tricot ?? '';
+        tricotValue.name = `items[${index}][tricot]`;
         const usedRoll = Number(item.used_roll) || 0;
         const sourceRoll = Number(item.total_roll ?? item.roll) || 0;
         const meterInput = row.querySelector('[data-field="meter"]');
@@ -1522,8 +1569,6 @@
 
             if (result?.time_status === 'overlap') {
                 status.textContent = 'Waktu bertumpang tindih';
-            } else if (result?.time_status === 'incomplete') {
-                status.textContent = 'Lengkapi data proses agar jadwal dapat dihitung.';
             } else if (result?.time_status === 'blocked') {
                 status.textContent = 'Menunggu kelengkapan data pada baris sebelumnya.';
             }
@@ -1903,12 +1948,20 @@
             const row = input.closest('.sch-prod-row');
             const currentSnapshot = JSON.parse(row.dataset.currentSnapshot || '{}');
             const nextSnapshot = { ...currentSnapshot, [input.dataset.field]: input.value };
+            if (input.dataset.field === 'size_foam') {
+                nextSnapshot.size_foam_display = input.value;
+            } else if (input.dataset.field === 'tricot') {
+                nextSnapshot.tricot_display = input.value;
+            }
             const confirmInput = row.querySelector('[data-total-field="confirm_history_change"]');
             if (row.dataset.hasHistory === 'true'
                 && snapshotsDiffer(currentSnapshot, nextSnapshot)
                 && confirmInput.value !== '1') {
                 const proposedValue = input.value;
-                input.value = currentSnapshot[input.dataset.field] ?? '';
+                const displayField = input.dataset.field === 'size_foam'
+                    ? 'size_foam_display'
+                    : input.dataset.field === 'tricot' ? 'tricot_display' : input.dataset.field;
+                input.value = currentSnapshot[displayField] ?? currentSnapshot[input.dataset.field] ?? '';
                 confirmHistoricalChange(row).then((confirmed) => {
                     if (!confirmed) {
                         return;
@@ -1916,6 +1969,11 @@
                     confirmInput.value = '1';
                     row.dataset.currentSnapshot = JSON.stringify(nextSnapshot);
                     input.value = proposedValue;
+                    if (input.dataset.field === 'size_foam') {
+                        row.querySelector('[data-size-foam-value]').value = proposedValue;
+                    } else if (input.dataset.field === 'tricot') {
+                        row.querySelector('[data-tricot-value]').value = proposedValue;
+                    }
                     configureProductionType(row, row.dataset.productionType);
                     recalculateRoll(row);
                     recalculateSchedule();
@@ -1923,6 +1981,14 @@
                 return;
             }
             row.dataset.currentSnapshot = JSON.stringify(nextSnapshot);
+            if (input.dataset.field === 'size_foam') {
+                row.querySelector('[data-size-foam-value]').value = input.value;
+            } else if (input.dataset.field === 'tricot') {
+                row.querySelector('[data-tricot-value]').value = input.value;
+            }
+            input.title = input.dataset.field === 'size_foam'
+                ? input.value || 'Format: 180000X1620X03.4 MM'
+                : input.value;
             if (input.dataset.field === 'no_setting') {
                 configureProductionType(row, row.dataset.productionType);
             }

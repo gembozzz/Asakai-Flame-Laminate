@@ -25,6 +25,15 @@
                 <h3 class="text-base font-medium text-gray-800 dark:text-white/90">Daftar Alat Kalibrasi</h3>
                 <div class="flex flex-wrap items-center gap-3">
                     @can('calibration-master.create')
+                    @can('calibration-master.edit')
+                    <input type="file" data-calibration-import-file data-calibration-import-url="{{ route('calibration-master.import') }}" accept=".xlsx,.xls" class="hidden" aria-label="Pilih workbook Excel alat ukur">
+                    <button type="button" data-calibration-import class="kal-button inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5l5 5M5 20h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        Import Excel
+                    </button>
+                    @endcan
+                    @endcan
+                    @can('calibration-master.create')
                     <button type="button" data-calibration-add class="kal-button inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white shadow-theme-xs">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14m-7-7h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                         Tambah Alat
@@ -81,15 +90,15 @@
 
     <template x-teleport="body">
         <div x-show="modal" x-transition.opacity class="kal-modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="kal-master-title" @click.self="modal = false" @keydown.escape.window="modal = false">
-            <section class="kal-modal-panel">
+            <section class="kal-modal-panel kal-master-modal-panel">
                 <header class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900 sm:px-6">
                     <div>
                         <h2 id="kal-master-title" class="text-lg font-semibold text-gray-800 dark:text-white/90" x-text="form.id ? 'Edit Alat Kalibrasi' : 'Tambah Alat Kalibrasi'"></h2>
                         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Isi data alat, pilih tipe kalibrasi, lalu atur schedule plan-nya.</p>
                     </div>
-                    <button type="button" class="rounded-lg p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800" aria-label="Tutup" @click="modal = false">✕</button>
+                    <button type="button" class="kal-modal-close" aria-label="Tutup" @click="modal = false"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
                 </header>
-                <form data-store-url="{{ route('calibration-master.store') }}" data-update-url="{{ route('calibration-master.update', ['instrument' => '__ID__']) }}" @submit.prevent="save($event)" class="space-y-5 p-5 sm:p-6">
+                <form data-store-url="{{ route('calibration-master.store') }}" data-update-url="{{ route('calibration-master.update', ['instrument' => '__ID__']) }}" @submit.prevent="save($event)" class="kal-master-modal-form space-y-5 p-5 sm:p-6">
                     @csrf
                     <template x-if="error">
                         <div class="rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700" role="alert" x-text="error"></div>

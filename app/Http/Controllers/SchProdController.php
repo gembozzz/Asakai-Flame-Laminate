@@ -93,10 +93,58 @@ class SchProdController extends Controller
         return view('sch-prod.index', compact('headers', 'filters', 'stockIndicators'));
     }
 
-    public function create()
+    public function create(SchProdPrintFormatter $printFormatter)
     {
+        $initialItems = old('items', []);
+        if (is_array($initialItems) && $initialItems !== []) {
+            $validItems = collect($initialItems)->filter(fn ($item): bool => is_array($item));
+            $itemMasters = ItemMaster::query()
+                ->whereIn('id_barang', $validItems->pluck('id_barang')->filter()->unique())
+                ->get(['id_barang', 'foam_code', 'foam_width', 'backing', 'scrim_width', 'tricot_label'])
+                ->keyBy(fn (ItemMaster $item): string => (string) $item->id_barang);
+            $foamCodes = $validItems
+                ->map(fn (array $item): ?string => ($item['foam_code'] ?? null) ?: $itemMasters
+                    ->get((string) ($item['id_barang'] ?? ''))?->foam_code)
+                ->filter()
+                ->unique()
+                ->values();
+            $foamRolls = $printFormatter->latestWarehouseFoamRolls($foamCodes);
+
+            foreach ($initialItems as $index => $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                if (($item['production_type'] ?? 'regular') === 'trial') {
+                    $initialItems[$index]['size_foam_display'] = (string) ($item['size_foam'] ?? '');
+                    $initialItems[$index]['tricot_display'] = $printFormatter->formatTricot(
+                        null,
+                        $item['tricot'] ?? null,
+                        true,
+                    );
+
+                    continue;
+                }
+
+                $master = $itemMasters->get((string) ($item['id_barang'] ?? ''));
+                $foamCode = ($item['foam_code'] ?? null) ?: $master?->foam_code;
+                $warehouseSize = $foamCode ? $foamRolls->get($foamCode)?->size_foam : null;
+                $sizeFoamDisplay = $printFormatter->sizeFoam(
+                    $warehouseSize,
+                    $foamCode,
+                    $master?->foam_width ?? $item['size_foam'] ?? null,
+                );
+                $initialItems[$index]['size_foam_display'] = $sizeFoamDisplay !== ''
+                    ? $sizeFoamDisplay
+                    : (string) ($item['size_foam'] ?? '');
+                $initialItems[$index]['tricot_display'] = $printFormatter->formatTricot(
+                    $master,
+                    $item['tricot'] ?? null,
+                );
+            }
+        }
+
         return view('sch-prod.form', [
-            'initialItems' => [],
+            'initialItems' => $initialItems,
             'scheduleConfiguration' => config('sch_prod'),
             'isRevision' => false,
         ]);
@@ -196,7 +244,11 @@ class SchProdController extends Controller
         return response()->json(['impacts' => $impacts]);
     }
 
-    public function carryoverPreview(Request $request, SchProdCarryoverService $carryoverService)
+    public function carryoverPreview(
+        Request $request,
+        SchProdCarryoverService $carryoverService,
+        SchProdPrintFormatter $printFormatter,
+    )
     {
         $validated = $request->validate([
             'source_prod_id' => ['required', 'string', 'max:100'],
@@ -208,8 +260,42 @@ class SchProdController extends Controller
         $destination = $this->scheduleListHeadersQuery(false)
             ->where('prod_id', $validated['source_prod_id'])
             ->firstOrFail();
+        $preview = $carryoverService->preview($destination);
+        $itemIds = collect($preview['items'])
+            ->pluck('id_barang')
+            ->filter()
+            ->unique()
+            ->values();
+        $itemMasters = $itemIds->isEmpty()
+            ? collect()
+            : ItemMaster::query()
+                ->whereIn('id_barang', $itemIds)
+                ->get(['id_barang', 'foam_code', 'foam_width', 'backing', 'scrim_width', 'tricot_label'])
+                ->keyBy(fn (ItemMaster $item): string => (string) $item->id_barang);
+        $foamCodes = collect($preview['items'])
+            ->map(fn (array $item): ?string => $item['foam_code'] ?: $itemMasters
+                ->get((string) $item['id_barang'])?->foam_code)
+            ->filter()
+            ->unique()
+            ->values();
+        $foamRolls = $printFormatter->latestWarehouseFoamRolls($foamCodes);
+        foreach ($preview['items'] as &$item) {
+            $master = $itemMasters->get((string) $item['id_barang']);
+            $foamCode = $item['foam_code'] ?: $master?->foam_code;
+            $warehouseSize = $foamCode ? $foamRolls->get($foamCode)?->size_foam : null;
+            $sizeFoamDisplay = $printFormatter->sizeFoam($warehouseSize, $foamCode, $master?->foam_width);
+            $item['size_foam_display'] = $sizeFoamDisplay !== ''
+                ? $sizeFoamDisplay
+                : (string) ($item['size_foam'] ?? '');
+            $item['tricot_display'] = $printFormatter->formatTricot(
+                $master,
+                $item['tricot'] ?? null,
+                ($item['production_type'] ?? 'regular') === 'trial',
+            );
+        }
+        unset($item);
 
-        return response()->json($carryoverService->preview($destination));
+        return response()->json($preview);
     }
 
     public function edit(
@@ -217,6 +303,7 @@ class SchProdController extends Controller
         SchJoinWipSyncService $joinWipSync,
         SchProdHistoryService $historyService,
         SchProdTimeCalculator $timeCalculator,
+        SchProdPrintFormatter $printFormatter,
     )
     {
         $row = SchProd::query()->with([
@@ -226,9 +313,43 @@ class SchProdController extends Controller
         $header = $row->header;
         $sourceProducts = $header->products
             ->groupBy(fn (SchProd $item): string => (string) ($item->product_uid ?: 'row-'.$item->getKey()));
-        $initialItems = $sourceProducts->map(function ($rows) use ($joinWipSync, $historyService): array {
+        $itemIds = $sourceProducts
+            ->flatMap(fn ($rows) => $rows->pluck('id_barang'))
+            ->filter(fn ($id): bool => filled($id))
+            ->unique()
+            ->values();
+        $itemMasters = $itemIds->isEmpty()
+            ? collect()
+            : ItemMaster::query()
+                ->whereIn('id_barang', $itemIds)
+                ->get(['id_barang', 'foam_code', 'foam_width', 'backing', 'scrim_width', 'tricot_label'])
+                ->keyBy(fn (ItemMaster $item): string => (string) $item->id_barang);
+        $foamCodes = $sourceProducts->map(function ($rows) use ($itemMasters): ?string {
+            $item = $rows->first();
+
+            return $item->foam_code ?: $itemMasters->get((string) $item->id_barang)?->foam_code;
+        })->filter()->unique()->values();
+        $foamRolls = $printFormatter->latestWarehouseFoamRolls($foamCodes);
+        $initialItems = $sourceProducts->map(function ($rows) use (
+            $joinWipSync,
+            $historyService,
+            $itemMasters,
+            $foamRolls,
+            $printFormatter,
+        ): array {
             /** @var SchProd $item */
             $item = $rows->first();
+            $master = $itemMasters->get((string) $item->id_barang);
+            $foamCode = $item->foam_code ?: $master?->foam_code;
+            $warehouseSize = $foamCode ? $foamRolls->get($foamCode)?->size_foam : null;
+            $sizeFoamDisplay = $item->production_type === 'trial'
+                ? (string) ($item->size_foam ?? '')
+                : $printFormatter->sizeFoam($warehouseSize, $foamCode, $master?->foam_width);
+            $tricotDisplay = $printFormatter->formatTricot(
+                $master,
+                $item->tricot,
+                $item->production_type === 'trial',
+            );
             $history = $historyService->summary($item);
             $urgentSlice = $rows->flatMap(fn (SchProd $product): \Illuminate\Support\Collection => $product->slices)
                 ->first(fn ($slice): bool => $slice->slice_type === SchProdSliceType::URGENT);
@@ -251,7 +372,9 @@ class SchProdController extends Controller
             'ft' => $item->ft,
             'foam' => $item->foam,
             'size_foam' => $item->size_foam,
+            'size_foam_display' => $sizeFoamDisplay !== '' ? $sizeFoamDisplay : (string) ($item->size_foam ?? ''),
             'tricot' => $item->tricot,
+            'tricot_display' => $tricotDisplay,
             'wip_code' => $item->wip_code,
             'foam_code' => $item->foam_code,
             'foam_alt' => $item->foam_alt,
@@ -303,7 +426,7 @@ class SchProdController extends Controller
 
             return $item;
         })->all();
-        $initialItems = collect($initialItems)->flatMap(function (array $item) use ($sourceProducts): array {
+        $initialItems = collect($initialItems)->flatMap(function (array $item) use ($sourceProducts, $timeCalculator): array {
             $sourceUid = (string) ($item['product_uid'] ?? '');
             $sourceRows = $sourceUid !== '' ? $sourceProducts->get($sourceUid) : null;
             $segments = $sourceRows
@@ -373,6 +496,34 @@ class SchProdController extends Controller
                 }
             }
             $initialItems = array_values($previousInput);
+            foreach ($initialItems as $index => $item) {
+                if (($item['production_type'] ?? 'regular') === 'trial') {
+                    $initialItems[$index]['size_foam_display'] = (string) ($item['size_foam'] ?? '');
+                    $initialItems[$index]['tricot_display'] = $printFormatter->formatTricot(
+                        null,
+                        $item['tricot'] ?? null,
+                        true,
+                    );
+
+                    continue;
+                }
+
+                $master = $itemMasters->get((string) ($item['id_barang'] ?? ''));
+                $foamCode = $item['foam_code'] ?? $master?->foam_code;
+                $warehouseSize = $foamCode ? $foamRolls->get($foamCode)?->size_foam : null;
+                $sizeFoamDisplay = $printFormatter->sizeFoam(
+                    $warehouseSize,
+                    $foamCode,
+                    $master?->foam_width ?? $item['size_foam'] ?? null,
+                );
+                $initialItems[$index]['size_foam_display'] = $sizeFoamDisplay !== ''
+                    ? $sizeFoamDisplay
+                    : (string) ($item['size_foam'] ?? '');
+                $initialItems[$index]['tricot_display'] = $printFormatter->formatTricot(
+                    $master,
+                    $item['tricot'] ?? null,
+                );
+            }
         }
 
         return view('sch-prod.form', [
@@ -519,9 +670,14 @@ class SchProdController extends Controller
         ]);
     }
 
-    public function itemMaster(string $idBarang)
+    public function itemMaster(string $idBarang, ?SchProdPrintFormatter $printFormatter = null)
     {
+        $printFormatter ??= app(SchProdPrintFormatter::class);
         $item = ItemMaster::query()->findOrFail($idBarang);
+        $foamRolls = $printFormatter->latestWarehouseFoamRolls(collect([$item->foam_code]));
+        $warehouseSize = $item->foam_code
+            ? $foamRolls->get($item->foam_code)?->size_foam
+            : null;
 
         return response()->json([
             'id_barang' => $item->id_barang,
@@ -534,7 +690,9 @@ class SchProdController extends Controller
             'ft' => $item->ft,
             'foam' => $item->foam,
             'size_foam' => $item->foam_width,
+            'size_foam_display' => $printFormatter->sizeFoam($warehouseSize, $item->foam_code, $item->foam_width),
             'tricot' => $item->backing,
+            'tricot_display' => $printFormatter->formatTricot($item, $item->backing),
             'wip_code' => $item->wip_code,
             'foam_code' => $item->foam_code,
             'foam_alt' => $item->foam_alt,
@@ -549,7 +707,11 @@ class SchProdController extends Controller
         return (new SchProdScheduleImportTemplateExport)->download();
     }
 
-    public function importSchedule(Request $request, SchProdHistoryService $historyService)
+    public function importSchedule(
+        Request $request,
+        SchProdHistoryService $historyService,
+        SchProdPrintFormatter $printFormatter,
+    )
     {
         $validated = $request->validate([
             'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:10240'],
@@ -698,6 +860,17 @@ class SchProdController extends Controller
             ->whereIn('id_barang', array_unique($itemIds))
             ->get()
             ->keyBy('id_barang');
+        $foamCodes = collect($normalizedRows)
+            ->map(function (array $importRow) use ($itemMasters): ?string {
+                $row = $importRow['data'];
+                $itemMaster = $itemMasters->get($this->importText($row['id_barang']));
+
+                return $row['foam_code'] ?: $itemMaster?->foam_code;
+            })
+            ->filter()
+            ->unique()
+            ->values();
+        $foamRolls = $printFormatter->latestWarehouseFoamRolls($foamCodes);
 
         $items = [];
         foreach ($normalizedRows as $importRow) {
@@ -761,6 +934,19 @@ class SchProdController extends Controller
                     ? ($defaults[$field] ?? null)
                     : $value;
             }
+            $foamCode = $item['foam_code'] ?: $itemMaster?->foam_code;
+            $warehouseSize = $foamCode ? $foamRolls->get($foamCode)?->size_foam : null;
+            $sizeFoamDisplay = $productionType === 'trial'
+                ? (string) ($item['size_foam'] ?? '')
+                : $printFormatter->sizeFoam($warehouseSize, $foamCode, $itemMaster?->foam_width);
+            $item['size_foam_display'] = $sizeFoamDisplay !== ''
+                ? $sizeFoamDisplay
+                : (string) ($item['size_foam'] ?? '');
+            $item['tricot_display'] = $printFormatter->formatTricot(
+                $itemMaster,
+                $item['tricot'] ?? null,
+                $productionType === 'trial',
+            );
 
             $item['preparation_menit'] = 0;
             if ($productionType === 'regular' && $row['process_minutes'] !== null) {

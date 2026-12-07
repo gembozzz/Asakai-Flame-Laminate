@@ -253,7 +253,9 @@ const fetchOptions = async (state) => {
     positionPanel(state);
 
     try {
-        const response = await fetch(`${state.optionsUrl}?${params.toString()}`, {
+        const optionsUrl = new URL(state.optionsUrl, window.location.origin);
+        params.forEach((value, key) => optionsUrl.searchParams.append(key, value));
+        const response = await fetch(optionsUrl, {
             headers: { Accept: 'application/json' },
             signal: controller.signal,
         });

@@ -61,7 +61,7 @@
                     </div>
                 </div>
                 <label class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">Cari:
-                    <input type="search" x-model="search" @input.debounce.300ms="searchRows()" placeholder="Kode, nama, merk, dept" class="w-60 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    <input type="search" x-model="search" @input.debounce.300ms="searchRows()" placeholder="Kode, nama, merk, dept, plant" class="w-60 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
                 </label>
             </div>
 
@@ -87,15 +87,30 @@
                         </button>
                     </div>
                     <div class="flex items-start justify-between gap-1 px-3 text-left">
-                        <span>Nama Alat <small class="block font-normal">Merk · Kapasitas · Dept · Lokasi</small></span>
+                        <span>Nama Alat <small class="block font-normal">Merk · Kapasitas</small></span>
                         <button type="button" class="kal-column-filter-trigger" :class="hasColumnFilter('instrument') || isColumnFilterOpen('instrument') ? 'is-active' : ''" aria-label="Filter Nama Alat" :aria-pressed="hasColumnFilter('instrument')" :aria-expanded="isColumnFilterOpen('instrument')" @click.stop="openColumnFilter($event, 'instrument', 'Nama Alat')">
                             <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 4h14l-5.5 6.2v4.3L8.5 16v-5.8L3 4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
                             <span x-show="hasColumnFilter('instrument')" class="kal-column-filter-dot"></span>
                         </button>
                     </div>
+                    <div class="flex items-center justify-center gap-1 px-2">
+                        <span>Dept</span>
+                        <button type="button" class="kal-column-filter-trigger" :class="hasColumnFilter('department') || isColumnFilterOpen('department') ? 'is-active' : ''" aria-label="Filter Dept" :aria-pressed="hasColumnFilter('department')" :aria-expanded="isColumnFilterOpen('department')" @click.stop="openColumnFilter($event, 'department', 'Dept')">
+                            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 4h14l-5.5 6.2v4.3L8.5 16v-5.8L3 4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                            <span x-show="hasColumnFilter('department')" class="kal-column-filter-dot"></span>
+                        </button>
+                    </div>
+                    <div class="flex items-center justify-center gap-1 px-2">
+                        <span>Plant</span>
+                        <button type="button" class="kal-column-filter-trigger" :class="hasColumnFilter('location') || isColumnFilterOpen('location') ? 'is-active' : ''" aria-label="Filter Plant" :aria-pressed="hasColumnFilter('location')" :aria-expanded="isColumnFilterOpen('location')" @click.stop="openColumnFilter($event, 'location', 'Plant')">
+                            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 4h14l-5.5 6.2v4.3L8.5 16v-5.8L3 4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                            <span x-show="hasColumnFilter('location')" class="kal-column-filter-dot"></span>
+                        </button>
+                    </div>
                     <template x-for="month in months" :key="month.number">
-                        <div class="kal-internal-header" :class="month.number === new Date().getMonth() + 1 ? 'kal-month-head' : ''">
-                            <span x-text="month.label"></span><small class="block font-normal" x-text="month.plans"></small>
+                        <div class="kal-internal-header kal-month-header-cell" :class="{ 'kal-month-head': month.number === new Date().getMonth() + 1, 'kal-month-end': month.number === 12 }">
+                            <span x-text="month.label"></span>
+                            <div class="kal-month-subheaders"><span>Plan</span><span>Act</span></div>
                         </div>
                     </template>
                     <div class="flex items-center justify-center gap-1">
@@ -109,32 +124,37 @@
                 <template x-if="loading && rows.length === 0"><div class="p-8 text-center text-sm text-gray-500">Memuat schedule...</div></template>
                 <template x-if="!loading && !error && rows.length === 0"><div class="p-8 text-center text-sm text-gray-500">Tidak ada alat untuk filter ini.</div></template>
                 <template x-for="(row, rowIndex) in rows" :key="row.id">
-                    <div class="kal-external-matrix-grid kal-internal-row px-2 text-sm text-gray-700 dark:text-gray-300">
+                    <div class="kal-external-matrix-grid kal-internal-row px-2 text-xs text-gray-700 dark:text-gray-300">
                         <div class="px-2 text-center" x-text="pagination.from + rowIndex"></div>
                         <div class="px-2 font-semibold text-gray-800 dark:text-white/90" x-text="row.inst_no_new"></div>
                         <div class="px-3 py-2">
                             <p class="font-medium text-gray-800 dark:text-white/90" x-text="row.name"></p>
-                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400" x-text="[row.brand, row.capacity, row.department, row.location].filter(value => value && value !== '-').join(' · ')"></p>
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400" x-text="[row.brand, row.capacity].filter(value => value && value !== '-').join(' · ')"></p>
                         </div>
+                        <div class="kal-meta-cell truncate text-center" :title="row.department || '-'" x-text="row.department || '-'"></div>
+                        <div class="kal-meta-cell truncate text-center" :title="row.location || '-'" x-text="row.location || '-'"></div>
                         <template x-for="cell in row.months" :key="cell.month">
-                            <div class="kal-month-cell" :class="cell.month === new Date().getMonth() + 1 ? 'kal-month-current' : ''">
-                                <template x-if="cell.plan_status">
+                            <div class="kal-month-pair" :class="{ 'kal-month-current': cell.month === new Date().getMonth() + 1, 'kal-month-end': cell.month === 12 }">
+                                <div class="kal-month-subcell kal-month-subcell-plan">
+                                    <template x-if="cell.plan_status">
+                                        @can('calibration-external.record')
+                                        <button type="button" class="kal-status" :class="cell.plan_status === 'late' ? 'kal-status-late' : 'kal-status-plan'" :title="cell.plan_status === 'late' ? 'Plan terlambat' : 'Plan'" :aria-label="cell.plan_status === 'late' ? 'Input aktual untuk jadwal terlambat' : 'Input aktual sesuai plan'" @click="openExternal(row, cell)">
+                                            <span x-show="cell.plan_status === 'late'">!</span>
+                                        </button>
+                                        @else
+                                        <span class="kal-status" :class="cell.plan_status === 'late' ? 'kal-status-late' : 'kal-status-plan'" :title="cell.plan_status === 'late' ? 'Plan terlambat' : 'Plan'" aria-hidden="true"><span x-show="cell.plan_status === 'late'">!</span></span>
+                                        @endcan
+                                    </template>
+                                    <span x-show="cell.plan_status" class="kal-plan-label" :class="cell.plan_status === 'late' ? 'kal-plan-label-late' : 'kal-plan-label-plan'" x-text="cell.plan_status === 'late' ? 'Telat' : 'Plan'"></span>
+                                </div>
+                                <div class="kal-month-subcell">
                                     @can('calibration-external.record')
-                                    <button type="button" class="kal-status" :class="cell.plan_status === 'late' ? 'kal-status-late' : 'kal-status-plan'" :title="cell.plan_status === 'late' ? 'Plan terlambat' : 'Plan'" :aria-label="cell.plan_status === 'late' ? 'Input aktual untuk jadwal terlambat' : 'Input aktual sesuai plan'" @click="openExternal(row, cell)">
-                                        <span x-show="cell.plan_status === 'late'">!</span>
-                                    </button>
+                                    <button x-show="cell.status === 'done'" type="button" class="kal-status kal-status-done" title="Edit aktual" aria-label="Edit aktual" @click="openExternal(row, cell)">✓</button>
                                     @else
-                                    <span class="kal-status" :class="cell.plan_status === 'late' ? 'kal-status-late' : 'kal-status-plan'" :title="cell.plan_status === 'late' ? 'Plan terlambat' : 'Plan'" aria-hidden="true"><span x-show="cell.plan_status === 'late'">!</span></span>
+                                    <span x-show="cell.status === 'done'" class="kal-status kal-status-done" aria-label="Aktual selesai">✓</span>
                                     @endcan
-                                </template>
-                                @can('calibration-external.record')
-                                <button x-show="cell.status === 'done'" type="button" class="kal-status kal-status-done" title="Edit aktual" aria-label="Edit aktual" @click="openExternal(row, cell)">✓</button>
-                                @else
-                                <span x-show="cell.status === 'done'" class="kal-status kal-status-done" aria-label="Aktual selesai">✓</span>
-                                @endcan
-                                <span x-show="cell.status === 'done'" class="kal-status-label" x-text="cell.date"></span>
-                                <span x-show="cell.plan_status === 'plan'" class="kal-status-label">plan</span>
-                                <span x-show="cell.plan_status === 'late'" class="kal-status-label text-error-600">telat</span>
+                                    <span x-show="cell.status === 'done'" class="kal-status-label" x-text="cell.date"></span>
+                                </div>
                             </div>
                         </template>
                         <div class="px-2 text-center">
@@ -199,7 +219,7 @@
             <section class="kal-modal-panel">
                 <header class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900 sm:px-6">
                     <div><h2 id="kal-external-title" class="text-lg font-semibold text-gray-800 dark:text-white/90" x-text="selected?.record ? 'Edit Aktual Kalibrasi External' : 'Input Aktual Kalibrasi External'"></h2><p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Catat tanggal kalibrasi oleh vendor dan unggah sertifikatnya.</p></div>
-                    <button type="button" class="rounded-lg p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800" aria-label="Tutup" @click="closeModal()">✕</button>
+                    <button type="button" class="kal-modal-close" aria-label="Tutup" @click="closeModal()"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
                 </header>
                 <form @submit.prevent="saveRecord($event)" class="space-y-4 p-5 sm:p-6">
                     @csrf

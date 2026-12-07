@@ -217,6 +217,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/calibration/master', [CalibrationController::class, 'master'])->middleware('permission:calibration-master.view')->name('calibration-master');
     Route::get('/calibration/master/data', [CalibrationController::class, 'masterData'])->middleware('permission:calibration-master.view')->name('calibration-master.data');
     Route::get('/calibration/master/filter-options', [CalibrationController::class, 'masterFilterOptions'])->middleware('permission:calibration-master.view')->name('calibration-master.filter-options');
+    Route::post('/calibration/master/import', [CalibrationController::class, 'importInstruments'])
+        ->middleware(['permission:calibration-master.create', 'permission:calibration-master.edit'])
+        ->name('calibration-master.import');
     Route::post('/calibration/master', [CalibrationController::class, 'storeInstrument'])->middleware('permission:calibration-master.create')->name('calibration-master.store');
     Route::put('/calibration/master/{instrument}', [CalibrationController::class, 'updateInstrument'])->middleware('permission:calibration-master.edit')->name('calibration-master.update');
     Route::delete('/calibration/master/{instrument}', [CalibrationController::class, 'destroyInstrument'])->middleware('permission:calibration-master.delete')->name('calibration-master.destroy');

@@ -18,6 +18,50 @@ const errorMessage = async (response) => {
     return body.message || 'Permintaan gagal diproses.';
 };
 
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+})[character]);
+
+const calibrationImportSummaryHtml = (summary, note = '') => {
+    const count = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
+    const skipped = Array.isArray(summary.skipped) ? summary.skipped : [];
+    const skippedItems = skipped.slice(0, 5).map((item) => (
+        `<li>${escapeHtml(`${item.sheet} baris ${item.row}: ${item.reason}`)}</li>`
+    )).join('');
+    const remaining = skipped.length > 5
+        ? `<li>Dan ${skipped.length - 5} baris lainnya.</li>`
+        : '';
+
+    return `<div style="text-align:left">
+        <p><strong>Internal:</strong> ${count(summary.internal)} alat · ${count(summary.plans)} plan baru</p>
+        <p><strong>External:</strong> ${count(summary.external)} alat · ${count(summary.records)} record baru</p>
+        <p><strong>Dibuat:</strong> ${count(summary.created)} · <strong>Diperbarui:</strong> ${count(summary.updated)}</p>
+        ${note ? `<p>${escapeHtml(note)}</p>` : ''}
+        ${skipped.length ? `<p><strong>Baris dilewati (${skipped.length}):</strong></p><ul>${skippedItems}${remaining}</ul>` : ''}
+    </div>`;
+};
+
+const uploadCalibrationWorkbook = async (url, file, dryRun) => {
+    const body = new FormData();
+    body.append('file', file, file.name);
+    body.append('dry_run', dryRun ? '1' : '0');
+
+    const response = await fetch(url, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+        body,
+    });
+    if (!response.ok) {
+        throw new Error(await errorMessage(response));
+    }
+
+    return response.json();
+};
+
 const refreshMaster = () => {
     const table = document.querySelector('#calibration-master-table');
     if (table && DataTable.isDataTable(table)) {
@@ -53,6 +97,19 @@ document.addEventListener('click', async (event) => {
         return;
     }
 
+    const importButton = target?.closest('[data-calibration-import]');
+    if (importButton) {
+        const input = document.querySelector('[data-calibration-import-file]');
+        if (!(input instanceof HTMLInputElement)) {
+            window.dispatchEvent(new CustomEvent('calibration:error', {
+                detail: 'Input file Excel tidak tersedia. Muat ulang halaman lalu coba kembali.',
+            }));
+            return;
+        }
+        input.click();
+        return;
+    }
+
     const edit = target?.closest('[data-calibration-edit]');
     if (edit) {
         try {
@@ -68,9 +125,32 @@ document.addEventListener('click', async (event) => {
     }
 
     const remove = target?.closest('[data-calibration-delete]');
-    if (!remove || !window.confirm('Arsipkan alat ini? Riwayat kalibrasi akan tetap disimpan.')) {
+    if (!remove) return;
+
+    if (!window.Swal?.fire) {
+        window.dispatchEvent(new CustomEvent('calibration:error', {
+            detail: 'SweetAlert2 tidak tersedia untuk konfirmasi hapus alat.',
+        }));
         return;
     }
+
+    const confirmation = await window.Swal.fire({
+        icon: 'warning',
+        iconColor: '#f04438',
+        title: 'Arsipkan alat ini?',
+        text: 'Alat akan dihapus dari daftar aktif. Riwayat kalibrasi tetap disimpan.',
+        showCancelButton: true,
+        confirmButtonText: 'Ya, hapus alat',
+        cancelButtonText: 'Batal',
+        confirmButtonColor: '#d92d20',
+        cancelButtonColor: '#667085',
+        reverseButtons: true,
+        focusCancel: true,
+        width: 'min(28rem, calc(100vw - 2rem))',
+        customClass: { popup: 'delete-confirm-popup' },
+    });
+    if (!confirmation.isConfirmed) return;
+
     remove.disabled = true;
     try {
         const response = await fetch(remove.dataset.calibrationDelete, {
@@ -80,14 +160,116 @@ document.addEventListener('click', async (event) => {
         if (!response.ok) {
             throw new Error(await errorMessage(response));
         }
-        window.dispatchEvent(new CustomEvent('calibration:notice', { detail: 'Alat berhasil diarsipkan.' }));
+        const result = await response.json();
         refreshMaster();
+        await window.Swal.fire({
+            icon: 'success',
+            title: 'Berhasil',
+            text: result.message || 'Alat berhasil diarsipkan. Riwayat kalibrasi tetap disimpan.',
+            confirmButtonColor: '#465fff',
+        });
     } catch (error) {
-        window.dispatchEvent(new CustomEvent('calibration:error', {
-            detail: error instanceof Error ? error.message : 'Alat gagal diarsipkan.',
-        }));
+        await window.Swal.fire({
+            icon: 'error',
+            title: 'Gagal menghapus alat',
+            text: error instanceof Error ? error.message : 'Alat gagal diarsipkan.',
+            confirmButtonColor: '#465fff',
+        });
     } finally {
         remove.disabled = false;
+    }
+});
+
+document.addEventListener('change', async (event) => {
+    const input = event.target instanceof HTMLInputElement
+        && event.target.matches('[data-calibration-import-file]')
+        ? event.target
+        : null;
+    const file = input?.files?.[0];
+    if (!input || !file) return;
+
+    if (!window.Swal?.fire) {
+        input.value = '';
+        window.dispatchEvent(new CustomEvent('calibration:error', {
+            detail: 'SweetAlert2 tidak tersedia untuk proses import Excel.',
+        }));
+        return;
+    }
+
+    const importButton = document.querySelector('[data-calibration-import]');
+    input.disabled = true;
+    if (importButton) importButton.disabled = true;
+
+    try {
+        window.Swal.fire({
+            title: 'Memeriksa file Excel...',
+            text: 'Menganalisis data pada sheet INTERNAL dan EXTERNAL.',
+            allowOutsideClick: false,
+            allowEscapeKey: false,
+            showConfirmButton: false,
+            didOpen: () => window.Swal.showLoading(),
+        });
+
+        const preview = await uploadCalibrationWorkbook(input.dataset.calibrationImportUrl, file, true);
+        window.Swal.close();
+
+        const instrumentCount = Number(preview.internal || 0) + Number(preview.external || 0);
+        if (instrumentCount === 0) {
+            await window.Swal.fire({
+                icon: 'warning',
+                title: 'Tidak ada data alat yang valid',
+                html: calibrationImportSummaryHtml(preview),
+                confirmButtonColor: '#465fff',
+            });
+            return;
+        }
+
+        const confirmation = await window.Swal.fire({
+            icon: 'question',
+            title: 'Import data alat kalibrasi?',
+            html: calibrationImportSummaryHtml(preview, 'Data yang cocok akan diperbarui, data baru ditambahkan, dan data yang tidak ada di file tidak dihapus.'),
+            showCancelButton: true,
+            confirmButtonText: `Import ${instrumentCount} alat`,
+            cancelButtonText: 'Batal',
+            confirmButtonColor: '#465fff',
+            cancelButtonColor: '#667085',
+            reverseButtons: true,
+            focusCancel: true,
+            width: 'min(34rem, calc(100vw - 2rem))',
+            customClass: { popup: 'delete-confirm-popup' },
+        });
+        if (!confirmation.isConfirmed) return;
+
+        window.Swal.fire({
+            title: 'Mengimpor data kalibrasi...',
+            text: 'Mohon tunggu, jangan tutup halaman.',
+            allowOutsideClick: false,
+            allowEscapeKey: false,
+            showConfirmButton: false,
+            didOpen: () => window.Swal.showLoading(),
+        });
+
+        const result = await uploadCalibrationWorkbook(input.dataset.calibrationImportUrl, file, false);
+        window.Swal.close();
+        refreshMaster();
+        await window.Swal.fire({
+            icon: 'success',
+            title: 'Import berhasil',
+            html: calibrationImportSummaryHtml(result),
+            confirmButtonColor: '#465fff',
+        });
+    } catch (error) {
+        window.Swal.close();
+        await window.Swal.fire({
+            icon: 'error',
+            title: 'Import gagal',
+            text: error instanceof Error ? error.message : 'File Excel gagal diproses.',
+            confirmButtonColor: '#465fff',
+        });
+    } finally {
+        input.disabled = false;
+        input.value = '';
+        if (importButton) importButton.disabled = false;
     }
 });
 
