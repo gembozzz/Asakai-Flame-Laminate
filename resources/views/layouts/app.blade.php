@@ -1527,6 +1527,110 @@
                                 </svg>
                             </button>
                             <!-- Dark Mode Toggler -->
+
+                            @canany(['calibration-internal.view', 'calibration-external.view'])
+                                <div class="relative" style="position:relative" x-data="{
+                                    open: false,
+                                    loading: false,
+                                    error: '',
+                                    reminders: [],
+                                    total: 0,
+                                    async refresh() {
+                                        if (this.loading) return;
+                                        this.loading = true;
+                                        this.error = '';
+                                        try {
+                                            const response = await fetch('{{ route('calibration.reminders') }}', {
+                                                headers: { Accept: 'application/json' },
+                                                credentials: 'same-origin',
+                                            });
+                                            if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+                                            const data = await response.json();
+                                            this.reminders = data.items;
+                                            this.total = data.total;
+                                        } catch (error) {
+                                            console.error('Gagal memuat pengingat kalibrasi.', error);
+                                            this.error = 'Pengingat gagal dimuat. Coba buka kembali menu ini.';
+                                        } finally {
+                                            this.loading = false;
+                                        }
+                                    }
+                                }" x-init="refresh(); window.setInterval(() => refresh(), 300000)"
+                                    @click.outside="open = false" @keydown.escape.window="open = false">
+                                    <button type="button"
+                                        class="flex h-11 w-11 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
+                                        :aria-label="`Pengingat kalibrasi, ${total} notifikasi`" :aria-expanded="open"
+                                        @click="open = !open; if (open) refresh()">
+                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+                                            <path d="M10 21h4" />
+                                        </svg>
+                                    </button>
+                                    <span x-show="total > 0" x-cloak x-text="total > 9 ? '9+' : total"
+                                        class="pointer-events-none flex items-center justify-center rounded-full border border-white bg-error-500 font-semibold leading-none text-white dark:border-gray-900"
+                                        style="position:absolute; top:-2px; right:-2px; z-index:10; width:18px; min-width:18px; height:18px; padding:0; font-size:9px"
+                                        aria-hidden="true"></span>
+
+                                    <section x-show="open" x-cloak x-transition
+                                        class="absolute right-0 z-50 mt-3 flex max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-theme-lg dark:border-gray-800 dark:bg-gray-900"
+                                        style="width:min(410px,calc(100vw - 1rem));max-height:calc(100vh - 6rem)"
+                                        aria-label="Daftar pengingat kalibrasi">
+                                        <header class="flex items-start justify-between border-b border-gray-100 px-4 py-3 dark:border-gray-800">
+                                            <div>
+                                                <h2 class="text-sm font-semibold text-gray-800 dark:text-white/90">Pengingat Kalibrasi</h2>
+                                                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">Pengingat mulai H-60 hingga aktual tercatat</p>
+                                            </div>
+                                            <div class="ml-3 flex shrink-0 items-center gap-2">
+                                                <span x-text="total" class="rounded-full bg-brand-50 px-2 py-1 text-xs font-medium text-brand-600 dark:bg-brand-500/10 dark:text-brand-400"></span>
+                                                <button type="button" aria-label="Tutup pengingat" @click="open = false"
+                                                    class="flex h-7 w-7 items-center justify-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-white">
+                                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                                                        <path d="m18 6-12 12M6 6l12 12" />
+                                                    </svg>
+                                                </button>
+                                            </div>
+                                        </header>
+
+                                        <div class="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain p-2"
+                                            style="min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y"
+                                            @wheel.stop @touchmove.stop>
+                                            <p x-show="loading && reminders.length === 0" class="px-3 py-6 text-center text-sm text-gray-500 dark:text-gray-400">Memuat pengingat...</p>
+                                            <p x-show="error" x-text="error" class="px-3 py-6 text-center text-sm text-error-600 dark:text-error-400" role="alert"></p>
+                                            <template x-for="item in reminders" :key="item.id">
+                                                <a :href="item.url" class="flex gap-3 rounded-lg px-3 py-3 transition hover:bg-gray-50 dark:hover:bg-white/[0.03]">
+                                                    <span class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                                                        :class="item.status === 'late' ? 'bg-error-50 text-error-600 dark:bg-error-500/10 dark:text-error-400' : 'bg-warning-50 text-warning-600 dark:bg-warning-500/10 dark:text-warning-400'">
+                                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                            <circle cx="12" cy="12" r="9" />
+                                                            <path d="M12 7v5l3 2" />
+                                                        </svg>
+                                                    </span>
+                                                    <span class="min-w-0 flex-1">
+                                                        <span class="flex items-center justify-between gap-2">
+                                                            <span class="min-w-0 flex-1 truncate text-sm font-medium text-gray-800 dark:text-white/90" x-text="`${item.type_label} · ${item.instrument}`"></span>
+                                                            <span class="shrink-0 rounded-full px-1.5 py-0.5 font-medium"
+                                                                style="font-size:11px;line-height:1.2;padding:2px 6px"
+                                                                :class="item.status === 'late' ? 'bg-error-50 text-error-600 dark:bg-error-500/10 dark:text-error-400' : (item.status === 'grace' ? 'bg-warning-50 text-warning-600 dark:bg-warning-500/10 dark:text-warning-400' : 'bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400')"
+                                                                x-text="item.status_label"></span>
+                                                        </span>
+                                                        <span class="mt-0.5 block truncate text-xs text-gray-500 dark:text-gray-400" x-text="item.name"></span>
+                                                        <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400" x-text="`Plan ${item.plan_date_label} · Tenggang s.d. ${item.grace_deadline_label}`"></span>
+                                                    </span>
+                                                </a>
+                                            </template>
+                                            <p x-show="!loading && !error && reminders.length === 0" class="px-3 py-8 text-center text-sm text-gray-500 dark:text-gray-400">Tidak ada pengingat kalibrasi.</p>
+                                        </div>
+                                        <footer class="border-t border-gray-100 p-2 dark:border-gray-800">
+                                            <button type="button" @click="refresh()" :disabled="loading"
+                                                class="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-wait disabled:opacity-60 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">
+                                                Perbarui daftar
+                                            </button>
+                                        </footer>
+                                    </section>
+                                </div>
+                            @endcanany
                         </div>
 
                         <!-- User Area -->

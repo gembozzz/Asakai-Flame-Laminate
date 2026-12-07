@@ -33,9 +33,6 @@
         </header>
 
         <div class="space-y-5 border-t border-gray-100 p-5 dark:border-gray-800 sm:p-6">
-            <template x-if="message"><div class="rounded-lg border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-400" role="status" x-text="message"></div></template>
-            <template x-if="error && !modal"><div class="rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400" role="alert" x-text="error"></div></template>
-
             <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <article class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
                     <p class="text-sm text-gray-500 dark:text-gray-400">Total alat internal</p><p class="mt-1 text-2xl font-bold text-gray-800 dark:text-white/90" x-text="summary.total_instruments ?? '—'"></p>
@@ -55,9 +52,16 @@
 
             <div class="flex flex-wrap items-center justify-between gap-4">
                 <div class="flex flex-wrap items-center gap-3">
-                    <div class="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-1 dark:border-gray-700 dark:bg-gray-800">
-                        <button type="button" class="rounded-md px-4 py-2 text-sm font-medium" :class="year === new Date().getFullYear() ? 'bg-white text-brand-600 shadow-theme-xs dark:bg-gray-700 dark:text-white' : 'text-gray-500 dark:text-gray-400'" @click="year = new Date().getFullYear()" x-text="new Date().getFullYear()"></button>
-                        <button type="button" class="rounded-md px-4 py-2 text-sm font-medium" :class="year === new Date().getFullYear() + 1 ? 'bg-white text-brand-600 shadow-theme-xs dark:bg-gray-700 dark:text-white' : 'text-gray-500 dark:text-gray-400'" @click="year = new Date().getFullYear() + 1" x-text="new Date().getFullYear() + 1"></button>
+                    <div class="kal-suggestion-field relative">
+                        <button type="button" class="flex h-11 min-w-32 items-center justify-between gap-4 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-800 shadow-theme-xs outline-none transition hover:bg-gray-50 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:hover:bg-gray-800" aria-label="Pilih tahun schedule" aria-haspopup="listbox" :aria-expanded="yearDropdownOpen" @click.stop="yearDropdownOpen = !yearDropdownOpen">
+                            <span x-text="year"></span>
+                            <svg class="h-5 w-5 text-gray-500 transition-transform dark:text-gray-400" :class="yearDropdownOpen ? 'rotate-180' : ''" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </button>
+                        <div x-show="yearDropdownOpen" x-cloak x-transition class="absolute left-0 top-full z-[999] mt-1 max-h-60 min-w-full overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-gray-700 dark:bg-gray-800" role="listbox" aria-label="Pilihan tahun schedule" @click.outside="yearDropdownOpen = false" @keydown.escape.window="yearDropdownOpen = false">
+                            <template x-for="yearOption in selectableYears()" :key="yearOption">
+                                <button type="button" class="block w-full px-4 py-2.5 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-700" :class="year === yearOption ? 'bg-gray-50 font-medium text-brand-600 dark:bg-gray-700 dark:text-white' : ''" role="option" :aria-selected="year === yearOption" @click="setYear(yearOption)" x-text="yearOption"></button>
+                            </template>
+                        </div>
                     </div>
                     <div class="inline-flex flex-wrap rounded-lg border border-gray-200 bg-gray-50 p-1 dark:border-gray-700 dark:bg-gray-800">
                         <button type="button" class="rounded-md px-3 py-2 text-sm" :class="filter === 'all' ? 'bg-white font-medium text-brand-600 shadow-theme-xs dark:bg-gray-700 dark:text-white' : 'text-gray-500'" @click="setFilter('all')">Semua</button>

@@ -4,11 +4,17 @@ namespace App\Services;
 
 use App\Models\CalibrationInstrument;
 use App\Models\CalibrationPlan;
+use App\Models\CalibrationRecord;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class CalibrationScheduleService
 {
+    public const INTERNAL_GRACE_MONTHS = 1;
+    public const EXTERNAL_GRACE_MONTHS = 3;
+    public const REMINDER_LEAD_DAYS = 60;
+
     public function createInitialPlans(CalibrationInstrument $instrument, int $startYear): void
     {
         if ($instrument->calibration_type !== 'internal' || ! $instrument->first_plan_month) {
@@ -21,7 +27,7 @@ class CalibrationScheduleService
                     'instrument_id' => $instrument->id,
                     'plan_year' => $year,
                     'plan_month' => $month,
-                ]);
+                ], ['plan_day' => $instrument->plan_day ?: 25]);
             }
         }
     }
@@ -79,7 +85,7 @@ class CalibrationScheduleService
                         'instrument_id' => $instrument->id,
                         'plan_year' => $year,
                         'plan_month' => $month,
-                    ]);
+                    ], ['plan_day' => $instrument->plan_day ?: 25]);
                 }
             }
         });
@@ -92,22 +98,38 @@ class CalibrationScheduleService
         }
 
         $startYear = (int) ($instrument->plan_start_year ?: CarbonImmutable::today()->year);
-        $plans = $instrument->plans()->with('record')->get(['id', 'plan_year', 'plan_month']);
+        $plans = $instrument->plans()->with('record')->get(['id', 'plan_year', 'plan_month', 'plan_day']);
         $completedPlans = $plans
             ->filter(fn (CalibrationPlan $plan): bool => $plan->record !== null)
-            ->map(fn (CalibrationPlan $plan): string => $plan->plan_year.'-'.$plan->plan_month)
+            ->map(fn (CalibrationPlan $plan): string => sprintf(
+                '%04d-%02d',
+                $plan->plan_year,
+                $plan->plan_month,
+            ))
             ->all();
         $actualUncompletedPlans = $plans
             ->reject(fn (CalibrationPlan $plan): bool => $plan->record !== null)
-            ->map(fn (CalibrationPlan $plan): string => $plan->plan_year.'-'.$plan->plan_month)
+            ->map(fn (CalibrationPlan $plan): string => $this->planKey(
+                (int) $plan->plan_year,
+                (int) $plan->plan_month,
+                (int) $plan->plan_day,
+            ))
             ->sort()
             ->values()
             ->all();
         $expectedUncompletedPlans = collect([$startYear, $startYear + 1])
             ->flatMap(fn (int $year): array => collect($this->internalMonths((int) $instrument->first_plan_month))
-                ->map(fn (int $month): string => $year.'-'.$month)
+                ->map(fn (int $month): string => $this->planKey(
+                    $year,
+                    $month,
+                    (int) ($instrument->plan_day ?: 25),
+                ))
                 ->all())
-            ->reject(fn (string $plan): bool => in_array($plan, $completedPlans, true))
+            ->reject(fn (string $plan): bool => in_array(
+                substr($plan, 0, strrpos($plan, '-')),
+                $completedPlans,
+                true,
+            ))
             ->sort()
             ->values()
             ->all();
@@ -130,7 +152,7 @@ class CalibrationScheduleService
                     'instrument_id' => $instrument->id,
                     'plan_year' => $year,
                     'plan_month' => $month,
-                ]);
+                ], ['plan_day' => $instrument->plan_day ?: 25]);
                 $created += (int) $plan->wasRecentlyCreated;
             }
         }
@@ -145,6 +167,26 @@ class CalibrationScheduleService
         return [$firstMonth, $firstMonth + 6];
     }
 
+    public function internalPlanDate(CalibrationPlan $plan): CarbonImmutable
+    {
+        $firstDay = CarbonImmutable::create((int) $plan->plan_year, (int) $plan->plan_month, 1);
+        $day = min(max((int) ($plan->plan_day ?: 25), 1), $firstDay->daysInMonth);
+
+        return $firstDay->setDay($day);
+    }
+
+    public function isLate(CarbonImmutable $planDate, int $graceMonths, ?CarbonImmutable $today = null): bool
+    {
+        return ($today ?? CarbonImmutable::today())->greaterThan(
+            $planDate->addMonthsNoOverflow($graceMonths),
+        );
+    }
+
+    private function planKey(int $year, int $month, int $day): string
+    {
+        return sprintf('%04d-%02d-%02d', $year, $month, $day);
+    }
+
     public function nextExternalDate(CalibrationInstrument $instrument, ?string $calibratedAt = null): ?CarbonImmutable
     {
         $date = $calibratedAt
@@ -152,5 +194,31 @@ class CalibrationScheduleService
             : ($instrument->last_calibrated_at ? CarbonImmutable::parse($instrument->last_calibrated_at) : null);
 
         return $date?->addMonthsNoOverflow((int) ($instrument->interval_months ?: 12));
+    }
+
+    public function externalPlanDates(CalibrationInstrument $instrument): Collection
+    {
+        $interval = (int) ($instrument->interval_months ?: 12);
+        $recordDates = $instrument->records
+            ->map(fn (CalibrationRecord $record): CarbonImmutable => CarbonImmutable::parse($record->calibrated_at))
+            ->values();
+        $planDates = $recordDates->map(
+            fn (CarbonImmutable $date): CarbonImmutable => $date->addMonthsNoOverflow($interval),
+        );
+        $lastDate = $instrument->last_calibrated_at
+            ? CarbonImmutable::parse($instrument->last_calibrated_at)
+            : null;
+        $latestRecordDate = $recordDates->sortByDesc(fn (CarbonImmutable $date): string => $date->toDateString())->first();
+
+        if ($latestRecordDate && (! $lastDate || $latestRecordDate->greaterThan($lastDate))) {
+            $lastDate = $latestRecordDate;
+        }
+        if ($lastDate) {
+            $planDates->push($lastDate->addMonthsNoOverflow($interval));
+        }
+
+        return $planDates
+            ->unique(fn (CarbonImmutable $date): string => $date->toDateString())
+            ->values();
     }
 }

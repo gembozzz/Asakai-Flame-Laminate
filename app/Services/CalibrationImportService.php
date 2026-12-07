@@ -106,6 +106,7 @@ class CalibrationImportService
                     'first_plan_month' => $type === 'internal'
                         ? ($planMonths ? (($planMonths[0] - 1) % 6) + 1 : null)
                         : ($calibratedAt ? (int) CarbonImmutable::parse($calibratedAt)->month : 1),
+                    'plan_day' => $existing?->plan_day ?: 25,
                     'plan_start_year' => $type === 'internal' ? $year : null,
                     'last_calibrated_at' => $type === 'external' ? $calibratedAt : null,
                     'is_active' => true,
@@ -126,7 +127,7 @@ class CalibrationImportService
                                     'instrument_id' => $instrument->id,
                                     'plan_year' => $year,
                                     'plan_month' => $month,
-                                ]);
+                                ], ['plan_day' => $instrument->plan_day ?: 25]);
                                 $result['plans'] += (int) $plan->wasRecentlyCreated;
                             }
                         } elseif ($calibratedAt) {

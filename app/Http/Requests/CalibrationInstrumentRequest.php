@@ -18,6 +18,10 @@ class CalibrationInstrumentRequest extends FormRequest
             $month = (int) $this->input('first_plan_month');
             $this->merge(['first_plan_month' => $month > 6 ? $month - 6 : $month]);
         }
+
+        if ($this->input('calibration_type') === 'internal' && ! $this->filled('plan_day')) {
+            $this->merge(['plan_day' => 25]);
+        }
     }
 
     public function authorize(): bool
@@ -46,6 +50,12 @@ class CalibrationInstrumentRequest extends FormRequest
             'location' => ['required', Rule::in(config('calibration.suggestions.location', []))],
             'calibration_type' => ['required', Rule::in(['internal', 'external'])],
             'first_plan_month' => ['required', 'integer', 'between:1,12'],
+            'plan_day' => [
+                Rule::requiredIf(fn () => $this->input('calibration_type') === 'internal'),
+                'nullable',
+                'integer',
+                'between:1,31',
+            ],
             'plan_start_year' => [
                 Rule::requiredIf(fn () => $this->input('calibration_type') === 'internal'),
                 'nullable',

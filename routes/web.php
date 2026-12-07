@@ -40,6 +40,7 @@ use App\Http\Controllers\WarehouseFinishGoodSummaryController;
 use App\Http\Controllers\WorkAccidentController;
 use App\Http\Controllers\CalibrationController;
 use App\Http\Controllers\CalibrationExportController;
+use App\Http\Controllers\CalibrationReminderController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->group(function () {
@@ -214,6 +215,9 @@ Route::middleware('auth')->group(function () {
     Route::delete('/internal-reject/{internalReject}', [InternalRejectController::class, 'destroy'])->middleware('permission:internal-reject.delete')->name('internal-reject.destroy');
 
     // calibration
+    Route::get('/calibration/reminders', [CalibrationReminderController::class, 'index'])
+        ->middleware('permission:calibration-internal.view|calibration-external.view')
+        ->name('calibration.reminders');
     Route::get('/calibration/master', [CalibrationController::class, 'master'])->middleware('permission:calibration-master.view')->name('calibration-master');
     Route::get('/calibration/master/data', [CalibrationController::class, 'masterData'])->middleware('permission:calibration-master.view')->name('calibration-master.data');
     Route::get('/calibration/master/filter-options', [CalibrationController::class, 'masterFilterOptions'])->middleware('permission:calibration-master.view')->name('calibration-master.filter-options');

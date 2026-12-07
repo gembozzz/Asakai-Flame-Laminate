@@ -6,6 +6,7 @@ use App\Exports\CalibrationRowsExport;
 use App\Models\CalibrationInstrument;
 use App\Models\CalibrationPlan;
 use App\Models\CalibrationRecord;
+use App\Services\CalibrationScheduleService;
 use App\Support\CalibrationScheduleWorkbook;
 use App\Support\PdfReport;
 use Carbon\CarbonImmutable;
@@ -108,19 +109,24 @@ class CalibrationExportController extends Controller
         ]);
         $year = (int) ($filters['year'] ?? now()->year);
         $today = CarbonImmutable::today();
+        $schedules = app(CalibrationScheduleService::class);
         $query = CalibrationInstrument::query()->where('is_active', true)->where('calibration_type', 'internal');
         $this->applySearch($query, $filters['search'] ?? '', ['inst_no', 'inst_no_new', 'name', 'brand', 'department']);
         if (($filters['filter'] ?? 'all') === 'month') {
             $month = $year > $today->year ? 1 : $today->month;
             $query->whereHas('plans', fn (Builder $builder) => $builder->where('plan_year', $year)->where('plan_month', $month)->whereDoesntHave('record'));
-        } elseif (($filters['filter'] ?? 'all') === 'late') {
-            $query->whereHas('plans', function (Builder $builder) use ($today): void {
-                $builder->where(fn (Builder $builder) => $builder->where('plan_year', '<', $today->year)
-                    ->orWhere(fn (Builder $builder) => $builder->where('plan_year', $today->year)->where('plan_month', '<', $today->month)))
-                    ->whereDoesntHave('record');
-            });
         }
-        $instruments = $query->orderByRaw('COALESCE(inst_no_new, inst_no)')->get();
+        $instruments = $query->with('plans.record')->orderByRaw('COALESCE(inst_no_new, inst_no)')->get();
+        if (($filters['filter'] ?? 'all') === 'late') {
+            $instruments = $instruments->filter(fn (CalibrationInstrument $instrument): bool => $instrument->plans
+                ->contains(fn (CalibrationPlan $plan): bool => (int) $plan->plan_year === $year
+                    && $plan->record === null
+                    && $schedules->isLate(
+                        $schedules->internalPlanDate($plan),
+                        CalibrationScheduleService::INTERNAL_GRACE_MONTHS,
+                        $today,
+                    )));
+        }
         $rows = [];
         foreach ($instruments as $index => $instrument) {
             $plans = $instrument->plans()->with('record')->where('plan_year', $year)->get()->groupBy('plan_month');
@@ -165,16 +171,22 @@ class CalibrationExportController extends Controller
         ]);
         $year = (int) ($filters['year'] ?? now()->year);
         $today = CarbonImmutable::today();
+        $schedules = app(CalibrationScheduleService::class);
         $query = CalibrationInstrument::query()
             ->with(['records' => fn ($builder) => $builder->orderByDesc('calibrated_at')])
             ->where('is_active', true)
             ->where('calibration_type', 'external');
         $this->applySearch($query, $filters['search'] ?? '', ['inst_no', 'inst_no_new', 'name', 'brand', 'department', 'location']);
-        $data = $query->get()->map(function (CalibrationInstrument $instrument) use ($today, $year): array {
+        $data = $query->get()->map(function (CalibrationInstrument $instrument) use ($today, $year, $schedules): array {
             $record = $instrument->records->first();
-            $nextDate = app(\App\Services\CalibrationScheduleService::class)->nextExternalDate($instrument);
+            $nextDate = $schedules->nextExternalDate($instrument);
             $days = $nextDate ? (int) $today->diffInDays($nextDate, false) : null;
-            $status = $days === null ? 'Data kosong' : ($days < 0 ? 'Terlambat' : ($days <= 90 ? 'Segera' : 'Terjadwal'));
+            $late = $nextDate && $schedules->isLate(
+                $nextDate,
+                CalibrationScheduleService::EXTERNAL_GRACE_MONTHS,
+                $today,
+            );
+            $status = $days === null ? 'Data kosong' : ($late ? 'Terlambat' : ($days <= 90 ? 'Segera' : 'Terjadwal'));
             $certificate = $record && ($record->certificate_path || $record->certificate_legacy);
             $recordsByMonth = $instrument->records
                 ->filter(fn (CalibrationRecord $item): bool => (int) $item->calibrated_at->year === $year)

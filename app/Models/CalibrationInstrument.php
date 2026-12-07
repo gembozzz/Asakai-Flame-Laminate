@@ -22,6 +22,7 @@ class CalibrationInstrument extends Model
         'calibration_type',
         'interval_months',
         'first_plan_month',
+        'plan_day',
         'plan_start_year',
         'last_calibrated_at',
         'is_active',

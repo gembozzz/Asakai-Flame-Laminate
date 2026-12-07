@@ -9,6 +9,36 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     ?? document.querySelector('[data-calibration-csrf]')?.dataset.calibrationCsrf
     ?? '';
 
+const showCalibrationToast = (message, type = 'success') => {
+    if (!window.Swal?.fire) {
+        console.error('SweetAlert2 tidak tersedia untuk notifikasi kalibrasi.', { message, type });
+        return;
+    }
+
+    window.Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon: type,
+        title: String(message || 'Permintaan berhasil diproses.'),
+        showConfirmButton: false,
+        timer: type === 'error' ? 5000 : 3500,
+        timerProgressBar: true,
+        width: 'min(28rem, calc(100vw - 2rem))',
+    });
+};
+
+window.addEventListener('calibration:notice', (event) => {
+    showCalibrationToast(event.detail, 'success');
+});
+window.addEventListener('calibration:error', (event) => {
+    showCalibrationToast(event.detail, 'error');
+});
+
+const calibrationYearRange = () => {
+    const currentYear = new Date().getFullYear();
+    return Array.from({ length: 11 }, (_, index) => currentYear - 5 + index);
+};
+
 const errorMessage = async (response) => {
     const body = await response.json().catch(() => ({}));
     if (body.errors) {
@@ -298,6 +328,7 @@ document.addEventListener('alpine:init', () => {
         form: {},
         openSuggestion: null,
         months: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
+        planStartYears: calibrationYearRange,
         init() {
             this.reset();
             document.addEventListener('pointerdown', (event) => {
@@ -306,8 +337,6 @@ document.addEventListener('alpine:init', () => {
                 }
             });
             window.addEventListener('calibration:open-edit', (event) => this.openEdit(event.detail));
-            window.addEventListener('calibration:notice', (event) => this.flash(event.detail, false));
-            window.addEventListener('calibration:error', (event) => this.flash(event.detail, true));
             document.addEventListener('click', (event) => {
                 const trigger = event.target instanceof Element ? event.target.closest('[data-calibration-add]') : null;
                 if (trigger) this.openAdd();
@@ -324,6 +353,7 @@ document.addEventListener('alpine:init', () => {
                 location: 'Karawang 1',
                 calibration_type: 'internal',
                 first_plan_month: 2,
+                plan_day: 25,
                 plan_start_year: new Date().getFullYear(),
                 interval_months: 12,
                 last_calibrated_at: '',
@@ -413,22 +443,20 @@ document.addEventListener('alpine:init', () => {
                 refreshMaster();
             } catch (error) {
                 this.error = error instanceof Error ? error.message : 'Alat gagal disimpan.';
+                showCalibrationToast(this.error, 'error');
             } finally {
                 this.saving = false;
             }
         },
         flash(message, isError) {
             this.error = isError ? message : '';
-            this.message = isError ? '' : message;
-            window.setTimeout(() => {
-                this.message = '';
-                this.error = '';
-            }, 5000);
+            showCalibrationToast(message, isError ? 'error' : 'success');
         },
     }));
 
     window.Alpine.data('calibrationSchedule', (config) => ({
         ...config,
+        selectableYears: calibrationYearRange,
         loading: false,
         rows: [],
         pagination: { current_page: 1, last_page: 1, from: null, to: null, total: 0 },
@@ -443,6 +471,7 @@ document.addEventListener('alpine:init', () => {
         filterDraft: [],
         filterMenuAnchor: null,
         filterMenuStyle: {},
+        yearDropdownOpen: false,
         modal: false,
         certificatePreview: null,
         selected: null,
@@ -461,7 +490,6 @@ document.addEventListener('alpine:init', () => {
             this.$watch('year', () => { this.page = 1; this.load(); });
             window.addEventListener('scroll', () => this.positionColumnFilter(), true);
             window.addEventListener('resize', () => this.positionColumnFilter());
-            window.addEventListener('calibration:notice', (event) => this.flash(event.detail));
         },
         async load() {
             this.loading = true;
@@ -486,6 +514,7 @@ document.addEventListener('alpine:init', () => {
                 this.message = '';
             } catch (error) {
                 this.error = error instanceof Error ? error.message : 'Jadwal gagal dimuat.';
+                showCalibrationToast(this.error, 'error');
             } finally {
                 this.loading = false;
             }
@@ -494,6 +523,10 @@ document.addEventListener('alpine:init', () => {
             this.filter = filter;
             this.page = 1;
             this.load();
+        },
+        setYear(year) {
+            this.year = year;
+            this.yearDropdownOpen = false;
         },
         searchRows() {
             this.page = 1;
@@ -646,10 +679,33 @@ document.addEventListener('alpine:init', () => {
                 await this.load();
             } catch (error) {
                 this.error = error instanceof Error ? error.message : 'Aktual gagal disimpan.';
+                showCalibrationToast(this.error, 'error');
             }
         },
         async deleteActual() {
-            if (!this.selected?.month?.plan_id || !window.confirm('Hapus aktual kalibrasi ini?')) return;
+            if (!this.selected?.month?.plan_id) return;
+            if (!window.Swal?.fire) {
+                showCalibrationToast('SweetAlert2 tidak tersedia untuk konfirmasi hapus aktual.', 'error');
+                return;
+            }
+
+            const confirmation = await window.Swal.fire({
+                icon: 'warning',
+                iconColor: '#f04438',
+                title: 'Hapus aktual kalibrasi?',
+                text: 'Data aktual dan file sertifikat yang terkait akan dihapus permanen.',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, hapus aktual',
+                cancelButtonText: 'Batal',
+                confirmButtonColor: '#d92d20',
+                cancelButtonColor: '#667085',
+                reverseButtons: true,
+                focusCancel: true,
+                width: 'min(28rem, calc(100vw - 2rem))',
+                customClass: { popup: 'delete-confirm-popup' },
+            });
+            if (!confirmation.isConfirmed) return;
+
             try {
                 const url = this.deleteUrl.replace('__ID__', this.selected.id).replace('__PLAN__', this.selected.month.plan_id);
                 const response = await fetch(url, {
@@ -663,6 +719,7 @@ document.addEventListener('alpine:init', () => {
                 await this.load();
             } catch (error) {
                 this.error = error instanceof Error ? error.message : 'Aktual gagal dihapus.';
+                showCalibrationToast(this.error, 'error');
             }
         },
         chooseFile(event) {
@@ -715,8 +772,7 @@ document.addEventListener('alpine:init', () => {
             }[status] || 'kal-status-empty';
         },
         flash(message) {
-            this.message = message;
-            window.setTimeout(() => { this.message = ''; }, 5000);
+            showCalibrationToast(message, 'success');
         },
     }));
 });

@@ -102,6 +102,7 @@ class CalibrationController extends Controller
                 'location' => $instrument->location,
                 'calibration_type' => $instrument->calibration_type,
                 'first_plan_month' => $instrument->first_plan_month,
+                'plan_day' => $instrument->plan_day ?: 25,
                 'plan_start_year' => $instrument->plan_start_year,
                 'interval_months' => $instrument->interval_months,
                 'last_calibrated_at' => $instrument->last_calibrated_at?->format('Y-m-d'),
@@ -389,6 +390,7 @@ class CalibrationController extends Controller
         $filter = $validated['filter'] ?? 'all';
         $search = trim($validated['search'] ?? '');
         $today = CarbonImmutable::today();
+        $schedules = app(CalibrationScheduleService::class);
 
         $instrumentQuery = CalibrationInstrument::query()
             ->where('is_active', true)
@@ -401,14 +403,6 @@ class CalibrationController extends Controller
             ->when($filter === 'month', fn (Builder $query) => $query->whereHas('plans', function (Builder $query) use ($year, $today): void {
                 $month = $year > $today->year ? 1 : $today->month;
                 $query->where('plan_year', $year)->where('plan_month', $month)->whereDoesntHave('record');
-            }))
-            ->when($filter === 'late', fn (Builder $query) => $query->whereHas('plans', function (Builder $query) use ($today): void {
-                $query->where(function (Builder $query) use ($today): void {
-                    $query->where('plan_year', '<', $today->year)
-                        ->orWhere(function (Builder $query) use ($today): void {
-                            $query->where('plan_year', $today->year)->where('plan_month', '<', $today->month);
-                        });
-                })->whereDoesntHave('record');
             }))
             ->orderByRaw('COALESCE(inst_no_new, inst_no)')
             ->orderBy('id');
@@ -429,7 +423,7 @@ class CalibrationController extends Controller
             ->get()
             ->groupBy('instrument_id');
 
-        $rows = $instruments->map(function (CalibrationInstrument $instrument) use ($plans, $yearRecords, $year, $today): array {
+        $rows = $instruments->map(function (CalibrationInstrument $instrument) use ($plans, $yearRecords, $year, $today, $schedules): array {
             $instrumentPlans = $plans->get($instrument->id, collect())->keyBy('plan_month');
             $actualRecords = $yearRecords->get($instrument->id, collect())
                 ->groupBy(fn (CalibrationRecord $record): int => (int) $record->calibrated_at->month);
@@ -460,9 +454,13 @@ class CalibrationController extends Controller
                 $plan = $instrumentPlans->get($month);
                 $actual = $actualRecords->get($month)?->first();
                 $planRecord = $plan?->record;
-                $planStatus = ! $plan ? null : ($planRecord ? 'plan' : (
-                    CarbonImmutable::create($year, $month, 1)->lt($today->startOfMonth()) ? 'late' : 'plan'
-                ));
+                $planStatus = ! $plan ? null : (
+                    $planRecord || ! $schedules->isLate(
+                        $schedules->internalPlanDate($plan),
+                        CalibrationScheduleService::INTERNAL_GRACE_MONTHS,
+                        $today,
+                    ) ? 'plan' : 'late'
+                );
                 $actualPayload = $recordPayload($actual);
                 $months[] = [
                     'month' => $month,
@@ -527,7 +525,12 @@ class CalibrationController extends Controller
                 'certificate_name' => $latestPreviewableCertificate?->certificate_name,
                 'latest_record_id' => $latestRecord?->id,
             ];
-        })->filter(fn (array $row): bool => $this->scheduleRowMatchesFilters($row, $selectedFilters))
+        })->filter(function (array $row) use ($filter, $selectedFilters): bool {
+            $matchesLateFilter = $filter !== 'late' || collect($row['months'])
+                ->contains(fn (array $month): bool => $month['plan_status'] === 'late');
+
+            return $matchesLateFilter && $this->scheduleRowMatchesFilters($row, $selectedFilters);
+        })
             ->values();
         $total = $rows->count();
         $lastPage = max(1, (int) ceil($total / 10));
@@ -557,11 +560,13 @@ class CalibrationController extends Controller
             ->whereDoesntHave('record');
         $lateCount = CalibrationPlan::query()
             ->whereIn('instrument_id', $activeIds)
-            ->where(function (Builder $query) use ($today): void {
-                $query->where('plan_year', '<', $today->year)
-                    ->orWhere(fn (Builder $query) => $query->where('plan_year', $today->year)->where('plan_month', '<', $today->month));
-            })
             ->whereDoesntHave('record')
+            ->get()
+            ->filter(fn (CalibrationPlan $plan): bool => $schedules->isLate(
+                $schedules->internalPlanDate($plan),
+                CalibrationScheduleService::INTERNAL_GRACE_MONTHS,
+                $today,
+            ))
             ->count();
 
         return response()->json([
@@ -613,6 +618,7 @@ class CalibrationController extends Controller
         $filter = $validated['filter'] ?? 'all';
         $search = trim($validated['search'] ?? '');
         $today = CarbonImmutable::today();
+        $schedules = app(CalibrationScheduleService::class);
         $instruments = CalibrationInstrument::query()
             ->with(['records' => fn ($query) => $query->orderByDesc('calibrated_at')->orderByDesc('id')])
             ->where('is_active', true)
@@ -623,15 +629,22 @@ class CalibrationController extends Controller
                 }
             }))
             ->get()
-            ->map(function (CalibrationInstrument $instrument) use ($today, $year): array {
+            ->map(function (CalibrationInstrument $instrument) use ($today, $year, $schedules): array {
                 $record = $instrument->records->first();
                 $lastDate = $instrument->last_calibrated_at ?: $record?->calibrated_at;
                 $nextDate = $lastDate
                     ? CarbonImmutable::parse($lastDate)->addMonthsNoOverflow((int) ($instrument->interval_months ?: 12))
                     : null;
                 $days = $nextDate ? (int) $today->diffInDays($nextDate, false) : null;
-                $status = $days === null ? 'Data kosong' : ($days < 0 ? 'Terlambat' : ($days <= 90 ? 'Segera' : 'Terjadwal'));
-                $planDatesByMonth = $this->externalPlanDates($instrument)
+                $isLate = $nextDate && $schedules->isLate(
+                    $nextDate,
+                    CalibrationScheduleService::EXTERNAL_GRACE_MONTHS,
+                    $today,
+                );
+                $status = $days === null ? 'Data kosong' : (
+                    $isLate ? 'Terlambat' : ($days <= 90 ? 'Segera' : 'Terjadwal')
+                );
+                $planDatesByMonth = $schedules->externalPlanDates($instrument)
                     ->filter(fn (CarbonImmutable $date): bool => $date->year === $year)
                     ->map(fn (CarbonImmutable $date): array => [
                         'date' => $date,
@@ -643,7 +656,7 @@ class CalibrationController extends Controller
                 $yearRecords = $instrument->records
                     ->filter(fn (CalibrationRecord $item): bool => (int) $item->calibrated_at->year === $year);
                 $recordsByMonth = $yearRecords->groupBy(fn (CalibrationRecord $item): int => (int) $item->calibrated_at->month);
-                $months = collect(range(1, 12))->map(function (int $month) use ($recordsByMonth, $planDatesByMonth, $today, $year): array {
+                $months = collect(range(1, 12))->map(function (int $month) use ($recordsByMonth, $planDatesByMonth, $today, $year, $schedules): array {
                     $actual = $recordsByMonth->get($month)?->first();
                     $monthPlans = $planDatesByMonth->get($month, collect());
                     $planDate = $monthPlans
@@ -651,7 +664,11 @@ class CalibrationController extends Controller
                         ->first()['date'] ?? null;
                     $hasCompletedPlan = $monthPlans->contains(fn (array $plan): bool => $plan['completed']);
                     $planStatus = ! $planDate ? null : (
-                        $actual || $hasCompletedPlan || ! CarbonImmutable::create($year, $month, 1)->lt($today->startOfMonth())
+                        $actual || $hasCompletedPlan || ! $schedules->isLate(
+                            $planDate,
+                            CalibrationScheduleService::EXTERNAL_GRACE_MONTHS,
+                            $today,
+                        )
                             ? 'plan'
                             : 'late'
                     );
@@ -676,23 +693,21 @@ class CalibrationController extends Controller
                         'plan_date_label' => $planDate?->format('j M Y'),
                     ];
                 })->all();
-                $certificateRecords = $yearRecords->filter(
-                    fn (CalibrationRecord $item): bool => (bool) ($item->certificate_path || $item->certificate_legacy),
-                );
-                $certificates = $certificateRecords
-                    ->filter(fn (CalibrationRecord $item): bool => (bool) $item->certificate_path)
-                    ->map(function (CalibrationRecord $item): array {
-                        $extension = strtolower(pathinfo($item->certificate_path, PATHINFO_EXTENSION));
+                $certificates = $yearRecords
+                    ->map(function (CalibrationRecord $item): ?array {
+                        $type = $this->previewableCertificateType($item->certificate_path);
+                        if ($type === null) {
+                            return null;
+                        }
 
                         return [
                             'record_id' => $item->id,
                             'url' => route('calibration.certificate.preview', $item),
-                            'type' => in_array($extension, ['jpg', 'jpeg', 'png'], true)
-                                ? 'image'
-                                : ($extension === 'pdf' ? 'pdf' : 'file'),
+                            'type' => $type,
                             'date' => $item->calibrated_at?->format('d/m'),
                         ];
                     })
+                    ->filter()
                     ->values()
                     ->all();
 
@@ -714,7 +729,7 @@ class CalibrationController extends Controller
                     'status' => $status,
                     'certificate' => $yearRecords->isEmpty()
                         ? 'none'
-                        : ($certificateRecords->isNotEmpty() ? 'available' : 'missing'),
+                        : (count($certificates) > 0 ? 'available' : 'missing'),
                     'certificates' => $certificates,
                     'certificate_record_id' => $record?->id,
                     'latest_record_id' => $record?->id,
@@ -745,19 +760,27 @@ class CalibrationController extends Controller
             ->orderByRaw('COALESCE(inst_no_new, inst_no)')
             ->orderBy('id')
             ->get();
-        $summaryRows = $base->map(function (CalibrationInstrument $instrument) use ($today): array {
+        $summaryRows = $base->map(function (CalibrationInstrument $instrument) use ($today, $schedules): array {
             $record = $instrument->records->first();
             $lastDate = $instrument->last_calibrated_at ?: $record?->calibrated_at;
             $date = $lastDate
                 ? CarbonImmutable::parse($lastDate)->addMonthsNoOverflow((int) ($instrument->interval_months ?: 12))
                 : null;
             $days = $date ? (int) $today->diffInDays($date, false) : null;
+            $late = $date && $schedules->isLate(
+                $date,
+                CalibrationScheduleService::EXTERNAL_GRACE_MONTHS,
+                $today,
+            );
+            $soon = $date && ! $late && $days <= 90;
 
             return [
                 'days' => $days,
+                'late' => $late,
+                'soon' => $soon,
                 'next_date' => $date,
-                'plan_dates' => $this->externalPlanDates($instrument),
-                'certified' => (bool) ($record && ($record->certificate_path || $record->certificate_legacy)),
+                'plan_dates' => $schedules->externalPlanDates($instrument),
+                'certified' => $record && $this->previewableCertificateType($record->certificate_path) !== null,
             ];
         });
         $monthPlanCounts = collect(range(1, 12))->mapWithKeys(fn (int $month): array => [
@@ -767,9 +790,9 @@ class CalibrationController extends Controller
         ]);
         $totalInstruments = $summaryRows->count();
         $certified = $summaryRows->where('certified', true)->count();
-        $late = $summaryRows->filter(fn (array $row) => $row['days'] !== null && $row['days'] < 0)->count();
-        $soon = $summaryRows->filter(fn (array $row) => $row['days'] !== null && $row['days'] >= 0 && $row['days'] <= 90)->count();
-        $scheduled = $summaryRows->filter(fn (array $row) => $row['days'] !== null && $row['days'] > 90)->count();
+        $late = $summaryRows->where('late', true)->count();
+        $soon = $summaryRows->where('soon', true)->count();
+        $scheduled = $summaryRows->filter(fn (array $row): bool => $row['days'] !== null && ! $row['late'] && ! $row['soon'])->count();
         $filterOptions = $this->scheduleFilterOptions($base);
 
         return response()->json([
@@ -790,8 +813,8 @@ class CalibrationController extends Controller
             'filter_options' => $filterOptions,
             'summary' => [
                 'total' => $totalInstruments,
-                'late' => $summaryRows->where('days', '<', 0)->count(),
-                'soon' => $summaryRows->filter(fn (array $row) => $row['days'] !== null && $row['days'] >= 0 && $row['days'] <= 90)->count(),
+                'late' => $late,
+                'soon' => $soon,
                 'certified' => $certified,
                 'certificate_percent' => $totalInstruments ? round($certified / $totalInstruments * 100, 1) : 0,
                 'scheduled' => $scheduled,
@@ -959,30 +982,17 @@ class CalibrationController extends Controller
         return array_filter($filters, fn (array $values): bool => $values !== []);
     }
 
-    private function externalPlanDates(CalibrationInstrument $instrument): Collection
+    private function previewableCertificateType(?string $path): ?string
     {
-        $interval = (int) ($instrument->interval_months ?: 12);
-        $recordDates = $instrument->records
-            ->map(fn (CalibrationRecord $record): CarbonImmutable => CarbonImmutable::parse($record->calibrated_at))
-            ->values();
-        $planDates = $recordDates->map(
-            fn (CarbonImmutable $date): CarbonImmutable => $date->addMonthsNoOverflow($interval),
-        );
-        $lastDate = $instrument->last_calibrated_at
-            ? CarbonImmutable::parse($instrument->last_calibrated_at)
-            : null;
-        $latestRecordDate = $recordDates->sortByDesc(fn (CarbonImmutable $date): string => $date->toDateString())->first();
-
-        if ($latestRecordDate && (! $lastDate || $latestRecordDate->greaterThan($lastDate))) {
-            $lastDate = $latestRecordDate;
-        }
-        if ($lastDate) {
-            $planDates->push($lastDate->addMonthsNoOverflow($interval));
+        if (! $path || ! Storage::disk('local')->exists($path)) {
+            return null;
         }
 
-        return $planDates
-            ->unique(fn (CarbonImmutable $date): string => $date->toDateString())
-            ->values();
+        return match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
+            'jpg', 'jpeg', 'png' => 'image',
+            'pdf' => 'pdf',
+            default => null,
+        };
     }
 
     private function scheduleRowMatchesFilters(array $row, array $filters): bool

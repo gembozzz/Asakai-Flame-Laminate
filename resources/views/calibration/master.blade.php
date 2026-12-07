@@ -47,13 +47,6 @@
             </header>
 
             <div class="border-t border-gray-100 p-5 dark:border-gray-800 sm:p-6">
-                <template x-if="message">
-                    <div class="mb-4 rounded-lg border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-400" role="status" x-text="message"></div>
-                </template>
-                <template x-if="error && !modal">
-                    <div class="mb-4 rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400" role="alert" x-text="error"></div>
-                </template>
-
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div class="inline-flex flex-wrap rounded-lg border border-gray-200 bg-gray-50 p-1 dark:border-gray-700 dark:bg-gray-800">
                         <a href="{{ route('calibration-master', ['type' => 'all']) }}" class="rounded-md px-3 py-2 text-sm font-medium {{ request('type', 'all') === 'all' ? 'bg-white text-brand-600 shadow-theme-xs dark:bg-gray-700 dark:text-white' : 'text-gray-500 dark:text-gray-400' }}">Semua ({{ $counts['all'] }})</a>
@@ -182,10 +175,17 @@
 
                         <div x-show="form.calibration_type === 'internal'" class="mt-4 space-y-4">
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Mulai tahun
-                                <select name="plan_start_year" x-model="form.plan_start_year" class="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
-                                    <option :value="new Date().getFullYear()" x-text="new Date().getFullYear()"></option>
-                                    <option :value="new Date().getFullYear() + 1" x-text="new Date().getFullYear() + 1"></option>
-                                </select>
+                                <div class="kal-suggestion-field relative mt-1.5">
+                                    <input name="plan_start_year" x-model="form.plan_start_year" readonly autocomplete="off" @click="toggleSuggestions('plan_start_year')" @keydown.escape="closeSuggestions()" class="h-11 w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 pr-11 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                                    <button type="button" aria-label="Tampilkan pilihan tahun mulai" class="absolute inset-y-0 right-0 flex items-center px-3 text-gray-500 dark:text-gray-400" :aria-expanded="openSuggestion === 'plan_start_year'" aria-haspopup="listbox" @click.stop="toggleSuggestions('plan_start_year')">
+                                        <svg class="h-5 w-5 transition-transform" :class="openSuggestion === 'plan_start_year' ? 'rotate-180' : ''" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                    </button>
+                                    <div x-show="openSuggestion === 'plan_start_year'" x-cloak x-transition class="absolute left-0 right-0 top-full z-[999] mt-1 max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-gray-700 dark:bg-gray-800" role="listbox" aria-label="Pilihan tahun mulai">
+                                        <template x-for="year in planStartYears()" :key="year">
+                                            <button type="button" class="block w-full px-4 py-2.5 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-700" role="option" :aria-selected="Number(form.plan_start_year) === year" @click="selectSuggestion('plan_start_year', year)" x-text="year"></button>
+                                        </template>
+                                    </div>
+                                </div>
                             </label>
                             <div>
                                 <p class="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">Bulan plan pertama (yang kedua otomatis +6 bulan)</p>
@@ -195,6 +195,10 @@
                                     </template>
                                 </div>
                             </div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Tanggal plan
+                                <input name="plan_day" type="number" min="1" max="31" x-model.number="form.plan_day" required class="mt-1.5 h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                                <span class="mt-1 block text-xs font-normal text-gray-500 dark:text-gray-400">Tanggal ini dipakai untuk setiap bulan plan. Jika bulan lebih pendek, tanggal otomatis menjadi hari terakhir bulan tersebut.</span>
+                            </label>
                         </div>
 
                         <div x-show="form.calibration_type === 'external'" class="mt-4 space-y-4">
