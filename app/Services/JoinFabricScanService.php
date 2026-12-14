@@ -230,7 +230,7 @@ class JoinFabricScanService
                 'warehouse_fabric_id' => $warehouseRoll?->getKey(),
                 'user_id' => $userId,
             ]);
-            app(FinishGoodService::class)->receiveFromJoinFabric($scan);
+            $finishGood = app(FinishGoodService::class)->receiveFromJoinFabric($scan);
 
             $autoWarehouseCreated = false;
             if ($adjustmentRoll !== null && $autoStockConfirmed) {

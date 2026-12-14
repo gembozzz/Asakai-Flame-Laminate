@@ -22,6 +22,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportExportController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SchProdController;
+use App\Http\Controllers\ScheduleModeSettingController;
 use App\Http\Controllers\SchJoinWipController;
 use App\Http\Controllers\SchWipController;
 use App\Http\Controllers\ScrimReceivingController;
@@ -53,6 +54,9 @@ Route::middleware('auth')->group(function () {
         return redirect()->route('dashboard.production.realtime');
     })->name('home');
     Route::get('/dashboard', [DashboardController::class, 'index'])->middleware('permission:dashboard.view')->name('dashboard');
+    Route::view('/kiosk', 'kiosk')
+        ->middleware('permission:dashboard.view')
+        ->name('kiosk');
     Route::get('/dashboard/production', [DashboardRealtimeController::class, 'production'])
         ->middleware('permission:dashboard.production.view')
         ->name('dashboard.production.realtime');
@@ -216,7 +220,7 @@ Route::middleware('auth')->group(function () {
 
     // calibration
     Route::get('/calibration/reminders', [CalibrationReminderController::class, 'index'])
-        ->middleware('permission:calibration-internal.view|calibration-external.view')
+        ->middleware('permission:calibration-internal.view|calibration-external.view|calibration-master-schedule.view')
         ->name('calibration.reminders');
     Route::get('/calibration/master', [CalibrationController::class, 'master'])->middleware('permission:calibration-master.view')->name('calibration-master');
     Route::get('/calibration/master/data', [CalibrationController::class, 'masterData'])->middleware('permission:calibration-master.view')->name('calibration-master.data');
@@ -229,16 +233,22 @@ Route::middleware('auth')->group(function () {
     Route::delete('/calibration/master/{instrument}', [CalibrationController::class, 'destroyInstrument'])->middleware('permission:calibration-master.delete')->name('calibration-master.destroy');
     Route::get('/calibration/internal', [CalibrationController::class, 'internal'])->middleware('permission:calibration-internal.view')->name('calibration-internal');
     Route::get('/calibration/internal/data', [CalibrationController::class, 'internalData'])->middleware('permission:calibration-internal.view')->name('calibration-internal.data');
+    Route::put('/calibration/internal/{instrument}/schedule', [CalibrationController::class, 'updateInternalSchedule'])->middleware('permission:calibration-internal.setup|calibration-master.edit')->name('calibration-internal.setup');
     Route::post('/calibration/internal/{instrument}/records', [CalibrationController::class, 'storeInternalRecord'])->middleware('permission:calibration-internal.record')->name('calibration-internal.record.store');
     Route::delete('/calibration/internal/{instrument}/plans/{plan}/records', [CalibrationController::class, 'destroyInternalRecord'])->middleware('permission:calibration-internal.delete')->name('calibration-internal.record.destroy');
     Route::get('/calibration/external', [CalibrationController::class, 'external'])->middleware('permission:calibration-external.view')->name('calibration-external');
     Route::get('/calibration/external/data', [CalibrationController::class, 'externalData'])->middleware('permission:calibration-external.view')->name('calibration-external.data');
+    Route::put('/calibration/external/{instrument}/schedule', [CalibrationController::class, 'updateExternalSchedule'])->middleware('permission:calibration-external.setup|calibration-master.edit')->name('calibration-external.setup');
     Route::post('/calibration/external/{instrument}/records', [CalibrationController::class, 'storeExternalRecord'])->middleware('permission:calibration-external.record')->name('calibration-external.record.store');
+    Route::get('/calibration/master-schedule', [CalibrationController::class, 'masterSchedule'])->middleware('permission:calibration-master-schedule.view')->name('calibration-master-schedule');
+    Route::get('/calibration/master-schedule/data', [CalibrationController::class, 'masterScheduleData'])->middleware('permission:calibration-master-schedule.view')->name('calibration-master-schedule.data');
+    Route::put('/calibration/master-schedule/{instrument}/schedule', [CalibrationController::class, 'updateMasterSchedule'])->middleware('permission:calibration-master-schedule.setup|calibration-master.edit')->name('calibration-master-schedule.setup');
+    Route::post('/calibration/master-schedule/{instrument}/records', [CalibrationController::class, 'storeMasterScheduleRecord'])->middleware('permission:calibration-master-schedule.record')->name('calibration-master-schedule.record.store');
     Route::get('/calibration/certificates/{record}', [CalibrationController::class, 'certificate'])
-        ->middleware('permission:calibration-internal.view|calibration-external.view')
+        ->middleware('permission:calibration-internal.view|calibration-external.view|calibration-master-schedule.view')
         ->name('calibration.certificate');
     Route::get('/calibration/certificates/{record}/preview', [CalibrationController::class, 'certificatePreview'])
-        ->middleware('permission:calibration-internal.view|calibration-external.view')
+        ->middleware('permission:calibration-internal.view|calibration-external.view|calibration-master-schedule.view')
         ->name('calibration.certificate.preview');
     Route::get('/calibration/master/export', [CalibrationExportController::class, 'master'])->middleware('permission:calibration.export')->name('calibration.master.export');
     Route::get('/calibration/master/pdf', [CalibrationExportController::class, 'masterPdf'])->middleware('permission:calibration.export')->name('calibration.master.pdf');
@@ -246,6 +256,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/calibration/internal/pdf', [CalibrationExportController::class, 'internalPdf'])->middleware('permission:calibration.export')->name('calibration.internal.pdf');
     Route::get('/calibration/external/export', [CalibrationExportController::class, 'external'])->middleware('permission:calibration.export')->name('calibration.external.export');
     Route::get('/calibration/external/pdf', [CalibrationExportController::class, 'externalPdf'])->middleware('permission:calibration.export')->name('calibration.external.pdf');
+    Route::get('/calibration/master-schedule/export', [CalibrationExportController::class, 'masterSchedule'])->middleware('permission:calibration.export')->name('calibration.master-schedule.export');
+    Route::get('/calibration/master-schedule/pdf', [CalibrationExportController::class, 'masterSchedulePdf'])->middleware('permission:calibration.export')->name('calibration.master-schedule.pdf');
 
     // sch-prod
     Route::get('/sch-prod', [SchProdController::class, 'index'])->middleware('permission:sch-prod.view')->name('sch-prod');
@@ -259,6 +271,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/sch-prod/pdf', [SchProdController::class, 'exportPdf'])->middleware('permission:sch-prod.view')->name('sch-prod.pdf');
     Route::get('/sch-prod/schedule/{prodId}/export', [SchProdController::class, 'exportSchedule'])->middleware('permission:sch-prod.view')->name('sch-prod.schedule.export');
     Route::get('/sch-prod/schedule/{prodId}/pdf', [SchProdController::class, 'exportSchedulePdf'])->middleware('permission:sch-prod.view')->name('sch-prod.schedule.pdf');
+    Route::get('/sch-prod/revision/{prodId}/snapshot', [SchProdController::class, 'revisionSnapshot'])->middleware('permission:sch-prod.view')->name('sch-prod.revision.snapshot');
     Route::delete('/sch-prod/schedule/{prodId}', [SchProdController::class, 'archiveSchedule'])->middleware('permission:sch-prod.delete')->name('sch-prod.schedule.archive');
     Route::post('/sch-prod/schedule/{prodId}/restore', [SchProdController::class, 'restoreSchedule'])->middleware('permission:sch-prod.delete')->name('sch-prod.schedule.restore');
     Route::delete('/sch-prod/schedule/{prodId}/permanent-delete', [SchProdController::class, 'permanentlyDeleteSchedule'])->middleware('permission:sch-prod.delete')->name('sch-prod.schedule.permanent-delete');
@@ -469,6 +482,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/join-wip', [SchWipController::class, 'index'])->middleware('permission:join-wip.view')->name('join-wip');
     Route::get('/production/join-wip', [JoinWipController::class, 'index'])->middleware('permission:join-wip.view')->name('join-wip.index');
     Route::post('/production/join-wip/schedule', [JoinWipController::class, 'schedule'])->middleware('permission:join-wip.view')->name('join-wip.schedule');
+    Route::post('/production/join-wip/revision', [JoinWipController::class, 'revision'])->middleware('permission:join-wip.view')->name('join-wip.revision');
     Route::get('/production/join-wip/rolls/{schJoinWip}', [JoinWipController::class, 'rolls'])
         ->middleware('permission:join-wip.entry')->whereNumber('schJoinWip')->name('join-wip.rolls');
     Route::post('/production/join-wip/entries', [JoinWipController::class, 'storeEntry'])
@@ -488,8 +502,11 @@ Route::middleware('auth')->group(function () {
     Route::prefix('production/join-fabric')->name('join-fabric.')->group(function (): void {
         Route::get('/', [JoinFabricController::class, 'index'])->middleware('permission:join-fabric.view')->name('index');
         Route::post('/resolve', [JoinFabricController::class, 'resolve'])->middleware('permission:join-fabric.view')->name('resolve');
+        Route::post('/revision', [JoinFabricController::class, 'revision'])->middleware('permission:join-fabric.view')->name('revision');
         Route::post('/scan/check', [JoinFabricController::class, 'checkDuplicate'])
             ->middleware('permission:join-fabric.scan')->name('scan.check');
+        Route::post('/trial/scan', [JoinFabricController::class, 'storeTrialQr'])
+            ->middleware('permission:join-fabric.urgent')->name('trial.scan');
         Route::post('/scan', [JoinFabricController::class, 'scan'])->middleware('permission:join-fabric.scan')->name('scan');
         Route::post('/scan/repair', [JoinFabricController::class, 'storeRepairScan'])
             ->middleware('permission:join-fabric.scan')->name('scan.repair');
@@ -549,6 +566,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/backup/restore/{name}', [BackupController::class, 'restore'])->middleware('permission:backup.restore')->name('backup.restore');
     Route::delete('/backup/{name}', [BackupController::class, 'destroy'])->middleware('permission:backup.delete')->name('backup.destroy');
     Route::get('/version', [VersionController::class, 'index'])->name('settings.version');
+    Route::get('/settings/schedule-mode', [ScheduleModeSettingController::class, 'show'])
+        ->middleware('permission:sch-prod.create|sch-prod.edit')
+        ->name('settings.schedule-mode.show');
+    Route::put('/settings/schedule-mode', [ScheduleModeSettingController::class, 'update'])
+        ->middleware('permission:sch-prod.create|sch-prod.edit')
+        ->name('settings.schedule-mode.update');
 });
 
 require __DIR__ . '/auth.php';

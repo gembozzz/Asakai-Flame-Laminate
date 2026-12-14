@@ -37,6 +37,7 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
+    flex: 0 0 2.25rem;
     height: 2.25rem;
 }
 
@@ -239,11 +240,11 @@
 
 .production-downtime-card {
     grid-column: span 6;
-    --downtime-man: #b54708;
-    --downtime-machine: #175cd3;
-    --downtime-material: #b42318;
-    --downtime-method: #6941c6;
-    --downtime-environment: #027a48;
+    --downtime-man: #fdb022;
+    --downtime-machine: #84adff;
+    --downtime-material: #f04438;
+    --downtime-method: #bdb4fe;
+    --downtime-environment: #6ce9a6;
 }
 
 .dark .production-downtime-card {
@@ -332,27 +333,7 @@
     display: flex;
     flex: 0 0 auto;
     align-items: center;
-    gap: 0.4rem;
-}
-
-.production-month-controls > button {
-    display: grid;
-    width: 1.8rem;
-    height: 1.8rem;
-    flex: 0 0 auto;
-    place-items: center;
-    border: 1px solid #e4e7ec;
-    border-radius: 0.6rem;
-    background: #fff;
-    color: #344054;
-    font-size: 1.15rem;
-    line-height: 1;
-}
-
-.dark .production-month-controls > button {
-    border-color: #344054;
-    background: #101828;
-    color: #d0d5dd;
+    gap: 0.35rem;
 }
 
 .production-month-controls .range-box {
@@ -456,7 +437,7 @@
 }
 
 .dark .production-downtime-total strong {
-    color: #32d583;
+    color: #6ce9a6;
 }
 
 .production-downtime-total span {
@@ -673,6 +654,28 @@
 
 .s-safety {
     grid-template-rows: auto 15.5rem minmax(0, 1fr);
+}
+
+@keyframes work-accident-current-point-pulse {
+    0%,
+    100% {
+        opacity: 1;
+        stroke-width: 2px;
+        filter: drop-shadow(0 0 2px rgba(240, 68, 56, 0.55));
+    }
+
+    50% {
+        opacity: 0.9;
+        stroke-width: 4px;
+        filter: drop-shadow(0 0 9px rgba(240, 68, 56, 0.95));
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .slide[data-title="Safety"] [data-chart="acc"] .work-accident-current-marker,
+    .slide[data-title="Ringkasan"] [data-chart="acc_summary"] .work-accident-current-marker {
+        animation: work-accident-current-point-pulse 1s ease-in-out infinite;
+    }
 }
 
 .safety-ppe-tables {
@@ -905,11 +908,38 @@
 }
 
 .quality-calendar-card {
+    --quality-calendar-defect-bg: #b42318;
+    --quality-calendar-complain-bg: #b54708;
+    --quality-calendar-clear-bg: #027a48;
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
     min-height: 0;
     padding: 0.5rem 0.75rem;
+}
+
+.dark .quality-calendar-card {
+    --quality-calendar-defect-bg: #912018;
+    --quality-calendar-complain-bg: #93370d;
+    --quality-calendar-clear-bg: #05603a;
+    border-color: #1f2a37;
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.quality-calendar-card[data-calendar-type="external"] {
+    --quality-calendar-complain-bg: #eab308;
+}
+
+.quality-calendar-card[data-calendar-type="internal"] {
+    --quality-calendar-defect-bg: #eab308;
+}
+
+.quality-calendar-card[data-calendar-type="internal"] .quality-calendar-day.is-defect {
+    color: #1d2939;
+}
+
+.quality-calendar-card[data-calendar-type="external"] .quality-calendar-day.is-complain {
+    color: #1d2939;
 }
 
 .quality-calendar-header {
@@ -994,33 +1024,18 @@
 }
 
 .quality-calendar-day.is-defect {
-    background-color: #fee2e2;
-    color: #b91c1c;
-}
-
-.dark .quality-calendar-day.is-defect {
-    background-color: rgb(239 68 68 / 20%);
-    color: #fca5a5;
+    background-color: var(--quality-calendar-defect-bg);
+    color: #fff;
 }
 
 .quality-calendar-day.is-complain {
-    background-color: #fef3c7;
-    color: #b45309;
-}
-
-.dark .quality-calendar-day.is-complain {
-    background-color: rgb(245 158 11 / 20%);
-    color: #fcd34d;
+    background-color: var(--quality-calendar-complain-bg);
+    color: #fff;
 }
 
 .quality-calendar-day.is-clear {
-    background-color: #dcfce7;
-    color: #15803d;
-}
-
-.dark .quality-calendar-day.is-clear {
-    background-color: rgb(34 197 94 / 20%);
-    color: #86efac;
+    background-color: var(--quality-calendar-clear-bg);
+    color: #fff;
 }
 
 .quality-calendar-day.is-today {
@@ -1088,27 +1103,15 @@
 }
 
 .quality-calendar-swatch-defect {
-    background-color: #fee2e2;
-}
-
-.dark .quality-calendar-swatch-defect {
-    background-color: rgb(239 68 68 / 20%);
+    background-color: var(--quality-calendar-defect-bg);
 }
 
 .quality-calendar-swatch-complain {
-    background-color: #fef3c7;
-}
-
-.dark .quality-calendar-swatch-complain {
-    background-color: rgb(245 158 11 / 20%);
+    background-color: var(--quality-calendar-complain-bg);
 }
 
 .quality-calendar-swatch-clear {
-    background-color: #dcfce7;
-}
-
-.dark .quality-calendar-swatch-clear {
-    background-color: rgb(34 197 94 / 20%);
+    background-color: var(--quality-calendar-clear-bg);
 }
 
 .quality-calendar-swatch-default {
@@ -1439,48 +1442,6 @@
     color: #fde68a;
 }
 
-.slide[data-title="Quality Internal"] .quality-source-internal::after {
-    background: linear-gradient(
-        105deg,
-        transparent 5%,
-        rgba(234, 179, 8, 0.04) 30%,
-        rgba(234, 179, 8, 0.24) 50%,
-        rgba(234, 179, 8, 0.04) 70%,
-        transparent 95%
-    );
-}
-
-.slide[data-title="Quality Internal"] .quality-source-internal:focus-within {
-    box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.2);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-    .slide[data-title="Quality Internal"] .quality-source-internal {
-        animation-name: quality-internal-yellow-glow;
-    }
-}
-
-@keyframes quality-internal-yellow-glow {
-    0%,
-    100% {
-        box-shadow: 0 0 0 rgba(234, 179, 8, 0);
-    }
-
-    50% {
-        box-shadow: 0 0 16px rgba(234, 179, 8, 0.2);
-    }
-}
-
-.dark .quality-source-external {
-    border-color: #f04438 !important;
-    background: linear-gradient(110deg, #632b2b 0%, #401f25 58%, #101828 100%);
-}
-
-.dark .quality-source-external .kpi-label,
-.dark .quality-source-external .kpi-num {
-    color: #ffd1cc;
-}
-
 .quality-live-green {
     border-color: #a6f4c5 !important;
     border-left-color: #039855 !important;
@@ -1545,11 +1506,14 @@
     color: #fedf89;
 }
 
+.dark .quality-source-external,
 .dark .quality-live-red {
     border-color: #f04438 !important;
     background: linear-gradient(110deg, #632b2b 0%, #401f25 58%, #101828 100%);
 }
 
+.dark .quality-source-external .kpi-label,
+.dark .quality-source-external .kpi-num,
 .dark .quality-live-red .kpi-label,
 .dark .quality-live-red .kpi-num {
     color: #ffd1cc !important;
@@ -1563,6 +1527,38 @@
 .dark .quality-live-purple .kpi-label,
 .dark .quality-live-purple .kpi-num {
     color: #d9d6fe;
+}
+
+.slide[data-title="Quality Internal"] .quality-source-internal::after {
+    background: linear-gradient(
+        105deg,
+        transparent 5%,
+        rgba(234, 179, 8, 0.04) 30%,
+        rgba(234, 179, 8, 0.24) 50%,
+        rgba(234, 179, 8, 0.04) 70%,
+        transparent 95%
+    );
+}
+
+.slide[data-title="Quality Internal"] .quality-source-internal:focus-within {
+    box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .slide[data-title="Quality Internal"] .quality-source-internal {
+        animation-name: quality-internal-yellow-glow;
+    }
+}
+
+@keyframes quality-internal-yellow-glow {
+    0%,
+    100% {
+        box-shadow: 0 0 0 rgba(234, 179, 8, 0);
+    }
+
+    50% {
+        box-shadow: 0 0 16px rgba(234, 179, 8, 0.2);
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3064,7 +3060,7 @@
 }
 
 .trend-error {
-    color: #b42318;
+    color: #f04438;
 }
 
 .dark .trend-error {
@@ -3830,10 +3826,11 @@
 
 .flow-legend i {
     display: inline-block;
-    width: 0.75rem;
-    height: 0.75rem;
+    flex: 0 0 12px;
+    width: 12px;
+    height: 12px;
     margin-right: 0.3rem;
-    border-radius: 2px;
+    border-radius: 0;
 }
 
 @media (min-width: 1280px) {
@@ -3846,33 +3843,37 @@
 
 @media (min-width: 1280px) and (max-height: 820px) {
     .dashboard-main-content .slide {
-        overflow-y: auto;
-        scrollbar-gutter: stable;
+        overflow: hidden;
     }
 
     .dashboard-main-content .slide-section {
-        height: auto;
-        min-height: 100%;
+        height: 100%;
+        min-height: 0;
     }
 
     .dashboard-main-content .slide[data-title="Production"] .production-layout {
-        height: auto;
-        grid-template-rows: auto minmax(14rem, auto) minmax(18rem, auto);
+        height: 100%;
+        min-height: 0;
+        grid-template-rows: auto minmax(0, 0.48fr) minmax(0, 0.52fr);
     }
 
-    .dashboard-main-content .s-sum,
+    .dashboard-main-content .s-sum {
+        height: 100%;
+        grid-template-rows: minmax(0, 5fr) minmax(0, 5.5fr);
+    }
+
     .dashboard-main-content .s-kpi {
-        height: auto;
-        grid-template-rows: none;
+        height: 100%;
+        grid-template-rows: auto minmax(0, 1fr);
     }
 
     .dashboard-main-content .s-sum .dash-card,
     .dashboard-main-content .s-kpi > .dash-card {
-        min-height: 17rem;
+        min-height: 0;
     }
 
     .dashboard-main-content .quality-gallery-column {
-        min-height: 34rem;
+        min-height: 0;
     }
 
     .dashboard-main-content .slide[data-title="Safety"] {
@@ -4354,37 +4355,42 @@ html.fs-mode .dashboard-main-content .quality-calendar-legend {
 @media (min-width: 1280px) and (max-height: 820px) {
     html.fs-mode .dashboard-main-content .slide[data-title="Quality Internal"],
     html.fs-mode .dashboard-main-content .slide[data-title="Quality External"] {
-        overflow-x: hidden;
-        overflow-y: auto;
+        overflow: hidden;
     }
 
     html.fs-mode .dashboard-main-content .slide[data-title="Quality Internal"] .slide-section,
     html.fs-mode .dashboard-main-content .slide[data-title="Quality External"] .slide-section {
-        height: auto;
-        min-height: 100%;
+        height: 100%;
+        min-height: 0;
     }
 
     html.fs-mode .dashboard-main-content .slide[data-title="Quality Internal"] .s-kpi.quality-layout-v2,
     html.fs-mode .dashboard-main-content .slide[data-title="Quality External"] .s-kpi.quality-layout-v2 {
-        height: auto;
-        grid-template-rows: auto;
+        height: 100%;
+        grid-template-rows: auto minmax(0, 1fr);
     }
 
     html.fs-mode .dashboard-main-content .slide[data-title="Quality Internal"] .quality-layout-v2,
     html.fs-mode .dashboard-main-content .slide[data-title="Quality External"] .quality-layout-v2,
     .dashboard-main-content .slide[data-title="Quality Internal"] .quality-layout-v2,
     .dashboard-main-content .slide[data-title="Quality External"] .quality-layout-v2 {
-        height: auto;
-        min-height: 100%;
-        grid-template-rows: auto;
-        overflow: visible;
+        height: 100%;
+        min-height: 0;
+        grid-template-rows: minmax(0, 1fr);
+        overflow: hidden;
     }
 
     html.fs-mode .dashboard-main-content .slide[data-title="Quality Internal"] .quality-defect-column,
     html.fs-mode .dashboard-main-content .slide[data-title="Quality External"] .quality-defect-column,
     .dashboard-main-content .slide[data-title="Quality Internal"] .quality-defect-column,
     .dashboard-main-content .slide[data-title="Quality External"] .quality-defect-column {
-        min-height: 34rem;
+        min-height: 0;
+    }
+
+    .dashboard-main-content .quality-gallery-column {
+        min-height: 0;
+        grid-template-rows: auto minmax(0, 1.15fr) minmax(0, 0.85fr);
+        overflow: hidden;
     }
 }
 
@@ -4449,12 +4455,6 @@ html.fs-mode .dashboard-main-content .quality-calendar-legend {
     font-size: 0.68rem;
 }
 
-.slide .production-month-controls > button {
-    width: 1.65rem;
-    height: 1.65rem;
-    font-size: 1rem;
-}
-
 .slide .production-month-controls .range-box {
     height: 1.65rem;
     gap: 0.3rem;
@@ -4473,9 +4473,16 @@ html.fs-mode .dashboard-main-content .quality-calendar-legend {
     font-size: 0.68rem;
 }
 
-.slide .seg button,
-.slide .flow-legend {
+.slide .seg button {
     font-size: 0.85rem;
+}
+
+.slide .flow-legend {
+    font-size: 0.6875rem;
+}
+
+html.fs-mode .slide .flow-legend {
+    font-size: 0.875rem;
 }
 
 .slide .abs-table {
@@ -4492,6 +4499,22 @@ html.fs-mode .dashboard-main-content .quality-calendar-legend {
 
 .slide .morality-item-meta {
     font-size: clamp(0.98rem, 1vw, 1.08rem);
+}
+
+.slide .morality-kpis .kpi-label {
+    font-size: 1rem;
+}
+
+.slide .morality-kpis .kpi-sub {
+    font-size: 0.88rem;
+}
+
+.slide .morality-item-heading .badge {
+    font-size: 0.82em;
+}
+
+.slide .morality-empty {
+    font-size: 1rem;
 }
 
 .slide .quality-calendar-weekdays {
@@ -4523,4 +4546,234 @@ html.fs-mode .dashboard-main-content .quality-calendar-legend {
 .slide .production-downtime-factor,
 .slide .production-downtime-factor-badge {
     font-size: 0.8rem;
+}
+
+html[data-tablet-landscape="true"] body > .flex.h-screen.overflow-hidden {
+    height: 100dvh;
+    min-height: 0;
+}
+
+html[data-tablet-landscape="true"] .dashboard-content-area {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+
+html[data-tablet-landscape="true"] .dashboard-content-area > main,
+html[data-tablet-landscape="true"] .dashboard-main-content {
+    display: flex;
+    flex: 1 1 0%;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content {
+    width: 100%;
+    max-width: none;
+}
+
+html[data-tablet-landscape="true"] .deck {
+    display: flex;
+    flex: 1 1 0%;
+    min-height: 0;
+}
+
+html[data-tablet-landscape="true"] .deck-viewport,
+html[data-tablet-landscape="true"] .deck-track {
+    flex: 1 1 0%;
+    min-height: 0;
+}
+
+html[data-tablet-landscape="true"] .slide,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    scrollbar-gutter: auto;
+}
+
+html[data-tablet-landscape="true"] .slide-section,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide-section {
+    height: 100%;
+    min-height: 0;
+    gap: 0;
+}
+
+html[data-tablet-landscape="true"] .slide-content {
+    flex: 1 1 0%;
+    min-height: 0;
+}
+
+html[data-tablet-landscape="true"] .s-sum {
+    height: 100%;
+    grid-template-rows: minmax(0, 5fr) minmax(0, 5.5fr);
+}
+
+html[data-tablet-landscape="true"] .s-kpi {
+    height: 100%;
+}
+
+html[data-tablet-landscape="true"] .s-kpi:not(.s-safety) {
+    grid-template-rows: auto minmax(0, 1fr);
+}
+
+html[data-tablet-landscape="true"] .production-layout {
+    height: 100%;
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 0.48fr) minmax(0, 0.52fr);
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .s-sum .dash-card,
+html[data-tablet-landscape="true"] .dashboard-main-content .s-kpi > .dash-card,
+html[data-tablet-landscape="true"] .dashboard-main-content .quality-gallery-column,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide[data-title="Safety"] .s-safety > .dash-card,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide[data-title="Safety"] .safety-ppe-card {
+    min-height: 0;
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .slide[data-title="Quality Internal"] .slide-section,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide[data-title="Quality External"] .slide-section,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide[data-title="Quality Internal"] .s-kpi.quality-layout-v2,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide[data-title="Quality External"] .s-kpi.quality-layout-v2,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide[data-title="Quality Internal"] .quality-layout-v2,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide[data-title="Quality External"] .quality-layout-v2,
+html[data-tablet-landscape="true"] .dashboard-main-content .quality-layout-v2 > .quality-defect-column,
+html[data-tablet-landscape="true"] .dashboard-main-content .quality-layout-v2 > .quality-gallery-column {
+    height: 100%;
+    min-height: 0;
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .slide[data-title="Quality Internal"] .quality-layout-v2,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide[data-title="Quality External"] .quality-layout-v2 {
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .quality-layout-v2 > .quality-gallery-column {
+    grid-template-rows: auto minmax(0, 1.15fr) minmax(0, 0.85fr);
+    overflow: hidden;
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .slide-heading p,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide .dash-sub,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide .abs-table th,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide .flow-legend,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide .seg button,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide .production-date-picker .range-input,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide .production-month-controls .range-input,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide .production-today-summary,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide .production-downtime-item-content,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide .production-downtime-factor,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide .production-downtime-factor-badge,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide .quality-calendar-weekdays,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide .quality-calendar-day,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide .quality-calendar-status,
+html[data-tablet-landscape="true"] .dashboard-main-content .slide .quality-calendar-legend {
+    font-size: 14px;
+}
+
+html[data-tablet-landscape="true"] .apexcharts-tooltip,
+html[data-tablet-landscape="true"] .apexcharts-tooltip-title {
+    font-size: 14px !important;
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .slide table :is(th, td),
+html[data-tablet-landscape="true"] .dashboard-main-content .slide table :is(th, td) *,
+html[data-tablet-landscape="true"] .dashboard-main-content .apexcharts-canvas svg text {
+    font-size: 14px !important;
+}
+
+/* Preserve desktop slide layouts when fullscreen still matches narrow breakpoints. */
+html[data-tablet-landscape="true"] .dashboard-main-content .s-sum {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    align-content: stretch;
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .s-sum > .dash-card {
+    height: auto;
+    min-height: 0;
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .s-sum > .c-prod,
+html[data-tablet-landscape="true"] .dashboard-main-content .s-sum > .c-flow {
+    grid-column: span 7 !important;
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .s-sum > .c-abs,
+html[data-tablet-landscape="true"] .dashboard-main-content .s-sum > .c-summary-acc {
+    grid-column: span 5 !important;
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .kpi-row.c3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .kpi-row.c4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .kpi-row.c5 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .slide[data-title="Safety"] .s-safety {
+    grid-template-rows: auto 15.5rem minmax(0, 1fr);
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .s-kpi > .dash-card {
+    height: auto;
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .quality-layout-v2 > .quality-defect-column {
+    grid-column: span 8 !important;
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .quality-layout-v2 > .quality-gallery-column {
+    grid-column: span 4 !important;
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .quality-layout-v2 .quality-calendar-card {
+    min-height: 0;
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .production-layout {
+    grid-template-columns: repeat(20, minmax(0, 1fr));
+    align-content: stretch;
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .production-layout > .production-achievement-card,
+html[data-tablet-landscape="true"] .dashboard-main-content .production-layout > .production-today-card {
+    grid-column: span 7;
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .production-layout > .production-downtime-card {
+    grid-column: span 6;
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .production-layout > .production-chart-card {
+    height: auto;
+    min-height: 0;
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .morality-table-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+html[data-tablet-landscape="true"] .dashboard-main-content .morality-table-grid > .dash-card {
+    height: auto;
+}
+
+@media (max-width: 1279px) {
+    html[data-tablet-landscape="true"] .dashboard-main-content .quality-layout-v2 > .quality-gallery-column {
+        grid-template-rows: auto minmax(0, 0.7fr) minmax(0, 1.3fr);
+    }
+
+    html[data-tablet-landscape="true"] .dashboard-main-content .quality-calendar-status:empty {
+        display: none;
+    }
+
+    html[data-tablet-landscape="true"] .dashboard-main-content .quality-calendar-day {
+        line-height: 1;
+    }
 }

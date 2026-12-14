@@ -6,6 +6,9 @@ import {
     calculateSchProdSchedule,
     getSchProdCalculatedFields,
     getSchProdConfigurationForDate,
+    getSchProdTimeMinute,
+    getInitialSchProdPauses,
+    resolveSchProdStartAnchor,
     getSchProdStandaloneSegments,
     getSchProdUrgentAnchorForPosition,
     groupSchProdRowsByLineage,
@@ -70,6 +73,50 @@ test('production schedule movement buttons are not treated as production type co
 
     assert.match(form, /const typeButton = event\.target\.closest\('button\[data-production-type\]'\);/);
     assert.match(form, /const moveButton = event\.target\.closest\('\.move-sch-prod-item-up, \.move-sch-prod-item-down'\);/);
+});
+
+test('schedule form takes its mode from global settings and recalculates shift changes', () => {
+    const form = readFileSync('resources/views/sch-prod/form.blade.php', 'utf8');
+
+    assert.match(
+        form,
+        /shiftInput\.addEventListener\('change', \(\) => \{\s*updateShiftSegment\(\);[\s\S]*?recalculateSchedule\(\);/,
+    );
+    assert.match(form, /data-overtime-start/);
+    assert.match(form, /data-overtime-end/);
+    assert.match(form, /id="schedule_mode" name="schedule_mode" type="hidden"/);
+    assert.doesNotMatch(form, /old\('schedule_mode'/);
+    assert.doesNotMatch(form, /data-mode-option=/);
+    assert.match(form, /shift2Button\?\.classList\.toggle\('hidden', isOneShift\)/);
+    assert.match(form, /function applyScheduleMode\(mode\)/);
+    assert.match(form, /schedule-mode-setting:changed/);
+});
+
+test('schedule mode is resolved per schedule instead of from global configuration', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    const oneShift = getSchProdConfigurationForDate(
+        configuration,
+        '2026-12-10',
+        'Shift 1',
+        null,
+        null,
+        'one-shift',
+    );
+    const twoShift = getSchProdConfigurationForDate(
+        configuration,
+        '2026-12-10',
+        'Shift 2',
+        null,
+        null,
+        'two-shift',
+    );
+
+    assert.equal(oneShift.mode, 'one-shift');
+    assert.equal(twoShift.mode, 'two-shift');
+    assert.equal(twoShift.start_time, '20:00');
 });
 
 test('production form hides background-only columns while retaining their row fields', () => {
@@ -218,6 +265,112 @@ test('schedule recalculation preserves moved product order around pauses', () =>
         orderSchProdEvents([first, movedTrial, last], [pause]).map(({ id }) => id),
         ['first', 'trial', 'pause', 'last'],
     );
+});
+
+test('regular rows without a source UID ignore stale saved start time', () => {
+    const configuration = {
+        start_time: '07:30',
+        pauses: [
+            { start: '07:00', end: '07:15', label: 'Asakai', always: true },
+            { start: '07:15', end: '07:30', label: 'JSU', always: true },
+        ],
+    };
+    const [result] = calculateSchProdSchedule([{
+        production_type: 'regular',
+        no_setting: 'SET-1',
+        meter: '100',
+        speed: '100',
+        qty_roll: '1',
+        process_minutes: '',
+        preparation_menit: '0',
+        continuation_index: 1,
+        source_product_uid: '',
+        start_time: '07:00',
+    }], configuration).products;
+
+    assert.equal(result.start_time, '07:30');
+});
+
+test('initial saved schedule places preceding pauses before the first saved item', () => {
+    const configuration = {
+        start_time: '07:30',
+        pauses: [
+            { start: '07:00', end: '07:15', label: 'Asakai', always: true },
+            { start: '07:15', end: '07:30', label: 'JSU', always: true },
+            { start: '10:30', end: '10:40', label: 'Break' },
+            { start: '10:40', end: '10:45', label: 'JSU', show_with_previous: true },
+        ],
+    };
+
+    assert.deepEqual(
+        getInitialSchProdPauses(configuration, '07:30').map((pause) => pause.label),
+        ['Asakai', 'JSU'],
+    );
+    assert.deepEqual(
+        getInitialSchProdPauses(configuration, '10:45').map((pause) => pause.label),
+        ['Asakai', 'JSU', 'Break', 'JSU'],
+    );
+});
+
+test('blank schedule rows resolve start anchors from the previous finish', () => {
+    const form = readFileSync('resources/views/sch-prod/form.blade.php', 'utf8');
+
+    assert.equal(resolveSchProdStartAnchor('07:31', '07:30'), '07:31');
+    assert.equal(resolveSchProdStartAnchor('', '07:30'), '07:30');
+    assert.equal(resolveSchProdStartAnchor('10:30', '07:30', [
+        { start: '10:30', end: '10:40' },
+        { start: '10:40', end: '10:45' },
+    ]), '10:45');
+    assert.match(
+        form,
+        /if \(!result\) \{\s*startInput\.value = window\.resolveSchProdStartAnchor\([\s\S]*?anchorStart/,
+    );
+    assert.match(
+        form,
+        /result\?\.start_time\s*\|\|\s*row\.dataset\.pendingStartAnchor\s*\|\|\s*window\.resolveSchProdStartAnchor/,
+    );
+    assert.match(
+        form,
+        /resultsByRow\.get\(row\)\?\.time_status === 'incomplete'/,
+    );
+    assert.match(
+        form,
+        /const resultsByRow = new Map[\s\S]*?const pendingRow = productRows\.find/,
+    );
+    assert.match(
+        form,
+        /const pendingAnchor = pendingRow[\s\S]*?window\.resolveSchProdStartAnchor\([\s\S]*?schedule\.finish_time/,
+    );
+    assert.match(
+        form,
+        /activeScheduleConfiguration\.overtime_end/,
+    );
+    assert.match(
+        form,
+        /pendingRow\.dataset\.pendingStartAnchor = pendingAnchor/,
+    );
+});
+
+test('continuation rows with a source UID preserve their saved start time', () => {
+    const configuration = {
+        start_time: '07:30',
+        pauses: [],
+    };
+    const [result] = calculateSchProdSchedule([{
+        production_type: 'regular',
+        meter: '100',
+        speed: '100',
+        no_setting: 'SET-1',
+        qty_roll: '1',
+        process_minutes: '15',
+        preparation_menit: '0',
+        continuation_index: 1,
+        source_product_uid: 'source-1',
+        start_time: '07:00',
+        finish_time: '07:15',
+    }], configuration).products;
+
+    assert.equal(result.start_time, '07:00');
 });
 
 test('Trial row can move down across generated pause rows', () => {
@@ -486,6 +639,278 @@ test('Friday schedule uses the longer Ishoma and adjusted JSU time', () => {
     assert.equal(calculateSchProdSchedule([
         { roll: 260, speed: 1, meter: 260, qty_roll: 1 },
     ], fridayConfiguration).products[0].finish_time, '13:50');
+});
+
+test('Shift 1 configuration caps production at 20:00 and marks overtime', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    const shift1 = getSchProdConfigurationForDate(configuration, '2026-12-10', 'Shift 1');
+    const schedule = calculateSchProdSchedule([
+        { roll: 1000, speed: 1, meter: 1000, qty_roll: 1000 },
+    ], shift1);
+
+    assert.equal(shift1.regular_end, '16:00');
+    assert.equal(shift1.overtime_end, '20:00');
+    assert.equal(schedule.finish_time, null);
+    assert.equal(schedule.overtime, true);
+});
+
+test('Shift 2 configuration uses overtime window from 19:00 to 07:00', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    const shift2 = getSchProdConfigurationForDate(configuration, '2026-12-10', 'Shift 2');
+    const normalSchedule = calculateSchProdSchedule([
+        { roll: 300, speed: 1, meter: 300, qty_roll: 300 },
+    ], shift2);
+    const overtimeSchedule = calculateSchProdSchedule([
+        { roll: 450, speed: 1, meter: 450, qty_roll: 450 },
+    ], shift2);
+    const maxSchedule = calculateSchProdSchedule([
+        { roll: 600, speed: 1, meter: 600, qty_roll: 600 },
+    ], shift2);
+
+    assert.equal(shift2.regular_end, '05:00');
+    assert.equal(shift2.overtime_start, '19:00');
+    assert.equal(shift2.overtime_end, '07:00');
+    assert.equal(normalSchedule.products[0].start_time, '20:15');
+    assert.equal(normalSchedule.finish_time, '03:35');
+    assert.equal(normalSchedule.overtime, false);
+    assert.equal(overtimeSchedule.products[0].start_time, '19:00');
+    assert.equal(overtimeSchedule.finish_time, '05:05');
+    assert.equal(overtimeSchedule.overtime, true);
+    assert.equal(maxSchedule.finish_time, null);
+    assert.equal(maxSchedule.overtime, true);
+    assert.equal(getSchProdTimeMinute('00:30', shift2.pauses), 1470);
+    assert.equal(getSchProdTimeMinute('20:00', shift2.pauses), 1200);
+});
+
+test('Shift 2 manual overtime window overrides the configured defaults', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    const shift2 = getSchProdConfigurationForDate(
+        configuration,
+        '2026-12-10',
+        'Shift 2',
+        '20:00',
+        '06:00',
+    );
+
+    assert.equal(shift2.overtime_start, '20:00');
+    assert.equal(shift2.overtime_end, '06:00');
+    assert.equal(getSchProdTimeMinute('19:00', shift2.pauses), 1140);
+    assert.equal(getSchProdTimeMinute('06:00', shift2.pauses, shift2.overtime_end), 1800);
+});
+
+test('Shift 1 ignores Shift 2 overtime window overrides', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    const shift1 = getSchProdConfigurationForDate(
+        configuration,
+        '2026-12-10',
+        'Shift 1',
+        '20:00',
+        '06:00',
+    );
+
+    assert.equal(shift1.overtime_start, undefined);
+    assert.equal(shift1.overtime_end, '20:00');
+});
+
+test('one-shift mode uses Shift 1 configuration with midnight overtime limit', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    configuration.mode = 'one-shift';
+    const oneShift = getSchProdConfigurationForDate(
+        configuration,
+        '2026-12-10',
+        'Shift 1',
+    );
+    const schedule = calculateSchProdSchedule([
+        { roll: 500, speed: 1, meter: 500, qty_roll: 500 },
+    ], oneShift);
+
+    assert.equal(oneShift.mode, 'one-shift');
+    assert.equal(oneShift.overtime_end, '24:00');
+    assert.equal(schedule.finish_time, null);
+    assert.equal(schedule.overtime, true);
+});
+
+test('one-shift overtime always starts at the regular shift end', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    const oneShift = getSchProdConfigurationForDate(
+        configuration,
+        '2026-12-10',
+        'Shift 1',
+        '19:00',
+        '20:00',
+        'one-shift',
+    );
+    const twoShiftShiftOne = getSchProdConfigurationForDate(
+        configuration,
+        '2026-12-10',
+        'Shift 1',
+        null,
+        null,
+        'two-shift',
+    );
+
+    assert.equal(oneShift.overtime_start, '16:00');
+    assert.equal(oneShift.overtime_end, '24:00');
+    assert.deepEqual(oneShift.pauses, twoShiftShiftOne.pauses);
+});
+
+test('Shift 2 overtime rows stay before the 20:00 pause', () => {
+    const productBeforePause = { start: '19:00', startMinute: 1140, id: 'before' };
+    const pause = {
+        start: '20:00',
+        end: '20:15',
+        startMinute: 1200,
+        endMinute: 1215,
+        id: 'pause',
+    };
+    const productAfterPause = { start: '20:15', startMinute: 1215, id: 'after' };
+
+    assert.deepEqual(
+        orderSchProdEvents([productBeforePause, productAfterPause], [pause]).map(({ id }) => id),
+        ['before', 'pause', 'after'],
+    );
+});
+
+test('Shift 1 pauses after regular end only show when production crosses them', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    const shift1 = getSchProdConfigurationForDate(configuration, '2026-12-10', 'Shift 1');
+    const scheduleAtEnd = calculateSchProdSchedule([
+        { roll: 415, speed: 1, meter: 415, qty_roll: 415 },
+    ], shift1);
+
+    assert.equal(scheduleAtEnd.finish_time, '16:00');
+    assert.equal(
+        getVisibleSchProdPauses(scheduleAtEnd, shift1)
+            .some(({ start }) => start === '16:00'),
+        false,
+    );
+    assert.equal(
+        getVisibleSchProdPauses(scheduleAtEnd, shift1)
+            .some(({ start }) => start === '16:10'),
+        false,
+    );
+    assert.equal(
+        getVisibleSchProdPauses(scheduleAtEnd, shift1, 985)
+            .some(({ start }) => start === '16:00'),
+        true,
+    );
+    assert.equal(
+        getVisibleSchProdPauses(scheduleAtEnd, shift1, 985)
+            .some(({ start }) => start === '16:10'),
+        true,
+    );
+    assert.equal(
+        getVisibleSchProdPauses(scheduleAtEnd, shift1, 985)
+            .some(({ start }) => start === '18:00'),
+        false,
+    );
+    assert.equal(
+        resolveSchProdStartAnchor('16:00', '07:30', getVisibleSchProdPauses(
+            scheduleAtEnd,
+            shift1,
+            985,
+        )),
+        '16:25',
+    );
+});
+
+test('pending anchors apply to Break, Ishoma, and JSU pauses', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    const scheduleAtBreak = calculateSchProdSchedule([
+        { roll: 180, speed: 1, meter: 180, qty_roll: 1 },
+    ], configuration);
+
+    assert.equal(
+        getVisibleSchProdPauses(scheduleAtBreak, configuration, 645)
+            .some(({ start }) => start === '10:30'),
+        true,
+    );
+    assert.equal(
+        getVisibleSchProdPauses(scheduleAtBreak, configuration, 645)
+            .some(({ start }) => start === '10:40'),
+        true,
+    );
+    assert.equal(
+        getVisibleSchProdPauses(scheduleAtBreak, configuration, 800)
+            .some(({ start }) => start === '12:00'),
+        true,
+    );
+    assert.equal(
+        getVisibleSchProdPauses(scheduleAtBreak, configuration, 800)
+            .some(({ start }) => start === '13:00'),
+        true,
+    );
+    assert.equal(
+        getVisibleSchProdPauses(scheduleAtBreak, configuration, 800)
+            .some(({ start }) => start === '16:00'),
+        false,
+    );
+});
+
+test('Shift 2 pending anchors handle the full overnight range', () => {
+    const configuration = JSON.parse(execFileSync('php', [
+        '-r',
+        "echo json_encode(require 'config/sch_prod.php');",
+    ], { encoding: 'utf8' }));
+    const shift2 = getSchProdConfigurationForDate(
+        configuration,
+        '2026-12-10',
+        'Shift 2',
+        '20:00',
+        '06:00',
+    );
+    const pendingAnchor = resolveSchProdStartAnchor(
+        '05:15',
+        shift2.start_time,
+        shift2.pauses,
+        shift2.overtime_end,
+    );
+
+    assert.equal(pendingAnchor, '05:15');
+    assert.equal(
+        getSchProdTimeMinute('06:00', shift2.pauses, shift2.overtime_end),
+        1800,
+    );
+    assert.equal(
+        getVisibleSchProdPauses(
+            { finish_minute: 1755, products: [] },
+            shift2,
+            getSchProdTimeMinute(pendingAnchor, shift2.pauses, shift2.overtime_end),
+        ).some(({ start }) => start === '03:10'),
+        true,
+    );
+    assert.equal(
+        getVisibleSchProdPauses(
+            { finish_minute: 1800, products: [] },
+            shift2,
+            getSchProdTimeMinute('06:00', shift2.pauses, shift2.overtime_end),
+        ).some(({ start }) => start === '03:10'),
+        true,
+    );
 });
 
 test('split product preview preserves totals across one and multiple pause blocks', () => {

@@ -1,6 +1,10 @@
 @tailwind components;
 @tailwind utilities;
 
+.dark {
+    color-scheme: dark;
+}
+
 @layer components {
     .version-badge {
         @apply rounded-full px-2.5 py-1 text-xs font-medium;
@@ -29,4 +33,84 @@
     .dark .version-badge-change {
         @apply bg-amber-500/10 text-amber-400;
     }
+}
+
+.dark .flatpickr-calendar {
+    border-color: #344054;
+    background: #1d2939;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, .35);
+    color: #d0d5dd;
+}
+
+.dark .flatpickr-calendar.arrowTop::before {
+    border-bottom-color: #344054;
+}
+
+.dark .flatpickr-calendar.arrowTop::after {
+    border-bottom-color: #1d2939;
+}
+
+.dark .flatpickr-calendar.arrowBottom::before {
+    border-top-color: #344054;
+}
+
+.dark .flatpickr-calendar.arrowBottom::after {
+    border-top-color: #1d2939;
+}
+
+.dark .flatpickr-calendar .flatpickr-months,
+.dark .flatpickr-calendar .flatpickr-month,
+.dark .flatpickr-calendar .flatpickr-weekdays,
+.dark .flatpickr-calendar span.flatpickr-weekday {
+    background: #1d2939;
+    color: #d0d5dd;
+    fill: #d0d5dd;
+}
+
+.dark .flatpickr-calendar .flatpickr-prev-month,
+.dark .flatpickr-calendar .flatpickr-next-month {
+    fill: #d0d5dd;
+}
+
+.dark .flatpickr-calendar .flatpickr-current-month input.cur-year,
+.dark .flatpickr-calendar .flatpickr-current-month .flatpickr-monthDropdown-months {
+    background: transparent;
+    color: #f2f4f7;
+}
+
+.dark .flatpickr-calendar .flatpickr-day {
+    border-color: transparent;
+    color: #d0d5dd;
+}
+
+.dark .flatpickr-calendar .flatpickr-day:hover,
+.dark .flatpickr-calendar .flatpickr-day:focus {
+    border-color: #344054;
+    background: #344054;
+}
+
+.dark .flatpickr-calendar .flatpickr-day.today {
+    border-color: #465fff;
+}
+
+.dark .flatpickr-calendar .flatpickr-day.selected,
+.dark .flatpickr-calendar .flatpickr-day.startRange,
+.dark .flatpickr-calendar .flatpickr-day.endRange {
+    border-color: #465fff;
+    background: #465fff;
+    color: #fff;
+}
+
+.dark .flatpickr-calendar .flatpickr-day.prevMonthDay,
+.dark .flatpickr-calendar .flatpickr-day.nextMonthDay,
+.dark .flatpickr-calendar .flatpickr-day.flatpickr-disabled {
+    color: #667085;
+}
+
+.dark .flatpickr-calendar .flatpickr-time,
+.dark .flatpickr-calendar .flatpickr-time input,
+.dark .flatpickr-calendar .flatpickr-time .flatpickr-am-pm {
+    border-color: #344054;
+    background: #1d2939;
+    color: #d0d5dd;
 }

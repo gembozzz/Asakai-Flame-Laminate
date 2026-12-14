@@ -8,9 +8,11 @@
         <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">Warehouse Finish Good (FG)</h2>
         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Tracking roll hasil Join Fabric, satu scan menjadi satu roll Finish Good.</p>
     </div>
-    <a href="{{ route('warehouse-finish-good.shipping') }}" class="inline-flex h-9 items-center gap-2 rounded-lg bg-brand-500 px-3 text-xs font-medium text-white hover:bg-brand-600">
-        Pengiriman
-    </a>
+    <div class="flex items-center gap-2">
+        <a href="{{ route('warehouse-finish-good.shipping') }}" class="inline-flex h-9 items-center gap-2 rounded-lg bg-brand-500 px-3 text-xs font-medium text-white hover:bg-brand-600">
+            Pengiriman
+        </a>
+    </div>
 </div>
 
 <div id="warehouse-finish-good-app" class="min-w-0 max-w-full"
@@ -84,7 +86,7 @@
                 <thead>
                     <tr class="border-b border-gray-100 dark:border-gray-800">
                         <th data-filterable data-filter-single-select class="sticky left-0 z-10 bg-white px-4 py-3 text-left whitespace-nowrap dark:bg-gray-900 sm:px-5">
-                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">FG Code</p>
+                            <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">FG Code / Lot JF</p>
                         </th>
                         <th class="px-4 py-3 text-left whitespace-nowrap sm:px-5">
                             <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p>

@@ -3,7 +3,6 @@
 @section('title', 'Maketory')
 
 @push('styles')
-@vite('resources/css/app.css')
 <style>
     #maketory-app .maketory-kpi-card {
         position: relative;

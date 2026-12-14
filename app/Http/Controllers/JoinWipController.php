@@ -61,11 +61,47 @@ class JoinWipController extends Controller
             ->where('shift', $header->shift)
             ->orderByDesc('id')
             ->first();
-        if ((int) $header->getKey() !== (int) $latestHeader?->getKey()) {
-            return response()->json(['message' => 'Jadwal sudah direvisi, gunakan QR revisi terbaru'], 422);
+        if (! $latestHeader) {
+            return response()->json(['message' => 'Schedule Join WIP tidak ditemukan.'], 404);
         }
 
-        return $this->scheduleResponse($header);
+        $openedOlderRevision = (int) $header->getKey() !== (int) $latestHeader->getKey();
+
+        return $this->scheduleResponse($latestHeader, $openedOlderRevision);
+    }
+
+    public function revision(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'schedule_code' => ['required', 'string', 'max:255'],
+        ]);
+        $code = mb_strtolower(trim($validated['schedule_code']));
+        if (! ScheduleCode::isJoinWip($code)) {
+            return response()->json(['message' => 'Kode QR harus berformat PJWS1/PJWS2 atau kode lama jwip-.'], 422);
+        }
+
+        $productionCode = mb_strtolower(ScheduleCode::toProduction($code));
+        $header = SchProdHeader::query()->whereRaw('LOWER(TRIM(prod_id)) = ?', [$productionCode])->first();
+        if (! $header) {
+            return response()->json(['message' => 'Schedule Join WIP tidak ditemukan.'], 404);
+        }
+
+        $latestHeader = SchProdHeader::query()
+            ->whereDate('schedule_date', $header->schedule_date->toDateString())
+            ->where('shift', $header->shift)
+            ->orderByDesc('id')
+            ->first();
+        if (! $latestHeader) {
+            return response()->json(['message' => 'Schedule Join WIP tidak ditemukan.'], 404);
+        }
+
+        return response()->json([
+            'schedule' => [
+                'code' => ScheduleCode::toJoinWip((string) $latestHeader->prod_id),
+                'production_code' => $latestHeader->prod_id,
+                'revision' => (int) $latestHeader->revisi,
+            ],
+        ]);
     }
 
     public function rolls(SchJoinWip $schJoinWip): JsonResponse
@@ -82,7 +118,8 @@ class JoinWipController extends Controller
                 'roll_no' => $roll['roll_no'],
                 'label' => $roll['requires_auto_stock']
                     ? trim($roll['wip_code'].' · belum ada stok · stok otomatis masuk/keluar saat disimpan').' · '.$roll['reason_label']
-                    : trim($roll['wip_code'].' · '.$roll['stock_roll_count'].' roll · sisa '.self::formatMeter($roll['qty_remaining']).' m').' · '.$roll['reason_label'],
+                    : trim($roll['wip_code'].' · '.$roll['stock_roll_count'].' roll · sisa '.self::formatMeter($roll['qty_remaining']).' m')
+                        .' · '.$roll['reason_label'],
                 'qty_remaining' => (float) $roll['qty_remaining'],
                 'stock_roll_count' => (int) $roll['stock_roll_count'],
                 'stock_rolls' => $roll['stock_rolls'],
@@ -552,7 +589,6 @@ class JoinWipController extends Controller
             if (! $lockedEntry->updated_at || ! $expectedUpdatedAt->equalTo($lockedEntry->updated_at)) {
                 abort(409, 'Riwayat sudah berubah. Muat ulang data sebelum menyimpan edit.');
             }
-
             $scheduleRow = $this->currentScheduleRowForEntry($lockedEntry);
             $existingRolls = JoinWipEntryRoll::query()
                 ->where('join_wip_entry_id', $lockedEntry->id)
@@ -822,7 +858,6 @@ class JoinWipController extends Controller
                     'rolls' => 'Defect susulan tidak dapat ditambahkan karena pemakaian sudah dibatalkan.',
                 ]);
             }
-
             $newNg = 0;
             foreach ($payloadRolls as $rollIndex => $payload) {
                 $roll = JoinWipEntryRoll::query()->lockForUpdate()
@@ -952,7 +987,6 @@ class JoinWipController extends Controller
             if ($lockedEntry->isCanceled()) {
                 throw ValidationException::withMessages(['entry' => 'Pemakaian ini sudah dibatalkan.']);
             }
-
             $productUid = $lockedEntry->product_uid
                 ?: $entrySnapshot->scheduleRow?->product_uid
                 ?: $entrySnapshot->scheduleRow?->productionRow?->product_uid;
@@ -1163,7 +1197,6 @@ class JoinWipController extends Controller
             if ($lockedEntry->isCanceled()) {
                 throw ValidationException::withMessages(['entry' => 'Defect tidak dapat diubah karena actual sudah dibatalkan.']);
             }
-
             $defects = array_values($validated['defects'] ?? []);
             $total = 0.0;
             foreach ($defects as $index => $defect) {
@@ -1219,7 +1252,7 @@ class JoinWipController extends Controller
         ]);
     }
 
-    private function scheduleResponse(SchProdHeader $header): JsonResponse
+    private function scheduleResponse(SchProdHeader $header, bool $openedOlderRevision = false): JsonResponse
     {
         $sourceRows = SchJoinWip::query()
             ->with('productionRow.header')
@@ -1331,6 +1364,10 @@ class JoinWipController extends Controller
         });
 
         return response()->json([
+            'message' => $openedOlderRevision
+                ? 'QR jadwal lama dibuka ke revisi terbaru.'
+                : 'Schedule Join WIP berhasil dimuat.',
+            'opened_latest_revision' => $openedOlderRevision,
             'schedule' => [
                 'code' => ScheduleCode::toJoinWip((string) $header->prod_id),
                 'production_code' => $header->prod_id,
@@ -1371,7 +1408,7 @@ class JoinWipController extends Controller
             ->first();
         if ((int) $header->getKey() !== (int) $latestHeader?->getKey()) {
             throw ValidationException::withMessages([
-                'schedule' => 'Jadwal sudah direvisi, gunakan QR revisi terbaru',
+                'schedule_stale' => 'Jadwal berubah; revisi terbaru akan dimuat. Buka kembali baris yang sesuai sebelum melanjutkan.',
             ]);
         }
     }

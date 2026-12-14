@@ -1,5 +1,6 @@
+export const DASHBOARD_BAR_MAX_PX = 56;
+
 export const DEFAULT_BAR_SIZE = Object.freeze({
-    maxBarWidthPx: 56,
     maxBarHeightPx: 32,
     defaultPct: 60,
     minPct: 6,
@@ -28,16 +29,16 @@ const barSizePercent = ({
 
     const slotSize = plotSize / categories;
     const maxPercent = (maxPx * series / slotSize) * 100;
-    if (maxPercent < minimum) return roundPercent(maxPercent);
-
-    return roundPercent(Math.min(fallback, maxPercent));
+    const percent = clampPercent(Math.min(fallback, maxPercent), minimum);
+    const roundedPercent = roundPercent(percent);
+    return roundedPercent > maxPercent ? maxPercent : roundedPercent;
 };
 
 export const barWidthPercent = ({
     plotWidth,
     categoryCount,
     seriesCount = 1,
-    maxPx = DEFAULT_BAR_SIZE.maxBarWidthPx,
+    maxPx = DASHBOARD_BAR_MAX_PX,
     defaultPct = DEFAULT_BAR_SIZE.defaultPct,
     minPct = DEFAULT_BAR_SIZE.minPct,
 }) => barSizePercent({
@@ -48,6 +49,57 @@ export const barWidthPercent = ({
     defaultPct,
     minPct,
 });
+
+export const barWidthOption = ({
+    plotWidth,
+    categoryCount,
+    seriesCount = 1,
+    maxPx = DASHBOARD_BAR_MAX_PX,
+    defaultPct = DEFAULT_BAR_SIZE.defaultPct,
+    minPct = DEFAULT_BAR_SIZE.minPct,
+}) => {
+    const categories = Math.max(1, Math.floor(Number(categoryCount) || 0));
+    const series = Math.max(1, Number(seriesCount) || 0);
+
+    if (
+        Number.isFinite(plotWidth) &&
+        plotWidth > 0 &&
+        plotWidth / categories >= maxPx * series
+    ) {
+        return `${maxPx}px`;
+    }
+
+    return `${barWidthPercent({
+        plotWidth,
+        categoryCount: categories,
+        seriesCount: series,
+        maxPx,
+        defaultPct,
+        minPct,
+    })}%`;
+};
+
+export const barBorderRadius = ({
+    plotWidth,
+    categoryCount,
+    seriesCount = 1,
+    columnWidth,
+    maxRadiusPx = 8,
+}) => {
+    const categories = Math.max(1, Math.floor(Number(categoryCount) || 0));
+    const series = Math.max(1, Number(seriesCount) || 0);
+    const maximum = Math.max(0, Number(maxRadiusPx) || 0);
+
+    if (!Number.isFinite(plotWidth) || plotWidth <= 0) return maximum;
+
+    const widthOption = String(columnWidth ?? '');
+    const barWidth = widthOption.endsWith('px')
+        ? Number.parseFloat(widthOption)
+        : (plotWidth / categories) * Number.parseFloat(widthOption) / 100 / series;
+    if (!Number.isFinite(barWidth) || barWidth <= 0) return maximum;
+
+    return Math.round(Math.min(maximum, barWidth * 0.5) * 100) / 100;
+};
 
 export const barHeightPercent = ({
     plotHeight,
@@ -74,13 +126,18 @@ export const observeApexBarSize = (
         seriesCount = 1,
         maxPx = orientation === 'horizontal'
             ? DEFAULT_BAR_SIZE.maxBarHeightPx
-            : DEFAULT_BAR_SIZE.maxBarWidthPx,
+            : DASHBOARD_BAR_MAX_PX,
+        maxBorderRadiusPx,
         defaultPct = DEFAULT_BAR_SIZE.defaultPct,
         minPct = DEFAULT_BAR_SIZE.minPct,
-        initialPercent,
+        initialWidth,
+        initialBorderRadius,
     },
 ) => {
-    let previousPercent = Number.isFinite(initialPercent) ? initialPercent : null;
+    let previousWidth = typeof initialWidth === 'string' ? initialWidth : null;
+    let previousBorderRadius = Number.isFinite(initialBorderRadius)
+        ? initialBorderRadius
+        : null;
     let resizeTimer;
     let disposed = false;
 
@@ -88,20 +145,69 @@ export const observeApexBarSize = (
         if (disposed) return;
 
         const plotSize = orientation === 'horizontal'
-            ? chart?.w?.globals?.gridHeight
-            : chart?.w?.globals?.gridWidth;
+            ? chart?.w?.layout?.gridHeight
+            : chart?.w?.layout?.gridWidth;
         if (!Number.isFinite(plotSize) || plotSize <= 0) return;
 
-        const percent = orientation === 'horizontal'
-            ? barHeightPercent({ plotHeight: plotSize, categoryCount, seriesCount, maxPx, defaultPct, minPct })
-            : barWidthPercent({ plotWidth: plotSize, categoryCount, seriesCount, maxPx, defaultPct, minPct });
-        if (previousPercent !== null && Math.abs(percent - previousPercent) <= 0.5) return;
-
-        const previous = previousPercent;
-        previousPercent = percent;
         const barOption = orientation === 'horizontal'
-            ? { barHeight: `${percent}%` }
-            : { columnWidth: `${percent}%` };
+            ? {
+                barHeight: `${barHeightPercent({
+                    plotHeight: plotSize,
+                    categoryCount,
+                    seriesCount,
+                    maxPx,
+                    defaultPct,
+                    minPct,
+                })}%`,
+            }
+            : {
+                columnWidth: barWidthOption({
+                    plotWidth: plotSize,
+                    categoryCount,
+                    seriesCount,
+                    maxPx,
+                    defaultPct,
+                    minPct,
+                }),
+            };
+        if (orientation === 'vertical' && Number.isFinite(maxBorderRadiusPx)) {
+            barOption.borderRadius = barBorderRadius({
+                plotWidth: plotSize,
+                categoryCount,
+                seriesCount,
+                columnWidth: barOption.columnWidth,
+                maxRadiusPx: maxBorderRadiusPx,
+            });
+        }
+        const nextWidth = orientation === 'horizontal'
+            ? barOption.barHeight
+            : barOption.columnWidth;
+        const nextBorderRadius = Number.isFinite(barOption.borderRadius)
+            ? barOption.borderRadius
+            : undefined;
+        const nextPercent = nextWidth.endsWith('%') ? Number.parseFloat(nextWidth) : null;
+        const previousPercent = previousWidth?.endsWith('%')
+            ? Number.parseFloat(previousWidth)
+            : null;
+        const widthUnchanged = (
+            previousWidth === nextWidth ||
+            (previousPercent !== null && nextPercent !== null &&
+                Math.abs(nextPercent - previousPercent) <= 0.5)
+        );
+        const radiusUnchanged = (
+            nextBorderRadius === undefined ||
+            (previousBorderRadius !== null &&
+                Math.abs(nextBorderRadius - previousBorderRadius) <= 0.5)
+        );
+        if (
+            widthUnchanged &&
+            radiusUnchanged
+        ) return;
+
+        const previous = previousWidth;
+        const previousRadius = previousBorderRadius;
+        previousWidth = nextWidth;
+        previousBorderRadius = nextBorderRadius ?? previousBorderRadius;
         const result = chart.updateOptions(
             { plotOptions: { bar: barOption } },
             false,
@@ -111,7 +217,10 @@ export const observeApexBarSize = (
         if (result && typeof result.catch === 'function') {
             result.catch(error => {
                 console.error('Gagal menyesuaikan ukuran bar chart', error);
-                if (previousPercent === percent) previousPercent = previous;
+                if (previousWidth === nextWidth) {
+                    previousWidth = previous;
+                    previousBorderRadius = previousRadius;
+                }
             });
         }
     };

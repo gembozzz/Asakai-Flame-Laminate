@@ -77,6 +77,9 @@
                 @if (count($header->revision_history))
                 <button type="button"
                     data-revision-history="{{ json_encode($header->revision_history, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
+                    data-snapshot-url-template="{{ route('sch-prod.revision.snapshot', ['prodId' => '__PROD_ID__']) }}"
+                    data-excel-url-template="{{ route('sch-prod.schedule.export', ['prodId' => '__PROD_ID__']) }}"
+                    data-pdf-url-template="{{ route('sch-prod.schedule.pdf', ['prodId' => '__PROD_ID__']) }}"
                     data-revision-title="Riwayat revisi · {{ $header->schedule_date->translatedFormat('d F Y') }} · {{ $header->shift }}"
                     class="mt-2 inline-flex items-center rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">
                     Lihat riwayat
@@ -376,6 +379,7 @@
     @endforelse
     {{ $headers->links() }}
 </div>
+@include('components.revision-history-modal')
 @endsection
 
 @section('script')

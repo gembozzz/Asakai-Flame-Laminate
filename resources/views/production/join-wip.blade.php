@@ -189,6 +189,7 @@
     window.joinWipPageConfig = {
         userId: @js(auth()->id()),
         scheduleUrl: @js(route('join-wip.schedule')),
+        revisionUrl: @js(route('join-wip.revision')),
         entryUrl: @js(route('join-wip.entry.store')),
         rollsUrl: @js(route('join-wip.rolls', ['schJoinWip' => '__ID__'])),
         historyUrl: @js(route('join-wip.history', ['schJoinWip' => '__ID__'])),

@@ -20,6 +20,7 @@ use App\Services\JoinFabricRepairScanService;
 use App\Services\JoinFabricManualUsageService;
 use App\Services\JoinFabricScheduleResolver;
 use App\Services\JoinFabricSlotBuilder;
+use App\Services\JoinFabricTrialQrService;
 use App\Services\JoinFabricUrgentScheduleService;
 use App\Services\SchJoinWipSyncService;
 use App\Services\SchProdDisplayService;
@@ -179,6 +180,18 @@ class JoinFabricScanServiceTest extends TestCase
             $table->text('note')->nullable();
             $table->unsignedBigInteger('user_id')->nullable();
             $table->timestamps();
+        });
+        Schema::create('join_fabric_trial_qr_logs', function (Blueprint $table): void {
+            $table->id();
+            $table->char('schedule_identity', 64);
+            $table->char('payload_hash', 64);
+            $table->unsignedBigInteger('sch_prod_header_id')->nullable();
+            $table->uuid('product_uid');
+            $table->string('qr_lot');
+            $table->string('qr_qty');
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->timestamps();
+            $table->unique(['schedule_identity', 'payload_hash']);
         });
 
         Schema::create('warehouse_fabrics', function (Blueprint $table): void {
@@ -414,6 +427,58 @@ class JoinFabricScanServiceTest extends TestCase
         );
         $this->assertSame(1, $confirmed['item']['slot_no']);
         $this->assertSame('0.00', $roll->fresh()->qty_remaining);
+    }
+
+    public function test_trial_qr_adds_an_audited_trial_once_and_bumps_schedule_version(): void
+    {
+        $header = $this->createSchedule();
+        $service = new JoinFabricTrialQrService(
+            new JoinFabricScheduleResolver,
+            new JoinFabricSlotBuilder,
+        );
+        $payload = 'TRIAL|SINAR CONTINENTAL|PROTON|TIARA CONSOLE|BLACK|5|ULQ-GR|1200X1530X6.1 MM|HT-75|LOT-001|50';
+
+        $result = $service->add($header, $payload, $this->operator->id);
+
+        $this->assertTrue($result['item']['is_trial']);
+        $this->assertSame('SINAR CONTINENTAL', $result['item']['customer']);
+        $this->assertSame('TIARA CONSOLE', $result['item']['fabric']);
+        $this->assertSame('5', $result['item']['ft']);
+        $this->assertSame('ULQ-GR', $result['item']['foam']);
+        $this->assertSame([], $result['item']['manual_entries']);
+        $this->assertSame(1, $header->fresh()->schedule_version);
+        $this->assertDatabaseCount('join_fabric_scans', 0);
+        $this->assertDatabaseCount('warehouse_fabric_movements', 0);
+        $this->assertDatabaseHas('join_fabric_trial_qr_logs', [
+            'sch_prod_header_id' => $header->id,
+            'product_uid' => $result['item']['product_uid'],
+            'qr_lot' => 'LOT-001',
+            'qr_qty' => '50',
+            'user_id' => $this->operator->id,
+        ]);
+        $this->assertSame(1, $header->products()->where('production_type', 'trial')->count());
+        $this->assertValidationFailure(
+            fn () => $service->add($header, $payload, $this->operator->id),
+            'sudah pernah ditambahkan',
+        );
+        $this->assertSame(1, $header->products()->where('production_type', 'trial')->count());
+    }
+
+    public function test_trial_qr_rejects_the_ambiguous_twelve_field_format(): void
+    {
+        $service = new JoinFabricTrialQrService(
+            new JoinFabricScheduleResolver,
+            new JoinFabricSlotBuilder,
+        );
+
+        $this->assertValidationFailure(
+            fn () => $service->add(
+                $this->createSchedule(),
+                'TRIAL|SINAR CONTINENTAL|PROTON|TIARA CONSOLE|FABRIC NAME|BLACK|ULQ-GR|5|1200X1530X6.1 MM|HT-75|LOT-001|50',
+                $this->operator->id,
+            ),
+            '11 field',
+        );
     }
 
     public function test_missing_fabric_warehouse_lot_is_created_and_consumed_automatically(): void
@@ -1936,6 +2001,19 @@ class JoinFabricScanServiceTest extends TestCase
                 $latestHeader->shift,
             )->id,
         );
+    }
+
+    public function test_revision_race_returns_a_refreshable_schedule_error(): void
+    {
+        $oldHeader = $this->createSchedule('prod-old', 0);
+        $this->createSchedule('prod-new', 1);
+
+        try {
+            (new JoinFabricScheduleResolver)->assertLatestForUpdate($oldHeader);
+            $this->fail('A stale schedule revision should be rejected before applying the operation.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('schedule_stale', $exception->errors());
+        }
     }
 
     public function test_schedule_row_with_active_fabric_scan_cannot_be_deleted(): void

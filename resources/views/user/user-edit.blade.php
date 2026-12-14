@@ -74,12 +74,12 @@
                 x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100"
                 x-transition:leave="ease-in duration-150" x-transition:leave-start="opacity-100 scale-100"
                 x-transition:leave-end="opacity-0 scale-95" @click.outside="closeModal()"
-                class="relative my-auto w-full max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900"
+                class="relative my-auto flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900"
                 style="max-width: min(100%, 48rem);">
 
                 {{-- Modal Header --}}
                 <div
-                    class="flex items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
+                    class="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
                     <div>
                         <h2 id="update-user-title" class="text-lg font-semibold text-gray-800 dark:text-white/90">
                             Edit User
@@ -101,7 +101,7 @@
                 </div>
 
                 {{-- Form --}}
-                <form method="POST" :action="form.action" enctype="multipart/form-data" class="p-5 sm:p-6" data-image-upload>
+                <form method="POST" :action="form.action" enctype="multipart/form-data" class="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6" data-image-upload>
                     @csrf
                     @method('PUT')
                     <input type="hidden" name="user_id" :value="form.id">
@@ -300,7 +300,7 @@
 
                     {{-- Footer --}}
                     <div
-                        class="mt-6 flex items-center justify-end gap-3 border-t border-gray-100 pt-5 dark:border-gray-800">
+                        class="sticky bottom-0 mt-6 flex items-center justify-end gap-3 border-t border-gray-100 bg-white pt-5 dark:border-gray-800 dark:bg-gray-900">
 
                         <button type="button" @click="closeModal()" aria-label="Tutup modal"
                             class="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">

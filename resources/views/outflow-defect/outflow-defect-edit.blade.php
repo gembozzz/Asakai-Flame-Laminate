@@ -741,6 +741,7 @@
                             </div>
                         </div>
                     </div>
+                    </div>
 
                     <div
                         class="outflow-defect-modal-footer sticky bottom-0 z-20 flex shrink-0 items-center justify-end gap-3 border-t border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900 sm:px-6">

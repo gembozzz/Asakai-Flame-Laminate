@@ -306,7 +306,7 @@ class InternalRejectController extends Controller
             'defect_qty' => ['required', 'numeric', 'min:0'],
             'defect_photos' => ['nullable', 'array', 'max:10'],
             'defect_photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
-            'location' => ['nullable', 'string'],
+            'location' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string'],
             ...($isRegular ? $specification->ignoredItemRules() : $specification->trialValidationRules()),
         ], array_merge(
@@ -394,7 +394,7 @@ class InternalRejectController extends Controller
             'defect_photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
             'remove_photos' => ['sometimes', 'array'],
             'remove_photos.*' => ['integer'],
-            'location' => ['nullable', 'string'],
+            'location' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string'],
             ...($isRegular ? $specification->ignoredItemRules() : $specification->trialValidationRules()),
         ], array_merge(

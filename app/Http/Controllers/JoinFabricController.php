@@ -12,6 +12,7 @@ use App\Services\JoinFabricManualUsageService;
 use App\Services\JoinFabricRepairScanService;
 use App\Services\JoinFabricScheduleResolver;
 use App\Services\JoinFabricSlotBuilder;
+use App\Services\JoinFabricTrialQrService;
 use App\Services\JoinFabricUrgentScheduleService;
 use App\Services\SchProdRevisionHistoryService;
 use Illuminate\Http\JsonResponse;
@@ -26,6 +27,7 @@ class JoinFabricController extends Controller
         private readonly JoinFabricSlotBuilder $slotBuilder,
         private readonly JoinFabricScanService $scanService,
         private readonly JoinFabricManualUsageService $manualUsageService,
+        private readonly JoinFabricTrialQrService $trialQrService,
     ) {}
 
     public function index(): View
@@ -60,6 +62,52 @@ class JoinFabricController extends Controller
             'items' => $viewModel['items'],
             'summary' => $viewModel['summary'],
             'manual_history' => $viewModel['manual_history'],
+        ]);
+    }
+
+    public function revision(JoinFabricScheduleScanRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+        $header = isset($validated['schedule_date'], $validated['shift'])
+            ? $this->scheduleResolver->resolveByIdentity($validated['schedule_date'], $validated['shift'])
+            : $this->scheduleResolver->resolve($validated['schedule_code']);
+
+        return response()->json([
+            'schedule' => [
+                'prod_id' => $header->prod_id,
+                'schedule_date' => $header->schedule_date->format('Y-m-d'),
+                'shift' => $header->shift,
+                'revisi' => (int) $header->revisi,
+                'schedule_version' => (int) $header->schedule_version,
+            ],
+        ]);
+    }
+
+    public function storeTrialQr(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'schedule_code' => ['required', 'string', 'max:255'],
+            'qr' => ['required', 'string', 'max:2048'],
+        ]);
+        $header = $this->scheduleResolver->resolve($validated['schedule_code']);
+        $result = $this->trialQrService->add(
+            $header,
+            $validated['qr'],
+            (int) $request->user()->getKey(),
+        );
+        $header = $result['header'];
+        unset($result['header'], $result['product']);
+
+        return response()->json([
+            ...$result,
+            'schedule' => [
+                'prod_id' => $header->prod_id,
+                'schedule_date' => $header->schedule_date->format('Y-m-d'),
+                'shift' => $header->shift,
+                'revisi' => $header->revisi,
+                'schedule_version' => $header->schedule_version,
+                ...$this->scheduleHistory($header),
+            ],
         ]);
     }
 

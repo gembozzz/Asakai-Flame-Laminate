@@ -3,8 +3,53 @@
 
 <head>
     <meta charset="UTF-8" />
-    <meta name="viewport"
-        content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <script>
+        (function () {
+            var root = document.documentElement;
+            var orientation = window.matchMedia('(orientation: landscape)');
+            var pointer = window.matchMedia('(pointer: coarse)');
+
+            function applyTabletMode() {
+                var shortSide = Math.min(screen.width, screen.height);
+                var longSide = Math.max(screen.width, screen.height);
+                var tabletLandscape = pointer.matches &&
+                    shortSide >= 600 &&
+                    longSide <= 1500 &&
+                    orientation.matches;
+
+                @if (request()->routeIs('dashboard'))
+                    if (tabletLandscape && window.self === window.top) {
+                        window.location.replace(@json(route('kiosk')));
+                        return;
+                    }
+                @endif
+
+                if (tabletLandscape) {
+                    root.setAttribute('data-tablet-landscape', 'true');
+                } else {
+                    root.removeAttribute('data-tablet-landscape');
+                }
+            }
+
+            function listenForChange(query) {
+                if (query.addEventListener) {
+                    query.addEventListener('change', applyTabletMode);
+                } else if (query.addListener) {
+                    query.addListener(applyTabletMode);
+                }
+            }
+
+            applyTabletMode();
+            listenForChange(orientation);
+            listenForChange(pointer);
+            window.addEventListener('resize', applyTabletMode);
+            window.addEventListener('orientationchange', function () {
+                window.requestAnimationFrame(applyTabletMode);
+            });
+        })();
+    </script>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta http-equiv="X-UA-Compatible" content="ie=edge" />
     @hasSection('title')
     <title>@yield('title') | Smartflame</title>
@@ -13,6 +58,7 @@
     @endif
     <link rel="icon" href="{{ asset('assets/src/images/logo/inoac.png') }}">
     <link href="{{ asset('assets/style.css') }}" rel="stylesheet">
+    @vite(['resources/css/app.css'])
     @stack('styles')
     @if (request()->routeIs('internal-reject', 'outflow-defect'))
     @vite(['resources/css/quality-form-modal.css'])
@@ -21,6 +67,25 @@
         @layer utilities {
             .text-red-800 {
                 color: #991b1b;
+            }
+        }
+
+        .profile-schedule-mode-submenu {
+            position: absolute;
+            top: 0;
+            right: calc(100% + 1.25rem);
+            left: auto;
+            z-index: 1;
+        }
+
+        @media (max-width: 767px) {
+            .profile-schedule-mode-submenu {
+                position: relative;
+                top: auto;
+                left: auto;
+                right: auto;
+                width: 100%;
+                margin-top: .5rem;
             }
         }
 
@@ -169,6 +234,18 @@
             transform: rotate(90deg);
         }
 
+        .dark button[aria-label^="Tutup"]:not([aria-label="Tutup menu"]):not([aria-label^="Tutup notifikasi"]),
+        .dark button[title="Tutup"] {
+            background: #1d2939;
+            color: #98a2b3;
+        }
+
+        .dark button[aria-label^="Tutup"]:not([aria-label="Tutup menu"]):not([aria-label^="Tutup notifikasi"]):hover,
+        .dark button[title="Tutup"]:hover {
+            background: #344054;
+            color: #f2f4f7;
+        }
+
         @media (prefers-reduced-motion: reduce) {
 
             button[aria-label^="Tutup"]:not([aria-label="Tutup menu"]):not([aria-label^="Tutup notifikasi"]),
@@ -187,7 +264,8 @@
             }
 
             [role="dialog"]>div:not(.fixed) {
-                flex: 0 0 auto;
+                flex: 0 1 auto;
+                min-height: 0;
                 max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
                 margin-block: 0 !important;
             }
@@ -234,8 +312,8 @@
            xl:static xl:z-auto xl:translate-x-0
            rtl:right-0 rtl:left-auto rtl:border-r-0 rtl:border-l
            dark:border-gray-800 dark:bg-gray-900"
-            @mouseenter="if (window.innerWidth >= 1280 && !desktopSidebarPinnedOpen) sidebarToggle = false"
-            @mouseleave="if (window.innerWidth >= 1280 && !desktopSidebarPinnedOpen) sidebarToggle = true"
+            @mouseenter="if (window.innerWidth >= 1280 && !window.matchMedia('(pointer: coarse)').matches && !desktopSidebarPinnedOpen) sidebarToggle = false"
+            @mouseleave="if (window.innerWidth >= 1280 && !window.matchMedia('(pointer: coarse)').matches && !desktopSidebarPinnedOpen) sidebarToggle = true"
             @click.outside="if (window.innerWidth < 1280) sidebarToggle = false">
             <!-- SIDEBAR HEADER -->
             <div :class="sidebarToggle ? 'justify-center' : 'justify-between'"
@@ -294,7 +372,7 @@
                                 fill="none" xmlns="http://www.w3.org/2000/svg">
                                 <path fill-rule="evenodd" clip-rule="evenodd"
                                     d="M5.99915 10.2451C6.96564 10.2451 7.74915 11.0286 7.74915 11.9951V12.0051C7.74915 12.9716 6.96564 13.7551 5.99915 13.7551C5.03265 13.7551 4.24915 12.9716 4.24915 12.0051V11.9951C4.24915 11.0286 5.03265 10.2451 5.99915 10.2451ZM17.9991 10.2451C18.9656 10.2451 19.7491 11.0286 19.7491 11.9951V12.0051C19.7491 12.9716 18.9656 13.7551 17.9991 13.7551C17.0326 13.7551 16.2491 12.9716 16.2491 12.0051V11.9951C16.2491 11.0286 17.0326 10.2451 17.9991 10.2451ZM13.7491 11.9951C13.7491 11.0286 12.9656 10.2451 11.9991 10.2451C11.0326 10.2451 10.2491 11.0286 10.2491 11.9951V12.0051C10.2491 12.9716 11.0326 13.7551 11.9991 13.7551C12.9656 13.7551 13.7491 12.9716 13.7491 12.0051V11.9951Z"
-                                    fill="" />
+                                    fill="currentColor" />
                             </svg>
                         </h3>
 
@@ -1197,7 +1275,8 @@
                     @endcanany
 
                     <!-- Menu Group Kalibrasi -->
-                    @canany(['calibration-master.view', 'calibration-internal.view', 'calibration-external.view'])
+                    @canany(['calibration-master.view', 'calibration-internal.view', 'calibration-external.view',
+                    'calibration-master-schedule.view'])
                     <div>
                         <h3 class="mb-4 text-xs leading-5 text-gray-400 uppercase">
                             <span class="menu-group-title" :class="sidebarToggle ? 'xl:hidden' : ''">Kalibrasi</span>
@@ -1242,7 +1321,7 @@
                                         @can('calibration-master.view')
                                         <li>
                                             <a href="{{ route('calibration-master') }}"
-                                                class="menu-item {{ request()->routeIs('calibration-master*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                class="menu-item {{ request()->routeIs('calibration-master', 'calibration-master.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Master Alat
                                             </a>
                                         </li>
@@ -1260,6 +1339,14 @@
                                             <a href="{{ route('calibration-external') }}"
                                                 class="menu-item {{ request()->routeIs('calibration-external*') ? 'menu-item-active' : 'menu-item-inactive' }}">
                                                 Schedule External
+                                            </a>
+                                        </li>
+                                        @endcan
+                                        @can('calibration-master-schedule.view')
+                                        <li>
+                                            <a href="{{ route('calibration-master-schedule') }}"
+                                                class="menu-item {{ request()->routeIs('calibration-master-schedule*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                                Schedule Master Alat
                                             </a>
                                         </li>
                                         @endcan
@@ -1450,8 +1537,8 @@
 
                         <!-- Fullscreen BTN -->
                         <button type="button"
-                            x-data="{ fs: false, sync() { this.fs = !!(document.fullscreenElement || document.webkitFullscreenElement) } }"
-                            x-init="['fullscreenchange', 'webkitfullscreenchange'].forEach(e => document.addEventListener(e, () => sync()))"
+                            x-data="{ fs: false, sync() { const doc = window.parent.document; this.fs = !!(doc.fullscreenElement || doc.webkitFullscreenElement) } }"
+                            x-init="['fullscreenchange', 'webkitfullscreenchange'].forEach(e => window.parent.document.addEventListener(e, () => sync()))"
                             @click.stop="toggleFullscreen()" :title="fs ? 'Keluar layar penuh (Esc)' : 'Layar penuh'"
                             :aria-label="fs ? 'Keluar layar penuh' : 'Layar penuh'"
                             class="hidden h-11 w-11 items-center justify-center rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-100 xl:flex dark:border-gray-800 dark:text-gray-400 dark:hover:bg-gray-800">
@@ -1510,8 +1597,8 @@
                         class="shadow-theme-md w-full items-center justify-between gap-4 px-5 py-4 xl:flex xl:justify-end xl:px-0 xl:shadow-none">
                         <div class="2xsm:gap-3 flex items-center gap-2">
                             <!-- Dark Mode Toggler -->
-                            <button
-                                class="hover:text-dark-900 relative flex h-11 w-11 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
+                            <button type="button" aria-label="Ubah tema warna" :aria-pressed="darkMode"
+                                class="hover:text-dark-900 relative flex h-11 w-11 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
                                 @click.prevent="darkMode = !darkMode; document.documentElement.classList.toggle('dark', darkMode); localStorage.setItem('darkMode', JSON.stringify(darkMode))">
                                 <svg class="hidden dark:block" width="20" height="20" viewBox="0 0 20 20" fill="none"
                                     xmlns="http://www.w3.org/2000/svg">
@@ -1528,8 +1615,9 @@
                             </button>
                             <!-- Dark Mode Toggler -->
 
-                            @canany(['calibration-internal.view', 'calibration-external.view'])
-                                <div class="relative" style="position:relative" x-data="{
+                            @canany(['calibration-internal.view', 'calibration-external.view',
+                            'calibration-master-schedule.view'])
+                            <div class="relative" style="position:relative" x-data="{
                                     open: false,
                                     loading: false,
                                     error: '',
@@ -1556,88 +1644,160 @@
                                         }
                                     }
                                 }" x-init="refresh(); window.setInterval(() => refresh(), 300000)"
-                                    @click.outside="open = false" @keydown.escape.window="open = false">
-                                    <button type="button"
-                                        class="flex h-11 w-11 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
-                                        :aria-label="`Pengingat kalibrasi, ${total} notifikasi`" :aria-expanded="open"
-                                        @click="open = !open; if (open) refresh()">
-                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-                                            stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
-                                            stroke-linejoin="round" aria-hidden="true">
-                                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-                                            <path d="M10 21h4" />
-                                        </svg>
-                                    </button>
-                                    <span x-show="total > 0" x-cloak x-text="total > 9 ? '9+' : total"
-                                        class="pointer-events-none flex items-center justify-center rounded-full border border-white bg-error-500 font-semibold leading-none text-white dark:border-gray-900"
-                                        style="position:absolute; top:-2px; right:-2px; z-index:10; width:18px; min-width:18px; height:18px; padding:0; font-size:9px"
-                                        aria-hidden="true"></span>
+                                @click.outside="open = false" @keydown.escape.window="open = false">
+                                <button type="button"
+                                    class="flex h-11 w-11 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
+                                    :aria-label="`Pengingat kalibrasi, ${total} notifikasi`" :aria-expanded="open"
+                                    @click="open = !open; if (open) refresh()">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
+                                        aria-hidden="true">
+                                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+                                        <path d="M10 21h4" />
+                                    </svg>
+                                </button>
+                                <span x-show="total > 0" x-cloak x-text="total > 9 ? '9+' : total"
+                                    class="pointer-events-none flex items-center justify-center rounded-full border border-white bg-error-500 font-semibold leading-none text-white dark:border-gray-900"
+                                    style="position:absolute; top:-2px; right:-2px; z-index:10; width:18px; min-width:18px; height:18px; padding:0; font-size:9px"
+                                    aria-hidden="true"></span>
 
-                                    <section x-show="open" x-cloak x-transition
-                                        class="absolute right-0 z-50 mt-3 flex max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-theme-lg dark:border-gray-800 dark:bg-gray-900"
-                                        style="width:min(410px,calc(100vw - 1rem));max-height:calc(100vh - 6rem)"
-                                        aria-label="Daftar pengingat kalibrasi">
-                                        <header class="flex items-start justify-between border-b border-gray-100 px-4 py-3 dark:border-gray-800">
-                                            <div>
-                                                <h2 class="text-sm font-semibold text-gray-800 dark:text-white/90">Pengingat Kalibrasi</h2>
-                                                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">Pengingat mulai H-60 hingga aktual tercatat</p>
-                                            </div>
-                                            <div class="ml-3 flex shrink-0 items-center gap-2">
-                                                <span x-text="total" class="rounded-full bg-brand-50 px-2 py-1 text-xs font-medium text-brand-600 dark:bg-brand-500/10 dark:text-brand-400"></span>
-                                                <button type="button" aria-label="Tutup pengingat" @click="open = false"
-                                                    class="flex h-7 w-7 items-center justify-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-white">
-                                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-                                                        <path d="m18 6-12 12M6 6l12 12" />
-                                                    </svg>
-                                                </button>
-                                            </div>
-                                        </header>
-
-                                        <div class="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain p-2"
-                                            style="min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y"
-                                            @wheel.stop @touchmove.stop>
-                                            <p x-show="loading && reminders.length === 0" class="px-3 py-6 text-center text-sm text-gray-500 dark:text-gray-400">Memuat pengingat...</p>
-                                            <p x-show="error" x-text="error" class="px-3 py-6 text-center text-sm text-error-600 dark:text-error-400" role="alert"></p>
-                                            <template x-for="item in reminders" :key="item.id">
-                                                <a :href="item.url" class="flex gap-3 rounded-lg px-3 py-3 transition hover:bg-gray-50 dark:hover:bg-white/[0.03]">
-                                                    <span class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
-                                                        :class="item.status === 'late' ? 'bg-error-50 text-error-600 dark:bg-error-500/10 dark:text-error-400' : 'bg-warning-50 text-warning-600 dark:bg-warning-500/10 dark:text-warning-400'">
-                                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                            <circle cx="12" cy="12" r="9" />
-                                                            <path d="M12 7v5l3 2" />
-                                                        </svg>
-                                                    </span>
-                                                    <span class="min-w-0 flex-1">
-                                                        <span class="flex items-center justify-between gap-2">
-                                                            <span class="min-w-0 flex-1 truncate text-sm font-medium text-gray-800 dark:text-white/90" x-text="`${item.type_label} · ${item.instrument}`"></span>
-                                                            <span class="shrink-0 rounded-full px-1.5 py-0.5 font-medium"
-                                                                style="font-size:11px;line-height:1.2;padding:2px 6px"
-                                                                :class="item.status === 'late' ? 'bg-error-50 text-error-600 dark:bg-error-500/10 dark:text-error-400' : (item.status === 'grace' ? 'bg-warning-50 text-warning-600 dark:bg-warning-500/10 dark:text-warning-400' : 'bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400')"
-                                                                x-text="item.status_label"></span>
-                                                        </span>
-                                                        <span class="mt-0.5 block truncate text-xs text-gray-500 dark:text-gray-400" x-text="item.name"></span>
-                                                        <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400" x-text="`Plan ${item.plan_date_label} · Tenggang s.d. ${item.grace_deadline_label}`"></span>
-                                                    </span>
-                                                </a>
-                                            </template>
-                                            <p x-show="!loading && !error && reminders.length === 0" class="px-3 py-8 text-center text-sm text-gray-500 dark:text-gray-400">Tidak ada pengingat kalibrasi.</p>
+                                <section x-show="open" x-cloak x-transition
+                                    class="absolute right-0 z-50 mt-3 flex max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-theme-lg dark:border-gray-800 dark:bg-gray-900"
+                                    style="width:min(410px,calc(100vw - 1rem));max-height:calc(100vh - 6rem)"
+                                    aria-label="Daftar pengingat kalibrasi">
+                                    <header
+                                        class="flex items-start justify-between border-b border-gray-100 px-4 py-3 dark:border-gray-800">
+                                        <div>
+                                            <h2 class="text-sm font-semibold text-gray-800 dark:text-white/90">Pengingat
+                                                Kalibrasi</h2>
+                                            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">Pengingat mulai
+                                                H-60 hingga aktual tercatat</p>
                                         </div>
-                                        <footer class="border-t border-gray-100 p-2 dark:border-gray-800">
-                                            <button type="button" @click="refresh()" :disabled="loading"
-                                                class="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-wait disabled:opacity-60 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">
-                                                Perbarui daftar
+                                        <div class="ml-3 flex shrink-0 items-center gap-2">
+                                            <span x-text="total"
+                                                class="rounded-full bg-brand-50 px-2 py-1 text-xs font-medium text-brand-600 dark:bg-brand-500/10 dark:text-brand-400"></span>
+                                            <button type="button" aria-label="Tutup pengingat" @click="open = false"
+                                                class="flex h-7 w-7 items-center justify-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-white">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                                    stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                                    aria-hidden="true">
+                                                    <path d="m18 6-12 12M6 6l12 12" />
+                                                </svg>
                                             </button>
-                                        </footer>
-                                    </section>
-                                </div>
+                                        </div>
+                                    </header>
+
+                                    <div class="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain p-2"
+                                        style="min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y"
+                                        @wheel.stop @touchmove.stop>
+                                        <p x-show="loading && reminders.length === 0"
+                                            class="px-3 py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                                            Memuat pengingat...</p>
+                                        <p x-show="error" x-text="error"
+                                            class="px-3 py-6 text-center text-sm text-error-600 dark:text-error-400"
+                                            role="alert"></p>
+                                        <template x-for="item in reminders" :key="item.id">
+                                            <a :href="item.url"
+                                                class="flex gap-3 rounded-lg px-3 py-3 transition hover:bg-gray-50 dark:hover:bg-white/[0.03]">
+                                                <span
+                                                    class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                                                    :class="item.status === 'late' ? 'bg-error-50 text-error-600 dark:bg-error-500/10 dark:text-error-400' : 'bg-warning-50 text-warning-600 dark:bg-warning-500/10 dark:text-warning-400'">
+                                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+                                                        stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+                                                        stroke-linejoin="round" aria-hidden="true">
+                                                        <circle cx="12" cy="12" r="9" />
+                                                        <path d="M12 7v5l3 2" />
+                                                    </svg>
+                                                </span>
+                                                <span class="min-w-0 flex-1">
+                                                    <span class="flex items-center justify-between gap-2">
+                                                        <span
+                                                            class="min-w-0 flex-1 truncate text-sm font-medium text-gray-800 dark:text-white/90"
+                                                            x-text="`${item.type_label} · ${item.instrument}`"></span>
+                                                        <span class="shrink-0 rounded-full px-1.5 py-0.5 font-medium"
+                                                            style="font-size:11px;line-height:1.2;padding:2px 6px"
+                                                            :class="item.status === 'late' ? 'bg-error-50 text-error-600 dark:bg-error-500/10 dark:text-error-400' : (item.status === 'grace' ? 'bg-warning-50 text-warning-600 dark:bg-warning-500/10 dark:text-warning-400' : 'bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400')"
+                                                            x-text="item.status_label"></span>
+                                                    </span>
+                                                    <span
+                                                        class="mt-0.5 block truncate text-xs text-gray-500 dark:text-gray-400"
+                                                        x-text="item.name"></span>
+                                                    <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400"
+                                                        x-text="`Plan ${item.plan_date_label} · Tenggang s.d. ${item.grace_deadline_label}`"></span>
+                                                </span>
+                                            </a>
+                                        </template>
+                                        <p x-show="!loading && !error && reminders.length === 0"
+                                            class="px-3 py-8 text-center text-sm text-gray-500 dark:text-gray-400">Tidak
+                                            ada pengingat kalibrasi.</p>
+                                    </div>
+                                    <footer class="border-t border-gray-100 p-2 dark:border-gray-800">
+                                        <button type="button" @click="refresh()" :disabled="loading"
+                                            class="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-wait disabled:opacity-60 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">
+                                            Perbarui daftar
+                                        </button>
+                                    </footer>
+                                </section>
+                            </div>
                             @endcanany
                         </div>
 
                         <!-- User Area -->
-                        <div class="relative" x-data="{ dropdownOpen: false }" @click.outside="dropdownOpen = false">
+                        <div class="relative" x-data="{
+                                   dropdownOpen: false,
+                                   scheduleModeOpen: false,
+                                   scheduleMode: 'two-shift',
+                                   scheduleModeSaving: false,
+                                   scheduleModeError: '',
+                                   async refreshScheduleMode() {
+                                       try {
+                                           const response = await fetch('{{ route('settings.schedule-mode.show') }}', {
+                                               headers: { Accept: 'application/json' },
+                                               credentials: 'same-origin',
+                                           });
+                                           if (!response.ok) throw new Error('Mode schedule gagal dimuat.');
+                                           const data = await response.json();
+                                           this.scheduleMode = data.mode;
+                                       } catch (error) {
+                                           this.scheduleModeError = error.message;
+                                       }
+                                   },
+                                   async setScheduleMode(mode) {
+                                       if (this.scheduleModeSaving || mode === this.scheduleMode) return;
+                                       const previousMode = this.scheduleMode;
+                                       this.scheduleMode = mode;
+                                       this.scheduleModeSaving = true;
+                                       this.scheduleModeError = '';
+                                       try {
+                                           const response = await fetch('{{ route('settings.schedule-mode.update') }}', {
+                                               method: 'PUT',
+                                               headers: {
+                                                   Accept: 'application/json',
+                                                   'Content-Type': 'application/json',
+                                                   'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || '',
+                                               },
+                                               credentials: 'same-origin',
+                                               body: JSON.stringify({ mode }),
+                                           });
+                                           if (!response.ok) throw new Error('Mode schedule gagal disimpan.');
+                                           const data = await response.json();
+                                           this.scheduleMode = data.mode;
+                                           window.dispatchEvent(new CustomEvent('schedule-mode-setting:changed', {
+                                               detail: { mode: data.mode },
+                                           }));
+                                       } catch (error) {
+                                           this.scheduleMode = previousMode;
+                                           this.scheduleModeError = error.message;
+                                       } finally {
+                                           this.scheduleModeSaving = false;
+                                       }
+                                   }
+                               }" x-init="refreshScheduleMode()"
+                               @click.outside="dropdownOpen = false; scheduleModeOpen = false"
+                               @keydown.escape.window="scheduleModeOpen = false">
                             <a class="flex items-center text-gray-700 dark:text-gray-400" href="#"
                                 @click.prevent="dropdownOpen = ! dropdownOpen">
-                                <span class="mr-3 h-11 w-11 overflow-hidden rounded-full rtl:mr-0 rtl:ml-3">
+                                <span class="mr-3 h-11 w-11 overflow-hidden rounded-lg rtl:mr-0 rtl:ml-3">
                                     <img src="{{ auth()->user()->photo ? asset('storage/' . auth()->user()->photo) : asset('assets/src/images/user/owner.png') }}"
                                         alt="{{ auth()->user()->name }}" class="h-full w-full object-cover">
                                 </span>
@@ -1675,11 +1835,94 @@
                                                 xmlns="http://www.w3.org/2000/svg">
                                                 <path fill-rule="evenodd" clip-rule="evenodd"
                                                     d="M10.4858 3.5L13.5182 3.5C13.9233 3.5 14.2518 3.82851 14.2518 4.23377C14.2518 5.9529 16.1129 7.02795 17.602 6.1682C17.9528 5.96567 18.4014 6.08586 18.6039 6.43667L20.1203 9.0631C20.3229 9.41407 20.2027 9.86286 19.8517 10.0655C18.3625 10.9253 18.3625 13.0747 19.8517 13.9345C20.2026 14.1372 20.3229 14.5859 20.1203 14.9369L18.6039 17.5634C18.4013 17.9142 17.9528 18.0344 17.602 17.8318C16.1129 16.9721 14.2518 18.0471 14.2518 19.7663C14.2518 20.1715 13.9233 20.5 13.5182 20.5H10.4858C10.0804 20.5 9.75182 20.1714 9.75182 19.766C9.75182 18.0461 7.88983 16.9717 6.40067 17.8314C6.04945 18.0342 5.60037 17.9139 5.39767 17.5628L3.88167 14.937C3.67903 14.586 3.79928 14.1372 4.15026 13.9346C5.63949 13.0748 5.63946 10.9253 4.15025 10.0655C3.79926 9.86282 3.67901 9.41401 3.88165 9.06303L5.39764 6.43725C5.60034 6.08617 6.04943 5.96581 6.40065 6.16858C7.88982 7.02836 9.75182 5.9539 9.75182 4.23399C9.75182 3.82862 10.0804 3.5 10.4858 3.5ZM13.5182 2L10.4858 2C9.25201 2 8.25182 3.00019 8.25182 4.23399C8.25182 4.79884 7.64013 5.15215 7.15065 4.86955C6.08213 4.25263 4.71559 4.61859 4.0986 5.68725L2.58261 8.31303C1.96575 9.38146 2.33183 10.7477 3.40025 11.3645C3.88948 11.647 3.88947 12.3531 3.40026 12.6355C2.33184 13.2524 1.96578 14.6186 2.58263 15.687L4.09863 18.3128C4.71562 19.3814 6.08215 19.7474 7.15067 19.1305C7.64015 18.8479 8.25182 19.2012 8.25182 19.766C8.25182 20.9998 9.25201 22 10.4858 22H13.5182C14.7519 22 15.7518 20.9998 15.7518 19.7663C15.7518 19.2015 16.3632 18.8487 16.852 19.1309C17.9202 19.7476 19.2862 19.3816 19.9029 18.3134L21.4193 15.6869C22.0361 14.6185 21.6701 13.2523 20.6017 12.6355C20.1125 12.3531 20.1125 11.647 20.6017 11.3645C21.6701 10.7477 22.0362 9.38152 21.4193 8.3131L19.903 5.68667C19.2862 4.61842 17.9202 4.25241 16.852 4.86917C16.3632 5.15138 15.7518 4.79856 15.7518 4.23377C15.7518 3.00024 14.7519 2 13.5182 2ZM9.6659 11.9999C9.6659 10.7103 10.7113 9.66493 12.0009 9.66493C13.2905 9.66493 14.3359 10.7103 14.3359 11.9999C14.3359 13.2895 13.2905 14.3349 12.0009 14.3349C10.7113 14.3349 9.6659 13.2895 9.6659 11.9999ZM12.0009 8.16493C9.88289 8.16493 8.1659 9.88191 8.1659 11.9999C8.1659 14.1179 9.88289 15.8349 12.0009 15.8349C14.1189 15.8349 15.8359 14.1179 15.8359 11.9999C15.8359 9.88191 14.1189 8.16493 12.0009 8.16493Z"
-                                                    fill="" />
+                                                    fill="currentColor" />
                                             </svg>
                                             <span>Account settings</span>
                                         </a>
                                     </li>
+                                    @canany(['sch-prod.create', 'sch-prod.edit'])
+                                    <li class="relative">
+                                        <button type="button"
+                                            class="group text-theme-sm flex w-full items-center gap-3 rounded-lg px-3 py-2 font-medium text-gray-700 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-gray-300"
+                                            @mouseenter="if (!window.matchMedia('(pointer: coarse)').matches) scheduleModeOpen = true"
+                                            @click.stop="scheduleModeOpen = !scheduleModeOpen"
+                                            :aria-expanded="scheduleModeOpen">
+                                            <svg class="fill-gray-500 group-hover:fill-gray-700 dark:fill-gray-400 dark:group-hover:fill-gray-300"
+                                                width="24" height="24" viewBox="0 0 24 24" fill="none"
+                                                xmlns="http://www.w3.org/2000/svg">
+                                                <path fill-rule="evenodd" clip-rule="evenodd"
+                                                    d="M10.4858 3.5L13.5182 3.5C13.9233 3.5 14.2518 3.82851 14.2518 4.23377C14.2518 5.9529 16.1129 7.02795 17.602 6.1682C17.9528 5.96567 18.4014 6.08586 18.6039 6.43667L20.1203 9.0631C20.3229 9.41407 20.2027 9.86286 19.8517 10.0655C18.3625 10.9253 18.3625 13.0747 19.8517 13.9345C20.2026 14.1372 20.3229 14.5859 20.1203 14.9369L18.6039 17.5634C18.4013 17.9142 17.9528 18.0344 17.602 17.8318C16.1129 16.9721 14.2518 18.0471 14.2518 19.7663C14.2518 20.1715 13.9233 20.5 13.5182 20.5H10.4858C10.0804 20.5 9.75182 20.1714 9.75182 19.766C9.75182 18.0461 7.88983 16.9717 6.40067 17.8314C6.04945 18.0342 5.60037 17.9139 5.39767 17.5628L3.88167 14.937C3.67903 14.586 3.79928 14.1372 4.15026 13.9346C5.63949 13.0748 5.63946 10.9253 4.15025 10.0655C3.79926 9.86282 3.67901 9.41401 3.88165 9.06303L5.39764 6.43725C5.60034 6.08617 6.04943 5.96581 6.40065 6.16858C7.88982 7.02836 9.75182 5.9539 9.75182 4.23399C9.75182 3.82862 10.0804 3.5 10.4858 3.5ZM13.5182 2L10.4858 2C9.25201 2 8.25182 3.00019 8.25182 4.23399C8.25182 4.79884 7.64013 5.15215 7.15065 4.86955C6.08213 4.25263 4.71559 4.61859 4.0986 5.68725L2.58261 8.31303C1.96575 9.38146 2.33183 10.7477 3.40025 11.3645C3.88948 11.647 3.88947 12.3531 3.40026 12.6355C2.33184 13.2524 1.96578 14.6186 2.58263 15.687L4.09863 18.3128C4.71562 19.3814 6.08215 19.7474 7.15067 19.1305C7.64015 18.8479 8.25182 19.2012 8.25182 19.766C8.25182 20.9998 9.25201 22 10.4858 22H13.5182C14.7519 22 15.7518 20.9998 15.7518 19.7663C15.7518 19.2015 16.3632 18.8487 16.852 19.1309C17.9202 19.7476 19.2862 19.3816 19.9029 18.3134L21.4193 15.6869C22.0361 14.6185 21.6701 13.2523 20.6017 12.6355C20.1125 12.3531 20.1125 11.647 20.6017 11.3645C21.6701 10.7477 22.0362 9.38152 21.4193 8.3131L19.903 5.68667C19.2862 4.61842 17.9202 4.25241 16.852 4.86917C16.3632 5.15138 15.7518 4.79856 15.7518 4.23377C15.7518 3.00024 14.7519 2 13.5182 2ZM9.6659 11.9999C9.6659 10.7103 10.7113 9.66493 12.0009 9.66493C13.2905 9.66493 14.3359 10.7103 14.3359 11.9999C14.3359 13.2895 13.2905 14.3349 12.0009 14.3349C10.7113 14.3349 9.6659 13.2895 9.6659 11.9999ZM12.0009 8.16493C9.88289 8.16493 8.1659 9.88191 8.1659 11.9999C8.1659 14.1179 9.88289 15.8349 12.0009 15.8349C14.1189 15.8349 15.8359 14.1179 15.8359 11.9999C15.8359 9.88191 14.1189 8.16493 12.0009 8.16493Z"
+                                                    fill="currentColor" />
+                                            </svg>
+                                            <span class="flex-1 text-left">Mode schedule</span>
+                                            <svg class="stroke-gray-400" width="16" height="16" viewBox="0 0 16 16"
+                                                fill="none" aria-hidden="true">
+                                                <path d="m6 3 5 5-5 5" stroke="" stroke-width="1.5"
+                                                    stroke-linecap="round" stroke-linejoin="round" />
+                                            </svg>
+                                        </button>
+                                        <div x-show="scheduleModeOpen" x-cloak
+                                            x-transition:enter="transition-opacity ease-out duration-150"
+                                            x-transition:enter-start="opacity-0"
+                                            x-transition:enter-end="opacity-100"
+                                            x-transition:leave="transition-opacity ease-in duration-100"
+                                            x-transition:leave-start="opacity-100"
+                                            x-transition:leave-end="opacity-0"
+                                            class="profile-schedule-mode-submenu w-72 rounded-xl border border-gray-200 bg-white shadow-theme-lg dark:border-gray-800 dark:bg-gray-900"
+                                            @click.stop
+                                            @mouseenter="if (!window.matchMedia('(pointer: coarse)').matches) scheduleModeOpen = true">
+                                            <header
+                                                class="border-b border-gray-100 px-4 py-3 dark:border-gray-800">
+                                                <h3 class="text-sm font-semibold text-gray-800 dark:text-white/90">
+                                                    Mode Schedule</h3>
+                                                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                                                    Pilih jumlah shift untuk schedule baru</p>
+                                            </header>
+                                            <div class="p-4">
+                                                <div class="space-y-4">
+                                                    <div class="flex items-center justify-between gap-4">
+                                                        <div>
+                                                            <p class="text-sm font-medium text-gray-800 dark:text-white/90">
+                                                                Mode 1 Shift</p>
+                                                            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                                                                Hanya Shift 1 tersedia</p>
+                                                        </div>
+                                                        <button type="button" role="switch" aria-label="Mode 1 Shift"
+                                                            :aria-checked="scheduleMode === 'one-shift'"
+                                                            :disabled="scheduleModeSaving"
+                                                            @click="setScheduleMode('one-shift')"
+                                                            class="relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-wait disabled:opacity-60"
+                                                            :class="scheduleMode === 'one-shift' ? 'bg-brand-500' : 'bg-gray-300 dark:bg-gray-700'">
+                                                            <span
+                                                                class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-theme-xs transition"
+                                                                :class="scheduleMode === 'one-shift' ? 'left-[22px]' : 'left-0.5'"></span>
+                                                        </button>
+                                                    </div>
+                                                    <div class="flex items-center justify-between gap-4 border-t border-gray-100 pt-4 dark:border-gray-800">
+                                                        <div>
+                                                            <p class="text-sm font-medium text-gray-800 dark:text-white/90">
+                                                                Mode 2 Shift</p>
+                                                            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                                                                Shift 1 dan Shift 2 tersedia</p>
+                                                        </div>
+                                                        <button type="button" role="switch" aria-label="Mode 2 Shift"
+                                                            :aria-checked="scheduleMode === 'two-shift'"
+                                                            :disabled="scheduleModeSaving"
+                                                            @click="setScheduleMode('two-shift')"
+                                                            class="relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-wait disabled:opacity-60"
+                                                            :class="scheduleMode === 'two-shift' ? 'bg-brand-500' : 'bg-gray-300 dark:bg-gray-700'">
+                                                            <span
+                                                                class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-theme-xs transition"
+                                                                :class="scheduleMode === 'two-shift' ? 'left-[22px]' : 'left-0.5'"></span>
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                                <p x-show="scheduleModeError" x-text="scheduleModeError"
+                                                    class="mt-3 text-xs text-error-600 dark:text-error-400"></p>
+                                            </div>
+                                        </div>
+                                    </li>
+                                    @endcanany
                                 </ul>
                                 <form method="POST" action="{{ route('logout') }}" data-logout-confirmation>
                                     @csrf
@@ -1716,8 +1959,8 @@
                     class="pointer-events-none absolute inset-0 hidden items-center justify-center xl:flex {{ $productionRealtime ? 'flex-col' : '' }} {{ $productionRealtime ? 'production-realtime-title-block' : '' }}">
                     <p class="m-0 whitespace-nowrap font-semibold text-grey-800 dark:text-white"
                         style="font-size: {{ $dashboardAsakai && !$productionRealtime ? '36px' : '18px' }} !important; line-height: 1.2;">
-                        {{ $productionRealtime ? 'Flame Laminate' : ($dashboardAsakai || $dataAsakai ? 'Asakai Flame
-                        Laminate' : 'Flame Laminate') }}
+                        {{ $productionRealtime ? 'Flame Laminate' : ($dashboardAsakai || $dataAsakai ? 'ASAKAI FLAME
+                        LAMINATE' : 'Flame Laminate') }}
                     </p>
                     @if ($productionRealtime)
                     <div class="production-realtime-header-meta">
@@ -2184,11 +2427,15 @@
         });
 
 
-        const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+        const fullscreenDocument = () => window.parent.document;
+        const fsElement = () => {
+            const doc = fullscreenDocument();
+            return doc.fullscreenElement || doc.webkitFullscreenElement;
+        };
 
         // Layar penuh dengan fallback WebKit (Safari desktop / iPad)
         window.toggleFullscreen = () => {
-            const d = document;
+            const d = fullscreenDocument();
             const el = d.documentElement;
             if (fsElement()) {
                 (d.exitFullscreen || d.webkitExitFullscreen).call(d);
@@ -2200,7 +2447,7 @@
 
         // Sidebar hilang saat layar penuh, kembali ke keadaan semula saat keluar
         ['fullscreenchange', 'webkitfullscreenchange'].forEach(evt =>
-            document.addEventListener(evt, () => {
+            fullscreenDocument().addEventListener(evt, () => {
                 document.documentElement.classList.toggle('fs-mode', !!fsElement());
                 // Lebar konten berubah, jadi minta chart menghitung ulang ukurannya
                 requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));

@@ -10,6 +10,38 @@
     max-width: 64rem;
 }
 
+.quality-form-modal-panel .max-h-60.overflow-y-auto {
+    overflow-x: hidden;
+    scrollbar-color: #98a2b3 #f2f4f7;
+    scrollbar-width: thin;
+}
+
+.dark .quality-form-modal-panel .max-h-60.overflow-y-auto {
+    scrollbar-color: #475467 #1d2939;
+}
+
+.quality-form-modal-panel .max-h-60.overflow-y-auto::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+.quality-form-modal-panel .max-h-60.overflow-y-auto::-webkit-scrollbar-track {
+    background: #f2f4f7;
+}
+
+.quality-form-modal-panel .max-h-60.overflow-y-auto::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: #98a2b3;
+}
+
+.dark .quality-form-modal-panel .max-h-60.overflow-y-auto::-webkit-scrollbar-track {
+    background: #1d2939;
+}
+
+.dark .quality-form-modal-panel .max-h-60.overflow-y-auto::-webkit-scrollbar-thumb {
+    background: #475467;
+}
+
 .outflow-defect-modal-header {
     position: sticky;
     top: 0;

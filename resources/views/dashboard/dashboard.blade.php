@@ -1,6 +1,6 @@
 @extends('layouts.app') {{-- ganti sesuai nama file layout kamu --}}
 
-@section('title', 'Dashboard')
+@section('title', 'Dashboard Asakai')
 
 @section('content')
 
@@ -38,7 +38,7 @@
                     <div class="s-sum slide-content">
                         {{-- Production Achievement --}}
                         <div
-                            class="dash-card c-prod rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                            class="dash-card c-prod rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                             <div class="dash-head">
                                 <div>
                                     <h3 class="dash-title text-gray-800 dark:text-white/90">Pencapaian Produksi</h3>
@@ -54,13 +54,13 @@
                                 </div>
                             </div>
                             <div class="dash-body">
-                                <div data-chart="prod" style="height:100%"></div>
+                                <div data-chart="prod" data-size-bars style="height:100%"></div>
                             </div>
                         </div>
 
                         {{-- Karyawan Tidak Hadir --}}
                         <div
-                            class="dash-card c-abs rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                            class="dash-card c-abs rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                             <div class="dash-head">
                                 <div>
                                     <h3 class="dash-title text-gray-800 dark:text-white/90">Karyawan Tidak Hadir</h3>
@@ -92,7 +92,7 @@
                         </div>
 
                         {{-- External & Internal --}}
-                        <div class="dash-card c-flow rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
+                        <div class="dash-card c-flow rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]"
                             data-flow>
                             <div class="dash-head">
                                 <div>
@@ -131,13 +131,13 @@
                                 </div>
                             </div>
                             <div class="dash-body">
-                                <div data-flow-chart style="height:100%"></div>
+                                <div data-flow-chart data-size-bars style="height:100%"></div>
                             </div>
                         </div>
 
                         {{-- Work Accident --}}
                         <div
-                            class="dash-card c-summary-acc rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                            class="dash-card c-summary-acc rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                             <div class="dash-head">
                                 <div>
                                     <h3 class="dash-title text-gray-800 dark:text-white/90">Kecelakaan Kerja</h3>
@@ -172,36 +172,36 @@
                     <div class="s-kpi s-safety slide-content">
                         <div class="kpi-row c4">
                             <div
-                                class="dash-card kpi quality-source-card quality-live-green rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                class="dash-card kpi quality-source-card quality-live-green rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                 <p class="kpi-label">Hari tanpa kecelakaan kerja</p>
                                 <p class="kpi-num" id="kSafDays" data-to="0">0</p>
                                 <p class="kpi-sub" id="kSafDaysSub">Memuat...</p>
                             </div>
                             <div
-                                class="dash-card kpi quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                class="dash-card kpi quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                 <p class="kpi-label">Total kecelakaan</p>
                                 <p class="kpi-num" id="kSafTotal" data-to="0">0</p>
                                 <p class="kpi-sub">Pada rentang tanggal terpilih</p>
                             </div>
                             <div
-                                class="dash-card kpi quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                class="dash-card kpi quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                 <p class="kpi-label">Kecelakaan kerja</p>
                                 <p class="kpi-num" id="kSafWork" data-to="0">0</p>
-                                <p class="kpi-sub">work accident</p>
+                                <p class="kpi-sub">Kecelakaan Kerja</p>
                             </div>
                             <div
-                                class="dash-card kpi quality-source-card quality-live-amber rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                class="dash-card kpi quality-source-card quality-live-amber rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                 <p class="kpi-label">Kecelakaan lalu lintas</p>
                                 <p class="kpi-num" id="kSafTraffic" data-to="0">0</p>
-                                <p class="kpi-sub">traffic accident</p>
+                                <p class="kpi-sub">Kecelakaan Lalu Lintas</p>
                             </div>
                         </div>
 
                         <div
-                            class="dash-card span12 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                            class="dash-card span12 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                             <div class="dash-head">
                                 <div>
-                                    <h3 class="dash-title text-gray-800 dark:text-white/90">Work Accident</h3>
+                                    <h3 class="dash-title text-gray-800 dark:text-white/90">Kecelakaan Kerja</h3>
                                     <p class="dash-sub" data-acc-sub>Jumlah kecelakaan per hari</p>
                                 </div>
                                 <div class="range-box">
@@ -220,7 +220,7 @@
 
                         <div class="safety-ppe-tables">
                             <section
-                                class="dash-card safety-ppe-card safety-ppe-image-card flex h-full flex-col rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                class="dash-card safety-ppe-card safety-ppe-image-card flex h-full flex-col rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                 <div class="dash-head">
                                     <div>
                                         <h3 class="dash-title text-gray-800 dark:text-white/90">APD Kerja</h3>
@@ -231,7 +231,7 @@
                             </section>
 
                             <section
-                                class="dash-card safety-ppe-card safety-ppe-image-card flex h-full flex-col rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                class="dash-card safety-ppe-card safety-ppe-image-card flex h-full flex-col rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                 <div class="dash-head">
                                     <div>
                                         <h3 class="dash-title text-gray-800 dark:text-white/90">APD Lalu Lintas</h3>
@@ -256,7 +256,7 @@
                     </header>
                     <div class="s-kpi slide-content quality-layout-v2">
                         <div class="quality-defect-column span8" data-quality-pareto="internal">
-                            <div class="dash-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
+                            <div class="dash-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]"
                                 data-flow data-flow-source="internal" data-flow-range="quality">
                                 <div class="dash-head">
                                     <div>
@@ -284,19 +284,25 @@
                                     </div>
                                 </div>
                                 <div class="dash-body">
-                                    <div data-flow-chart style="height:100%"></div>
+                                    <div data-flow-chart data-size-bars style="height:100%"></div>
                                 </div>
                             </div>
                             <article
-                                class="dash-card quality-pareto-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                class="dash-card quality-pareto-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                 <div class="dash-head quality-pareto-heading">
                                     <div>
                                         <h3 class="dash-title text-gray-800 dark:text-white/90">Defect Bulanan</h3>
                                         <p class="dash-sub">Internal Reject · qty dan persentase kumulatif</p>
                                     </div>
                                     <div class="quality-pareto-controls production-month-controls">
-                                        <button type="button" data-quality-pareto-previous
-                                            aria-label="Bulan sebelumnya">‹</button>
+                                        <button type="button" data-quality-pareto-previous aria-label="Bulan sebelumnya"
+                                            class="quality-calendar-nav-button">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                                aria-hidden="true">
+                                                <path d="m15 18-6-6 6-6" stroke="currentColor" stroke-width="2"
+                                                    stroke-linecap="round" stroke-linejoin="round" />
+                                            </svg>
+                                        </button>
                                         <div class="range-box">
                                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
                                                 stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
@@ -308,12 +314,18 @@
                                                 data-quality-pareto-month aria-label="Pilih bulan Pareto internal"
                                                 placeholder="Pilih bulan">
                                         </div>
-                                        <button type="button" data-quality-pareto-next
-                                            aria-label="Bulan berikutnya">›</button>
+                                        <button type="button" data-quality-pareto-next aria-label="Bulan berikutnya"
+                                            class="quality-calendar-nav-button">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                                aria-hidden="true">
+                                                <path d="m9 18 6-6-6-6" stroke="currentColor" stroke-width="2"
+                                                    stroke-linecap="round" stroke-linejoin="round" />
+                                            </svg>
+                                        </button>
                                     </div>
                                 </div>
                                 <div class="dash-body quality-pareto-body">
-                                    <div data-quality-pareto-chart></div>
+                                    <div data-quality-pareto-chart data-size-bars></div>
                                     <p class="production-empty-message" data-quality-pareto-empty hidden>
                                         Belum ada data pada bulan ini
                                     </p>
@@ -324,19 +336,19 @@
                         <div class="quality-gallery-column span4">
                             <div class="quality-kpi-row">
                                 <div
-                                    class="dash-card kpi quality-kpi-card quality-source-card quality-source-internal rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                    class="dash-card kpi quality-kpi-card quality-source-card quality-source-internal rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                     <p class="kpi-label">Total Internal Reject</p>
                                     <p class="kpi-num" id="kQualInternal" data-to="0">0</p>
                                     <p class="kpi-sub">meter pada rentang terpilih</p>
                                 </div>
                                 <div
-                                    class="dash-card kpi quality-kpi-card quality-source-card quality-source-internal rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                    class="dash-card kpi quality-kpi-card quality-source-card quality-source-internal rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                     <p class="kpi-label">Defect Terbanyak</p>
                                     <p class="kpi-num quality-kpi-top-name" id="kQualInternalTop">-</p>
                                     <p class="kpi-sub" id="kQualInternalTopSub">Tidak ada data</p>
                                 </div>
                             </div>
-                            <div class="dash-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
+                            <div class="dash-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]"
                                 data-gallery data-gallery-source="internal">
                                 <div class="dash-head">
                                     <div>
@@ -374,7 +386,7 @@
                     </header>
                     <div class="s-kpi slide-content quality-layout-v2">
                         <div class="quality-defect-column span8" data-quality-pareto="outflow">
-                            <div class="dash-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
+                            <div class="dash-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]"
                                 data-flow data-flow-source="outflow" data-flow-range="quality">
                                 <div class="dash-head">
                                     <div>
@@ -402,19 +414,25 @@
                                     </div>
                                 </div>
                                 <div class="dash-body">
-                                    <div data-flow-chart style="height:100%"></div>
+                                    <div data-flow-chart data-size-bars style="height:100%"></div>
                                 </div>
                             </div>
                             <article
-                                class="dash-card quality-pareto-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                class="dash-card quality-pareto-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                 <div class="dash-head quality-pareto-heading">
                                     <div>
                                         <h3 class="dash-title text-gray-800 dark:text-white/90">Defect Bulanan</h3>
                                         <p class="dash-sub">External · qty dan persentase kumulatif</p>
                                     </div>
                                     <div class="quality-pareto-controls production-month-controls">
-                                        <button type="button" data-quality-pareto-previous
-                                            aria-label="Bulan sebelumnya">‹</button>
+                                        <button type="button" data-quality-pareto-previous aria-label="Bulan sebelumnya"
+                                            class="quality-calendar-nav-button">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                                aria-hidden="true">
+                                                <path d="m15 18-6-6 6-6" stroke="currentColor" stroke-width="2"
+                                                    stroke-linecap="round" stroke-linejoin="round" />
+                                            </svg>
+                                        </button>
                                         <div class="range-box">
                                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
                                                 stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
@@ -426,12 +444,18 @@
                                                 data-quality-pareto-month aria-label="Pilih bulan Pareto external"
                                                 placeholder="Pilih bulan">
                                         </div>
-                                        <button type="button" data-quality-pareto-next
-                                            aria-label="Bulan berikutnya">›</button>
+                                        <button type="button" data-quality-pareto-next aria-label="Bulan berikutnya"
+                                            class="quality-calendar-nav-button">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                                aria-hidden="true">
+                                                <path d="m9 18 6-6-6-6" stroke="currentColor" stroke-width="2"
+                                                    stroke-linecap="round" stroke-linejoin="round" />
+                                            </svg>
+                                        </button>
                                     </div>
                                 </div>
                                 <div class="dash-body quality-pareto-body">
-                                    <div data-quality-pareto-chart></div>
+                                    <div data-quality-pareto-chart data-size-bars></div>
                                     <p class="production-empty-message" data-quality-pareto-empty hidden>
                                         Belum ada data pada bulan ini
                                     </p>
@@ -442,19 +466,19 @@
                         <div class="quality-gallery-column span4">
                             <div class="quality-kpi-row">
                                 <div
-                                    class="dash-card kpi quality-kpi-card quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                    class="dash-card kpi quality-kpi-card quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                     <p class="kpi-label">Total External</p>
                                     <p class="kpi-num" id="kQualOutflow" data-to="0">0</p>
                                     <p class="kpi-sub">meter pada rentang terpilih</p>
                                 </div>
                                 <div
-                                    class="dash-card kpi quality-kpi-card quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                    class="dash-card kpi quality-kpi-card quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                     <p class="kpi-label">Defect Terbanyak</p>
                                     <p class="kpi-num quality-kpi-top-name" id="kQualExternalTop">-</p>
                                     <p class="kpi-sub" id="kQualExternalTopSub">Tidak ada data</p>
                                 </div>
                             </div>
-                            <div class="dash-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
+                            <div class="dash-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]"
                                 data-gallery data-gallery-source="outflow">
                                 <div class="dash-head">
                                     <div>
@@ -489,25 +513,25 @@
                     <div class="production-layout slide-content">
                         <div class="kpi-row c4 production-kpis">
                             <div
-                                class="dash-card kpi quality-source-card quality-source-internal rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                class="dash-card kpi quality-source-card quality-source-internal rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                 <p class="kpi-label">Schedule produksi</p>
                                 <p class="kpi-num" id="kProdSchedule" data-to="0">0</p>
                                 <p class="kpi-sub">total pada rentang terpilih</p>
                             </div>
                             <div
-                                class="dash-card kpi quality-source-card quality-live-green rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                class="dash-card kpi quality-source-card quality-live-green rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                 <p class="kpi-label">Aktual produksi</p>
                                 <p class="kpi-num" id="kProdActual" data-to="0">0</p>
                                 <p class="kpi-sub">total pada rentang terpilih</p>
                             </div>
                             <div
-                                class="dash-card kpi quality-source-card quality-live-amber rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                class="dash-card kpi quality-source-card quality-live-amber rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                 <p class="kpi-label">Balance</p>
                                 <p class="kpi-num" id="kProdBalance" data-to="0">0</p>
                                 <p class="kpi-sub">aktual dikurangi schedule</p>
                             </div>
                             <div
-                                class="dash-card kpi quality-source-card quality-live-purple rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                class="dash-card kpi quality-source-card quality-live-purple rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                 <p class="kpi-label">Pencapaian</p>
                                 <p class="kpi-num" id="kProdPct" data-to="0">0%</p>
                                 <p class="kpi-sub">aktual dibanding schedule</p>
@@ -515,13 +539,16 @@
                         </div>
 
                         <article
-                            class="dash-card production-chart-card production-achievement-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                            class="dash-card production-chart-card production-achievement-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                             <div class="dash-head">
                                 <div class="production-chart-heading">
                                     <h3 class="dash-title text-gray-800 dark:text-white/90">Pencapaian Produksi</h3>
                                     <p class="dash-sub production-today-summary">
-                                        <span>Tanggal: <strong data-production-achievement-date>Memuat
-                                                tanggal...</strong></span>
+                                        <span>Tanggal: <strong data-production-achievement-date>{{
+                                                $productionAchievementInitial['tanggal'] ?
+                                                \Carbon\Carbon::parse($productionAchievementInitial['tanggal'],
+                                                'Asia/Jakarta')->translatedFormat('j F Y') : 'Tidak ada tanggal
+                                                pencapaian' }}</strong></span>
                                         <span class="production-last-workday-badge" data-production-last-workday
                                             hidden>Hari kerja terakhir</span>
                                     </p>
@@ -550,13 +577,14 @@
                         </article>
 
                         <article
-                            class="dash-card production-chart-card production-today-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                            class="dash-card production-chart-card production-today-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                             <div class="dash-head">
                                 <div class="production-chart-heading">
                                     <h3 class="dash-title text-gray-800 dark:text-white/90">Schedule Hari Ini</h3>
                                     <p class="dash-sub production-today-summary">
-                                        <span>Tanggal: <strong data-production-today-date>Memuat
-                                                tanggal...</strong></span>
+                                        <span>Tanggal: <strong data-production-today-date>{{
+                                                \Carbon\Carbon::parse($productionTodayInitial['tanggal'],
+                                                'Asia/Jakarta')->translatedFormat('j F Y') }}</strong></span>
                                     </p>
                                 </div>
                                 <div class="range-box production-date-picker">
@@ -579,7 +607,7 @@
                         </article>
 
                         <article
-                            class="dash-card production-chart-card production-downtime-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
+                            class="dash-card production-chart-card production-downtime-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]"
                             data-production-downtime-card>
                             <div class="dash-head">
                                 <div class="production-chart-heading">
@@ -623,7 +651,7 @@
                         </article>
 
                         <article
-                            class="dash-card production-chart-card production-monthly-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                            class="dash-card production-chart-card production-monthly-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                             <div class="dash-head production-monthly-heading">
                                 <div class="production-chart-heading">
                                     <h3 class="dash-title text-gray-800 dark:text-white/90">Pencapaian Produksi Bulanan
@@ -634,8 +662,13 @@
                                     </p>
                                 </div>
                                 <div class="production-month-controls">
-                                    <button type="button" data-production-month-previous
-                                        aria-label="Bulan sebelumnya">‹</button>
+                                    <button type="button" data-production-month-previous aria-label="Bulan sebelumnya"
+                                        class="quality-calendar-nav-button">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                            <path d="m15 18-6-6 6-6" stroke="currentColor" stroke-width="2"
+                                                stroke-linecap="round" stroke-linejoin="round" />
+                                        </svg>
+                                    </button>
                                     <div class="range-box">
                                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
                                             stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
@@ -648,12 +681,17 @@
                                             aria-label="Rentang tanggal pencapaian produksi bulanan"
                                             placeholder="Pilih tanggal">
                                     </div>
-                                    <button type="button" data-production-month-next
-                                        aria-label="Bulan berikutnya">›</button>
+                                    <button type="button" data-production-month-next aria-label="Bulan berikutnya"
+                                        class="quality-calendar-nav-button">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                            <path d="m9 18 6-6-6-6" stroke="currentColor" stroke-width="2"
+                                                stroke-linecap="round" stroke-linejoin="round" />
+                                        </svg>
+                                    </button>
                                 </div>
                             </div>
                             <div class="dash-body production-chart-body">
-                                <div data-production-chart="monthly" class="production-chart"></div>
+                                <div data-production-chart="monthly" data-size-bars class="production-chart"></div>
                                 <p class="production-empty-message" data-production-monthly-empty hidden>
                                     Belum ada data pencapaian pada periode ini
                                 </p>
@@ -675,25 +713,25 @@
                     <div class="s-kpi slide-content">
                         <div class="kpi-row c4 morality-kpis">
                             <div
-                                class="dash-card kpi quality-source-card quality-live-purple rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                class="dash-card kpi quality-source-card quality-live-purple rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                 <p class="kpi-label">Total tidak hadir</p>
                                 <p class="kpi-num" id="kMorTotal" data-to="0">0</p>
                                 <p class="kpi-sub">orang pada rentang terpilih</p>
                             </div>
                             <div
-                                class="dash-card kpi quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                class="dash-card kpi quality-source-card quality-source-external rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                 <p class="kpi-label">Sakit</p>
                                 <p class="kpi-num" id="kMorSakit" data-to="0">0</p>
                                 <p class="kpi-sub">sick</p>
                             </div>
                             <div
-                                class="dash-card kpi quality-source-card quality-source-internal rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                class="dash-card kpi quality-source-card quality-source-internal rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                 <p class="kpi-label">Cuti</p>
                                 <p class="kpi-num" id="kMorCuti" data-to="0">0</p>
                                 <p class="kpi-sub">leave</p>
                             </div>
                             <div
-                                class="dash-card kpi quality-source-card quality-live-amber rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                class="dash-card kpi quality-source-card quality-live-amber rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                 <p class="kpi-label">Dispen</p>
                                 <p class="kpi-num" id="kMorDispen" data-to="0">0</p>
                                 <p class="kpi-sub">Dispense</p>
@@ -718,7 +756,7 @@
                             <div class="morality-table-grid">
                                 @foreach (['Flame Laminate', 'QC Flame Laminate', 'PPIC Flame Laminate'] as $department)
                                 <div
-                                    class="dash-card morality-table rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                                    class="dash-card morality-table rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                                     <div class="dash-head">
                                         <div>
                                             <h3 class="dash-title text-gray-800 dark:text-white/90">{{ $department }}
@@ -817,7 +855,8 @@
                 <span class="badge" id="trendSourceBadge"></span>
                 <p class="trend-period-subtitle" id="trendPeriodSubtitle"></p>
             </div>
-            <button type="button" class="acc-modal-close" id="trendClose" aria-label="Tutup"><span class="trend-close-icon" aria-hidden="true">&times;</span></button>
+            <button type="button" class="acc-modal-close" id="trendClose" aria-label="Tutup"><span
+                    class="trend-close-icon" aria-hidden="true">&times;</span></button>
         </header>
         <div class="trend-content">
             <section class="trend-controls" aria-label="Filter tren defect">
@@ -959,7 +998,10 @@ $dashboardConfig = [
 'quality' => $quality,
 'acc' => $acc,
 'accSummary' => $accSummary,
+'productionAchievementInitial' => $productionAchievementInitial,
+'productionTodayInitial' => $productionTodayInitial,
 'productionMonthlyInitial' => $productionMonthlyInitial,
+'qualityParetoInitial' => $qualityParetoInitial,
 'today' => now('Asia/Jakarta')->toDateString(),
 'absentInit' => [
 'rows' => $absent->values(),

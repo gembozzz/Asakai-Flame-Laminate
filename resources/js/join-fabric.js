@@ -17,7 +17,9 @@ const TABLE_COLUMN_COUNT = 14;
 const ACTION_COLUMN_INDEX = 13;
 const TABLE_COLUMN_WIDTHS = ['4%', '4.5%', '4.5%', '12%', '8%', '6%', '3%', '6%', '12.5%', '11.5%', '6%', '5%', '9%', '8%'];
 const CONFIRMATION_URGENT = 'urgent';
+const REVISION_POLL_INTERVAL_MS = 15_000;
 let scanAudioContext = null;
+let refreshScheduleForRevision = null;
 
 function prepareScanAudio() {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -115,6 +117,15 @@ async function requestJson(url, method, csrfToken, body = null) {
     }
 
     if (!response.ok) {
+        if (payload?.errors?.schedule_stale && refreshScheduleForRevision) {
+            const refreshed = await refreshScheduleForRevision();
+            const error = new Error(refreshed
+                ? 'Jadwal terbaru sudah dimuat. Tindakan belum disimpan; ulangi tindakan pada revisi terbaru.'
+                : firstError(payload));
+            error.payload = payload;
+            error.scheduleRefreshed = refreshed;
+            throw error;
+        }
         const error = new Error(firstError(payload));
         error.payload = payload;
         throw error;
@@ -300,7 +311,6 @@ function initializeJoinFabric() {
     const showEmptySlotsSegment = document.querySelector('[data-empty-slots-segment]');
     const canUrgent = config.dataset.canUrgent === '1';
     const savedScheduleKey = `join-fabric-schedule:${config.dataset.userId}`;
-    const showEmptySlotsKey = `join-fabric-show-empty-slots:${config.dataset.userId}`;
     const stickyHeader = document.createElement('div');
     const stickyHeaderTable = document.createElement('table');
     stickyHeader.className = 'join-fabric-sticky-header';
@@ -316,16 +326,22 @@ function initializeJoinFabric() {
     let dataTable = null;
     let columnAdjustTimer = null;
     let pendingSchedule = false;
+    let checkingScheduleRevision = false;
     let pendingUrgentBarcode = null;
     let pendingManualItem = null;
     let editingManualEntryId = null;
     let highlightedRowKey = null;
     let highlightTimer = null;
     let requestQueue = Promise.resolve();
+    let activeQueuedActions = 0;
     let lastBarcode = '';
     let lastBarcodeAt = 0;
     let showEmptySlots = false;
     let stickyHeaderFrame = null;
+
+    const visibleScheduleItems = () => (showEmptySlots
+        ? items
+        : items.filter((item) => item.is_trial === true || hasCompleteScanData(item)));
 
     const refreshStickyHeader = () => {
         if (!table.tHead) {
@@ -448,11 +464,6 @@ function initializeJoinFabric() {
         });
     };
 
-    try {
-        showEmptySlots = window.localStorage.getItem(showEmptySlotsKey) === '1';
-    } catch (error) {
-        console.warn('Preferensi slot kosong Join Fabric tidak dapat dibaca.', error);
-    }
     if (showEmptySlotsToggle) {
         showEmptySlotsToggle.checked = showEmptySlots;
     }
@@ -593,7 +604,7 @@ function initializeJoinFabric() {
             : config.dataset.manualStoreUrl;
         try {
             const result = await requestJson(url, editingManualEntryId ? 'PUT' : 'POST', csrfToken, body);
-            applyResult(result);
+            applyResult(result, false, true);
             pendingManualItem = result.item || pendingManualItem;
             editingManualEntryId = null;
             manualLot.value = '';
@@ -798,11 +809,6 @@ function initializeJoinFabric() {
         showEmptySlotsToggle?.addEventListener('change', () => {
             showEmptySlots = showEmptySlotsToggle.checked;
             updateShowEmptySlotsSegment();
-            try {
-                window.localStorage.setItem(showEmptySlotsKey, showEmptySlots ? '1' : '0');
-            } catch (error) {
-                console.warn('Preferensi slot kosong Join Fabric tidak dapat disimpan.', error);
-            }
             drawItems();
         });
         if (items.length > 0) {
@@ -919,9 +925,7 @@ function initializeJoinFabric() {
         }
 
         try {
-            const visibleItems = showEmptySlots
-                ? items
-                : items.filter((item) => hasCompleteScanData(item));
+            const visibleItems = visibleScheduleItems();
             const rows = visibleItems.map((item, index) => renderRow(item, index + 1, canDelete, canUrgent, canManual));
             const headerCount = Array.from(table.tHead?.rows[0]?.cells ?? []).length;
             if (headerCount !== TABLE_COLUMN_COUNT || rows.some((row) => row.length !== headerCount)) {
@@ -951,9 +955,7 @@ function initializeJoinFabric() {
 
         const updatedByKey = new Map(updatedItems.map((item) => [item.row_key, item]));
         const removedKeys = new Set(removedRowKeys);
-        const visibleItems = showEmptySlots
-            ? items
-            : items.filter((item) => hasCompleteScanData(item));
+        const visibleItems = visibleScheduleItems();
         const visibleByKey = new Map(visibleItems.map((item, index) => [
             item.row_key,
             { item, rowNumber: index + 1 },
@@ -1026,9 +1028,7 @@ function initializeJoinFabric() {
             }
         });
 
-        const visibleItems = showEmptySlots
-            ? items
-            : items.filter((item) => hasCompleteScanData(item));
+        const visibleItems = visibleScheduleItems();
         const rows = visibleItems.map((item, index) => (
             updatedByKey.has(item.row_key) || !currentRowsByKey.has(item.row_key)
                 ? renderRow(item, index + 1, canDelete, canUrgent, canManual)
@@ -1126,9 +1126,14 @@ function initializeJoinFabric() {
         );
     };
 
-    const loadSchedule = async (scheduleCode = scheduleInput.value.trim(), identity = null, restoring = false) => {
+    const loadSchedule = async (
+        scheduleCode = scheduleInput.value.trim(),
+        identity = null,
+        restoring = false,
+        automaticRefresh = false,
+    ) => {
         if ((!scheduleCode && !identity) || pendingSchedule) {
-            return;
+            return false;
         }
 
         pendingSchedule = true;
@@ -1191,29 +1196,85 @@ function initializeJoinFabric() {
                 String(localDate.getMonth() + 1).padStart(2, '0'),
                 String(localDate.getDate()).padStart(2, '0'),
             ].join('-');
-            const scheduleMessage = schedule.schedule_date !== today
-                ? `${result.message} Jadwal ini bukan untuk hari ini (${schedule.schedule_date}).`
-                : result.message;
+            const scheduleMessage = automaticRefresh
+                ? `Jadwal diperbarui otomatis ke revisi ${schedule.revisi}.`
+                : schedule.schedule_date !== today
+                    ? `${result.message} Jadwal ini bukan untuk hari ini (${schedule.schedule_date}).`
+                    : result.message;
             showNotice(scheduleMessage, 'success', !restoring);
             if (items.length > 0) {
                 window.setTimeout(() => scanInput?.focus(), 50);
             }
+            return true;
         } catch (error) {
             if (restoring) {
                 window.localStorage.removeItem(savedScheduleKey);
                 window.history.replaceState(null, '', window.location.pathname);
                 showNotice(`${error.message} Jadwal tersimpan telah dibersihkan.`, 'error');
-                return;
+                return false;
             }
             showNotice(error.message, 'error', true);
             scheduleInput.select();
             scheduleInput.focus();
+            return false;
         } finally {
             pendingSchedule = false;
             scheduleSubmit.disabled = false;
             scheduleSubmit.textContent = 'Buka Schedule';
         }
     };
+    refreshScheduleForRevision = () => {
+        if (!schedule) {
+            return Promise.resolve(false);
+        }
+
+        return loadSchedule('', {
+            schedule_date: schedule.schedule_date,
+            shift: schedule.shift,
+        }, true);
+    };
+    const canCheckScheduleRevision = () => schedule
+        && !pendingSchedule
+        && activeQueuedActions === 0
+        && !pendingManualItem
+        && !pendingUrgentBarcode
+        && (!manualModal || manualModal.classList.contains('hidden'))
+        && !window.Swal?.isVisible()
+        && !scanInput?.value.trim();
+    const checkScheduleRevision = async () => {
+        if (checkingScheduleRevision || document.hidden || !canCheckScheduleRevision()) {
+            return;
+        }
+
+        checkingScheduleRevision = true;
+        try {
+            const identity = {
+                schedule_date: schedule.schedule_date,
+                shift: schedule.shift,
+            };
+            const result = await requestJson(config.dataset.revisionUrl, 'POST', csrfToken, identity);
+            if (
+                result.schedule.prod_id !== schedule.prod_id
+                || Number(result.schedule.revisi) !== Number(schedule.revisi)
+                || Number(result.schedule.schedule_version) !== Number(schedule.schedule_version)
+            ) {
+                if (canCheckScheduleRevision()) {
+                    await loadSchedule('', identity, false, true);
+                }
+            }
+        } catch (error) {
+            console.warn('Pemeriksaan revisi Join Fabric gagal.', error);
+        } finally {
+            checkingScheduleRevision = false;
+        }
+    };
+    window.setInterval(checkScheduleRevision, REVISION_POLL_INTERVAL_MS);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            checkScheduleRevision();
+        }
+    });
+    window.addEventListener('focus', checkScheduleRevision);
 
     const processDuplicateLabel = async (barcode, result) => {
         if (!window.Swal?.fire) {
@@ -1313,6 +1374,18 @@ function initializeJoinFabric() {
         autoStockConfirmed = false,
     ) => {
         try {
+            if (barcode.split('|', 1)[0].trim().toUpperCase() === 'TRIAL') {
+                const result = await requestJson(config.dataset.trialQrUrl, 'POST', csrfToken, {
+                    schedule_code: schedule.prod_id,
+                    qr: barcode,
+                });
+                applyResult(result);
+                if (canManual && result.item?.is_trial) {
+                    openManualModal(result.item);
+                }
+                return;
+            }
+
             const result = await requestJson(config.dataset.scanUrl, 'POST', csrfToken, {
                 schedule_code: schedule.prod_id,
                 barcode,
@@ -1453,7 +1526,9 @@ function initializeJoinFabric() {
                 }
                 return;
             }
-            const noticeType = error.message.includes('melebihi sisa stok') ? 'warning' : 'error';
+            const noticeType = error.scheduleRefreshed || error.message.includes('melebihi sisa stok')
+                ? 'warning'
+                : 'error';
             showNotice(error.message, noticeType, true);
         } finally {
             if (!pendingUrgentBarcode) {
@@ -1463,9 +1538,15 @@ function initializeJoinFabric() {
     };
 
     const enqueue = (callback) => {
-        requestQueue = requestQueue.then(callback).catch((error) => {
-            showNotice(error.message, 'error');
-        });
+        activeQueuedActions += 1;
+        requestQueue = requestQueue
+            .then(callback)
+            .catch((error) => {
+                showNotice(error.message, 'error');
+            })
+            .finally(() => {
+                activeQueuedActions -= 1;
+            });
     };
 
     const handleScan = () => {

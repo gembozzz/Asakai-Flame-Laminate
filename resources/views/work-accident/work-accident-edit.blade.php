@@ -555,6 +555,7 @@ MODAL UPDATE WORK ACCIDENT
                                     </label>
 
                                     <input id="update-location-of-accident" name="location_of_accident" type="text"
+                                        maxlength="255"
                                         x-model="locationOfAccident" placeholder="Contoh: Area Produksi" required
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
 

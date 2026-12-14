@@ -930,6 +930,10 @@
             notice.classList.remove('hidden');
         }
 
+        function showRequestError(error) {
+            showNotice(error.message, error.code === 'schedule_refreshed' ? 'warning' : 'error');
+        }
+
         function flashInput(type) {
             scanInput.classList.remove('join-foam-scan-success', 'join-foam-scan-error');
             void scanInput.offsetWidth;
@@ -1016,7 +1020,19 @@
             }
             const data = await response.json();
             if (!response.ok) {
-                throw new Error(data.message || 'Permintaan gagal diproses.');
+                const error = new Error(data.message || 'Permintaan gagal diproses.');
+                error.code = data.code || null;
+
+                if (data.code === 'schedule_stale' && schedule?.wip_id) {
+                    closeHistory();
+                    closeTrialModal();
+                    if (await loadSchedule(schedule.wip_id, true)) {
+                        error.code = 'schedule_refreshed';
+                        error.message = 'Jadwal berubah; revisi terbaru sudah dimuat. Periksa data terbaru, lalu ulangi tindakan. QR Schedule tidak perlu dipindai ulang.';
+                    }
+                }
+
+                throw error;
             }
             return data;
         }
@@ -1048,7 +1064,7 @@
                 closeTrialModal();
                 showNotice(data.message, 'success');
             } catch (error) {
-                showNotice(error.message, 'error');
+                showRequestError(error);
             } finally {
                 saveButton.disabled = false;
             }
@@ -1084,7 +1100,7 @@
                 showNotice(data.message, 'success');
             } catch (error) {
                 button.disabled = false;
-                showNotice(error.message, 'error');
+                showRequestError(error);
             }
         });
 
@@ -1251,7 +1267,7 @@
         async function loadSchedule(scheduleCode, restoring = false) {
             if (!scheduleCode) {
                 scheduleInput.focus();
-                return;
+                return false;
             }
 
             prepareScanAudio();
@@ -1280,15 +1296,17 @@
                     window.setTimeout(() => scanInput.focus(), 50);
                 }
                 if (!restoring) {
-                    showNotice(`Schedule ${data.schedule.wip_id} berhasil dimuat.`, 'success');
+                    showNotice(data.message || `Schedule ${data.schedule.wip_id} berhasil dimuat.`, 'success');
                 }
+                return true;
             } catch (error) {
-                showNotice(error.message, 'error');
+                showRequestError(error);
                 scheduleInput.select();
                 scheduleInput.focus();
                 if (restoring) {
                     console.error('Gagal memulihkan schedule Join Foam tersimpan.', error);
                 }
+                return false;
             } finally {
                 scheduleSubmit.disabled = false;
                 scheduleSubmit.textContent = 'Buka Schedule';
@@ -1312,6 +1330,7 @@
             window.clearTimeout(focusAfterScanTimer);
             scanInput.disabled = true;
             scanSubmit.disabled = true;
+            let keepBarcode = false;
             try {
                 const payload = {
                     schedule_code: schedule.wip_id,
@@ -1350,13 +1369,31 @@
                 showNotice(data.message, 'success');
                 flashInput('success');
             } catch (error) {
-                showNotice(error.message, 'error');
-                flashInput('error');
+                if (error.code === 'schedule_refreshed') {
+                    scanInput.value = barcode;
+                    keepBarcode = itemsById.size > 0;
+                    showNotice(
+                        keepBarcode
+                            ? 'Revisi terbaru dimuat. Barcode foam tetap tersedia; tekan Scan kembali. QR Schedule tidak perlu dipindai lagi.'
+                            : 'Revisi terbaru dimuat, tetapi belum ada baris WIP untuk diproses.',
+                        'warning',
+                    );
+                } else {
+                    showRequestError(error);
+                    flashInput('error');
+                }
             } finally {
-                scanInput.value = '';
-                scanInput.disabled = false;
-                scanSubmit.disabled = false;
-                focusAfterScanTimer = window.setTimeout(() => scanInput.focus(), 0);
+                if (!keepBarcode) {
+                    scanInput.value = '';
+                }
+                scanInput.disabled = itemsById.size === 0;
+                scanSubmit.disabled = itemsById.size === 0;
+                focusAfterScanTimer = window.setTimeout(() => {
+                    scanInput.focus();
+                    if (keepBarcode) {
+                        scanInput.select();
+                    }
+                }, 0);
             }
         });
 
@@ -1407,7 +1444,7 @@
                 flashInput('success');
             } catch (error) {
                 button.disabled = false;
-                showNotice(error.message, 'error');
+                showRequestError(error);
                 flashInput('error');
             }
         });

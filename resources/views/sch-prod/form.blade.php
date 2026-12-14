@@ -60,7 +60,32 @@
                             class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none focus:border-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
                     </div>
                     <div class="min-w-0 flex-1 basis-full sm:basis-64">
+                        @php($shiftMode = $isRevision
+                            ? ($header->schedule_mode ?? ($scheduleConfiguration['mode'] ?? 'two-shift'))
+                            : ($scheduleConfiguration['mode'] ?? 'two-shift'))
                         @php($selectedShift = old('shift', $isRevision ? $header->shift : 'Shift 1'))
+                        @php($selectedShift = $shiftMode === 'one-shift' ? 'Shift 1' : $selectedShift)
+                        @php($overtimeStart = $shiftMode === 'one-shift'
+                            ? config('sch_prod.modes.one-shift.overtime_start', '16:00')
+                            : old(
+                                'overtime_start',
+                                $isRevision
+                                    ? substr((string) ($header->overtime_start ?? config('sch_prod.shifts.Shift 2.overtime_start')), 0, 5)
+                                    : config('sch_prod.shifts.Shift 2.overtime_start'),
+                            ))
+                        @php($overtimeEnd = old(
+                            'overtime_end',
+                            $isRevision
+                                ? substr((string) ($header->overtime_end ?? config(
+                                    $shiftMode === 'one-shift'
+                                        ? 'sch_prod.modes.one-shift.overtime_end'
+                                        : 'sch_prod.shifts.Shift 2.overtime_end'
+                                )), 0, 5)
+                                : config($shiftMode === 'one-shift'
+                                    ? 'sch_prod.modes.one-shift.overtime_end'
+                                    : 'sch_prod.shifts.Shift 2.overtime_end'),
+                        ))
+                        <input id="schedule_mode" name="schedule_mode" type="hidden" value="{{ $shiftMode }}">
                         <span id="sch-prod-shift-label"
                             class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Shift</span>
                         <select id="shift" name="shift" required class="sr-only" tabindex="-1" aria-hidden="true">
@@ -84,7 +109,7 @@
                             <button type="button" data-shift-option="Shift 2" role="radio"
                                 aria-checked="{{ $selectedShift === 'Shift 2' ? 'true' : 'false' }}"
                                 tabindex="{{ $selectedShift === 'Shift 2' ? '0' : '-1' }}"
-                                class="inline-flex h-8 flex-1 items-center justify-center rounded-md px-3 text-xs font-medium text-gray-500 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-gray-400 dark:hover:bg-white/5">
+                                class="{{ $shiftMode === 'one-shift' ? 'hidden' : '' }} inline-flex h-8 flex-1 items-center justify-center rounded-md px-3 text-xs font-medium text-gray-500 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-gray-400 dark:hover:bg-white/5">
                                 Shift 2
                             </button>
                         </div>
@@ -96,6 +121,34 @@
                         @error('shift')
                         <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
                         @enderror
+                    </div>
+                    <div data-overtime-window
+                        class="{{ $shiftMode === 'two-shift' && $selectedShift === 'Shift 2' ? '' : 'hidden' }} mt-4 grid basis-full gap-4 sm:grid-cols-2">
+                        <div data-overtime-start-field>
+                            <label for="overtime_start"
+                                class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Mulai overtime Shift 2</label>
+                            <input id="overtime_start" name="overtime_start" type="time"
+                                value="{{ $overtimeStart }}" data-overtime-start
+                                {{ $shiftMode === 'two-shift' && $selectedShift === 'Shift 2' ? 'required' : '' }}
+                                {{ $shiftMode !== 'two-shift' || $selectedShift !== 'Shift 2' ? 'disabled' : '' }}
+                                class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none focus:border-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                            @error('overtime_start')
+                            <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        <div>
+                            <label for="overtime_end"
+                                class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Selesai overtime Shift 2</label>
+                            <input id="overtime_end" name="overtime_end" type="text"
+                                value="{{ $overtimeEnd }}" data-overtime-end
+                                inputmode="numeric" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]|24:00"
+                                {{ $shiftMode === 'two-shift' && $selectedShift === 'Shift 2' ? 'required' : '' }}
+                                {{ $shiftMode !== 'two-shift' || $selectedShift !== 'Shift 2' ? 'disabled' : '' }}
+                                class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none focus:border-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
+                            @error('overtime_end')
+                            <p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>
+                            @enderror
+                        </div>
                     </div>
                     @if ($isRevision)
                     <div class="min-w-0 flex-1 basis-full sm:basis-64">
@@ -567,6 +620,10 @@
     window.addEventListener('resize', updateTableHeaderOffset);
     const shiftInput = document.getElementById('shift');
     const shiftSegment = form.querySelector('[data-shift-segment]');
+    const overtimeWindow = form.querySelector('[data-overtime-window]');
+    const overtimeStartField = form.querySelector('[data-overtime-start-field]');
+    const overtimeStartInput = form.querySelector('[data-overtime-start]');
+    const overtimeEndInput = form.querySelector('[data-overtime-end]');
     const moveAnnouncement = document.getElementById('sch-prod-move-announcement');
     const itemMasterUrl = @json(route('sch-prod.item-master', ['idBarang' => '__ID__']));
     const initialItems = @json(old('items', $initialItems));
@@ -585,14 +642,38 @@
     const summaryFinish = document.getElementById('sch-prod-summary-finish');
     const summaryOvertime = document.getElementById('sch-prod-summary-overtime');
     const scheduleConfiguration = @json($scheduleConfiguration);
+    const scheduleModeInput = document.getElementById('schedule_mode');
     const canManageUrgent = @json(auth()->user()->can('join-fabric.urgent'));
     const snapshotFields = ['production_type', 'id_barang', 'no_setting', 'customer', 'model', 'fabric_code', 'fabric', 'color', 'ft', 'foam', 'size_foam', 'tricot', 'wip_code', 'foam_code', 'foam_alt', 'scrim_code', 'qty_roll', 'speed'];
     const itemMasterFields = ['no_setting', 'customer', 'model', 'fabric_code', 'fabric', 'color', 'ft', 'foam', 'size_foam', 'tricot', 'wip_code', 'foam_code', 'foam_alt', 'scrim_code', 'qty_roll', 'speed'];
     let nextIndex = 0;
     let deferUrgentPositionRefresh = false;
 
+    function applyScheduleMode(mode) {
+        if (scheduleModeInput.value === 'one-shift' && mode === 'two-shift') {
+            const oneShiftStart = scheduleConfiguration.modes?.['one-shift']?.overtime_start;
+            const twoShiftStart = scheduleConfiguration.shifts?.['Shift 2']?.overtime_start;
+            if (overtimeStartInput?.value === oneShiftStart && twoShiftStart) {
+                overtimeStartInput.value = twoShiftStart;
+            }
+        }
+        scheduleModeInput.value = mode;
+        updateShiftSegment();
+        recalculateSchedule();
+    }
+
+    window.addEventListener('schedule-mode-setting:changed', (event) => {
+        applyScheduleMode(event.detail.mode);
+    });
+
     function updateShiftSegment() {
         const buttons = [...shiftSegment.querySelectorAll('[data-shift-option]')];
+        const isOneShift = scheduleModeInput.value === 'one-shift';
+        const shift2Button = shiftSegment.querySelector('[data-shift-option="Shift 2"]');
+        shift2Button?.classList.toggle('hidden', isOneShift);
+        if (isOneShift && shiftInput.value !== 'Shift 1') {
+            shiftInput.value = 'Shift 1';
+        }
         const activeButton = buttons.find((button) => button.dataset.shiftOption === shiftInput.value);
         buttons.forEach((button) => {
             const active = button === activeButton;
@@ -605,7 +686,19 @@
             button.classList.toggle('text-gray-500', !active);
             button.classList.toggle('dark:text-gray-400', !active);
         });
+        const isShift2 = !isOneShift && shiftInput.value === 'Shift 2';
+        overtimeWindow?.classList.toggle('hidden', !isShift2);
+        overtimeStartField?.classList.toggle('hidden', !isShift2);
+        if (overtimeStartInput) {
+            overtimeStartInput.required = isShift2;
+            overtimeStartInput.disabled = !isShift2;
+        }
+        if (overtimeEndInput) {
+            overtimeEndInput.required = isShift2;
+            overtimeEndInput.disabled = !isShift2;
+        }
     }
+    updateShiftSegment();
 
     shiftSegment.addEventListener('click', (event) => {
         const button = event.target.closest('[data-shift-option]');
@@ -627,11 +720,22 @@
         buttons[nextIndex].focus();
     });
     shiftInput.addEventListener('invalid', () => shiftSegment.querySelector('[data-shift-option]')?.focus());
+    shiftInput.addEventListener('change', () => {
+        updateShiftSegment();
+        recalculateSchedule();
+    });
+    overtimeStartInput?.addEventListener('change', recalculateSchedule);
+    overtimeEndInput?.addEventListener('change', recalculateSchedule);
     updateShiftSegment();
 
     function snapshotFrom(item) {
+        const snapshot = Object.fromEntries(snapshotFields.map((field) => [field, item[field] ?? '']));
+        if (item.production_type === 'trial') {
+            snapshot.id_barang = '';
+        }
+
         return {
-            ...Object.fromEntries(snapshotFields.map((field) => [field, item[field] ?? ''])),
+            ...snapshot,
             size_foam_display: item.size_foam_display ?? item.size_foam ?? '',
             tricot_display: item.tricot_display ?? item.tricot ?? '',
         };
@@ -1455,6 +1559,18 @@
         });
     }
 
+    function createReadonlyPauseRow(pause) {
+        const pauseRow = readonlyRowTemplate.content.firstElementChild.cloneNode(true);
+        pauseRow.classList.add('sch-prod-break-row');
+        pauseRow.querySelector('[data-readonly-kind-label]').textContent = 'Jeda';
+        pauseRow.querySelector('[data-readonly-start]').textContent = pause.start;
+        pauseRow.querySelector('[data-readonly-finish]').textContent = pause.end;
+        const duration = Math.max(0, Number(pause.end.split(':')[0]) * 60 + Number(pause.end.split(':')[1])
+            - Number(pause.start.split(':')[0]) * 60 - Number(pause.start.split(':')[1]));
+        pauseRow.querySelector('[data-readonly-label]').textContent = `${pause.label} · ${duration} menit`;
+        return pauseRow;
+    }
+
     function recalculateSchedule() {
         [...rows.querySelectorAll('.sch-prod-row')]
             .forEach((row) => configureProductionType(row, row.dataset.productionType));
@@ -1463,7 +1579,12 @@
         const activeScheduleConfiguration = window.getSchProdConfigurationForDate(
             scheduleConfiguration,
             form.querySelector('[name="schedule_date"]').value,
+            shiftInput.value,
+            overtimeStartInput?.value,
+            overtimeEndInput?.value,
+            scheduleModeInput.value,
         );
+        let anchorStart = activeScheduleConfiguration.start_time;
         const focusedElement = rows.contains(document.activeElement) ? document.activeElement : null;
         const activeRows = productRows.filter((row) => row.querySelector('[data-field="id_barang"]').value.trim() !== '');
         const items = activeRows.map((row) => {
@@ -1495,6 +1616,37 @@
         });
         const schedule = window.calculateSchProdSchedule(items, activeScheduleConfiguration);
         const resultsByRow = new Map(activeRows.map((row, index) => [row, schedule.products[index]]));
+        const pendingRow = productRows.find((row) => {
+            const id = row.querySelector('[data-field="id_barang"]').value.trim();
+            if (!id) {
+                return true;
+            }
+
+            return resultsByRow.get(row)?.time_status === 'incomplete';
+        });
+        const pendingAnchor = pendingRow
+            ? window.resolveSchProdStartAnchor(
+                schedule.finish_time || activeScheduleConfiguration.start_time,
+                activeScheduleConfiguration.start_time,
+                activeScheduleConfiguration.pauses,
+                activeScheduleConfiguration.overtime_end,
+            )
+            : null;
+        if (pendingRow && pendingAnchor) {
+            pendingRow.dataset.pendingStartAnchor = pendingAnchor;
+        }
+        const pendingAnchorMinute = pendingAnchor
+            ? window.getSchProdTimeMinute(
+                pendingAnchor,
+                activeScheduleConfiguration.pauses,
+                activeScheduleConfiguration.overtime_end,
+            )
+            : null;
+        const visiblePauses = window.getVisibleSchProdPauses(
+            schedule,
+            activeScheduleConfiguration,
+            pendingAnchorMinute,
+        );
         const productEvents = [];
         const pauseEvents = [];
 
@@ -1503,6 +1655,28 @@
             const startInput = row.querySelector('[data-field="start_time"]');
             const finishInput = row.querySelector('[data-field="finish_time"]');
             const status = row.querySelector('[data-time-status]');
+            if (!result) {
+                startInput.value = window.resolveSchProdStartAnchor(
+                    anchorStart,
+                    activeScheduleConfiguration.start_time,
+                    visiblePauses,
+                    activeScheduleConfiguration.overtime_end,
+                );
+                row.dataset.pendingStartAnchor = startInput.value;
+                finishInput.value = '';
+                status.textContent = '';
+                productEvents.push({
+                    start: startInput.value,
+                    startMinute: window.getSchProdTimeMinute(
+                        startInput.value,
+                        visiblePauses,
+                        activeScheduleConfiguration.overtime_end,
+                    ),
+                    node: row,
+                });
+                anchorStart = startInput.value;
+                return;
+            }
             const segments = result?.segments ?? [];
             const standaloneSegments = window.getSchProdStandaloneSegments(segments);
             const firstSegment = standaloneSegments[0] ?? segments[0];
@@ -1525,8 +1699,18 @@
                 validateHistoryRollMinimum(row);
             }
 
-            startInput.value = isSplit ? firstSegment.start_time : result?.start_time || '';
+            startInput.value = isSplit
+                ? firstSegment.start_time
+                : result?.start_time
+                    || row.dataset.pendingStartAnchor
+                    || window.resolveSchProdStartAnchor(
+                        anchorStart,
+                        activeScheduleConfiguration.start_time,
+                        visiblePauses,
+                        activeScheduleConfiguration.overtime_end,
+                    );
             finishInput.value = isSplit ? firstSegment.finish_time : result?.finish_time || '';
+            anchorStart = finishInput.value || startInput.value || anchorStart;
             const totalMeter = Number(row.dataset.totalMeter);
             const totalRoll = Number(row.dataset.totalRoll);
             const meterInput = row.querySelector('[data-field="meter"]');
@@ -1573,27 +1757,39 @@
                 status.textContent = 'Menunggu kelengkapan data pada baris sebelumnya.';
             }
 
+            const productStart = startInput.value || productEvents[productEvents.length - 1]?.start || '00:00';
             productEvents.push({
-                start: startInput.value || productEvents[productEvents.length - 1]?.start || '00:00',
+                start: productStart,
+                startMinute: window.getSchProdTimeMinute(
+                    productStart,
+                    visiblePauses,
+                    activeScheduleConfiguration.overtime_end,
+                ),
                 node: row,
             });
             standaloneSegmentRows.forEach(({ segment, row: segmentRow }) => {
-                productEvents.push({ start: segment.start_time, node: segmentRow });
+                productEvents.push({
+                    start: segment.start_time,
+                    startMinute: window.getSchProdTimeMinute(
+                        segment.start_time,
+                        visiblePauses,
+                        activeScheduleConfiguration.overtime_end,
+                    ),
+                    node: segmentRow,
+                });
             });
             row._schProdContinuationRows = standaloneSegmentRows.map(({ row: segmentRow }) => segmentRow);
             row._schProdInitialPreparationSegments = null;
         });
 
-        window.getVisibleSchProdPauses(schedule, activeScheduleConfiguration).forEach((pause) => {
-            const pauseRow = readonlyRowTemplate.content.firstElementChild.cloneNode(true);
-            pauseRow.classList.add('sch-prod-break-row');
-            pauseRow.querySelector('[data-readonly-kind-label]').textContent = 'Jeda';
-            pauseRow.querySelector('[data-readonly-start]').textContent = pause.start;
-            pauseRow.querySelector('[data-readonly-finish]').textContent = pause.end;
-            const duration = Math.max(0, Number(pause.end.split(':')[0]) * 60 + Number(pause.end.split(':')[1])
-                - Number(pause.start.split(':')[0]) * 60 - Number(pause.start.split(':')[1]));
-            pauseRow.querySelector('[data-readonly-label]').textContent = `${pause.label} · ${duration} menit`;
-            pauseEvents.push({ start: pause.start, end: pause.end, node: pauseRow });
+        visiblePauses.forEach((pause) => {
+            pauseEvents.push({
+                start: pause.start,
+                end: pause.end,
+                startMinute: pause.startMinute,
+                endMinute: pause.endMinute,
+                node: createReadonlyPauseRow(pause),
+            });
         });
 
         const events = window.orderSchProdEvents(productEvents, pauseEvents);
@@ -2141,6 +2337,25 @@
     });
 
     deferUrgentPositionRefresh = true;
+    const activeScheduleConfiguration = window.getSchProdConfigurationForDate(
+        scheduleConfiguration,
+        form.querySelector('[name="schedule_date"]').value,
+        shiftInput.value,
+        overtimeStartInput?.value,
+        overtimeEndInput?.value,
+        scheduleModeInput.value,
+    );
+    const initialItemValues = Array.isArray(initialItems)
+        ? initialItems
+        : initialItems && typeof initialItems === 'object'
+            ? Object.values(initialItems)
+            : [];
+    const earliestSavedStart = initialItemValues
+        .map((item) => item.start_time)
+        .filter(Boolean)
+        .sort()[0];
+    window.getInitialSchProdPauses(activeScheduleConfiguration, earliestSavedStart)
+        .forEach((pause) => rows.appendChild(createReadonlyPauseRow(pause)));
     if (Array.isArray(initialItems) && initialItems.length) {
         initialItems.forEach((item, index) => addRow(item, initialItemErrorIndexes[index] ?? index));
     } else if (initialItems && typeof initialItems === 'object' && Object.keys(initialItems).length) {

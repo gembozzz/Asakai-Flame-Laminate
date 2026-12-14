@@ -52,6 +52,7 @@
                         <a href="{{ route('calibration-master', ['type' => 'all']) }}" class="rounded-md px-3 py-2 text-sm font-medium {{ request('type', 'all') === 'all' ? 'bg-white text-brand-600 shadow-theme-xs dark:bg-gray-700 dark:text-white' : 'text-gray-500 dark:text-gray-400' }}">Semua ({{ $counts['all'] }})</a>
                         <a href="{{ route('calibration-master', ['type' => 'internal']) }}" class="rounded-md px-3 py-2 text-sm font-medium {{ request('type') === 'internal' ? 'bg-white text-brand-600 shadow-theme-xs dark:bg-gray-700 dark:text-white' : 'text-gray-500 dark:text-gray-400' }}">Internal ({{ $counts['internal'] }})</a>
                         <a href="{{ route('calibration-master', ['type' => 'external']) }}" class="rounded-md px-3 py-2 text-sm font-medium {{ request('type') === 'external' ? 'bg-white text-brand-600 shadow-theme-xs dark:bg-gray-700 dark:text-white' : 'text-gray-500 dark:text-gray-400' }}">External ({{ $counts['external'] }})</a>
+                        <a href="{{ route('calibration-master', ['type' => 'master']) }}" class="rounded-md px-3 py-2 text-sm font-medium {{ request('type') === 'master' ? 'bg-white text-brand-600 shadow-theme-xs dark:bg-gray-700 dark:text-white' : 'text-gray-500 dark:text-gray-400' }}">Master Alat ({{ $counts['master'] }})</a>
                     </div>
                 </div>
 
@@ -87,7 +88,7 @@
                 <header class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900 sm:px-6">
                     <div>
                         <h2 id="kal-master-title" class="text-lg font-semibold text-gray-800 dark:text-white/90" x-text="form.id ? 'Edit Alat Kalibrasi' : 'Tambah Alat Kalibrasi'"></h2>
-                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Isi data alat, pilih tipe kalibrasi, lalu atur schedule plan-nya.</p>
+                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Isi data alat dan pilih tipe kalibrasi. Pengaturan schedule tersedia pada halaman schedule masing-masing.</p>
                     </div>
                     <button type="button" class="kal-modal-close" aria-label="Tutup" @click="modal = false"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
                 </header>
@@ -166,68 +167,13 @@
                         <div class="mt-2 inline-flex rounded-lg bg-gray-100 p-1 dark:bg-gray-800">
                             <button type="button" class="kal-button rounded-md px-5 py-2 text-sm font-medium" :class="form.calibration_type === 'internal' ? 'bg-white text-brand-600 shadow-theme-xs dark:bg-gray-700 dark:text-white' : 'text-gray-500'" @click="setType('internal')">Internal</button>
                             <button type="button" class="kal-button rounded-md px-5 py-2 text-sm font-medium" :class="form.calibration_type === 'external' ? 'bg-white text-brand-600 shadow-theme-xs dark:bg-gray-700 dark:text-white' : 'text-gray-500'" @click="setType('external')">External</button>
+                            <button type="button" class="kal-button rounded-md px-5 py-2 text-sm font-medium" :class="form.calibration_type === 'master' ? 'bg-white text-brand-600 shadow-theme-xs dark:bg-gray-700 dark:text-white' : 'text-gray-500'" @click="setType('master')">Master Alat</button>
                         </div>
                     </fieldset>
 
-                    <section class="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800/60">
-                        <h3 class="font-semibold text-gray-800 dark:text-white/90">Setting Schedule Plan</h3>
-                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400" x-text="form.calibration_type === 'internal' ? 'Internal: dikalibrasi lab sendiri, 2× setahun setiap 6 bulan.' : 'External: kalibrasi oleh lab/vendor luar, dijadwalkan 1× per interval.'"></p>
-
-                        <div x-show="form.calibration_type === 'internal'" class="mt-4 space-y-4">
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Mulai tahun
-                                <div class="kal-suggestion-field relative mt-1.5">
-                                    <input name="plan_start_year" x-model="form.plan_start_year" readonly autocomplete="off" @click="toggleSuggestions('plan_start_year')" @keydown.escape="closeSuggestions()" class="h-11 w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 pr-11 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                                    <button type="button" aria-label="Tampilkan pilihan tahun mulai" class="absolute inset-y-0 right-0 flex items-center px-3 text-gray-500 dark:text-gray-400" :aria-expanded="openSuggestion === 'plan_start_year'" aria-haspopup="listbox" @click.stop="toggleSuggestions('plan_start_year')">
-                                        <svg class="h-5 w-5 transition-transform" :class="openSuggestion === 'plan_start_year' ? 'rotate-180' : ''" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                                    </button>
-                                    <div x-show="openSuggestion === 'plan_start_year'" x-cloak x-transition class="absolute left-0 right-0 top-full z-[999] mt-1 max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-gray-700 dark:bg-gray-800" role="listbox" aria-label="Pilihan tahun mulai">
-                                        <template x-for="year in planStartYears()" :key="year">
-                                            <button type="button" class="block w-full px-4 py-2.5 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-700" role="option" :aria-selected="Number(form.plan_start_year) === year" @click="selectSuggestion('plan_start_year', year)" x-text="year"></button>
-                                        </template>
-                                    </div>
-                                </div>
-                            </label>
-                            <div>
-                                <p class="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">Bulan plan pertama (yang kedua otomatis +6 bulan)</p>
-                                <div class="kal-month-strip">
-                                    <template x-for="(month, index) in months" :key="month">
-                                        <button type="button" class="kal-month-button" :class="monthIsSelected(index + 1) ? (index + 1 === Number(form.first_plan_month) ? 'is-selected' : 'is-secondary') : ''" @click="chooseMonth(index + 1)" x-text="month"></button>
-                                    </template>
-                                </div>
-                            </div>
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Tanggal plan
-                                <input name="plan_day" type="number" min="1" max="31" x-model.number="form.plan_day" required class="mt-1.5 h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                                <span class="mt-1 block text-xs font-normal text-gray-500 dark:text-gray-400">Tanggal ini dipakai untuk setiap bulan plan. Jika bulan lebih pendek, tanggal otomatis menjadi hari terakhir bulan tersebut.</span>
-                            </label>
-                        </div>
-
-                        <div x-show="form.calibration_type === 'external'" class="mt-4 space-y-4">
-                            <fieldset class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                                <legend>Interval kalibrasi</legend>
-                                <input type="hidden" name="interval_months" x-model="form.interval_months">
-                                <div class="mt-2 inline-flex rounded-lg bg-white p-1 dark:bg-gray-900">
-                                    <button type="button" class="kal-button rounded-md px-4 py-2 text-sm" :class="Number(form.interval_months) === 12 ? 'bg-brand-500 text-white' : 'text-gray-600 dark:text-gray-300'" @click="form.interval_months = 12">1 tahun</button>
-                                    <button type="button" class="kal-button rounded-md px-4 py-2 text-sm" :class="Number(form.interval_months) === 24 ? 'bg-brand-500 text-white' : 'text-gray-600 dark:text-gray-300'" @click="form.interval_months = 24">2 tahun</button>
-                                </div>
-                            </fieldset>
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Kalibrasi terakhir
-                                <input type="date" name="last_calibrated_at" x-model="form.last_calibrated_at" class="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
-                            </label>
-                            <div>
-                                <p class="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">Bulan plan</p>
-                                <div class="kal-month-strip">
-                                    <template x-for="(month, index) in months" :key="month">
-                                        <button type="button" class="kal-month-button" :class="Number(form.first_plan_month) === index + 1 ? 'is-selected' : ''" @click="chooseMonth(index + 1)" x-text="month"></button>
-                                    </template>
-                                </div>
-                            </div>
-                        </div>
-                        <p class="mt-4 rounded-lg bg-white px-3 py-2 text-sm font-medium text-brand-700 dark:bg-gray-900 dark:text-brand-300" x-text="planText()"></p>
-                    </section>
-
                     <footer class="flex justify-end gap-3 border-t border-gray-100 pt-4 dark:border-gray-800">
                         <button type="button" class="kal-button rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 dark:border-gray-700 dark:text-gray-300" @click="modal = false">Batal</button>
-                        <button type="submit" class="kal-button inline-flex items-center rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white shadow-theme-xs disabled:opacity-60" :disabled="saving" x-text="saving ? 'Menyimpan...' : 'Simpan Alat'"></button>
+                        <button type="submit" class="kal-button inline-flex items-center rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white shadow-theme-xs disabled:opacity-60" :disabled="saving" x-text="saving ? 'Menyimpan...' : (form.id ? 'Simpan Perubahan' : 'Simpan Alat')"></button>
                     </footer>
                 </form>
             </section>

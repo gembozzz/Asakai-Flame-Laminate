@@ -159,6 +159,55 @@ class InternalRejectThumbnailTest extends TestCase
         $this->assertDatabaseCount('defect_photos', 2);
     }
 
+    public function test_location_is_persisted_when_internal_reject_is_created_and_updated(): void
+    {
+        $payload = $this->validPayload();
+        $payload['location'] = 'Assembly Line A';
+        $storeRequest = Request::create('/internal-reject', 'POST', $payload);
+        $storeRequest->setUserResolver(fn (): User => $this->user);
+
+        app(InternalRejectController::class)->store(
+            $storeRequest,
+            app(ImageUploadService::class),
+            app(\App\Services\QualityProductionSpecification::class),
+        );
+
+        $record = \App\Models\InternalReject::query()->sole();
+        $this->assertSame('Assembly Line A', $record->location);
+
+        $payload['location'] = 'Packing Area';
+        $updateRequest = Request::create('/internal-reject/' . $record->id, 'PUT', $payload);
+        $updateRequest->setUserResolver(fn (): User => $this->user);
+
+        app(InternalRejectController::class)->update(
+            $updateRequest,
+            $record,
+            app(ImageUploadService::class),
+            app(\App\Services\QualityProductionSpecification::class),
+        );
+
+        $this->assertDatabaseHas('internal_rejects', [
+            'id' => $record->id,
+            'location' => 'Packing Area',
+        ]);
+    }
+
+    public function test_location_cannot_exceed_the_database_column_length(): void
+    {
+        $payload = $this->validPayload();
+        $payload['location'] = str_repeat('L', 256);
+        $request = Request::create('/internal-reject', 'POST', $payload);
+        $request->setUserResolver(fn (): User => $this->user);
+
+        $this->expectException(ValidationException::class);
+
+        app(InternalRejectController::class)->store(
+            $request,
+            app(ImageUploadService::class),
+            app(\App\Services\QualityProductionSpecification::class),
+        );
+    }
+
     public function test_server_side_data_search_order_date_filter_and_route_permission_are_preserved(): void
     {
         $this->createReject('2026-10-01', 'DEFECT-A');

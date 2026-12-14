@@ -17,19 +17,32 @@ class SchProdDisplayService
     public function prepare(Collection $headers): Collection
     {
         return $headers->each(function (SchProdHeader $header): void {
-            $header->setRelation('displayRows', $this->rows($header->items));
+            $header->setRelation('displayRows', $this->rows(
+                $header->items,
+                $this->configurationForShift(
+                    $header->shift,
+                    $header->overtime_start,
+                    $header->overtime_end,
+                    $header->schedule_mode,
+                ),
+            ));
         });
     }
 
-    private function rows(EloquentCollection $items): Collection
+    /**
+     * @param EloquentCollection<int, SchProd> $items
+     * @param array<string, mixed> $configuration
+     */
+    private function rows(EloquentCollection $items, array $configuration): Collection
     {
         $events = [];
         $pauseKeys = [];
         $fabricActuals = $this->fabricActuals($items);
         $displayedProductUids = [];
         $urgentLabels = $this->urgentLabels($items);
+        $latestProductFinish = $this->latestProductFinishMinute($items, $configuration);
 
-        foreach (config('sch_prod.pauses', []) as $pause) {
+        foreach ($configuration['pauses'] ?? [] as $pause) {
             if (! ($pause['always'] ?? false)) {
                 continue;
             }
@@ -44,6 +57,9 @@ class SchProdDisplayService
 
         foreach ($items as $item) {
             if ($item->row_type === 'break') {
+                if (! $this->shouldDisplayBreak($item, $configuration, $latestProductFinish)) {
+                    continue;
+                }
                 $start = substr((string) $item->start_time, 0, 5);
                 $finish = substr((string) $item->finish_time, 0, 5);
                 $key = $start.'|'.$finish;
@@ -90,6 +106,7 @@ class SchProdDisplayService
                     $displayedProductUids,
                     $urgentLabels,
                     $pauseKeys,
+                    $configuration,
                 );
                 continue;
             }
@@ -125,7 +142,7 @@ class SchProdDisplayService
                     'meter' => $segment->meter,
                     'roll' => $segment->roll,
                 ])->all())
-                : $this->splitLegacyProduct($item, $pauseKeys, $events);
+                : $this->splitLegacyProduct($item, $pauseKeys, $events, $configuration);
 
             foreach ($segments as $index => $segment) {
                 $row = clone $item;
@@ -183,6 +200,7 @@ class SchProdDisplayService
     /**
      * @param array<int, array{minute: int, priority: int, row: SchProd}> $events
      * @param Collection<int, array{base_no_urut: int|string|null, label: string}> $urgentLabels
+     * @param array<string, mixed> $configuration
      */
     private function appendSliceEvents(
         array &$events,
@@ -192,6 +210,7 @@ class SchProdDisplayService
         array &$displayedProductUids,
         Collection $urgentLabels,
         array &$pauseKeys,
+        array $configuration,
     ): void {
         $uid = (string) ($item->product_uid ?? '');
         $actuals = $uid !== '' ? $fabricActuals?->get($uid) : null;
@@ -222,7 +241,7 @@ class SchProdDisplayService
                 && (int) $slice->slot_start === 1
                 && (int) $slice->slot_end >= max((int) $item->roll, 1)
             ) {
-                $segments = $this->splitLegacyProduct($item, $pauseKeys, $events);
+                $segments = $this->splitLegacyProduct($item, $pauseKeys, $events, $configuration);
             } else {
                 $segments = [[
                     'start_time' => $slice->start_time ? substr((string) $slice->start_time, 0, 5) : null,
@@ -482,8 +501,12 @@ class SchProdDisplayService
             : "Repair {$repairRolls}× · {$meter} M";
     }
 
-    private function splitLegacyProduct(SchProd $item, array &$pauseKeys, array &$events): array
-    {
+    private function splitLegacyProduct(
+        SchProd $item,
+        array &$pauseKeys,
+        array &$events,
+        array $configuration,
+    ): array {
         $start = $item->start_time ? substr((string) $item->start_time, 0, 5) : null;
         $finish = $item->finish_time ? substr((string) $item->finish_time, 0, 5) : null;
         if (! $start || ! $finish || $this->minute($finish) <= $this->minute($start)) {
@@ -492,16 +515,25 @@ class SchProdDisplayService
 
         $startMinute = $this->minute($start);
         $finishMinute = $this->minute($finish);
+        if ($finishMinute < $startMinute) {
+            $finishMinute += 1440;
+        }
         $cursor = $startMinute;
         $intervals = [];
 
-        foreach (config('sch_prod.pauses', []) as $pause) {
+        foreach ($configuration['pauses'] ?? [] as $pause) {
             if ($pause['always'] ?? false) {
                 continue;
             }
 
-            $pauseStart = $this->minute($pause['start']);
-            $pauseEnd = $this->minute($pause['end']);
+            $pauseStart = $this->minute(
+                $pause['start'],
+                (int) ($pause['start_day_offset'] ?? 0),
+            );
+            $pauseEnd = $this->minute(
+                $pause['end'],
+                (int) ($pause['end_day_offset'] ?? 0),
+            );
             if ($pauseStart >= $finishMinute || $pauseEnd <= $startMinute) {
                 continue;
             }
@@ -596,6 +628,86 @@ class SchProdDisplayService
         return $segments;
     }
 
+    private function configurationForShift(
+        ?string $shift,
+        ?string $overtimeStart = null,
+        ?string $overtimeEnd = null,
+        ?string $scheduleMode = null,
+    ): array
+    {
+        $configuration = config('sch_prod', []);
+        $resolvedMode = $scheduleMode ?? ($configuration['mode'] ?? 'two-shift');
+        if ($resolvedMode === 'one-shift'
+            && is_array($configuration['modes']['one-shift'] ?? null)) {
+            $configuration = array_replace($configuration, $configuration['modes']['one-shift']);
+        } elseif ($shift !== null && is_array($configuration['shifts'][$shift] ?? null)) {
+            $configuration = array_replace($configuration, $configuration['shifts'][$shift]);
+        }
+        if ($resolvedMode !== 'one-shift'
+            && $shift === 'Shift 2'
+            && $overtimeStart !== null) {
+            $configuration['overtime_start'] = $overtimeStart;
+        }
+        if ($resolvedMode !== 'one-shift'
+            && $shift === 'Shift 2'
+            && $overtimeEnd !== null) {
+            $configuration['overtime_end'] = $overtimeEnd;
+        }
+
+        return $configuration;
+    }
+
+    /**
+     * @param EloquentCollection<int, SchProd> $items
+     * @param array<string, mixed> $configuration
+     */
+    private function latestProductFinishMinute(EloquentCollection $items, array $configuration): ?int
+    {
+        $startMinute = $this->minute((string) ($configuration['start_time'] ?? '07:30'));
+        $finishMinutes = $items
+            ->reject(fn (SchProd $item): bool => $item->row_type === 'break')
+            ->map(fn (SchProd $item): ?int => $item->finish_time
+                ? $this->minute(substr((string) $item->finish_time, 0, 5))
+                : null)
+            ->filter()
+            ->map(fn (int $minute): int => $minute < $startMinute ? $minute + 1440 : $minute);
+
+        return $finishMinutes->isEmpty() ? null : $finishMinutes->max();
+    }
+
+    /**
+     * @param array<string, mixed> $configuration
+     */
+    private function shouldDisplayBreak(
+        SchProd $item,
+        array $configuration,
+        ?int $latestProductFinishMinute,
+    ): bool {
+        $start = substr((string) $item->start_time, 0, 5);
+        $pause = collect($configuration['pauses'] ?? [])
+            ->first(fn (array $pause): bool => $pause['start'] === $start
+                && $pause['label'] === $item->break_label);
+
+        if ($pause === null) {
+            return true;
+        }
+
+        if ($pause['always'] ?? false) {
+            return true;
+        }
+
+        if ($latestProductFinishMinute === null) {
+            return false;
+        }
+
+        $pauseStart = $this->minute(
+            (string) $pause['start'],
+            (int) ($pause['start_day_offset'] ?? 0),
+        );
+
+        return $latestProductFinishMinute > $pauseStart;
+    }
+
     private function mergeContiguousSegments(array $segments): array
     {
         $merged = [];
@@ -632,15 +744,17 @@ class SchProdDisplayService
         return $row;
     }
 
-    private function minute(string $time): int
+    private function minute(string $time, int $dayOffset = 0): int
     {
         [$hour, $minute] = array_map('intval', explode(':', $time));
 
-        return $hour * 60 + $minute;
+        return $hour * 60 + $minute + $dayOffset * 1440;
     }
 
     private function formatTime(int $minute): string
     {
-        return sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60);
+        $normalized = (($minute % 1440) + 1440) % 1440;
+
+        return sprintf('%02d:%02d', intdiv($normalized, 60), $normalized % 60);
     }
 }

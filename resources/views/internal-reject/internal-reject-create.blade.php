@@ -536,7 +536,7 @@
                                         <span class="text-error-500"></span>
                                     </label>
 
-                                    <input id="create-location" name="location" type="text"
+                                    <input id="create-location" name="location" type="text" maxlength="255"
                                         value="{{ old('location') }}" placeholder="Contoh: Area Produksi"
                                         :tabindex="productionType === 'trial' ? 16 : 10"
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">
@@ -845,6 +845,7 @@
                             </div>
                         </div>
 
+                    </div>
                     </div>
 
                     {{-- ===================================================== --}}

@@ -62,6 +62,7 @@ class WarehouseFinishGood extends Model
         return $this->belongsTo(JoinFabricScan::class, 'join_fabric_id');
     }
 
+
     public function scheduleProduct(): BelongsTo
     {
         return $this->belongsTo(SchProd::class, 'sch_prod_id');

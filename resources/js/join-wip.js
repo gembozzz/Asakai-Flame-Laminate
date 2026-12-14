@@ -4,6 +4,7 @@ import '../css/join-wip-modal.css';
 import '../css/join-wip-history.css';
 
 const TABLE_COLUMN_WIDTHS = ['3%', '6.5%', '6.5%', '8%', '6%', '4%', '5%', '5%', '6%', '6%', '3%', '6%', '4%', '4%', '4%', '5%', '7.5%'];
+const REVISION_POLL_INTERVAL_MS = 15_000;
 
 const bootJoinWip = () => {
     const config = window.joinWipPageConfig;
@@ -28,12 +29,15 @@ const bootJoinWip = () => {
     const scanInput = document.getElementById('join-wip-schedule-code');
     const submitButton = document.getElementById('join-wip-schedule-submit');
     const savedScheduleKey = `join-wip-schedule:${config.userId}`;
+    let refreshScheduleForRevision = null;
+    let refreshingScheduleForRevision = false;
     const table = document.getElementById('join-wip-table');
     const tbody = table.querySelector('tbody');
     const actualModal = document.getElementById('join-wip-actual-modal');
     const modals = [actualModal];
     document.body.append(...modals);
     let schedule = null;
+    let checkingScheduleRevision = false;
     let permissions = {};
     let dataTable = null;
     let columnAdjustTimer = null;
@@ -168,6 +172,20 @@ const bootJoinWip = () => {
         const result = await response.json().catch(() => ({}));
         if (!response.ok) {
             const messages = Object.values(result.errors || {}).flat();
+            if (result.errors?.schedule_stale && refreshScheduleForRevision && !refreshingScheduleForRevision) {
+                refreshingScheduleForRevision = true;
+                let refreshed = false;
+                try {
+                    refreshed = await refreshScheduleForRevision();
+                } finally {
+                    refreshingScheduleForRevision = false;
+                }
+                const error = new Error(refreshed
+                    ? 'Jadwal terbaru sudah dimuat. Tindakan belum disimpan; tutup form ini, buka kembali baris yang sesuai, lalu ulangi.'
+                    : messages[0] || result.message || 'Permintaan tidak berhasil.');
+                error.scheduleRefreshed = refreshed;
+                throw error;
+            }
             throw new Error(messages[0] || result.message || 'Permintaan tidak berhasil.');
         }
 
@@ -451,19 +469,70 @@ const bootJoinWip = () => {
             }
             scanSection.classList.add('hidden');
             if (notify) {
-                showNotice(`Schedule ${result.schedule.code} berhasil dimuat.`, 'success');
+                showNotice(result.opened_latest_revision
+                    ? `QR jadwal lama dibuka ke revisi terbaru: ${result.schedule.code}.`
+                    : `Schedule ${result.schedule.code} berhasil dimuat.`, 'success');
             }
+            return true;
         } catch (error) {
             await showNotice(error.message);
             flashScanInput('error');
             if (restoring) {
                 console.error('Gagal memulihkan schedule Join WIP tersimpan.', error);
             }
+            return false;
         } finally {
             submitButton.disabled = false;
             scanInput.focus();
         }
     };
+    refreshScheduleForRevision = async () => {
+        const code = schedule?.schedule?.code;
+        return code ? loadSchedule(code, { notify: false }) : false;
+    };
+    const checkScheduleRevision = async () => {
+        if (
+            checkingScheduleRevision
+            || document.hidden
+            || !schedule
+            || submitButton.disabled
+            || !actualModal.classList.contains('hidden')
+            || document.body.classList.contains('overflow-hidden')
+        ) {
+            return;
+        }
+
+        checkingScheduleRevision = true;
+        try {
+            const currentSchedule = schedule.schedule;
+            const result = await request(config.revisionUrl, 'POST', {
+                schedule_code: currentSchedule.code,
+            });
+            if (
+                result.schedule.production_code !== currentSchedule.production_code
+                || Number(result.schedule.revision) !== Number(currentSchedule.revision)
+            ) {
+                if (
+                    schedule
+                    && actualModal.classList.contains('hidden')
+                    && !document.body.classList.contains('overflow-hidden')
+                ) {
+                    await loadSchedule(currentSchedule.code);
+                }
+            }
+        } catch (error) {
+            console.warn('Pemeriksaan revisi Join WIP gagal.', error);
+        } finally {
+            checkingScheduleRevision = false;
+        }
+    };
+    window.setInterval(checkScheduleRevision, REVISION_POLL_INTERVAL_MS);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            checkScheduleRevision();
+        }
+    });
+    window.addEventListener('focus', checkScheduleRevision);
     const findRow = (id) => schedule?.items.find((row) => String(row.entry_row_id) === String(id));
     const applyProgress = (scheduleRowId, progress) => {
         if (!schedule || !progress) {

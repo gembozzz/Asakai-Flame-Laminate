@@ -50,7 +50,7 @@ class JoinFabricScheduleResolver
         $latest = $this->latestFor($lockedHeader);
         if ($latest->isNot($lockedHeader)) {
             throw ValidationException::withMessages([
-                'schedule_code' => 'Ada revisi yang lebih baru, scan QR jadwal terbaru.',
+                'schedule_stale' => 'Jadwal berubah; revisi terbaru akan dimuat sebelum tindakan dilanjutkan.',
             ]);
         }
 

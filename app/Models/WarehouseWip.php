@@ -97,6 +97,7 @@ class WarehouseWip extends Model
         return $this->hasMany(WarehouseWipSource::class);
     }
 
+
     public function movements(): HasMany
     {
         return $this->hasMany(WarehouseWipMovement::class);

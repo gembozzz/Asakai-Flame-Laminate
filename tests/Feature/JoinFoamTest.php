@@ -298,6 +298,77 @@ class JoinFoamTest extends TestCase
         $this->assertSame('Belum mulai', $response->getData(true)['items'][0]['status']);
     }
 
+    public function test_schedule_lookup_from_an_older_qr_opens_the_latest_active_revision(): void
+    {
+        $older = new SchWipHeader;
+        $older->forceFill([
+            'wip_id' => 'PWS1-261014-R0',
+            'schedule_date' => '2026-10-14',
+            'shift' => 'Pagi',
+            'revisi' => 0,
+        ])->save();
+        $older->forceFill(['archived_at' => now()])->save();
+        $older->items()->create(['wip_code' => 'WIP-OLD', 'foam_code' => 'FOAM-OLD']);
+
+        $latest = new SchWipHeader;
+        $latest->forceFill([
+            'wip_id' => 'PWS1-261014-R1',
+            'schedule_date' => '2026-10-14',
+            'shift' => 'Pagi',
+            'revisi' => 1,
+        ])->save();
+        $latest->items()->create(['wip_code' => 'WIP-LATEST', 'foam_code' => 'FOAM-LATEST']);
+
+        $response = app(JoinFoamController::class)->schedule(Request::create(
+            '/production/join-foam/schedule',
+            'POST',
+            ['schedule_code' => $older->wip_id],
+        ));
+
+        $data = $response->getData(true);
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame($latest->wip_id, $data['schedule']['wip_id']);
+        $this->assertTrue($data['opened_latest_revision']);
+        $this->assertSame('WIP-LATEST', $data['items'][0]['wip_code']);
+    }
+
+    public function test_join_foam_scan_rejects_a_schedule_that_became_stale(): void
+    {
+        $older = new SchWipHeader;
+        $older->forceFill([
+            'wip_id' => 'PWS1-261014-R0',
+            'schedule_date' => '2026-10-14',
+            'shift' => 'Pagi',
+            'revisi' => 0,
+        ])->save();
+        $latest = new SchWipHeader;
+        $latest->forceFill([
+            'wip_id' => 'PWS1-261014-R1',
+            'schedule_date' => '2026-10-14',
+            'shift' => 'Pagi',
+            'revisi' => 1,
+        ])->save();
+        $latest->items()->create([
+            'wip_code' => 'WIP-LATEST',
+            'foam_code' => 'FOAM-LATEST',
+            'roll' => 1,
+        ]);
+
+        $response = app(JoinFoamController::class)->scan(Request::create(
+            '/production/join-foam/scan',
+            'POST',
+            [
+                'schedule_code' => $older->wip_id,
+                'barcode' => 'K|LOOP-01|FOAM-LATEST|240|B|C|240|LOT-01',
+            ],
+        ));
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame('schedule_stale', $response->getData(true)['code']);
+        $this->assertStringContainsString('Jadwal berubah', $response->getData(true)['message']);
+        $this->assertSame(0, JoinFoamScan::query()->count());
+    }
+
     public function test_tracking_schedule_list_returns_only_the_latest_active_revision_per_date_and_shift(): void
     {
         $createHeader = function (string $wipId, string $date, string $shift, int $revision): SchWipHeader {

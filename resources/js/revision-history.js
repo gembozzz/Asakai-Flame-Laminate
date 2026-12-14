@@ -4,6 +4,7 @@ const URGENT_EVENT_LABELS = {
     rolls_added: 'Roll urgent ditambahkan',
     canceled: 'Urgent dibatalkan',
 };
+let activeRevisionHistory = null;
 
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -21,37 +22,143 @@ function renderUrgentEvents(events) {
     }
 
     return `
-        <ul class="mt-3 space-y-2 border-l-2 border-amber-200 pl-4 text-left dark:border-amber-500/30">
+        <ul class="mt-2 space-y-1 border-l-2 border-amber-200 pl-3 text-left dark:border-amber-500/30">
             ${events.map((event) => `
-                <li class="text-sm text-gray-600 dark:text-gray-300">
-                    <span class="font-medium text-gray-800 dark:text-white/90">${escapeHtml(URGENT_EVENT_LABELS[event.event_type] || 'Urgent diperbarui')}</span>
+                <li class="text-sm leading-5 text-gray-600 dark:text-gray-300">
+                    <span class="font-medium text-amber-700 dark:text-amber-300">${escapeHtml(URGENT_EVENT_LABELS[event.event_type] || 'Urgent diperbarui')}</span>
                     <span class="text-gray-500 dark:text-gray-400"> · ${escapeHtml(event.user || 'pengguna tidak diketahui')} · ${escapeHtml(event.created_at || 'waktu tidak diketahui')}</span>
-                    ${event.note ? `<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">${escapeHtml(event.note)}</p>` : ''}
+                    ${event.note ? `<span class="text-gray-500 dark:text-gray-400"> · ${escapeHtml(event.note)}</span>` : ''}
                 </li>
             `).join('')}
         </ul>
     `;
 }
 
-function renderRevisions(revisions) {
+function renderRevisions(revisions, snapshotUrlTemplate) {
     if (!Array.isArray(revisions) || revisions.length === 0) {
         return '<p class="rounded-xl border border-dashed border-gray-300 px-4 py-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">Belum ada riwayat revisi.</p>';
     }
 
     return `
-        <ol class="grid max-h-[60dvh] list-none gap-3 overflow-y-auto p-0 pr-2 text-left">
+        <ol class="grid list-none gap-2 p-0 pr-1 text-left">
             ${revisions.map((revision) => `
-                <li class="rounded-xl border border-gray-200 bg-white p-4 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
-                    <div class="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                        <h3 class="text-sm font-semibold text-gray-800 dark:text-white/90">Revisi ${escapeHtml(revision.revision)}</h3>
-                        <span class="text-xs text-gray-500 dark:text-gray-400 sm:shrink-0">${escapeHtml(revision.created_at || 'waktu tidak diketahui')}</span>
+                <li>
+                <div class="rounded-xl border border-gray-200 bg-white px-3 py-2.5 shadow-theme-xs transition hover:border-brand-200 dark:border-gray-800 dark:bg-white/[0.03] dark:hover:border-brand-500/30 sm:px-3.5">
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span class="inline-flex shrink-0 items-center rounded-md bg-brand-50 px-2 py-0.5 text-sm font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">Revisi ${escapeHtml(revision.revision)}</span>
+                        <span class="ml-auto whitespace-nowrap text-sm font-medium text-gray-500 dark:text-gray-400">${escapeHtml(revision.created_at || 'waktu tidak diketahui')}</span>
                     </div>
-                    <p class="mt-1.5 text-sm text-gray-600 dark:text-gray-300">Oleh ${escapeHtml(revision.user || 'pengguna tidak diketahui')}</p>
-                    ${revision.reason ? `<p class="mt-2 border-t border-gray-100 pt-2 text-sm text-gray-600 dark:border-gray-800 dark:text-gray-300">${escapeHtml(revision.reason)}</p>` : ''}
+                    <div class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                        <p class="min-w-0 truncate text-sm text-gray-600 dark:text-gray-300">
+                            <span class="text-gray-400 dark:text-gray-500">Oleh</span> ${escapeHtml(revision.user || 'pengguna tidak diketahui')}
+                            ${revision.reason ? `<span class="mx-1 text-gray-300 dark:text-gray-700">·</span><span class="text-gray-500 dark:text-gray-400">${escapeHtml(revision.reason)}</span>` : ''}
+                        </p>
+                        <button type="button" data-revision-prod-id="${escapeHtml(revision.prod_id || '')}"
+                            data-snapshot-url-template="${escapeHtml(snapshotUrlTemplate || '')}"
+                            aria-label="Lihat schedule revisi ${escapeHtml(revision.revision)}"
+                            class="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">
+                            Lihat schedule
+                        </button>
+                    </div>
                     ${renderUrgentEvents(revision.urgent_events)}
+                </div>
                 </li>
             `).join('')}
         </ol>
+    `;
+}
+
+function displayValue(value) {
+    return value === null || value === undefined || value === '' ? '-' : String(value);
+}
+
+function formatRevisionActual(value) {
+    if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) {
+        return '';
+    }
+
+    return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(Number(value));
+}
+
+function renderRevisionSnapshot(snapshot) {
+    const rows = Array.isArray(snapshot.rows) ? snapshot.rows : [];
+    return `
+        <div class="text-left">
+            <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+                <table class="w-full min-w-[1050px] border-collapse text-xs">
+                    <thead class="sticky top-0 bg-gray-50 text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                        <tr>
+                            ${[
+                                ['No.', ''],
+                                ['Start', ''],
+                                ['Finish', ''],
+                                ['Tipe', 'hidden'],
+                                ['No. ID', ''],
+                                ['No. Sett', ''],
+                                ['Customer', ''],
+                                ['Fabric Code', 'hidden'],
+                                ['Fabric', ''],
+                                ['Color', ''],
+                                ['FT', ''],
+                                ['Foam', ''],
+                                ['WIP Code', 'hidden'],
+                                ['Stok WIP (m)', 'hidden'],
+                                ['Size Foam', ''],
+                                ['Tricot', 'hidden'],
+                                ['Meter', ''],
+                                ['Roll', ''],
+                                ['Aktual', ''],
+                                ['Act R', 'hidden'],
+                                ['Remark', ''],
+                            ].map(([label, visibility]) => `<th class="${visibility} whitespace-nowrap border-b border-gray-200 px-2 py-2 text-left font-semibold dark:border-gray-700">${label}</th>`).join('')}
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                        ${rows.length ? rows.map((row, index) => {
+                            if (row.row_type === 'break') {
+                                const empty = ['hidden', '', '', '', 'hidden', '', '', '', '', 'hidden', 'hidden', '', 'hidden', '', '', '', 'hidden'];
+                                return `<tr class="bg-gray-50 dark:bg-white/[0.04]">
+                                    <td class="px-2 py-2">${index + 1}</td>
+                                    <td class="whitespace-nowrap px-2 py-2">${escapeHtml(displayValue(row.start_time))}</td>
+                                    <td class="whitespace-nowrap px-2 py-2">${escapeHtml(displayValue(row.finish_time))}</td>
+                                    ${empty.map((visibility) => `<td class="${visibility} px-2 py-2"></td>`).join('')}
+                                    <td class="px-2 py-2">${escapeHtml(row.break_label || 'Break')}</td>
+                                </tr>`;
+                            }
+                            const values = [
+                                [row.production_type === 'trial' ? 'Trial' : 'Regular', 'hidden'],
+                                [row.production_type === 'trial' ? 'TRIAL' : row.id_barang, ''],
+                                [row.no_setting, ''],
+                                [row.customer, ''],
+                                [row.fabric_code, 'hidden'],
+                                [row.fabric, ''],
+                                [row.color, ''],
+                                [row.ft, ''],
+                                [row.foam, ''],
+                                [row.wip_code, 'hidden'],
+                                ['-', 'hidden'],
+                                [row.size_foam, ''],
+                                [row.tricot, 'hidden'],
+                                [row.meter, ''],
+                                [row.roll, ''],
+                                [formatRevisionActual(row.actual_meter), ''],
+                                [row.actual_roll ?? (row.production_type === 'trial' ? '-' : ''), 'hidden'],
+                                [row.remark, ''],
+                            ];
+                            const start = row.start_time
+                                ? `<span class="whitespace-nowrap">${escapeHtml(row.start_time)}</span>`
+                                : '<span class="text-amber-600">Jam belum dapat dihitung</span>';
+                            return `<tr class="${row.production_type === 'trial' ? 'bg-amber-50/70 dark:bg-amber-500/5' : ''}">
+                                <td class="px-2 py-2">${index + 1}</td>
+                                <td class="px-2 py-2">${start}</td>
+                                <td class="whitespace-nowrap px-2 py-2">${escapeHtml(displayValue(row.finish_time))}</td>
+                                ${values.map(([value, visibility]) => `<td class="${visibility} whitespace-nowrap px-2 py-2 text-gray-700 dark:text-gray-300">${escapeHtml(displayValue(value))}</td>`).join('')}
+                            </tr>`;
+                        }).join('') : '<tr><td class="px-3 py-5 text-center text-gray-500" colspan="21">Tidak ada baris schedule.</td></tr>'}
+                    </tbody>
+                </table>
+            </div>
+        </div>
     `;
 }
 
@@ -63,7 +170,7 @@ function renderManualHistory(entries) {
     return `
         <section class="mt-5 border-t border-gray-200 pt-4 text-left dark:border-gray-800">
             <h3 class="mb-3 text-sm font-semibold text-gray-800 dark:text-white/90">Riwayat pemakaian kain Trial</h3>
-            <ol class="grid max-h-[50dvh] list-none gap-2 overflow-y-auto p-0 pr-2">
+            <ol class="grid list-none gap-2 p-0 pr-2">
                 ${entries.map((entry) => `
                     <li class="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-white/[0.03]">
                         <div class="flex flex-wrap items-center gap-2">
@@ -81,18 +188,195 @@ function renderManualHistory(entries) {
     `;
 }
 
-document.addEventListener('click', (event) => {
+const revisionModal = document.getElementById('sch-prod-revision-modal');
+if (revisionModal) {
+    document.body.appendChild(revisionModal);
+    revisionModal.style.setProperty('z-index', '2147483647', 'important');
+}
+const revisionModalTitle = revisionModal?.querySelector('#sch-prod-revision-modal-title');
+const revisionModalSubtitle = revisionModal?.querySelector('#sch-prod-revision-modal-subtitle');
+const revisionModalContent = revisionModal?.querySelector('#sch-prod-revision-modal-content');
+const revisionModalPanel = revisionModal?.querySelector('[data-revision-modal-panel]');
+const revisionModalBack = revisionModal?.querySelector('[data-revision-modal-back]');
+const revisionExportExcel = revisionModal?.querySelector('[data-revision-export-excel]');
+const revisionExportPdf = revisionModal?.querySelector('[data-revision-export-pdf]');
+let previousFocus = null;
+let bodyHadOverflowHidden = false;
+let snapshotRequestId = 0;
+
+function hideRevisionExports() {
+    [revisionExportExcel, revisionExportPdf].forEach((link) => {
+        link?.classList.add('hidden');
+        link?.classList.remove('inline-flex');
+        link?.removeAttribute('href');
+    });
+}
+
+function showRevisionExports(button, prodId) {
+    [
+        [revisionExportExcel, button.dataset.excelUrlTemplate],
+        [revisionExportPdf, button.dataset.pdfUrlTemplate],
+    ].forEach(([link, template]) => {
+        if (!link || !template) {
+            return;
+        }
+
+        link.href = template.replace('__PROD_ID__', encodeURIComponent(prodId));
+        link.classList.remove('hidden');
+        link.classList.add('inline-flex');
+    });
+}
+
+function openRevisionModal() {
+    if (!revisionModal) {
+        return;
+    }
+
+    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    bodyHadOverflowHidden = document.body.classList.contains('overflow-hidden');
+    document.body.classList.add('overflow-hidden');
+    revisionModal.classList.remove('hidden');
+    revisionModal.classList.add('flex');
+    revisionModal.setAttribute('aria-hidden', 'false');
+    revisionModal.removeAttribute('aria-busy');
+    revisionModal.querySelector('[data-revision-modal-close]')?.focus();
+}
+
+function closeRevisionModal() {
+    if (!revisionModal) {
+        return;
+    }
+
+    revisionModal.classList.add('hidden');
+    revisionModal.classList.remove('flex');
+    revisionModal.setAttribute('aria-hidden', 'true');
+    revisionModal.removeAttribute('aria-busy');
+    snapshotRequestId += 1;
+    if (!bodyHadOverflowHidden) {
+        document.body.classList.remove('overflow-hidden');
+    }
+    activeRevisionHistory = null;
+    previousFocus?.focus();
+}
+
+function showRevisionHistory() {
+    if (!activeRevisionHistory || !revisionModalContent || !revisionModalTitle) {
+        return;
+    }
+
+    const { button, revisions, manualHistory } = activeRevisionHistory;
+    snapshotRequestId += 1;
+    revisionModal.removeAttribute('aria-busy');
+    revisionModalTitle.textContent = button.dataset.revisionTitle || 'Riwayat revisi';
+    revisionModalSubtitle.textContent = '';
+    revisionModalSubtitle.classList.add('hidden');
+    hideRevisionExports();
+    revisionModalContent.innerHTML = `${renderRevisions(revisions, button.dataset.snapshotUrlTemplate)}${renderManualHistory(manualHistory)}`;
+    revisionModalBack.classList.add('hidden');
+    revisionModalBack.classList.remove('inline-flex');
+    revisionModalPanel.classList.remove('max-w-[96rem]');
+    revisionModalPanel.classList.add('max-w-[42rem]');
+    revisionModalPanel.style.maxWidth = '42rem';
+    revisionModalPanel.style.height = '';
+    revisionModal.dataset.view = 'history';
+}
+
+function showModalMessage(message, isError = false) {
+    if (!revisionModalContent) {
+        return;
+    }
+
+    revisionModalContent.innerHTML = `
+        <div class="rounded-xl border ${isError ? 'border-error-200 bg-error-50 dark:border-error-500/20 dark:bg-error-500/10' : 'border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-white/[0.03]'} p-4 text-sm ${isError ? 'text-error-700 dark:text-error-300' : 'text-gray-600 dark:text-gray-300'}" role="${isError ? 'alert' : 'status'}">
+            ${escapeHtml(message)}
+        </div>
+    `;
+}
+
+async function showRevisionSnapshot(button) {
+    const template = button.dataset.snapshotUrlTemplate;
+    const prodId = button.dataset.revisionProdId;
+    if (!template || !prodId) {
+        showModalMessage('Schedule tidak tersedia. Muat ulang halaman lalu pilih revisi kembali.', true);
+        return;
+    }
+
+    const requestId = ++snapshotRequestId;
+    const selectedRevision = activeRevisionHistory?.revisions.find(
+        (revision) => String(revision.prod_id) === String(prodId),
+    );
+    hideRevisionExports();
+    revisionModal.dataset.view = 'snapshot';
+    revisionModalPanel.classList.remove('max-w-[42rem]');
+    revisionModalPanel.classList.add('max-w-[96rem]');
+    revisionModalPanel.style.maxWidth = '96rem';
+    revisionModalPanel.style.height = 'calc(100dvh - 2rem)';
+    revisionModalTitle.textContent = `Schedule Revisi ${selectedRevision?.revision ?? ''}`.trim();
+    revisionModalSubtitle.textContent = selectedRevision?.created_at || '';
+    revisionModalSubtitle.classList.toggle('hidden', !selectedRevision?.created_at);
+    revisionModalBack.classList.remove('hidden');
+    revisionModalBack.classList.add('inline-flex');
+    showModalMessage('Memuat schedule revisi...');
+    revisionModal.setAttribute('aria-busy', 'true');
+
+    try {
+        const response = await fetch(template.replace('__PROD_ID__', encodeURIComponent(prodId)), {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+        });
+        const payload = await response.json();
+        if (requestId !== snapshotRequestId) {
+            return;
+        }
+        if (!response.ok) {
+            throw new Error(payload.message || 'Schedule revisi gagal dimuat.');
+        }
+
+        revisionModalTitle.textContent = `Schedule Revisi ${payload.schedule.revision}`;
+        revisionModalSubtitle.textContent = `${payload.schedule.schedule_date} · ${payload.schedule.shift}`;
+        revisionModalSubtitle.classList.remove('hidden');
+        revisionModalContent.innerHTML = renderRevisionSnapshot(payload);
+        showRevisionExports(activeRevisionHistory.button, prodId);
+    } catch (error) {
+        if (requestId === snapshotRequestId) {
+            showModalMessage(error.message || 'Riwayat schedule gagal dimuat. Muat ulang halaman lalu coba kembali.', true);
+        }
+    } finally {
+        if (requestId === snapshotRequestId) {
+            revisionModal.removeAttribute('aria-busy');
+        }
+    }
+}
+
+document.addEventListener('click', async (event) => {
     if (!(event.target instanceof Element)) {
         return;
     }
 
-    const button = event.target.closest('[data-revision-history]');
-    if (!(button instanceof HTMLElement)) {
+    if (event.target.closest('[data-revision-modal-close]')) {
+        closeRevisionModal();
         return;
     }
 
-    if (!window.Swal?.fire) {
-        console.error('SweetAlert2 tidak tersedia untuk menampilkan riwayat revisi.');
+    if (event.target === revisionModal) {
+        closeRevisionModal();
+        return;
+    }
+
+    if (event.target.closest('[data-revision-modal-back]')) {
+        showRevisionHistory();
+        revisionModal.querySelector('[data-revision-modal-close]')?.focus();
+        return;
+    }
+
+    const button = event.target.closest('[data-revision-history]');
+    const revisionButton = event.target.closest('[data-revision-prod-id]');
+    if (revisionButton instanceof HTMLElement) {
+        await showRevisionSnapshot(revisionButton);
+        return;
+    }
+
+    if (!(button instanceof HTMLElement) || !revisionModal) {
         return;
     }
 
@@ -103,29 +387,47 @@ document.addEventListener('click', (event) => {
         manualHistory = JSON.parse(button.dataset.manualHistory || '[]');
     } catch (error) {
         console.error('Data riwayat revisi tidak valid.', error);
-        window.Swal.fire({
-            icon: 'error',
-            title: 'Riwayat tidak dapat ditampilkan',
-            text: 'Muat ulang halaman lalu coba kembali.',
-        });
+        revisionModalTitle.textContent = 'Riwayat tidak dapat ditampilkan';
+        revisionModalSubtitle.classList.add('hidden');
+        showModalMessage('Data riwayat revisi tidak valid. Muat ulang halaman lalu coba kembali.', true);
+        revisionModalBack.classList.add('hidden');
+        openRevisionModal();
         return;
     }
 
-    window.Swal.fire({
-        title: button.dataset.revisionTitle || 'Riwayat revisi',
-        html: `${renderRevisions(revisions)}${renderManualHistory(manualHistory)}`,
-        width: 'min(48rem, calc(100vw - 2rem))',
-        padding: 0,
-        showCloseButton: true,
-        confirmButtonText: 'Tutup',
-        buttonsStyling: false,
-        customClass: {
-            popup: '!overflow-hidden !rounded-2xl !border !border-gray-200 !bg-white !shadow-theme-xl dark:!border-gray-800 dark:!bg-gray-900',
-            title: '!px-5 !pt-6 !text-lg !font-semibold !leading-6 !text-gray-800 dark:!text-white/90 sm:!px-6',
-            htmlContainer: '!mx-0 !mt-4 !overflow-hidden !px-5 !pb-2 sm:!px-6',
-            actions: '!mt-3 !px-5 !pb-5 sm:!px-6 sm:!pb-6',
-            confirmButton: 'inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-600 focus:outline-none focus:ring-3 focus:ring-brand-500/20',
-            closeButton: '!text-gray-400 hover:!text-gray-600 focus:!shadow-none dark:!text-gray-500 dark:hover:!text-gray-300',
-        },
-    });
+    activeRevisionHistory = { button, revisions, manualHistory };
+    showRevisionHistory();
+    openRevisionModal();
+});
+
+document.addEventListener('keydown', (event) => {
+    if (!revisionModal || revisionModal.classList.contains('hidden')) {
+        return;
+    }
+
+    if (event.key === 'Escape') {
+        closeRevisionModal();
+        return;
+    }
+
+    if (event.key !== 'Tab') {
+        return;
+    }
+
+    const focusableElements = [...revisionModal.querySelectorAll(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    )].filter((element) => element instanceof HTMLElement && !element.classList.contains('hidden'));
+    const firstElement = focusableElements[0];
+    const lastElement = focusableElements[focusableElements.length - 1];
+    if (!firstElement || !lastElement) {
+        return;
+    }
+
+    if (event.shiftKey && document.activeElement === firstElement) {
+        event.preventDefault();
+        lastElement.focus();
+    } else if (!event.shiftKey && document.activeElement === lastElement) {
+        event.preventDefault();
+        firstElement.focus();
+    }
 });

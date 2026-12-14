@@ -55,8 +55,8 @@
                                     Role
                                 </p>
                                 <div class="hidden h-3.5 w-px bg-gray-300 sm:block dark:bg-gray-700"></div>
-                                <p class="text-sm text-gray-500 dark:text-gray-400">
-                                    {{ auth()->user()->role }}
+                                <p class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                                    {{ $user->roles->pluck('name')->implode(', ') ?: 'No role assigned' }}
                                 </p>
                             </div>
                         </div>

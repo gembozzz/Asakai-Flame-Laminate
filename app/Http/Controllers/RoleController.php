@@ -189,11 +189,19 @@ class RoleController extends Controller
                 'calibration-internal.view',
                 'calibration-internal.record',
                 'calibration-internal.delete',
+                'calibration-internal.setup',
             ],
 
             'Kalibrasi External' => [
                 'calibration-external.view',
                 'calibration-external.record',
+                'calibration-external.setup',
+            ],
+
+            'Schedule Master Alat' => [
+                'calibration-master-schedule.view',
+                'calibration-master-schedule.record',
+                'calibration-master-schedule.setup',
             ],
 
             'Ekspor Kalibrasi' => [

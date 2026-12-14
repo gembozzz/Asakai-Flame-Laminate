@@ -1164,7 +1164,7 @@ body.production-board-page {
 .pr-kpi-label { color:#667085; font-size:14px; white-space:nowrap; }
 .pr-kpi-value { font-size:32px; font-weight:700; line-height:1.15; white-space:nowrap; }
 .pr-kpi-value small { color:#667085; font-size:16px; font-weight:500; }
-.pr-kpi-foot { color:#667085; font-size:13px; white-space:nowrap; }
+.pr-kpi-foot { color:#667085; font-size:13px; }
 .pr-negative { color:#b42318; }
 .pr-progress { height:8px; margin:5px 0; overflow:hidden; border-radius:9px; background:#f2f4f7; }
 .pr-progress span { display:block; height:100%; border-radius:inherit; background:#465fff; }
@@ -1513,6 +1513,41 @@ body.production-board-page {
     .pr-schedule-toolbar > span { flex:1 1 100%; margin-left:0; text-align:right; }
 }
 
+@media (min-width:701px) and (max-width:1100px) {
+    .pr-main { gap:.4rem; padding:.4rem; }
+    .pr-kpis,
+    .pr-charts,
+    .pr-bottom { gap:8px; }
+    .pr-kpi {
+        grid-template-columns:32px minmax(0,1fr);
+        column-gap:8px;
+        padding:8px 10px;
+    }
+    .pr-kpi-icon { width:32px; height:32px; border-radius:9px; font-size:16px; }
+    .pr-kpi-icon svg { width:18px; height:18px; }
+    .pr-kpi-label { font-size:11px; white-space:normal; }
+    .pr-kpi-value { font-size:24px; }
+    .pr-kpi-value small { font-size:12px; }
+    .pr-kpi-foot { font-size:10px; white-space:normal; overflow-wrap:anywhere; }
+    .pr-chart-card { padding:10px 12px; }
+    .pr-chart-card h2 { font-size:14px; }
+    .pr-legend { flex-wrap:wrap; gap:8px; font-size:11px; }
+    .pr-bottom > article { padding:8px 10px; }
+    .pr-downtime-content { gap:8px; }
+    .pr-downtime-bars { flex-basis:110px; }
+    .pr-downtime-table { flex:1 1 0; table-layout:fixed; }
+    .pr-schedule-summary > article { padding:10px 12px; }
+    .pr-summary-item { gap:8px; }
+    .pr-summary-item strong,
+    .pr-summary-next strong { font-size:17px; }
+    .pr-summary-actual b,
+    .pr-summary-total > div b { font-size:26px; }
+    .pr-schedule-toolbar { gap:6px; }
+    .pr-schedule-toolbar h2 { font-size:14px; }
+    .pr-filters { gap:4px; }
+    .pr-filters button { min-height:30px; padding:0 9px; font-size:11px; }
+}
+
 @media (max-width:1279px) {
     .production-realtime-content-area .pr-header { display:flex; }
 }
@@ -1531,8 +1566,19 @@ body.production-board-page {
     .pr-slide-summary,
     .pr-slide-schedule { grid-template-rows:auto; }
     .pr-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .pr-kpi {
+        grid-template-columns:32px minmax(0,1fr);
+        column-gap:8px;
+        padding:8px;
+    }
+    .pr-kpi-icon { width:32px; height:32px; border-radius:9px; font-size:16px; }
+    .pr-kpi-icon svg { width:18px; height:18px; }
+    .pr-kpi-label { font-size:11px; line-height:1.15; white-space:normal; }
+    .pr-kpi-value { font-size:22px; }
+    .pr-kpi-value small { font-size:12px; }
     .pr-charts,
     .pr-bottom { grid-template-columns:minmax(0,1fr); }
+    .pr-kpi-foot { overflow-wrap:anywhere; }
     .pr-chart-card { min-height:220px; }
     .pr-bottom > article { min-height:180px; }
     .pr-slide-nav { grid-template-columns:2rem minmax(0,1fr) 2rem 2rem; gap:.25rem; }
@@ -1714,3 +1760,38 @@ body.production-board-page {
     background:#475467;
 }
 
+
+html[data-tablet-landscape="true"] body > .flex.h-screen.overflow-hidden {
+    height:100dvh;
+    min-height:0;
+}
+html[data-tablet-landscape="true"] .production-realtime-content-area {
+    min-height:0;
+    overflow:hidden !important;
+}
+html[data-tablet-landscape="true"] .production-realtime-content-area .pr-date-picker,
+html[data-tablet-landscape="true"] .production-realtime-content-area .pr-kpi-label,
+html[data-tablet-landscape="true"] .production-realtime-content-area .pr-kpi-foot,
+html[data-tablet-landscape="true"] .production-realtime-content-area .pr-legend,
+html[data-tablet-landscape="true"] .production-realtime-content-area .pr-summary-label,
+html[data-tablet-landscape="true"] .production-realtime-content-area .pr-summary-next small,
+html[data-tablet-landscape="true"] .production-realtime-content-area .pr-summary-total > small,
+html[data-tablet-landscape="true"] .production-realtime-content-area .pr-downtime-heading p,
+html[data-tablet-landscape="true"] .production-realtime-content-area .pr-downtime-totals small,
+html[data-tablet-landscape="true"] .production-realtime-content-area .pr-schedule-toolbar > span,
+html[data-tablet-landscape="true"] .production-realtime-content-area .pr-table-header,
+html[data-tablet-landscape="true"] .production-realtime-content-area .pr-item-row,
+html[data-tablet-landscape="true"] .production-realtime-content-area .pr-row-progress,
+html[data-tablet-landscape="true"] .production-realtime-content-area .pr-break-row,
+html[data-tablet-landscape="true"] .production-realtime-content-area .pr-empty-state,
+html[data-tablet-landscape="true"] .production-realtime-content-area .pr-empty-cell,
+html[data-tablet-landscape="true"] .production-realtime-content-area .pr-compact-table,
+html[data-tablet-landscape="true"] .production-realtime-content-area .pr-downtime-table,
+html[data-tablet-landscape="true"] .production-realtime-content-area .apexcharts-tooltip {
+    font-size:14px;
+}
+html[data-tablet-landscape="true"] .production-realtime-content-area table :is(th, td),
+html[data-tablet-landscape="true"] .production-realtime-content-area table :is(th, td) *,
+html[data-tablet-landscape="true"] .production-realtime-content-area .apexcharts-canvas svg text {
+    font-size:14px !important;
+}

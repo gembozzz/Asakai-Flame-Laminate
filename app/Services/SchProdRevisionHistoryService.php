@@ -7,7 +7,7 @@ use App\Models\SchProdHeader;
 class SchProdRevisionHistoryService
 {
     /**
-     * @return array<int, array{revision: int, user: string|null, created_at: string|null, reason: string|null, urgent_events: array<int, array<string, string|null>>}>
+     * @return array<int, array{prod_id: string, revision: int, user: string|null, created_at: string|null, reason: string|null, urgent_events: array<int, array<string, string|null>>}>
      */
     public function forHeader(SchProdHeader $header): array
     {
@@ -18,6 +18,7 @@ class SchProdRevisionHistoryService
             ->orderBy('id')
             ->get()
             ->map(fn (SchProdHeader $revision): array => [
+                'prod_id' => $revision->prod_id,
                 'revision' => (int) $revision->revisi,
                 'user' => $revision->creator?->name,
                 'created_at' => $revision->created_at?->format('d/m/Y H:i'),

@@ -14,14 +14,6 @@ class CalibrationInstrumentRequest extends FormRequest
             $this->merge(['inst_no' => $instrumentNo]);
         }
 
-        if ($this->input('calibration_type') === 'internal' && is_numeric($this->input('first_plan_month'))) {
-            $month = (int) $this->input('first_plan_month');
-            $this->merge(['first_plan_month' => $month > 6 ? $month - 6 : $month]);
-        }
-
-        if ($this->input('calibration_type') === 'internal' && ! $this->filled('plan_day')) {
-            $this->merge(['plan_day' => 25]);
-        }
     }
 
     public function authorize(): bool
@@ -48,27 +40,7 @@ class CalibrationInstrumentRequest extends FormRequest
             'capacity' => ['nullable', 'string', 'max:255'],
             'department' => ['required', 'string', 'max:255'],
             'location' => ['required', Rule::in(config('calibration.suggestions.location', []))],
-            'calibration_type' => ['required', Rule::in(['internal', 'external'])],
-            'first_plan_month' => ['required', 'integer', 'between:1,12'],
-            'plan_day' => [
-                Rule::requiredIf(fn () => $this->input('calibration_type') === 'internal'),
-                'nullable',
-                'integer',
-                'between:1,31',
-            ],
-            'plan_start_year' => [
-                Rule::requiredIf(fn () => $this->input('calibration_type') === 'internal'),
-                'nullable',
-                'integer',
-                'between:2020,2100',
-            ],
-            'interval_months' => [
-                Rule::requiredIf(fn () => $this->input('calibration_type') === 'external'),
-                'nullable',
-                'integer',
-                Rule::in([12, 24]),
-            ],
-            'last_calibrated_at' => ['nullable', 'date'],
+            'calibration_type' => ['required', Rule::in(['internal', 'external', 'master'])],
         ];
     }
 }

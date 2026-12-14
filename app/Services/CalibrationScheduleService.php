@@ -6,13 +6,14 @@ use App\Models\CalibrationInstrument;
 use App\Models\CalibrationPlan;
 use App\Models\CalibrationRecord;
 use Carbon\CarbonImmutable;
+use InvalidArgumentException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class CalibrationScheduleService
 {
-    public const INTERNAL_GRACE_MONTHS = 1;
-    public const EXTERNAL_GRACE_MONTHS = 3;
+    public const INTERNAL_GRACE_DAYS = 14;
+    public const EXTERNAL_GRACE_MONTHS = 1;
     public const REMINDER_LEAD_DAYS = 60;
 
     public function createInitialPlans(CalibrationInstrument $instrument, int $startYear): void
@@ -175,11 +176,18 @@ class CalibrationScheduleService
         return $firstDay->setDay($day);
     }
 
-    public function isLate(CarbonImmutable $planDate, int $graceMonths, ?CarbonImmutable $today = null): bool
+    public function graceDeadline(CarbonImmutable $planDate, string $type): CarbonImmutable
     {
-        return ($today ?? CarbonImmutable::today())->greaterThan(
-            $planDate->addMonthsNoOverflow($graceMonths),
-        );
+        return match ($type) {
+            'internal' => $planDate->addDays(self::INTERNAL_GRACE_DAYS),
+            'external', 'master' => $planDate->addMonthsNoOverflow(self::EXTERNAL_GRACE_MONTHS),
+            default => throw new InvalidArgumentException('Tipe schedule kalibrasi tidak dikenal.'),
+        };
+    }
+
+    public function isLate(CarbonImmutable $planDate, string $type, ?CarbonImmutable $today = null): bool
+    {
+        return ($today ?? CarbonImmutable::today())->greaterThan($this->graceDeadline($planDate, $type));
     }
 
     private function planKey(int $year, int $month, int $day): string

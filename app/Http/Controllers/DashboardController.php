@@ -263,6 +263,8 @@ class DashboardController extends Controller
 
         $prod = $this->prodData($prodR);
         $today = Carbon::today('Asia/Jakarta');
+        $productionAchievementInitial = $this->productionAchievementPayload();
+        $productionTodayInitial = $this->productionTodayPayload($today->toDateString());
         $monthStart = $today->copy()->startOfMonth()->toDateString();
         $monthEnd = $today->copy()->endOfMonth()->toDateString();
         $productionMonthlyInitial = null;
@@ -301,6 +303,12 @@ class DashboardController extends Controller
         }
         $flow = $this->flowData($flowR);
         $quality = $this->flowData($qualityR);
+        $qualityParetoMonth = $today->format('Y-m');
+        $qualityParetoInitial = [
+            'month' => $qualityParetoMonth,
+            'internal' => $this->qualityParetoPayload('internal', $qualityParetoMonth),
+            'outflow' => $this->qualityParetoPayload('outflow', $qualityParetoMonth),
+        ];
         $acc  = $this->accData($accR);
         $accSummary = $this->accData($accSummaryR);
 
@@ -310,7 +318,7 @@ class DashboardController extends Controller
         $moralityAbsent = $this->absentData($moralityR);
         $moralityAbsLabel = $this->rangeLabel($moralityR);
 
-        return view('dashboard.dashboard', compact('absR', 'absLabel', 'moralityR', 'moralityAbsLabel', 'moralityAbsent', 'prodR', 'flowR', 'qualityR', 'accR', 'accSummaryR', 'prod', 'productionMonthlyInitial', 'flow', 'quality', 'acc', 'accSummary', 'absent'));
+        return view('dashboard.dashboard', compact('absR', 'absLabel', 'moralityR', 'moralityAbsLabel', 'moralityAbsent', 'prodR', 'flowR', 'qualityR', 'accR', 'accSummaryR', 'prod', 'productionAchievementInitial', 'productionTodayInitial', 'productionMonthlyInitial', 'qualityParetoInitial', 'flow', 'quality', 'acc', 'accSummary', 'absent'));
     }
 
     /**
@@ -347,9 +355,17 @@ class DashboardController extends Controller
             'month' => ['required', 'date_format:Y-m'],
         ]);
 
-        $start = Carbon::createFromFormat('!Y-m', $validated['month'], 'Asia/Jakarta')->startOfMonth();
+        return response()->json($this->qualityParetoPayload(
+            $validated['source'],
+            $validated['month'],
+        ));
+    }
+
+    private function qualityParetoPayload(string $source, string $month): array
+    {
+        $start = Carbon::createFromFormat('!Y-m', $month, 'Asia/Jakarta')->startOfMonth();
         $end = $start->copy()->endOfMonth();
-        $table = $validated['source'] === 'internal' ? 'internal_rejects' : 'outflow_defects';
+        $table = $source === 'internal' ? 'internal_rejects' : 'outflow_defects';
         $rows = DB::table($table)
             ->selectRaw("COALESCE(NULLIF(LOWER(TRIM(defect_type)), ''), 'tidak diketahui') AS defect_type, SUM(defect_qty) AS qty")
             ->whereBetween('finding_date', [$start->toDateString(), $end->toDateString()])
@@ -366,12 +382,12 @@ class DashboardController extends Controller
             return $total > 0 ? round(($runningTotal / $total) * 100, 1) : 0.0;
         });
 
-        return response()->json([
-            'labels' => $rows->map(fn ($row): string => Str::ucfirst((string) $row->defect_type))->values(),
-            'values' => $rows->map(fn ($row): float => (float) $row->qty)->values(),
-            'cumulative' => $cumulative->values(),
+        return [
+            'labels' => $rows->map(fn ($row): string => Str::ucfirst((string) $row->defect_type))->values()->all(),
+            'values' => $rows->map(fn ($row): float => (float) $row->qty)->values()->all(),
+            'cumulative' => $cumulative->values()->all(),
             'total' => $total,
-        ]);
+        ];
     }
 
     public function qualityTrend(QualityTrendRequest $request)
@@ -616,26 +632,31 @@ class DashboardController extends Controller
         $validated = $request->validate([
             'tanggal' => ['nullable', 'date_format:Y-m-d'],
         ]);
+        return response()->json($this->productionAchievementPayload($validated['tanggal'] ?? null));
+    }
+
+    private function productionAchievementPayload(?string $selectedDate = null): array
+    {
         $today = Carbon::today('Asia/Jakarta');
         $earliestDate = $today->copy()->subDays(31)->toDateString();
         $todayDate = $today->toDateString();
 
-        $date = $validated['tanggal'] ?? DB::table('prod_achievs')
+        $date = $selectedDate ?? DB::table('prod_achievs')
                 ->where('prod_date', '>=', $earliestDate)
                 ->where('prod_date', '<', $todayDate)
                 ->where('prod_target', '>', 0)
                 ->max('prod_date');
 
         if ($date === null) {
-            return response()->json([
-                'tanggal' => $validated['tanggal'] ?? null,
+            return [
+                'tanggal' => $selectedDate,
                 'is_yesterday' => false,
                 'has_data' => false,
                 'schedule' => 0,
                 'actual' => 0,
                 'balance' => 0,
                 'achievement' => 0,
-            ]);
+            ];
         }
 
         $totals = DB::table('prod_achievs')
@@ -648,7 +669,7 @@ class DashboardController extends Controller
 
         $balance = $actual > 0 ? $actual - $schedule : 0;
 
-        return response()->json([
+        return [
             'tanggal' => (string) $date,
             'is_yesterday' => (string) $date === $today->copy()->subDay()->toDateString(),
             'has_data' => $schedule > 0,
@@ -656,7 +677,7 @@ class DashboardController extends Controller
             'actual' => $actual,
             'balance' => $balance,
             'achievement' => $schedule > 0 ? ($actual / $schedule) * 100 : 0,
-        ]);
+        ];
     }
 
     public function productionToday(Request $request)
@@ -665,9 +686,13 @@ class DashboardController extends Controller
             'tanggal' => ['nullable', 'date_format:Y-m-d'],
         ]);
         $today = $validated['tanggal'] ?? Carbon::today('Asia/Jakarta')->toDateString();
+        return response()->json($this->productionTodayPayload($today));
+    }
 
+    private function productionTodayPayload(string $date): array
+    {
         $totals = DB::table('prod_achievs')
-            ->whereDate('prod_date', $today)
+            ->whereDate('prod_date', $date)
             ->selectRaw('COALESCE(SUM(prod_target), 0) AS schedule')
             ->selectRaw('COALESCE(SUM(prod_realization), 0) AS actual')
             ->first();
@@ -675,8 +700,8 @@ class DashboardController extends Controller
         $actual = (float) $totals->actual;
         $hasData = $schedule > 0;
 
-        return response()->json([
-            'tanggal' => $today,
+        return [
+            'tanggal' => $date,
             'has_data' => $hasData,
             'schedule' => $schedule,
             'actual' => $actual,
@@ -687,7 +712,7 @@ class DashboardController extends Controller
                 'actual' => $actual,
                 'balance' => $actual > 0 ? $actual - $schedule : 0,
             ]] : [],
-        ]);
+        ];
     }
 
     public function productionDowntime(Request $request)

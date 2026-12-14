@@ -16,6 +16,32 @@ export function requiresManualSchProdProcess(item) {
         || !hasPositiveValue(item.speed);
 }
 
+const MINUTES_PER_DAY = 1440;
+
+function timeToMinute(time, dayOffset = 0) {
+    const [hour, minute] = time.split(':').map(Number);
+    return hour * 60 + minute + Number(dayOffset || 0) * MINUTES_PER_DAY;
+}
+
+function formatTime(minute) {
+    if (minute === MINUTES_PER_DAY) {
+        return '24:00';
+    }
+    const normalized = ((minute % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+    return `${String(Math.floor(normalized / 60)).padStart(2, '0')}:${String(normalized % 60).padStart(2, '0')}`;
+}
+
+export function getSchProdTimeMinute(time, pauses = [], nextDayEnd = null) {
+    let minute = timeToMinute(time);
+    const firstNextDayPause = pauses.find((pause) => Number(pause.start_day_offset || 0) > 0);
+    const nextDayEndMinute = nextDayEnd ? timeToMinute(nextDayEnd) : 360;
+    if (firstNextDayPause && minute <= nextDayEndMinute) {
+        minute += MINUTES_PER_DAY;
+    }
+
+    return minute;
+}
+
 export function getSchProdCalculatedFields(result) {
     const segments = result?.segments ?? [];
     const firstSegment = segments[0];
@@ -131,13 +157,31 @@ export function getSchProdUrgentAnchorForPosition(rows, rowIndex) {
 }
 
 export function calculateSchProdSchedule(items, configuration) {
-    const toMinute = (time) => {
-        const [hour, minute] = time.split(':').map(Number);
-        return hour * 60 + minute;
-    };
-    const formatTime = (minute) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+    const normalSchedule = calculateSchProdScheduleAtStart(
+        items,
+        configuration,
+        configuration.start_time,
+    );
+    if (normalSchedule.overtime && configuration.overtime_start) {
+        const overtimeSchedule = calculateSchProdScheduleAtStart(
+            items,
+            configuration,
+            configuration.overtime_start,
+        );
+        overtimeSchedule.overtime = true;
+        return overtimeSchedule;
+    }
+
+    return normalSchedule;
+}
+
+function calculateSchProdScheduleAtStart(items, configuration, startTime) {
     const pauses = configuration.pauses
-        .map((pause) => ({ ...pause, startMinute: toMinute(pause.start), endMinute: toMinute(pause.end) }))
+        .map((pause) => ({
+            ...pause,
+            startMinute: timeToMinute(pause.start, pause.start_day_offset),
+            endMinute: timeToMinute(pause.end, pause.end_day_offset),
+        }))
         .sort((left, right) => left.startMinute - right.startMinute);
     const pauseRows = pauses
         .filter((pause) => pause.always)
@@ -147,8 +191,13 @@ export function calculateSchProdSchedule(items, configuration) {
             label,
             class: pauseClass,
         }));
-    let cursor = toMinute(configuration.start_time);
-    const overtimeEnd = Number.MAX_SAFE_INTEGER;
+    let cursor = timeToMinute(startTime);
+    const overtimeEnd = configuration.overtime_end
+        ? timeToMinute(configuration.overtime_end, configuration.overtime_end_day_offset)
+        : Number.MAX_SAFE_INTEGER;
+    const regularEnd = configuration.regular_end
+        ? timeToMinute(configuration.regular_end, configuration.regular_end_day_offset)
+        : null;
     let blockedStatus = '';
 
     const skipPauseAtCursor = () => {
@@ -193,7 +242,11 @@ export function calculateSchProdSchedule(items, configuration) {
 
     const safeCeil = (value) => Math.ceil(Math.max(1, value - 1e-9));
     const products = items.map((item) => {
-        if (Number(item.continuation_index || 0) > 0 && item.start_time) {
+        if (
+            Number(item.continuation_index || 0) > 0
+            && item.source_product_uid
+            && item.start_time
+        ) {
             const startMinute = toMinute(item.start_time);
             const finishMinute = item.finish_time
                 ? toMinute(item.finish_time)
@@ -414,55 +467,150 @@ export function calculateSchProdSchedule(items, configuration) {
         products,
         pauses: uniquePauses,
         finish_time: products.map((product) => product.finish_time).filter(Boolean).at(-1) ?? null,
-        overtime: false,
+        overtime: regularEnd !== null && cursor > regularEnd,
+        finish_minute: cursor,
     };
 }
 
-export function getSchProdConfigurationForDate(configuration, scheduleDate) {
+export function getSchProdConfigurationForDate(
+    configuration,
+    scheduleDate,
+    shift = null,
+    overtimeStart = null,
+    overtimeEnd = null,
+    scheduleMode = null,
+) {
     const isFriday = scheduleDate
         && new Date(`${scheduleDate}T00:00:00`).getDay() === 5;
 
-    return {
-        ...configuration,
-        pauses: configuration.pauses.map((pause) => {
+    const resolvedMode = scheduleMode ?? configuration.mode ?? 'two-shift';
+    const selectedConfiguration = resolvedMode === 'one-shift'
+        ? configuration.modes?.['one-shift'] ?? configuration
+        : (shift && configuration.shifts?.[shift]) || configuration;
+
+    const resolvedConfiguration = {
+        mode: resolvedMode,
+        ...selectedConfiguration,
+        pauses: selectedConfiguration.pauses.map((pause) => {
             const { friday, ...standardPause } = pause;
             return isFriday ? { ...standardPause, ...friday } : standardPause;
         }),
     };
+    if (resolvedMode !== 'one-shift' && shift === 'Shift 2' && overtimeStart) {
+        resolvedConfiguration.overtime_start = overtimeStart;
+    }
+    if (resolvedMode !== 'one-shift' && shift === 'Shift 2' && overtimeEnd) {
+        resolvedConfiguration.overtime_end = overtimeEnd;
+    }
+
+    return resolvedConfiguration;
 }
 
-export function getVisibleSchProdPauses(schedule, configuration) {
-    const toMinute = (time) => {
-        const [hour, minute] = time.split(':').map(Number);
-        return hour * 60 + minute;
-    };
-    const pauses = [...configuration.pauses].sort((left, right) => toMinute(left.start) - toMinute(right.start));
+export function resolveSchProdStartAnchor(
+    previousFinish,
+    scheduleStart,
+    pauses = [],
+    nextDayEnd = null,
+) {
+    let anchorMinute = getSchProdTimeMinute(
+        previousFinish || scheduleStart || '00:00',
+        pauses,
+        nextDayEnd,
+    );
+
+    [...pauses]
+        .sort((left, right) => timeToMinute(left.start, left.start_day_offset)
+            - timeToMinute(right.start, right.start_day_offset))
+        .forEach((pause) => {
+            const pauseStart = timeToMinute(pause.start, pause.start_day_offset);
+            const pauseEnd = timeToMinute(pause.end, pause.end_day_offset);
+            if (anchorMinute >= pauseStart && anchorMinute < pauseEnd) {
+                anchorMinute = pauseEnd;
+            }
+        });
+
+    return formatTime(anchorMinute);
+}
+
+export function getInitialSchProdPauses(configuration, startTime) {
+    if (!startTime) {
+        return [];
+    }
+
+    const startMinute = getSchProdTimeMinute(
+        startTime,
+        configuration.pauses,
+        configuration.overtime_end,
+    );
+
+    return [...configuration.pauses]
+        .filter((pause) => timeToMinute(pause.end, pause.end_day_offset) <= startMinute)
+        .sort((left, right) => timeToMinute(left.start, left.start_day_offset)
+            - timeToMinute(right.start, right.start_day_offset));
+}
+
+export function getVisibleSchProdPauses(schedule, configuration, pendingAnchorMinute = null) {
+    const pauses = configuration.pauses
+        .map((pause) => ({
+            ...pause,
+            startMinute: timeToMinute(pause.start, pause.start_day_offset),
+            endMinute: timeToMinute(pause.end, pause.end_day_offset),
+        }))
+        .sort((left, right) => left.startMinute - right.startMinute);
     const reachedMinutes = schedule.products.flatMap((product) => [
         product.finish_time,
         ...(product.segments ?? []).map((segment) => segment.finish_time),
-    ]).filter(Boolean).map(toMinute);
-    const latestReachedMinute = reachedMinutes.length ? Math.max(...reachedMinutes) : null;
+    ]).filter(Boolean).map((time) => timeToMinute(time));
+    const latestReachedMinute = schedule.finish_minute
+        ?? (reachedMinutes.length ? Math.max(...reachedMinutes) : null);
+    const regularEnd = configuration.regular_end
+        ? timeToMinute(configuration.regular_end, configuration.regular_end_day_offset)
+        : null;
 
     return pauses.filter((pause, index) => {
-        if (pause.always || (latestReachedMinute !== null && latestReachedMinute >= toMinute(pause.start) - 1)) {
+        const pauseStart = timeToMinute(pause.start, pause.start_day_offset);
+        const reachedPause = pendingAnchorMinute !== null
+            ? pendingAnchorMinute >= pauseStart
+            : regularEnd !== null && pauseStart >= regularEnd
+                ? latestReachedMinute !== null && latestReachedMinute > pauseStart
+                : latestReachedMinute !== null && latestReachedMinute >= pauseStart - 1;
+        if (pause.always || reachedPause) {
             return true;
         }
 
         const previousPause = pauses[index - 1];
+        const previousPauseStart = previousPause
+            ? timeToMinute(previousPause.start, previousPause.start_day_offset)
+            : null;
+        const reachedPreviousPause = previousPauseStart !== null
+            && (pendingAnchorMinute !== null
+                ? pendingAnchorMinute >= previousPauseStart
+                : regularEnd !== null && previousPauseStart >= regularEnd
+                    ? latestReachedMinute !== null && latestReachedMinute > previousPauseStart
+                    : latestReachedMinute !== null && latestReachedMinute >= previousPauseStart - 1);
         return pause.show_with_previous
             && previousPause
             && latestReachedMinute !== null
-            && latestReachedMinute >= toMinute(previousPause.start) - 1;
+            && reachedPreviousPause;
     });
 }
 
 export function orderSchProdEvents(productEvents, pauseEvents) {
-    const orderedPauses = [...pauseEvents].sort((left, right) => left.start.localeCompare(right.start));
+    const eventStart = (event) => event.startMinute ?? event.start;
+    const orderedPauses = [...pauseEvents].sort((left, right) => {
+        const leftStart = eventStart(left);
+        const rightStart = eventStart(right);
+        return typeof leftStart === 'number' && typeof rightStart === 'number'
+            ? leftStart - rightStart
+            : String(leftStart).localeCompare(String(rightStart));
+    });
     const events = [];
     let pauseIndex = 0;
 
     productEvents.forEach((event) => {
-        while (pauseIndex < orderedPauses.length && orderedPauses[pauseIndex].end <= event.start) {
+        while (pauseIndex < orderedPauses.length
+            && (orderedPauses[pauseIndex].endMinute ?? orderedPauses[pauseIndex].end)
+                <= (event.startMinute ?? event.start)) {
             events.push(orderedPauses[pauseIndex]);
             pauseIndex += 1;
         }

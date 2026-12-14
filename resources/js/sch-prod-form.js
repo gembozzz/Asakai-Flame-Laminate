@@ -2,6 +2,9 @@ import {
     calculateSchProdSchedule,
     getSchProdCalculatedFields,
     getSchProdConfigurationForDate,
+    getSchProdTimeMinute,
+    getInitialSchProdPauses,
+    resolveSchProdStartAnchor,
     getSchProdStandaloneSegments,
     getSchProdUrgentAnchorForPosition,
     groupSchProdRowsByLineage,
@@ -18,6 +21,9 @@ window.serializeSchProdItems = serializeSchProdItems;
 window.calculateSchProdSchedule = calculateSchProdSchedule;
 window.getSchProdCalculatedFields = getSchProdCalculatedFields;
 window.getSchProdConfigurationForDate = getSchProdConfigurationForDate;
+window.getSchProdTimeMinute = getSchProdTimeMinute;
+window.getInitialSchProdPauses = getInitialSchProdPauses;
+window.resolveSchProdStartAnchor = resolveSchProdStartAnchor;
 window.getSchProdStandaloneSegments = getSchProdStandaloneSegments;
 window.getSchProdUrgentAnchorForPosition = getSchProdUrgentAnchorForPosition;
 window.groupSchProdRowsByLineage = groupSchProdRowsByLineage;

@@ -13,6 +13,7 @@ use App\Services\WarehouseFoamStockService;
 use App\Services\WarehouseScrimStockService;
 use App\Services\WarehouseWipService;
 use App\Services\SchWipPrintFormatter;
+use App\Services\SchWipScheduleResolver;
 use App\Support\ScheduleCode;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
@@ -34,6 +35,7 @@ class JoinFoamController extends Controller
 
     public function schedule(Request $request): JsonResponse
     {
+        $scheduleResolver = app(SchWipScheduleResolver::class);
         $validated = $request->validate([
             'schedule_code' => ['required', 'string', 'max:255'],
         ]);
@@ -42,10 +44,9 @@ class JoinFoamController extends Controller
             return response()->json(['message' => 'Ini QR Join WIP. Gunakan halaman Join WIP.'], 422);
         }
 
-        $header = SchWipHeader::query()
-            ->whereRaw('LOWER(TRIM(wip_id)) = ?', [$scheduleCode])
-            ->whereNull('archived_at')
-            ->with([
+        try {
+            $requestedHeader = $scheduleResolver->find($scheduleCode);
+            $header = $scheduleResolver->latestFor($requestedHeader)->load([
                 'items.scans' => fn ($query) => $query->with([
                     'scrimMovements.warehouseScrim',
                     'warehouseWip',
@@ -53,20 +54,28 @@ class JoinFoamController extends Controller
                 'items.trialUsages.user',
                 'items.trialUsages.warehouseFoam',
                 'items.warehouseWips',
-            ])
-            ->first();
-
-        if (! $header) {
-            return response()->json(['message' => 'Schedule WIP tidak ditemukan.'], 404);
+            ]);
+        } catch (ValidationException $exception) {
+            return response()->json([
+                'message' => collect($exception->errors())->flatten()->first(),
+                'errors' => $exception->errors(),
+            ], 404);
         }
 
         $this->prepareItemsForDisplay($header->items);
+        $openedLatestRevision = $requestedHeader->isNot($header);
 
         return response()->json([
+            'message' => $openedLatestRevision
+                ? 'QR jadwal lama dibuka ke revisi terbaru.'
+                : 'Schedule WIP berhasil dimuat.',
+            'opened_latest_revision' => $openedLatestRevision,
             'schedule' => [
                 'wip_id' => $header->wip_id,
                 'schedule_date' => $header->schedule_date?->format('Y-m-d'),
                 'schedule_title' => $header->schedule_date?->translatedFormat('l, d F Y'),
+                'shift' => $header->shift,
+                'revisi' => (int) $header->revisi,
             ],
             'items' => $header->items
                 ->sortBy('id')
@@ -222,6 +231,7 @@ class JoinFoamController extends Controller
 
     public function scan(Request $request): JsonResponse
     {
+        $scheduleResolver = app(SchWipScheduleResolver::class);
         $validated = $request->validate([
             'schedule_code' => ['required', 'string', 'max:255'],
             'barcode' => ['required', 'string'],
@@ -241,17 +251,24 @@ class JoinFoamController extends Controller
         if (ScheduleCode::isJoinWip($scheduleCode)) {
             return response()->json(['message' => 'Ini QR Join WIP. Gunakan halaman Join WIP.'], 422);
         }
-        $header = SchWipHeader::query()
-            ->whereRaw('LOWER(TRIM(wip_id)) = ?', [$scheduleCode])
-            ->whereNull('archived_at')
-            ->first();
-
-        if (! $header) {
-            return response()->json(['message' => 'Schedule WIP tidak ditemukan.'], 404);
+        try {
+            $header = $scheduleResolver->find($scheduleCode);
+        } catch (ValidationException $exception) {
+            return response()->json([
+                'message' => collect($exception->errors())->flatten()->first(),
+                'errors' => $exception->errors(),
+            ], 404);
         }
 
         try {
-            $result = Database::transaction(function () use ($header, $barcode, $segments, $request): array {
+            $result = Database::transaction(function () use (
+                $header,
+                $barcode,
+                $segments,
+                $request,
+                $scheduleResolver,
+            ): array {
+                $header = $scheduleResolver->assertLatestForUpdate($header);
                 $item = null;
                 $selectedFoamType = null;
                 $matchingRegularFound = false;
@@ -541,8 +558,7 @@ class JoinFoamController extends Controller
                 if (! $item->isTrial()) {
                     foreach ($warehouseWipResult['rolls'] as $warehouseWip) {
                         $message .= ' WIP '.(string) $item->wip_code.' roll '.$warehouseWip->roll_no
-                            .' terbentuk: '.$this->formatMeters((float) $warehouseWip->qty).' m, lot '
-                            .$warehouseWip->lot_production.'.';
+                            .' terbentuk: '.$this->formatMeters((float) $warehouseWip->qty).' m.';
                     }
                     if ($warehouseWipResult['rolls']->isEmpty()) {
                         $message .= ' Menunggu pasangan scan ('.$warehouseWipResult['pending_scans'].'/'
@@ -557,10 +573,7 @@ class JoinFoamController extends Controller
                 ];
             }, attempts: 3);
         } catch (ValidationException $exception) {
-            return response()->json([
-                'message' => collect($exception->errors())->flatten()->first(),
-                'errors' => $exception->errors(),
-            ], 422);
+            return $this->validationErrorResponse($exception);
         } catch (ModelNotFoundException) {
             return response()->json([
                 'message' => 'Roll atau movement tidak ditemukan; transaksi Join Foam dibatalkan.',
@@ -572,47 +585,54 @@ class JoinFoamController extends Controller
 
     public function destroyScan(Request $request, JoinFoamScan $scan): JsonResponse
     {
+        $scheduleResolver = app(SchWipScheduleResolver::class);
         $itemId = $scan->wip_schedule_item_id;
         $autoStockCanceled = false;
 
         try {
-            $item = Database::transaction(function () use ($request, $scan, $itemId, &$autoStockCanceled): SchWip {
-            $item = SchWip::query()->lockForUpdate()->findOrFail($itemId);
-            $lockedScan = JoinFoamScan::query()->lockForUpdate()->findOrFail($scan->getKey());
-            app(WarehouseWipService::class)->onScanDeleting(
-                $lockedScan,
-                $request->user()->getKey(),
-            );
-            app(WarehouseScrimStockService::class)->reverseByReference(
-                $lockedScan,
-                $request->user()->getKey(),
-            );
-            if ($lockedScan->warehouse_foam_movement_id) {
-                $stockService = app(WarehouseFoamStockService::class);
-                $stockService->reverse(
-                    $lockedScan->warehouse_foam_movement_id,
-                    $request->user()->getKey(),
-                );
-                $autoStockCanceled = $stockService->cleanupCanceledScanStock(
+            $item = Database::transaction(function () use (
+                $request,
+                $scan,
+                $itemId,
+                &$autoStockCanceled,
+                $scheduleResolver,
+            ): SchWip {
+                $item = $this->lockCurrentItem($itemId, $scheduleResolver);
+                $lockedScan = JoinFoamScan::query()
+                    ->where('wip_schedule_item_id', $item->getKey())
+                    ->lockForUpdate()
+                    ->findOrFail($scan->getKey());
+                app(WarehouseWipService::class)->onScanDeleting(
                     $lockedScan,
                     $request->user()->getKey(),
                 );
-                $lockedScan->forceFill([
-                    'warehouse_foam_id' => null,
-                    'warehouse_foam_movement_id' => null,
-                ])->save();
-            }
-            $lockedScan->delete();
+                app(WarehouseScrimStockService::class)->reverseByReference(
+                    $lockedScan,
+                    $request->user()->getKey(),
+                );
+                if ($lockedScan->warehouse_foam_movement_id) {
+                    $stockService = app(WarehouseFoamStockService::class);
+                    $stockService->reverse(
+                        $lockedScan->warehouse_foam_movement_id,
+                        $request->user()->getKey(),
+                    );
+                    $autoStockCanceled = $stockService->cleanupCanceledScanStock(
+                        $lockedScan,
+                        $request->user()->getKey(),
+                    );
+                    $lockedScan->forceFill([
+                        'warehouse_foam_id' => null,
+                        'warehouse_foam_movement_id' => null,
+                    ])->save();
+                }
+                $lockedScan->delete();
 
-            $this->refreshTotals($item);
+                $this->refreshTotals($item);
 
-            return $item;
+                return $item;
             }, attempts: 3);
         } catch (ValidationException $exception) {
-            return response()->json([
-                'message' => collect($exception->errors())->flatten()->first(),
-                'errors' => $exception->errors(),
-            ], 422);
+            return $this->validationErrorResponse($exception);
         } catch (ModelNotFoundException) {
             return response()->json([
                 'message' => 'Roll atau movement tidak ditemukan; penghapusan dibatalkan.',
@@ -689,6 +709,7 @@ class JoinFoamController extends Controller
 
     public function trialUsageStore(Request $request, int $id): JsonResponse
     {
+        $scheduleResolver = app(SchWipScheduleResolver::class);
         $validated = $request->validate([
             'meter' => ['required', 'numeric', 'min:0.01', 'regex:/^\d+(?:\.\d{1,2})?$/'],
             'warehouse_foam_id' => ['nullable', 'integer', 'min:1'],
@@ -701,8 +722,8 @@ class JoinFoamController extends Controller
         ]);
 
         try {
-            $result = Database::transaction(function () use ($request, $id, $validated): array {
-                $item = SchWip::query()->lockForUpdate()->findOrFail($id);
+            $result = Database::transaction(function () use ($request, $id, $validated, $scheduleResolver): array {
+                $item = $this->lockCurrentItem($id, $scheduleResolver);
                 if (! $item->isTrial()) {
                     throw ValidationException::withMessages([
                         'item' => 'Input manual hanya tersedia untuk baris TRIAL.',
@@ -817,10 +838,7 @@ class JoinFoamController extends Controller
                 ];
             }, attempts: 3);
         } catch (ValidationException $exception) {
-            return response()->json([
-                'message' => collect($exception->errors())->flatten()->first(),
-                'errors' => $exception->errors(),
-            ], 422);
+            return $this->validationErrorResponse($exception);
         } catch (ModelNotFoundException) {
             return response()->json([
                 'message' => 'Baris WIP atau roll tidak ditemukan; transaksi input trial dibatalkan.',
@@ -832,15 +850,19 @@ class JoinFoamController extends Controller
 
     public function trialUsageDestroy(Request $request, JoinFoamTrialUsage $usage): JsonResponse
     {
+        $scheduleResolver = app(SchWipScheduleResolver::class);
         try {
-            $result = Database::transaction(function () use ($request, $usage): array {
-                $item = SchWip::query()->lockForUpdate()->findOrFail($usage->wip_schedule_item_id);
+            $result = Database::transaction(function () use ($request, $usage, $scheduleResolver): array {
+                $item = $this->lockCurrentItem((int) $usage->wip_schedule_item_id, $scheduleResolver);
                 if (! $item->isTrial()) {
                     throw ValidationException::withMessages([
                         'item' => 'Input trial tidak lagi terhubung dengan baris TRIAL.',
                     ]);
                 }
-                $lockedUsage = JoinFoamTrialUsage::query()->lockForUpdate()->findOrFail($usage->getKey());
+                $lockedUsage = JoinFoamTrialUsage::query()
+                    ->where('wip_schedule_item_id', $item->getKey())
+                    ->lockForUpdate()
+                    ->findOrFail($usage->getKey());
 
                 app(WarehouseScrimStockService::class)->reverseByReference(
                     $lockedUsage,
@@ -874,10 +896,7 @@ class JoinFoamController extends Controller
                 ];
             }, attempts: 3);
         } catch (ValidationException $exception) {
-            return response()->json([
-                'message' => collect($exception->errors())->flatten()->first(),
-                'errors' => $exception->errors(),
-            ], 422);
+            return $this->validationErrorResponse($exception);
         } catch (ModelNotFoundException) {
             return response()->json([
                 'message' => 'Movement stok tidak ditemukan; pembatalan input trial dibatalkan.',
@@ -904,6 +923,36 @@ class JoinFoamController extends Controller
             'actual_roll_alt' => $item->scans()->where('is_alt', true)->count(),
             'actual_meter' => $item->scans()->sum('aktual'),
         ])->save();
+    }
+
+    private function lockCurrentItem(int $itemId, SchWipScheduleResolver $scheduleResolver): SchWip
+    {
+        $sourceItem = SchWip::query()->findOrFail($itemId);
+        $header = SchWipHeader::query()
+            ->whereKey($sourceItem->schwip_id)
+            ->lockForUpdate()
+            ->firstOrFail();
+        $header = $scheduleResolver->assertLatestForUpdate($header);
+
+        return SchWip::query()
+            ->where('schwip_id', $header->wip_id)
+            ->lockForUpdate()
+            ->findOrFail($itemId);
+    }
+
+    private function validationErrorResponse(ValidationException $exception): JsonResponse
+    {
+        $errors = $exception->errors();
+        $response = [
+            'message' => collect($errors)->flatten()->first(),
+            'errors' => $errors,
+        ];
+
+        if (array_key_exists('schedule_stale', $errors)) {
+            $response['code'] = 'schedule_stale';
+        }
+
+        return response()->json($response, 422);
     }
 
     private function loadAndFormatItem(SchWip $item): array

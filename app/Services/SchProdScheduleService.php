@@ -372,6 +372,10 @@ class SchProdScheduleService
     ): SchProdHeader {
         $date = $validated['schedule_date'];
         $shift = trim($validated['shift']);
+        $scheduleMode = $validated['schedule_mode'] ?? config('sch_prod.mode', 'two-shift');
+        if ($scheduleMode === 'one-shift' && $shift !== 'Shift 1') {
+            throw new \LogicException('Mode 1 Shift hanya mendukung Shift 1.');
+        }
         $latestHeaders = SchProdHeader::query()
             ->whereDate('schedule_date', $date)
             ->where('shift', $shift)
@@ -389,6 +393,13 @@ class SchProdScheduleService
             'prod_id' => $prodId,
             'schedule_date' => $date,
             'shift' => $shift,
+            'schedule_mode' => $scheduleMode,
+            'overtime_start' => $scheduleMode === 'one-shift'
+                ? config('sch_prod.modes.one-shift.overtime_start', '16:00')
+                : ($shift === 'Shift 2' ? ($validated['overtime_start'] ?? null) : null),
+            'overtime_end' => $scheduleMode === 'one-shift'
+                ? config('sch_prod.modes.one-shift.overtime_end', '24:00')
+                : ($shift === 'Shift 2' ? ($validated['overtime_end'] ?? null) : null),
             'revisi' => $revision,
             'schedule_version' => 0,
             'created_by' => $userId,
@@ -435,6 +446,15 @@ class SchProdScheduleService
             $uid = $item['product_uid'] ?? null;
             $sourceUid = $item['source_product_uid'] ?? $uid;
             $source = $sourceProducts?->get($sourceUid);
+            $item['allow_unscheduled_trial'] = $source?->production_type === 'trial'
+                && $source->duration_minutes === null
+                && $source->start_time === null
+                && $source->finish_time === null
+                && ($item['production_type'] ?? 'regular') === 'trial'
+                && (int) ($item['process_minutes'] ?? 0) === 0
+                && (int) ($item['preparation_menit'] ?? 0) === 0
+                && blank($item['start_time'] ?? null)
+                && blank($item['finish_time'] ?? null);
             $hasSourceProduct = $uid && $sourceProducts?->has($uid);
             $hasValidNewUid = $uid
                 && Str::isUuid($uid)
@@ -470,7 +490,14 @@ class SchProdScheduleService
 
             return $item;
         }, array_values($validated['items']));
-        $schedule = $this->timeCalculator->calculate($items, $header->schedule_date->toDateString());
+        $schedule = $this->timeCalculator->calculate(
+            $items,
+            $header->schedule_date->toDateString(),
+            $header->shift,
+            $header->overtime_start,
+            $header->overtime_end,
+            $header->schedule_mode,
+        );
         $standaloneItems = [];
         foreach ($items as $itemIndex => $item) {
             $continuationIndex = (int) ($item['continuation_index'] ?? 0);
@@ -882,9 +909,16 @@ class SchProdScheduleService
                 ? $rollsBySourceUid[$uid]
                 : $this->plannedRoll($item);
             $snapshotChanged = collect(self::SNAPSHOT_FIELDS)->contains(
-                fn (string $field): bool => $this->normalized($source->{$field}) !== $this->normalized(
-                    $field === 'production_type' ? ($item[$field] ?? 'regular') : ($item[$field] ?? null),
-                ),
+                function (string $field) use ($source, $item): bool {
+                    $value = $item[$field] ?? null;
+                    if ($field === 'production_type') {
+                        $value = $item[$field] ?? 'regular';
+                    } elseif ($field === 'id_barang' && ($item['production_type'] ?? 'regular') === 'trial') {
+                        $value = null;
+                    }
+
+                    return $this->normalized($source->{$field}) !== $this->normalized($value);
+                },
             );
             $remainsTrial = $source->production_type === 'trial'
                 && ($item['production_type'] ?? 'regular') === 'trial';

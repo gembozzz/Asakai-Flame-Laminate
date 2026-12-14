@@ -80,19 +80,30 @@ document.addEventListener('DOMContentLoaded', () => {
     }).format(Number(value || 0))}%`;
     const isDark = () => document.body.classList.contains('dark') ||
         document.documentElement.classList.contains('dark');
+    const isTabletLandscape = () => document.documentElement.dataset.tabletLandscape === 'true';
     const chartThemeOptions = () => {
         const dark = isDark();
         const textColor = dark ? '#98a2b3' : '#667085';
         const gridColor = dark ? '#344054' : '#f2f4f7';
+        const labelStyle = {
+            colors: textColor,
+            ...(isTabletLandscape() ? { fontSize: '14px' } : {}),
+        };
         return {
             theme: { mode: dark ? 'dark' : 'light' },
-            chart: { foreColor: textColor, background: 'transparent' },
+            chart: {
+                foreColor: textColor,
+                background: 'transparent',
+                redrawOnWindowResize: true,
+                redrawOnParentResize: true,
+            },
             grid: { borderColor: gridColor },
             xaxis: {
                 axisBorder: { color: dark ? '#475467' : '#e4e7ec' },
-                labels: { style: { colors: textColor } },
+                labels: { style: labelStyle },
             },
-            yaxis: { labels: { style: { colors: textColor } } },
+            yaxis: { labels: { style: labelStyle } },
+            tooltip: { style: { fontSize: isTabletLandscape() ? '14px' : '12px' } },
         };
     };
     const text = (selector, value) => {
@@ -901,7 +912,9 @@ document.addEventListener('DOMContentLoaded', () => {
         refresh();
     });
 
-    window.addEventListener('resize', () => window.requestAnimationFrame(resizeCharts));
+    const scheduleChartResize = () => window.requestAnimationFrame(resizeCharts);
+    window.addEventListener('resize', scheduleChartResize);
+    window.addEventListener('orientationchange', scheduleChartResize);
     const themeObserver = new MutationObserver(updateChartTheme);
     [document.body, document.documentElement].forEach(element => themeObserver.observe(element, {
         attributes: true,

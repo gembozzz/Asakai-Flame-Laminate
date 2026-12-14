@@ -108,6 +108,7 @@ class JoinFabricScan extends Model
         return $this->hasOne(WarehouseFinishGood::class, 'join_fabric_id');
     }
 
+
     public function actualQuantity(): float
     {
         return $this->remark === 'repair' || $this->scan_type === JoinFabricScanType::REPAIR

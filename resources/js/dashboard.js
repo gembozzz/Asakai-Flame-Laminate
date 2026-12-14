@@ -1,19 +1,16 @@
 import {
-    barWidthPercent,
+    barBorderRadius,
+    barWidthOption,
+    DASHBOARD_BAR_MAX_PX,
     DEFAULT_BAR_SIZE,
     observeApexBarSize,
 } from './chartBarSize.js';
+import { sourceDefectTotals } from './flowChartData.js';
 
 document.addEventListener('DOMContentLoaded', () => {
 /* ================== DATA AWAL DARI CONTROLLER ================== */
         const dashboardConfig = JSON.parse(document.getElementById('dashboard-config').textContent);
         const { prod, flow, acc, accSummary, today, absentInit, moralityAbsentInit } = dashboardConfig;
-        const maxBarWidthPxFor = element => {
-            const configuredLimit = Number(element.dataset.maxBarWidthPx);
-            return Number.isFinite(configuredLimit) && configuredLimit > 0
-                ? configuredLimit
-                : DEFAULT_BAR_SIZE.maxBarWidthPx;
-        };
         const filterForm = document.getElementById('filterForm');
         const qualityCalendarCache = new Map();
         const weekdayLabels = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
@@ -77,7 +74,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     } else if (status === 'complain') {
                         dayCell.classList.add('is-complain');
                         dayCell.setAttribute('title', 'Complain');
-                    } else if (status === 'normal' || dateKey <= today) {
+                    } else if (dateKey < today) {
                         dayCell.classList.add('is-clear');
                         dayCell.setAttribute('title', 'Normal');
                     }
@@ -85,7 +82,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     dayCell.classList.add('is-defect');
                     dayCell.setAttribute('title', 'Ada defect');
                 } else if (
-                    dateKey <= today &&
+                    dateKey < today &&
                     date.getUTCDay() !== 0 &&
                     !holidayDates.has(dateKey)
                 ) {
@@ -189,8 +186,71 @@ document.addEventListener('DOMContentLoaded', () => {
         const isDark = () => document.body.classList.contains('dark') ||
             document.documentElement.classList.contains('dark');
         const isFullscreen = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
-        const chartValueFontSize = () => isFullscreen() ? '18px' : '12px';
-        const chartAxisFontSize = () => isFullscreen() ? '14px' : '10px';
+        const isTabletLandscape = () => document.documentElement.dataset.tabletLandscape === 'true';
+        const chartValueFontSize = () => isTabletLandscape() ? '14px' : isFullscreen() ? '18px' : '12px';
+        const chartAxisFontSize = () => isTabletLandscape() || isFullscreen() ? '14px' : '10px';
+        const dashboardLegendOptions = () => ({
+            fontSize: isTabletLandscape() || isFullscreen() ? '14px' : '11px',
+            markers: {
+                size: 6,
+                strokeWidth: 0,
+                shape: 'square',
+            },
+        });
+        const tabletChartTypography = options => {
+            if (!isTabletLandscape()) return options;
+            const fontSize = '14px';
+            const styleAxis = axis => ({
+                ...axis,
+                labels: axis.labels ? {
+                    ...axis.labels,
+                    style: { ...axis.labels.style, fontSize },
+                } : axis.labels,
+                title: axis.title && typeof axis.title === 'object' ? {
+                    ...axis.title,
+                    style: { ...axis.title.style, fontSize },
+                } : axis.title,
+            });
+            const styleTitle = title => title && typeof title === 'object' ? {
+                ...title,
+                style: { ...title.style, fontSize },
+            } : title;
+
+            return {
+                ...options,
+                chart: {
+                    ...options.chart,
+                    redrawOnWindowResize: true,
+                    redrawOnParentResize: true,
+                },
+                xaxis: options.xaxis ? styleAxis(options.xaxis) : options.xaxis,
+                yaxis: Array.isArray(options.yaxis)
+                    ? options.yaxis.map(styleAxis)
+                    : options.yaxis ? styleAxis(options.yaxis) : options.yaxis,
+                legend: options.legend && typeof options.legend === 'object'
+                    ? { ...options.legend, fontSize }
+                    : options.legend,
+                dataLabels: options.dataLabels ? {
+                    ...options.dataLabels,
+                    style: { ...options.dataLabels.style, fontSize },
+                } : options.dataLabels,
+                tooltip: options.tooltip && typeof options.tooltip === 'object'
+                    ? { ...options.tooltip, style: { ...options.tooltip.style, fontSize } }
+                    : options.tooltip,
+                noData: options.noData ? {
+                    ...options.noData,
+                    style: { ...options.noData.style, fontSize },
+                } : options.noData,
+                title: styleTitle(options.title),
+                subtitle: styleTitle(options.subtitle),
+            };
+        };
+        const productionChartColors = () => ['#465fff', '#12b76a', '#f79009'];
+        const productionChartScale = () => {
+            if (!isTabletLandscape() || window.parent === window) return 1;
+            return Math.max(0.1, Math.min(1, window.parent.innerWidth / 1600));
+        };
+        const productionBarRadius = radius => radius / productionChartScale();
         const dateDayLabel = value => String(value).match(/^\s*(\d{1,2})\b/)?.[1] ?? value;
         const isTwoDayRange = name => {
             const fields = filterForm.elements;
@@ -201,6 +261,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const prodDataLabelFontSize = () => {
             const daily = isSingleDayRange('prod');
             const twoDay = isTwoDayRange('prod');
+            if (isTabletLandscape()) return '14px';
             if (isFullscreen()) return daily ? '28px' : twoDay ? '24px' : '12px';
             return daily ? '16px' : twoDay ? '14px' : '9px';
         };
@@ -217,6 +278,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 colors: textColor(),
                 fontSize: chartEl.closest('.slide')?.dataset.title === 'Ringkasan'
                     ? chartAxisFontSize()
+                    : isTabletLandscape()
+                    ? '14px'
                     : isTwoDayRange('prod')
                     ? (isFullscreen() ? '20px' : '12px')
                     : chartAxisFontSize(),
@@ -237,6 +300,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 background: 'transparent',
                 height: '100%',
                 width: '100%',
+                redrawOnWindowResize: true,
+                redrawOnParentResize: true,
             },
             theme: { mode: isDark() ? 'dark' : 'light' },
             grid: {
@@ -258,40 +323,78 @@ document.addEventListener('DOMContentLoaded', () => {
         const registry = [];
         const slideOf = el => slides.indexOf(el.closest('.slide'));
 
-        const addChart = (el, buildOptions, sizeBars = false) => {
-            let chart;
-            const singleCategoryWidthPx = typeof sizeBars === 'object'
-                ? sizeBars.singleCategoryWidthPx
-                : null;
-            const shouldSizeBars = Boolean(sizeBars);
-            const getBarSizing = (options, series = options.series) => ({
-                categoryCount: options.xaxis?.categories?.length || series?.[0]?.data?.length || 1,
-                seriesCount: options.chart?.stacked ? 1 : Math.max(1, series?.length || 0),
-                maxPx: maxBarWidthPxFor(el),
+        const barSizingFor = options => {
+            const series = options.series || [];
+            const barSeries = series.filter(item =>
+                item.type === 'column' ||
+                item.type === 'bar' ||
+                (!item.type && options.chart?.type === 'bar'),
+            );
+
+            return {
+                categoryCount: options.xaxis?.categories?.length
+                    || barSeries[0]?.data?.length
+                    || 1,
+                seriesCount: options.chart?.stacked ? 1 : Math.max(1, barSeries.length),
+                maxPx: DASHBOARD_BAR_MAX_PX,
+                maxBorderRadiusPx: Number.isFinite(options.plotOptions?.bar?.borderRadius)
+                    ? options.plotOptions.bar.borderRadius
+                    : undefined,
                 defaultPct: Number.parseFloat(options.plotOptions?.bar?.columnWidth)
                     || DEFAULT_BAR_SIZE.defaultPct,
-            });
+            };
+        };
+        const estimatePlotWidth = element => Math.max(0, element.clientWidth - 80);
+        const initializeBarSizing = (element, options) => {
+            const sizing = barSizingFor(options);
+            const plotWidth = estimatePlotWidth(element);
+            const initialWidth = barWidthOption({ plotWidth, ...sizing });
+            options.plotOptions.bar.columnWidth = initialWidth;
+            const initialBorderRadius = Number.isFinite(sizing.maxBorderRadiusPx)
+                ? barBorderRadius({
+                    plotWidth,
+                    ...sizing,
+                    columnWidth: initialWidth,
+                    maxRadiusPx: sizing.maxBorderRadiusPx,
+                })
+                : undefined;
+            if (initialBorderRadius !== undefined) {
+                options.plotOptions.bar.borderRadius = initialBorderRadius;
+            }
+
+            return { ...sizing, initialWidth, initialBorderRadius };
+        };
+        const addChart = (el, buildOptions) => {
+            let chart;
+            let barSizeObserver;
             const item = {
                 slide: slideOf(el),
                 render() {
                     if (item.slide !== activeSlide) return;
                     if (el.dataset.productionChart && el._productionChartReady !== true) return;
+                    barSizeObserver?.disconnect();
+                    barSizeObserver = undefined;
                     chart?.destroy();
                     const options = buildOptions();
-                    if (shouldSizeBars && options.plotOptions?.bar && options.xaxis?.categories) {
-                        if (options.xaxis.categories.length === 1 && singleCategoryWidthPx) {
-                            options.plotOptions.bar.columnWidth = `${singleCategoryWidthPx}px`;
-                        } else {
-                            const sizing = getBarSizing(options);
-                            const initialPercent = barWidthPercent({
-                                plotWidth: el.clientWidth,
-                                ...sizing,
-                            });
-                            options.plotOptions.bar.columnWidth = `${initialPercent}%`;
-                        }
+                    const shouldSizeBars = el.hasAttribute('data-size-bars')
+                        && options.plotOptions?.bar;
+                    let sizing;
+                    if (shouldSizeBars) {
+                        sizing = initializeBarSizing(el, options);
+                        const chartEvents = options.chart.events || {};
+                        options.chart.events = {
+                            ...chartEvents,
+                            mounted: (...args) => {
+                                chartEvents.mounted?.(...args);
+                                barSizeObserver?.update();
+                            },
+                        };
                     }
-                    const currentChart = new ApexCharts(el, options);
+                    const currentChart = new ApexCharts(el, tabletChartTypography(options));
                     chart = currentChart;
+                    if (shouldSizeBars) {
+                        barSizeObserver = observeApexBarSize(currentChart, el, sizing);
+                    }
                     currentChart.render().catch(error => {
                         if (chart === currentChart) {
                             console.error('Gagal merender chart dashboard', error);
@@ -314,6 +417,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 },
                 destroy() {
+                    barSizeObserver?.disconnect();
+                    barSizeObserver = undefined;
                     chart?.destroy();
                     chart = undefined;
                 },
@@ -678,11 +783,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 { name: 'Aktual', data: prodData.actual },
                 { name: 'Balance', data: prodData.variance },
             ],
-            colors: ['#465fff', '#12b76a', '#f79009'],
+            colors: productionChartColors(),
+            legend: { ...base().legend, ...dashboardLegendOptions() },
             plotOptions: {
                 bar: {
                     columnWidth: '60%',
-                    borderRadius: 3,
+                    borderRadius: isTabletLandscape() ? 8 : 4,
                     borderRadiusApplication: 'end',
                     dataLabels: { position: 'top' },
                 },
@@ -731,8 +837,12 @@ document.addEventListener('DOMContentLoaded', () => {
             monthly: document.querySelector('[data-production-chart="monthly"]'),
         };
         const productionChartData = {
-            achievement: { schedule: 0, actual: 0, balance: 0 },
-            today: { items: [] },
+            achievement: {
+                schedule: Number(dashboardConfig.productionAchievementInitial?.schedule) || 0,
+                actual: Number(dashboardConfig.productionAchievementInitial?.actual) || 0,
+                balance: Number(dashboardConfig.productionAchievementInitial?.balance) || 0,
+            },
+            today: { items: dashboardConfig.productionTodayInitial?.items || [] },
             monthly: dashboardConfig.productionMonthlyInitial || {
                 labels: [],
                 schedule: [],
@@ -757,7 +867,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         { name: 'Aktual', data: [data.actual] },
                         { name: 'Balance', data: [data.balance] },
                     ],
-                    colors: ['#465fff', '#12b76a', '#f79009'],
+                    colors: productionChartColors(),
                     stroke: {
                         show: true,
                         width: 3,
@@ -767,7 +877,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         bar: {
                             horizontal: false,
                             columnWidth: '68%',
-                            borderRadius: 4,
+                            borderRadius: productionBarRadius(12),
+                            borderRadiusApplication: 'end',
                             distributed: false,
                             dataLabels: { position: 'top' },
                         },
@@ -788,7 +899,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             formatter: value => fmtNum(value),
                         },
                     },
-                    legend: { ...base().legend, fontSize: isFullscreen() ? '16px' : '12px' },
+                    legend: { ...base().legend, ...dashboardLegendOptions() },
                     tooltip: { y: { formatter: productionChartText } },
                     grid: { ...base().grid, padding: { left: 8, right: 12, top: 18, bottom: 4 } },
                 };
@@ -808,7 +919,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         { name: 'Aktual', data: data.items.map(item => item.actual) },
                         { name: 'Balance', data: data.items.map(item => item.balance) },
                     ],
-                    colors: ['#465fff', '#12b76a', '#f79009'],
+                    colors: productionChartColors(),
                     stroke: {
                         show: true,
                         width: 3,
@@ -818,7 +929,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         bar: {
                             horizontal: false,
                             columnWidth: '68%',
-                            borderRadius: 4,
+                            borderRadius: productionBarRadius(12),
+                            borderRadiusApplication: 'end',
                             dataLabels: { position: 'top' },
                         },
                     },
@@ -845,7 +957,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             formatter: value => fmtNum(value),
                         },
                     },
-                    legend: { ...base().legend, fontSize: isFullscreen() ? '15px' : '12px' },
+                    legend: { ...base().legend, ...dashboardLegendOptions() },
                     tooltip: { y: { formatter: productionChartText } },
                     grid: { ...base().grid, padding: { left: 8, right: 12, top: 18, bottom: 0 } },
                 };
@@ -854,13 +966,29 @@ document.addEventListener('DOMContentLoaded', () => {
                 const data = productionChartData.monthly;
                 return {
                     ...base(),
-                    chart: { ...base().chart, type: 'line', redrawOnParentResize: true },
+                    chart: {
+                        ...base().chart,
+                        type: 'line',
+                        redrawOnParentResize: true,
+                        animations: {
+                            enabled: true,
+                            speed: 900,
+                            animateGradually: { enabled: false },
+                            dynamicAnimation: { speed: 450 },
+                        },
+                    },
                     series: [
                         { name: 'Schedule', type: 'column', data: data.schedule },
                         { name: 'Aktual', type: 'column', data: data.actual },
                     ],
-                    colors: ['#465fff', '#12b76a'],
-                    plotOptions: { bar: { columnWidth: '58%', borderRadius: 3 } },
+                    colors: productionChartColors().slice(0, 2),
+                    plotOptions: {
+                        bar: {
+                            columnWidth: isTabletLandscape() ? '80%' : '58%',
+                            borderRadius: productionBarRadius(8),
+                            borderRadiusApplication: 'end',
+                        },
+                    },
                     stroke: { width: [0, 0] },
                     dataLabels: { enabled: false },
                     xaxis: {
@@ -873,14 +1001,40 @@ document.addEventListener('DOMContentLoaded', () => {
                         labels: { style: { colors: textColor(), fontSize: isFullscreen() ? '13px' : '10px' }, formatter: value => fmtNum(value) },
                         title: { text: 'Meter', style: { color: textColor() } },
                     },
-                    legend: { ...base().legend, fontSize: isFullscreen() ? '15px' : '12px' },
+                    legend: { ...base().legend, ...dashboardLegendOptions() },
                     tooltip: {
                         shared: true,
                         y: { formatter: productionChartText },
                     },
                     grid: { ...base().grid, padding: { left: 8, right: 16, top: 0, bottom: 0 } },
                 };
-            }, { singleCategoryWidthPx: 100 }),
+            }),
+        };
+        let productionChartResizeTimer;
+        let renderedProductionChartScale = productionChartScale();
+        const resizeProductionCharts = () => {
+            clearTimeout(productionChartResizeTimer);
+            productionChartResizeTimer = window.setTimeout(() => {
+                const scale = productionChartScale();
+                if (Math.abs(scale - renderedProductionChartScale) < 0.001) return;
+                renderedProductionChartScale = scale;
+                if (activeSlide === productionSlideIndex) {
+                    Object.values(productionCharts).forEach(chart => chart.render());
+                }
+            }, 120);
+        };
+        window.addEventListener('resize', resizeProductionCharts);
+        if (window.parent !== window) {
+            window.parent.addEventListener('resize', resizeProductionCharts);
+        }
+        let productionEntranceRenderQueue = null;
+        const renderProductionChart = name => {
+            if (productionEntranceRenderQueue) {
+                productionEntranceRenderQueue.add(name);
+                return;
+            }
+
+            productionCharts[name].render();
         };
 
         const productionAchievementDate = document.querySelector('[data-production-achievement-date]');
@@ -940,8 +1094,10 @@ document.addEventListener('DOMContentLoaded', () => {
         let productionTodayPayloadKey;
         let productionDowntimePayloadKey;
         let productionDowntimeHasLoaded = false;
+        let productionInitialLoadHandled = false;
         let productionMonthlyInitialStale = false;
         let productionDefaultDate = today;
+        const productionChartCacheKeys = {};
         let productionMonthlyController;
         let productionAchievementController;
         let productionTodayController;
@@ -1124,12 +1280,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const prefetchProductionData = () => {
             const requests = [
-                [dashboardConfig.productionAchievementUrl, productionAchievementSelectedDate
-                    ? { tanggal: productionAchievementSelectedDate }
-                    : {}],
-                [dashboardConfig.productionTodayUrl, productionTodaySelectedDate
-                    ? { tanggal: productionTodaySelectedDate }
-                    : {}],
+                ...(productionInitialLoadHandled
+                    ? [
+                        [dashboardConfig.productionAchievementUrl, productionAchievementSelectedDate
+                            ? { tanggal: productionAchievementSelectedDate }
+                            : {}],
+                        [dashboardConfig.productionTodayUrl, productionTodaySelectedDate
+                            ? { tanggal: productionTodaySelectedDate }
+                            : {}],
+                    ]
+                    : []),
                 [dashboardConfig.productionDowntimeUrl, productionDowntimeSelectedDate
                     ? { tanggal: productionDowntimeSelectedDate }
                     : {}],
@@ -1181,13 +1341,8 @@ document.addEventListener('DOMContentLoaded', () => {
             setCardStatus(achievementElement, achievement >= 100 ? 'green' : 'amber');
         };
 
-        const loadProductionAchievement = async (date, signal) => {
-            const data = await fetchProductionJson(
-                dashboardConfig.productionAchievementUrl,
-                date ? { tanggal: date } : {},
-                signal,
-            );
-            if (signal?.aborted || activeSlide !== productionSlideIndex) return;
+        const applyProductionAchievementData = (data, date = null) => {
+            productionChartCacheKeys.achievement = date || 'latest';
             const hasData = data.has_data === true && Number(data.schedule) > 0;
             productionChartElements.achievement._productionChartReady = hasData;
             productionAchievementEmpty.textContent = 'Belum ada data pencapaian sebelumnya';
@@ -1201,7 +1356,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     : 'Tidak ada tanggal pencapaian';
                 productionAchievementPercent.textContent = '0%';
                 productionChartData.achievement = { schedule: 0, actual: 0, balance: 0 };
-                return;
+                return false;
             }
 
             const [year, month, day] = data.tanggal.split('-').map(Number);
@@ -1212,7 +1367,36 @@ document.addEventListener('DOMContentLoaded', () => {
                 actual: Number(data.actual),
                 balance: Number(data.balance),
             };
-            productionCharts.achievement.render();
+            return true;
+        };
+
+        const loadProductionAchievement = async (date, signal) => {
+            const data = await fetchProductionJson(
+                dashboardConfig.productionAchievementUrl,
+                date ? { tanggal: date } : {},
+                signal,
+            );
+            if (signal?.aborted || activeSlide !== productionSlideIndex) return;
+            if (applyProductionAchievementData(data, date)) {
+                renderProductionChart('achievement');
+            }
+        };
+
+        const applyProductionTodayData = (data, date = productionTodaySelectedDate) => {
+            productionChartCacheKeys.today = date || productionDefaultDate;
+            const payloadKey = JSON.stringify(data);
+            const hasData = data.has_data === true && data.items.length > 0;
+            productionChartElements.today._productionChartReady = hasData;
+            productionTodayEmpty.textContent = 'Belum ada schedule pada tanggal ini';
+            productionTodayEmpty.hidden = hasData;
+            productionChartElements.today.hidden = !hasData;
+            productionTodayDate.textContent = data.tanggal
+                ? productionMonthFormatter.format(dateAtUtc(...data.tanggal.split('-').map(Number)))
+                : 'Tanggal tidak tersedia';
+            if (data.tanggal) productionTodayDatePicker.setDate(data.tanggal, false);
+            productionChartData.today = { items: data.items };
+            productionTodayPayloadKey = payloadKey;
+            return hasData;
         };
 
         const loadProductionToday = async (date, signal, { realtime = false } = {}) => {
@@ -1225,16 +1409,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const payloadKey = JSON.stringify(data);
             if (realtime && payloadKey === productionTodayPayloadKey) return;
 
-            const hasData = data.has_data === true && data.items.length > 0;
-            productionChartElements.today._productionChartReady = hasData;
-            productionTodayEmpty.textContent = 'Belum ada schedule pada tanggal ini';
-            productionTodayEmpty.hidden = hasData;
-            productionChartElements.today.hidden = !hasData;
-            productionTodayDate.textContent = data.tanggal
-                ? productionMonthFormatter.format(dateAtUtc(...data.tanggal.split('-').map(Number)))
-                : 'Tanggal tidak tersedia';
-            if (data.tanggal) productionTodayDatePicker.setDate(data.tanggal, false);
-            productionChartData.today = { items: data.items };
+            const hasData = applyProductionTodayData(data, date);
             if (hasData) {
                 if (realtime) {
                     const series = [
@@ -1250,10 +1425,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         productionCharts.today.render();
                     }
                 } else {
-                    productionCharts.today.render();
+                    renderProductionChart('today');
                 }
             }
-            productionTodayPayloadKey = payloadKey;
         };
 
         const applyProductionMonthlyData = (data, start, end) => {
@@ -1265,6 +1439,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 throw new Error('Format data monthly production tidak valid.');
             }
 
+            productionChartCacheKeys.monthly = `${start}|${end}`;
             productionChartData.monthly = data;
             const hasData = Number(data.totals?.schedule) > 0 || Number(data.totals?.actual) > 0;
             productionChartElements.monthly._productionChartReady = hasData;
@@ -1288,7 +1463,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 signal,
             );
             if (signal?.aborted || activeSlide !== productionSlideIndex) return;
-            if (applyProductionMonthlyData(data, start, end)) productionCharts.monthly.render();
+            if (applyProductionMonthlyData(data, start, end)) renderProductionChart('monthly');
             if (dashboardConfig.productionMonthlyInitial?.start === start &&
                 dashboardConfig.productionMonthlyInitial?.end === end) {
                 productionMonthlyInitialStale = false;
@@ -1304,7 +1479,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const refreshProductionAchievement = date => {
             productionAchievementController?.abort();
             productionAchievementController = new AbortController();
-            loadProductionAchievement(date, productionAchievementController.signal).catch(error => {
+            return loadProductionAchievement(date, productionAchievementController.signal).catch(error => {
                 if (error.name !== 'AbortError') {
                     console.error('Gagal memuat pencapaian production', error);
                     showProductionLoadError('[data-production-achievement-empty]', 'Gagal memuat data pencapaian.');
@@ -1316,7 +1491,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (activeSlide !== productionSlideIndex) return;
             productionTodayController?.abort();
             productionTodayController = new AbortController();
-            loadProductionToday(productionTodaySelectedDate, productionTodayController.signal, { realtime }).catch(error => {
+            return loadProductionToday(productionTodaySelectedDate, productionTodayController.signal, { realtime }).catch(error => {
                 if (error.name !== 'AbortError') {
                     console.error('Gagal memuat schedule production', error);
                     showProductionLoadError('[data-production-today-empty]', 'Gagal memuat schedule production.');
@@ -1348,7 +1523,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (activeSlide !== productionSlideIndex) return;
             productionMonthlyController?.abort();
             productionMonthlyController = new AbortController();
-            loadProductionMonthly(start, end, productionMonthlyController.signal).catch(error => {
+            return loadProductionMonthly(start, end, productionMonthlyController.signal).catch(error => {
                 if (error.name !== 'AbortError') {
                     console.error('Gagal memuat monthly production', error);
                     productionMonthlySub.textContent = 'Gagal memuat data monthly production.';
@@ -1356,7 +1531,32 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         };
 
-        const activateProduction = () => {
+        const finishProductionEntranceRender = (queue, loads) => {
+            Promise.all(loads).then(() => {
+                if (productionEntranceRenderQueue !== queue ||
+                    activeSlide !== productionSlideIndex) return;
+                productionEntranceRenderQueue = null;
+                queue.forEach(name => productionCharts[name].render());
+            });
+        };
+
+        const renderCachedProductionCharts = (start, end) => {
+            const cacheKeys = {
+                achievement: productionAchievementSelectedDate || 'latest',
+                today: productionTodaySelectedDate || productionDefaultDate,
+                monthly: `${start}|${end}`,
+            };
+            Object.entries(cacheKeys).forEach(([name, cacheKey]) => {
+                const chartElement = productionChartElements[name];
+                if (productionChartCacheKeys[name] !== cacheKey ||
+                    chartElement._productionChartReady !== true) return;
+
+                productionEntranceRenderQueue?.delete(name);
+                productionCharts[name].render();
+            });
+        };
+
+        const activateProduction = ({ forceRefresh = false } = {}) => {
             const currentDate = jakartaToday();
             if (currentDate !== productionDefaultDate) {
                 productionDefaultDate = currentDate;
@@ -1364,10 +1564,32 @@ document.addEventListener('DOMContentLoaded', () => {
                     productionTodayDatePicker.setDate(currentDate, false);
                 }
             }
+            const hasVisitedProduction = productionInitialLoadHandled;
             productionMonthlyController?.abort();
             productionMonthlyController = new AbortController();
-            refreshProductionAchievement(productionAchievementSelectedDate);
-            refreshProductionToday();
+            productionEntranceRenderQueue = new Set();
+            const entranceRenderQueue = productionEntranceRenderQueue;
+            const useInitialCharts = !productionInitialLoadHandled &&
+                !forceRefresh &&
+                dashboardConfig.today === currentDate &&
+                dashboardConfig.productionAchievementInitial &&
+                dashboardConfig.productionTodayInitial;
+            productionInitialLoadHandled = true;
+            let achievementLoad;
+            let todayLoad;
+            if (useInitialCharts) {
+                if (applyProductionAchievementData(dashboardConfig.productionAchievementInitial)) {
+                    renderProductionChart('achievement');
+                }
+                if (applyProductionTodayData(dashboardConfig.productionTodayInitial)) {
+                    renderProductionChart('today');
+                }
+                achievementLoad = Promise.resolve();
+                todayLoad = Promise.resolve();
+            } else {
+                achievementLoad = refreshProductionAchievement(productionAchievementSelectedDate);
+                todayLoad = refreshProductionToday();
+            }
             refreshProductionDowntime(productionDowntimeSelectedDate, {
                 showLoading: !productionDowntimeHasLoaded,
             });
@@ -1378,21 +1600,26 @@ document.addEventListener('DOMContentLoaded', () => {
             const start = flatpickr.formatDate(monthStart, 'Y-m-d');
             const end = flatpickr.formatDate(monthEnd, 'Y-m-d');
             const initialData = dashboardConfig.productionMonthlyInitial;
+            let monthlyLoad = Promise.resolve();
             if (initialData?.start === start && initialData?.end === end &&
                 !productionMonthlyInitialStale) {
                 if (applyProductionMonthlyData(initialData, start, end)) {
-                    productionCharts.monthly.render();
+                    renderProductionChart('monthly');
                 }
             } else {
-                refreshProductionMonthly(start, end);
+                monthlyLoad = refreshProductionMonthly(start, end);
             }
+            if (hasVisitedProduction) renderCachedProductionCharts(start, end);
+            finishProductionEntranceRender(entranceRenderQueue, [
+                achievementLoad,
+                todayLoad,
+                monthlyLoad,
+            ]);
         };
 
         const deactivateProduction = () => {
             stopProductionDowntimeAutoScroll();
-            Object.values(productionChartElements).forEach(chartElement => {
-                chartElement._productionChartReady = false;
-            });
+            productionEntranceRenderQueue = null;
             productionAchievementController?.abort();
             productionAchievementController = undefined;
             productionTodayController?.abort();
@@ -1428,6 +1655,55 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         };
 
+        const createViewportCalendarPosition = () => {
+            let calendarFrame;
+            let picker;
+            const positionCalendar = () => {
+                cancelAnimationFrame(calendarFrame);
+                calendarFrame = requestAnimationFrame(() => {
+                    if (!picker?.isOpen) return;
+
+                    const anchor = picker.altInput || picker.input;
+                    const bounds = anchor.getBoundingClientRect();
+                    const calendar = picker.calendarContainer;
+                    const gap = 6;
+                    const padding = 8;
+                    const openAbove = window.innerHeight - bounds.bottom < calendar.offsetHeight + gap &&
+                        bounds.top >= calendar.offsetHeight + gap;
+                    const top = openAbove
+                        ? bounds.top - calendar.offsetHeight - gap
+                        : bounds.bottom + gap;
+                    const left = bounds.right - calendar.offsetWidth;
+
+                    calendar.style.position = 'fixed';
+                    calendar.style.top = Math.max(padding, Math.min(top, window.innerHeight - calendar.offsetHeight - padding)) + 'px';
+                    calendar.style.left = Math.max(padding, Math.min(left, window.innerWidth - calendar.offsetWidth - padding)) + 'px';
+                    calendar.style.right = 'auto';
+                    calendar.style.bottom = 'auto';
+                });
+            };
+            const onOpen = (_, __, instance) => {
+                picker = instance;
+                picker.calendarContainer.style.position = 'fixed';
+                positionCalendar();
+                window.addEventListener('resize', positionCalendar);
+                window.addEventListener('scroll', positionCalendar, true);
+            };
+            const onClose = (_, __, instance) => {
+                cancelAnimationFrame(calendarFrame);
+                window.removeEventListener('resize', positionCalendar);
+                window.removeEventListener('scroll', positionCalendar, true);
+                instance.calendarContainer.style.position = '';
+                instance.calendarContainer.style.top = '';
+                instance.calendarContainer.style.left = '';
+                instance.calendarContainer.style.right = '';
+                instance.calendarContainer.style.bottom = '';
+                picker = undefined;
+            };
+
+            return { onOpen, onClose };
+        };
+
         const productionSingleDateOptions = {
             mode: 'single',
             dateFormat: 'Y-m-d',
@@ -1440,11 +1716,12 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         const previousProductionDate = dateAtUtc(...today.split('-').map(Number));
         previousProductionDate.setUTCDate(previousProductionDate.getUTCDate() - 1);
+        const productionAchievementCalendarPosition = createViewportCalendarPosition();
         productionAchievementDatePicker = flatpickr(productionAchievementDateInput, {
             ...productionSingleDateOptions,
             defaultDate: previousProductionDate.toISOString().slice(0, 10),
-            onOpen: stopProductionDowntimeAutoScroll,
-            onClose: startProductionDowntimeAutoScroll,
+            onOpen: [stopProductionDowntimeAutoScroll, productionAchievementCalendarPosition.onOpen],
+            onClose: [productionAchievementCalendarPosition.onClose, startProductionDowntimeAutoScroll],
             onChange: dates => {
                 if (!dates.length) return;
                 productionAchievementSelectedDate = flatpickr.formatDate(dates[0], 'Y-m-d');
@@ -1453,21 +1730,23 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             },
         });
+        const productionTodayCalendarPosition = createViewportCalendarPosition();
         productionTodayDatePicker = flatpickr(productionTodayDateInput, {
             ...productionSingleDateOptions,
             defaultDate: today,
-            onOpen: stopProductionDowntimeAutoScroll,
-            onClose: startProductionDowntimeAutoScroll,
+            onOpen: [stopProductionDowntimeAutoScroll, productionTodayCalendarPosition.onOpen],
+            onClose: [productionTodayCalendarPosition.onClose, startProductionDowntimeAutoScroll],
             onChange: dates => {
                 if (!dates.length) return;
                 productionTodaySelectedDate = flatpickr.formatDate(dates[0], 'Y-m-d');
                 if (activeSlide === productionSlideIndex) refreshProductionToday();
             },
         });
+        const productionDowntimeCalendarPosition = createViewportCalendarPosition();
         productionDowntimeDatePicker = flatpickr(productionDowntimeDateInput, {
             ...productionSingleDateOptions,
-            onOpen: stopProductionDowntimeAutoScroll,
-            onClose: startProductionDowntimeAutoScroll,
+            onOpen: [stopProductionDowntimeAutoScroll, productionDowntimeCalendarPosition.onOpen],
+            onClose: [productionDowntimeCalendarPosition.onClose, startProductionDowntimeAutoScroll],
             onChange: dates => {
                 if (!dates.length) return;
                 productionDowntimeSelectedDate = flatpickr.formatDate(dates[0], 'Y-m-d');
@@ -1479,6 +1758,7 @@ document.addEventListener('DOMContentLoaded', () => {
             },
         });
 
+        const productionRangeCalendarPosition = createViewportCalendarPosition();
         productionRangePicker = flatpickr(productionRangeInput, {
             mode: 'range',
             dateFormat: 'Y-m-d',
@@ -1490,8 +1770,8 @@ document.addEventListener('DOMContentLoaded', () => {
             onReady: (_, __, picker) => configureDatePickerAccessibility(picker.input, picker),
             defaultDate: productionMonthBounds(productionMonth),
             locale: { rangeSeparator: ' - ' },
-            onOpen: stopProductionDowntimeAutoScroll,
-            onClose: startProductionDowntimeAutoScroll,
+            onOpen: [stopProductionDowntimeAutoScroll, productionRangeCalendarPosition.onOpen],
+            onClose: [productionRangeCalendarPosition.onClose, startProductionDowntimeAutoScroll],
             onChange: dates => {
                 if (dates.length !== 2) return;
                 productionMonth = toMonthKey(dates[0]);
@@ -1523,10 +1803,17 @@ document.addEventListener('DOMContentLoaded', () => {
         /* ================== CHART WORK ACCIDENT (slide 1 & 2) ================== */
         let accData = acc;
         let accSummaryData = accSummary;
-        const accOptions = (chartData, compactLabels = false) => {
+        const accOptions = (chartData, compactLabels = false, pulseToday = false) => {
+            const accidentColors = ['#f04438', '#98a2b3'];
             const todayIndex = chartData.periods?.findIndex(period =>
                 period.start <= today && period.end >= today
             ) ?? -1;
+            const markTodayPoint = chartContext => {
+                if (!pulseToday || todayIndex < 0) return;
+                chartContext.el
+                    .querySelector(`.apexcharts-marker[index="0"][rel="${todayIndex}"]`)
+                    ?.classList.add('work-accident-current-marker');
+            };
             const pastData = chartData.data.map((value, index) =>
                 chartData.periods[index].start <= today ? value : null
             );
@@ -1540,8 +1827,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         seriesIndex: 0,
                         dataPointIndex: todayIndex,
                         size: 8,
-                        fillColor: '#f04438',
-                        strokeColor: '#f04438',
+                        fillColor: accidentColors[0],
+                        strokeColor: accidentColors[0],
                     },
                     { seriesIndex: 1, dataPointIndex: todayIndex, size: 0 },
                 ]
@@ -1553,6 +1840,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     ...base().chart,
                     type: 'line',
                     events: {
+                        ...(pulseToday
+                            ? { mounted: markTodayPoint, updated: markTodayPoint }
+                            : {}),
                         dataPointSelection: (_event, _chart, config) => {
                             const period = chartData.periods?.[config.dataPointIndex];
                             if (period) loadSafetyAccidents(period);
@@ -1563,13 +1853,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     { name: 'Work Accident', data: pastData },
                     { name: 'Work Accident', data: futureData },
                 ],
-                colors: ['#f04438', '#98a2b3'],
+                colors: accidentColors,
                 legend: { show: false },
-                stroke: { show: true, width: 3, curve: ['straight', 'smooth'], colors: ['#f04438', '#98a2b3'] },
+                stroke: { show: true, width: 3, curve: ['straight', 'smooth'], colors: accidentColors },
                 markers: {
                     size: 4,
-                    colors: ['#f04438', '#98a2b3'],
-                    strokeColors: ['#f04438', '#98a2b3'],
+                    colors: accidentColors,
+                    strokeColors: accidentColors,
                     strokeWidth: 0,
                     discrete: futureMarkers,
                     hover: { size: 6 },
@@ -1612,9 +1902,9 @@ document.addEventListener('DOMContentLoaded', () => {
             };
         };
         const accCharts = [...document.querySelectorAll('[data-chart="acc"]')]
-            .map(el => addChart(el, () => accOptions(accData, false)));
+            .map(el => addChart(el, () => accOptions(accData, false, true)));
         const accSummaryCharts = [...document.querySelectorAll('[data-chart="acc_summary"]')]
-            .map(el => addChart(el, () => accOptions(accSummaryData, true)));
+            .map(el => addChart(el, () => accOptions(accSummaryData, true, true)));
 
         /* ================== CHART EXTERNAL & INTERNAL (slide 1 & 5 & 6) ================== */
         const internalFlowColor = '#eab308';
@@ -1627,6 +1917,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const el = root.querySelector('[data-flow-chart]');
             const fixedSource = root.dataset.flowSource || null;
             const rangeName = root.dataset.flowRange || 'flow';
+            const isSummaryFlow = root.closest('.slide')?.dataset.title === 'Ringkasan';
             const state = {
                 data: dashboardConfig[rangeName],
                 perMonth: dashboardConfig[rangeName + 'PerMonth'],
@@ -1662,10 +1953,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // Tampilan 1: bar vertikal, dengan label defect mendatar
                 if (view === 'total') {
+                    const sourceDefects = fixedSource
+                        ? sourceDefectTotals(data, fixedSource)
+                        : null;
                     const sources = fixedSource
                         ? [{
                             name: fixedSource === 'internal' ? 'Internal Reject' : 'External',
-                            data: (fixedSource === 'internal' ? data.internal : data.outflow).map(sumArr),
+                            data: sourceDefects.map(defect => defect.total),
                         }]
                         : [
                             {
@@ -1692,7 +1986,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             bar: {
                                 horizontal: false,
                                 columnWidth: '60%',
-                                borderRadius: 3,
+                                borderRadius: 8,
                                 borderRadiusApplication: 'end',
                                 dataLabels: { position: 'top' },
                             },
@@ -1700,7 +1994,13 @@ document.addEventListener('DOMContentLoaded', () => {
                         dataLabels: {
                             enabled: true,
                             offsetY: -35,
-                            style: { fontSize: chartValueFontSize(), fontWeight: 600, colors: [textColor()] },
+                            style: {
+                                fontSize: isSummaryFlow
+                                    ? (isFullscreen() ? '16px' : '10px')
+                                    : chartValueFontSize(),
+                                fontWeight: 600,
+                                colors: [textColor()],
+                            },
                             background: { enabled: false },
                             formatter: fmtParetoQty,
                         },
@@ -1708,15 +2008,23 @@ document.addEventListener('DOMContentLoaded', () => {
                         stroke: { show: true, width: 2, colors: ['transparent'] },
                         legend: { show: false }, // diganti legend kustom di baris tombol
                         xaxis: {
-                            categories: data.types,
+                            categories: sourceDefects
+                                ? sourceDefects.map(defect => defect.type)
+                                : data.types,
                             axisBorder: { show: false },
                             axisTicks: { show: false },
                             labels: {
                                 style: { colors: textColor(), fontSize: chartAxisFontSize() },
-                                rotate: 0,
+                                rotate: isSummaryFlow ? -35 : 0,
                                 trim: false,
-                                maxHeight: 80,
+                                maxHeight: isSummaryFlow ? 90 : 80,
                                 hideOverlappingLabels: false,
+                                formatter: value => {
+                                    const label = String(value);
+                                    if (!isSummaryFlow || label.length <= 10) return label;
+
+                                    return label.slice(0, 7).trimEnd() + '...';
+                                },
                             },
                         },
                         yaxis: {
@@ -1727,7 +2035,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         tooltip: {
                             shared: true,
                             intersect: false,
-                            x: { formatter: (v, o) => data.types[o?.dataPointIndex] ?? v }, // nama lengkap saat hover
+                            x: {
+                                formatter: (v, o) => sourceDefects
+                                    ? sourceDefects[o?.dataPointIndex]?.type ?? v
+                                    : data.types[o?.dataPointIndex] ?? v,
+                            },
                             y: { formatter: fmtParetoQty },
                         },
                         noData,
@@ -1750,7 +2062,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         plotOptions: {
                             bar: {
                                 columnWidth: '55%',
-                                borderRadius: 3,
+                                borderRadius: 8,
                                 borderRadiusApplication: 'end',
                                 dataLabels: { position: 'top' },
                             },
@@ -1797,7 +2109,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     plotOptions: {
                         bar: {
                             columnWidth: '60%',
-                            borderRadius: 3,
+                            borderRadius: 8,
                             borderRadiusApplication: 'end',
                             borderRadiusWhenStacked: 'last',
                             dataLabels: {
@@ -1866,21 +2178,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 chart?.destroy();
                 chart = undefined;
                 const chartOptions = options();
-                if (chartOptions.plotOptions?.bar && chartOptions.xaxis?.categories) {
-                    const sizing = {
-                        categoryCount: chartOptions.xaxis.categories.length,
-                        seriesCount: chartOptions.chart.stacked
-                            ? 1
-                            : Math.max(1, chartOptions.series.length),
-                        maxPx: maxBarWidthPxFor(root),
-                        defaultPct: Number.parseFloat(chartOptions.plotOptions.bar.columnWidth)
-                            || DEFAULT_BAR_SIZE.defaultPct,
-                    };
-                    const initialPercent = barWidthPercent({
-                        plotWidth: el.clientWidth,
-                        ...sizing,
-                    });
-                    chartOptions.plotOptions.bar.columnWidth = `${initialPercent}%`;
+                if (el.hasAttribute('data-size-bars')
+                    && chartOptions.plotOptions?.bar
+                    && chartOptions.xaxis?.categories) {
+                    const sizing = initializeBarSizing(el, chartOptions);
                     const chartEvents = chartOptions.chart.events || {};
                     chartOptions.chart.events = {
                         ...chartEvents,
@@ -1889,13 +2190,10 @@ document.addEventListener('DOMContentLoaded', () => {
                             barSizeObserver?.update();
                         },
                     };
-                    chart = new ApexCharts(el, chartOptions);
-                    barSizeObserver = observeApexBarSize(chart, el, {
-                        ...sizing,
-                        initialPercent,
-                    });
+                    chart = new ApexCharts(el, tabletChartTypography(chartOptions));
+                    barSizeObserver = observeApexBarSize(chart, el, sizing);
                 } else {
-                    chart = new ApexCharts(el, chartOptions);
+                    chart = new ApexCharts(el, tabletChartTypography(chartOptions));
                 }
                 chart.render();
             };
@@ -1956,8 +2254,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const color = source === 'internal' ? internalFlowColor : '#f04438';
             const slide = slideOf(root);
             let month = today.slice(0, 7);
-            let loadedMonth = null;
-            let data = null;
+            const initialPareto = dashboardConfig.qualityParetoInitial;
+            let loadedMonth = initialPareto?.month === month ? month : null;
+            let data = loadedMonth ? initialPareto[source] : null;
             let chart;
             let barSizeObserver;
             let requestController;
@@ -2018,10 +2317,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         { name: 'Kumulatif', type: 'line', data: data.cumulative },
                     ],
                     colors: [color, color],
+                    legend: { ...base().legend, ...dashboardLegendOptions() },
                     plotOptions: {
                         bar: {
                             columnWidth: '55%',
-                            borderRadius: 3,
+                            borderRadius: 8,
                             borderRadiusApplication: 'end',
                             dataLabels: { position: 'top' },
                         },
@@ -2081,27 +2381,19 @@ document.addEventListener('DOMContentLoaded', () => {
                     noData: { text: 'Belum ada data pada bulan ini', style: { color: textColor() } },
                 };
 
-                const sizing = {
-                    categoryCount: data.labels.length,
-                    seriesCount: 1,
-                    maxPx: maxBarWidthPxFor(root),
-                    defaultPct: Number.parseFloat(options.plotOptions.bar.columnWidth)
-                        || DEFAULT_BAR_SIZE.defaultPct,
-                };
-                const initialPercent = barWidthPercent({
-                    plotWidth: chartElement.clientWidth,
-                    ...sizing,
-                });
-                options.plotOptions.bar.columnWidth = `${initialPercent}%`;
-                options.chart.events = {
-                    ...options.chart.events,
-                    mounted: () => barSizeObserver?.update(),
-                };
-                chart = new ApexCharts(chartElement, options);
-                barSizeObserver = observeApexBarSize(chart, chartElement, {
-                    ...sizing,
-                    initialPercent,
-                });
+                const shouldSizeBars = chartElement.hasAttribute('data-size-bars');
+                let sizing;
+                if (shouldSizeBars) {
+                    sizing = initializeBarSizing(chartElement, options);
+                    options.chart.events = {
+                        ...options.chart.events,
+                        mounted: () => barSizeObserver?.update(),
+                    };
+                }
+                chart = new ApexCharts(chartElement, tabletChartTypography(options));
+                if (shouldSizeBars) {
+                    barSizeObserver = observeApexBarSize(chart, chartElement, sizing);
+                }
                 chart.render().catch(error => {
                     console.error('Gagal merender Pareto quality', error);
                     barSizeObserver?.disconnect();
@@ -2162,6 +2454,7 @@ document.addEventListener('DOMContentLoaded', () => {
             };
 
             const monthPicker = flatpickr(monthInput, {
+                ...createViewportCalendarPosition(),
                 mode: 'single',
                 dateFormat: 'Y-m-d',
                 allowInput: false,
@@ -2573,47 +2866,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const inputId = `dashboard-date-${prefix}-${index + 1}`;
             input.id = inputId;
             input.setAttribute('aria-label', fieldLabel);
-            let calendarFrame;
-            const positionCalendar = () => {
-                cancelAnimationFrame(calendarFrame);
-                calendarFrame = requestAnimationFrame(() => {
-                    if (!fp.isOpen) return;
-
-                    const anchor = fp.altInput || input;
-                    const bounds = anchor.getBoundingClientRect();
-                    const calendar = fp.calendarContainer;
-                    const gap = 6;
-                    const padding = 8;
-                    const openAbove = window.innerHeight - bounds.bottom < calendar.offsetHeight + gap &&
-                        bounds.top >= calendar.offsetHeight + gap;
-                    const top = openAbove
-                        ? bounds.top - calendar.offsetHeight - gap
-                        : bounds.bottom + gap;
-                    const left = bounds.right - calendar.offsetWidth;
-
-                    calendar.style.position = 'fixed';
-                    calendar.style.top = Math.max(padding, Math.min(top, window.innerHeight - calendar.offsetHeight - padding)) + 'px';
-                    calendar.style.left = Math.max(padding, Math.min(left, window.innerWidth - calendar.offsetWidth - padding)) + 'px';
-                    calendar.style.right = 'auto';
-                    calendar.style.bottom = 'auto';
-                });
-            };
-            const onCalendarOpen = () => {
-                fp.calendarContainer.style.position = 'fixed';
-                positionCalendar();
-                window.addEventListener('resize', positionCalendar);
-                window.addEventListener('scroll', positionCalendar, true);
-            };
-            const onCalendarClose = () => {
-                cancelAnimationFrame(calendarFrame);
-                window.removeEventListener('resize', positionCalendar);
-                window.removeEventListener('scroll', positionCalendar, true);
-                fp.calendarContainer.style.position = '';
-                fp.calendarContainer.style.top = '';
-                fp.calendarContainer.style.left = '';
-                fp.calendarContainer.style.right = '';
-                fp.calendarContainer.style.bottom = '';
-            };
+            const calendarPosition = createViewportCalendarPosition();
             const fp = flatpickr(input, {
                 mode: 'range',
                 dateFormat: 'Y-m-d',
@@ -2626,8 +2879,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 defaultDate: [filterForm.elements[prefix + '_start'].value, filterForm.elements[prefix + '_end'].value],
                 locale: { rangeSeparator: ' - ' },
                 position: 'auto right',
-                onOpen: onCalendarOpen,
-                onClose: onCalendarClose,
+                onOpen: calendarPosition.onOpen,
+                onClose: calendarPosition.onClose,
                 onChange: dates => {
                     if (dates.length !== 2) return;
                     (pickers[prefix] || []).forEach(p => { if (p !== fp) p.setDate(dates, false); });
@@ -3306,21 +3559,35 @@ document.addEventListener('DOMContentLoaded', () => {
                 showTrendPhotos(options.dataPointIndex, types);
             };
             const isSingle = trendTypes.length === 1;
+            const isDaily = trendData.period === 'daily';
+            const stacked = multi && trendMode === 'stacked';
+            const denseDailyMulti = isDaily && trendTypes.length > 2;
+            const dailyMaxValue = isDaily
+                ? Math.max(0, ...chartCategories.map((_, index) =>
+                    stacked
+                        ? chartSeries.reduce((sum, series) => sum + (Number(series.data[index]) || 0), 0)
+                        : Math.max(0, ...chartSeries.map(series => Number(series.data[index]) || 0))
+                ))
+                : 0;
+            const dailyYAxisStep = 10 ** Math.floor(Math.log10(dailyMaxValue || 1));
+            const dailyYAxisMax = Math.max(
+                Math.ceil((dailyMaxValue * 1.25) / dailyYAxisStep) * dailyYAxisStep,
+                dailyYAxisStep,
+            );
             const totalsByBucket = chartCategories.map((_, index) =>
                 trendData.series.reduce((sum, series) => sum + Number(series.values[index] || 0), 0)
             );
             const peakIndex = totalsByBucket.length
                 ? totalsByBucket.reduce((peak, value, index) => value > totalsByBucket[peak] ? index : peak, 0)
                 : -1;
-            const stacked = multi && trendMode === 'stacked';
             const chartHeight = Math.max(80, Math.floor(trendChartElement.getBoundingClientRect().height));
-            const opacityFrom = trendCompare.checked ? [0.55, 0] : isSingle ? 0.55 : 0.45;
-            const opacityTo = trendCompare.checked ? [0.05, 0] : isSingle ? 0.05 : 0.03;
+            const opacityFrom = trendCompare.checked ? [0.7, 0] : isSingle ? 0.7 : 0.6;
+            const opacityTo = trendCompare.checked ? [0.12, 0] : isSingle ? 0.12 : 0.08;
             const options = {
                 ...base(),
                 chart: {
                     ...base().chart,
-                    type: 'area',
+                    type: isDaily ? 'bar' : 'area',
                     height: chartHeight,
                     width: '100%',
                     stacked,
@@ -3333,25 +3600,37 @@ document.addEventListener('DOMContentLoaded', () => {
                 series: chartSeries,
                 colors,
                 stroke: {
-                    curve: 'smooth',
-                    width: trendCompare.checked ? [3, 2] : chartSeries.map(() => 3),
-                    dashArray: trendCompare.checked ? [0, 6] : chartSeries.map(() => 0),
+                    curve: isDaily ? 'straight' : 'smooth',
+                    width: isDaily ? chartSeries.map(() => 0) : trendCompare.checked ? [3, 2] : chartSeries.map(() => 3),
+                    dashArray: !isDaily && trendCompare.checked ? [0, 6] : chartSeries.map(() => 0),
                     connectNullData: false,
                 },
-                fill: {
-                    type: 'gradient',
-                    gradient: {
-                        shadeIntensity: 1,
-                        opacityFrom,
-                        opacityTo,
-                        stops: [0, 90, 100],
+                fill: isDaily
+                    ? { type: 'solid', opacity: 1 }
+                    : {
+                        type: 'gradient',
+                        gradient: {
+                            shadeIntensity: 1,
+                            opacityFrom,
+                            opacityTo,
+                            stops: [0, 90, 100],
+                        },
+                    },
+                plotOptions: {
+                    bar: {
+                        horizontal: false,
+                        columnWidth: isDaily && multi ? '78%' : '55%',
+                        borderRadius: denseDailyMulti ? 0 : 8,
+                        borderRadiusApplication: 'end',
+                        borderRadiusWhenStacked: 'last',
+                        dataLabels: { position: 'top' },
                     },
                 },
                 markers: {
-                    size: 4,
+                    size: isDaily ? 0 : 4,
                     strokeWidth: 0,
-                    hover: { size: 6 },
-                    discrete: peakIndex >= 0 && isSingle ? [{
+                    hover: { size: isDaily ? 0 : 6 },
+                    discrete: peakIndex >= 0 && isSingle && !isDaily ? [{
                         seriesIndex: 0,
                         dataPointIndex: peakIndex,
                         size: 7,
@@ -3362,17 +3641,23 @@ document.addEventListener('DOMContentLoaded', () => {
                     onClick: (event, _chart, options) => selectPoint(event, options),
                 },
                 dataLabels: {
-                    enabled: true,
+                    enabled: !(isDaily && multi) || denseDailyMulti,
                     enabledOnSeries: trendData.series.map((_, index) => index),
                     formatter: value => {
                         if (value == null || (trendData.period === 'daily' && Number(value) <= 0)) return '';
-                        return trendFmtQty(value) + ' m';
+                        return trendFmtQty(value) + (isDaily ? '' : ' m');
                     },
-                    offsetY: -8,
+                    offsetY: isDaily ? (denseDailyMulti ? -24 : -52) : -8,
                     style: {
-                        fontSize: window.innerWidth <= 700 ? '13px' : '16px',
+                        fontSize: denseDailyMulti
+                            ? '11px'
+                            : window.innerWidth <= 700 ? '13px' : '16px',
                         fontWeight: 600,
-                        colors: colors.slice(0, trendData.series.length),
+                        colors: denseDailyMulti
+                            ? colors.slice(0, trendData.series.length)
+                            : isDaily
+                            ? chartSeries.map(() => textColor())
+                            : colors.slice(0, trendData.series.length),
                     },
                     background: { enabled: false },
                 },
@@ -3399,6 +3684,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 },
                 yaxis: {
                     min: 0,
+                    ...(isDaily ? { max: dailyYAxisMax } : {}),
                     forceNiceScale: true,
                     title: {
                         text: 'Meter',
@@ -3415,7 +3701,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     borderColor: isDark() ? '#344054' : '#eaecf0',
                     xaxis: { lines: { show: false } },
                     yaxis: { lines: { show: true } },
-                    padding: { left: 8, right: 12 },
+                    padding: { left: 8, right: 12, top: isDaily ? 48 : 0 },
                 },
                 annotations: {
                     yaxis: [],
@@ -3448,7 +3734,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 },
                 noData: { text: 'Tidak ada data defect pada rentang ini', style: { color: textColor() } },
             };
-            trendChart = new ApexCharts(trendChartElement, options);
+            trendChart = new ApexCharts(trendChartElement, tabletChartTypography(options));
             trendChart.render().catch(error => {
                 console.error('Gagal merender grafik tren defect', error);
                 trendSetError('Gagal menampilkan grafik tren defect.');
@@ -4074,9 +4360,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 g.activate();
             });
             if (cur === productionSlideIndex) {
-                staleProductionParts.delete('production');
+                const productionWasStale = staleProductionParts.delete('production');
                 staleProductionParts.delete('downtime');
-                activateProduction();
+                activateProduction({ forceRefresh: productionWasStale });
             } else if (cur === productionSlideIndex - 1) {
                 prefetchProductionData();
             } else if (
@@ -4088,15 +4374,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 loadRange('prod', fields['prod_start'].value, fields['prod_end'].value);
             }
             refreshStalePartsForActiveSlide();
-            if (slides[cur].dataset.title === 'Morality') {
-                const fields = filterForm.elements;
-                loadAbsent(
-                    fields['morality_start'].value,
-                    fields['morality_end'].value,
-                    false,
-                    'morality',
-                );
-            }
             if (cur === 1 && !safetyRequested) {
                 loadSafety();
             }

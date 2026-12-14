@@ -327,8 +327,6 @@ document.addEventListener('alpine:init', () => {
         error: '',
         form: {},
         openSuggestion: null,
-        months: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
-        planStartYears: calibrationYearRange,
         init() {
             this.reset();
             document.addEventListener('pointerdown', (event) => {
@@ -352,11 +350,6 @@ document.addEventListener('alpine:init', () => {
                 department: '',
                 location: 'Karawang 1',
                 calibration_type: 'internal',
-                first_plan_month: 2,
-                plan_day: 25,
-                plan_start_year: new Date().getFullYear(),
-                interval_months: 12,
-                last_calibrated_at: '',
             };
         },
         openAdd() {
@@ -393,23 +386,6 @@ document.addEventListener('alpine:init', () => {
         setType(type) {
             this.form.calibration_type = type;
         },
-        chooseMonth(month) {
-            this.form.first_plan_month = this.form.calibration_type === 'internal' && month > 6 ? month - 6 : month;
-        },
-        monthIsSelected(month) {
-            const first = Number(this.form.first_plan_month);
-            return month === first || (this.form.calibration_type === 'internal' && month === first + 6);
-        },
-        planText() {
-            const first = Number(this.form.first_plan_month || 1);
-            if (this.form.calibration_type === 'internal') {
-                const year = Number(this.form.plan_start_year || new Date().getFullYear());
-                return `Plan ${year}: ${this.months[first - 1]} dan ${this.months[first + 5]} (2× setahun, tiap 6 bulan).`;
-            }
-            const last = this.form.last_calibrated_at ? new Date(`${this.form.last_calibrated_at}T00:00:00`) : new Date();
-            const year = last.getFullYear() + Number(this.form.interval_months || 12) / 12;
-            return `Plan berikutnya: ${this.months[first - 1]} ${year}, lalu setiap ${Number(this.form.interval_months || 12) / 12} tahun.`;
-        },
         async save(event) {
             this.saving = true;
             this.error = '';
@@ -417,15 +393,6 @@ document.addEventListener('alpine:init', () => {
             const body = new FormData(form);
             for (const field of ['inst_no', 'name', 'brand', 'capacity', 'department', 'location', 'calibration_type']) {
                 body.set(field, this.form[field] || '');
-            }
-            body.set('first_plan_month', this.form.first_plan_month);
-            if (this.form.calibration_type === 'internal') {
-                body.set('plan_start_year', this.form.plan_start_year);
-                body.delete('interval_months');
-                body.delete('last_calibrated_at');
-            } else {
-                body.set('interval_months', this.form.interval_months);
-                body.delete('plan_start_year');
             }
             if (this.form.id) body.set('_method', 'PUT');
             const template = form.dataset.updateUrl;
@@ -473,6 +440,12 @@ document.addEventListener('alpine:init', () => {
         filterMenuStyle: {},
         yearDropdownOpen: false,
         modal: false,
+        scheduleModal: false,
+        scheduleSaving: false,
+        scheduleError: '',
+        scheduleInstrument: null,
+        scheduleForm: {},
+        scheduleMonthNames: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
         certificatePreview: null,
         selected: null,
         draftDate: new Date().toISOString().slice(0, 10),
@@ -613,6 +586,64 @@ document.addEventListener('alpine:init', () => {
         },
         openCertificatePreview(certificate) {
             if (certificate?.url) this.certificatePreview = certificate;
+        },
+        openScheduleSettings(row) {
+            this.scheduleInstrument = row;
+            this.scheduleError = '';
+            this.scheduleForm = this.scheduleType === 'internal'
+                ? {
+                    first_plan_month: Number(row.first_plan_month || (new Date().getMonth() + 1)),
+                    plan_day: Number(row.plan_day || 25),
+                    plan_start_year: Number(row.plan_start_year || new Date().getFullYear()),
+                }
+                : {
+                    interval_months: Number(row.interval_months || 12),
+                    last_calibrated_at: row.last_date_value || '',
+                };
+            this.scheduleModal = true;
+        },
+        chooseScheduleMonth(month) {
+            this.scheduleForm.first_plan_month = month > 6 ? month - 6 : month;
+        },
+        scheduleMonthIsSelected(month) {
+            const first = Number(this.scheduleForm.first_plan_month);
+            return month === first || month === first + 6;
+        },
+        async saveSchedule(event) {
+            this.scheduleSaving = true;
+            this.scheduleError = '';
+            const body = new FormData(event.target);
+            if (this.scheduleType === 'internal') {
+                body.set('first_plan_month', this.scheduleForm.first_plan_month);
+                body.set('plan_day', this.scheduleForm.plan_day);
+                body.set('plan_start_year', this.scheduleForm.plan_start_year);
+            } else {
+                body.set('interval_months', this.scheduleForm.interval_months);
+                body.set('last_calibrated_at', this.scheduleForm.last_calibrated_at);
+            }
+            body.set('_method', 'PUT');
+
+            try {
+                const response = await fetch(this.scheduleSetupUrl.replace('__ID__', this.scheduleInstrument.id), {
+                    method: 'POST',
+                    headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+                    body,
+                });
+                if (!response.ok) throw new Error(await errorMessage(response));
+                const result = await response.json();
+                this.scheduleModal = false;
+                showCalibrationToast(result.message, 'success');
+                await this.load();
+            } catch (error) {
+                this.scheduleError = error instanceof Error ? error.message : 'Schedule gagal disimpan.';
+                showCalibrationToast(this.scheduleError, 'error');
+            } finally {
+                this.scheduleSaving = false;
+            }
+        },
+        closeScheduleSettings() {
+            this.scheduleModal = false;
+            this.scheduleError = '';
         },
         closeCertificatePreview() {
             this.certificatePreview = null;

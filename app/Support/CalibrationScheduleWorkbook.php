@@ -3,10 +3,11 @@
 namespace App\Support;
 
 use Carbon\CarbonImmutable;
+use InvalidArgumentException;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
-use PhpOffice\PhpSpreadsheet\Shared\Font as SharedFont;
 use PhpOffice\PhpSpreadsheet\Shared\Drawing as SharedDrawing;
+use PhpOffice\PhpSpreadsheet\Shared\Font as SharedFont;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
 use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
@@ -116,7 +117,11 @@ class CalibrationScheduleWorkbook
 
     public function build(string $type, int $year, array $rows): Spreadsheet
     {
-        $sheetName = strtoupper($type);
+        if (! in_array($type, ['internal', 'external', 'master'], true)) {
+            throw new InvalidArgumentException('Tipe schedule kalibrasi tidak dikenal.');
+        }
+
+        $sheetName = $type === 'internal' ? 'INTERNAL' : 'EXTERNAL';
         $templatePath = base_path(self::TEMPLATE_PATH);
         if (! is_file($templatePath)) {
             throw new RuntimeException('Template LIST ALAT UKUR 2027.xlsx tidak ditemukan.');
@@ -150,9 +155,11 @@ class CalibrationScheduleWorkbook
         $sheet->setCellValue('AD2', 'Date   : '.CarbonImmutable::now('Asia/Jakarta')->locale('id')->translatedFormat('d F Y'));
         $sheet->setCellValue(
             'B6',
-            $internal
-                ? "SCHEDULE INTERNAL  KALIBRASI DIMENSIONAL &  MASSA TAHUN {$year}"
-                : "SCHEDULE KALIBRASI GAYA, SUHU, TEKANAN &  KEKERASAN TAHUN {$year}",
+            match ($type) {
+                'internal' => "SCHEDULE INTERNAL  KALIBRASI DIMENSIONAL &  MASSA TAHUN {$year}",
+                'master' => "SCHEDULE KALIBRASI MASTER ALAT TAHUN {$year}",
+                default => "SCHEDULE KALIBRASI GAYA, SUHU, TEKANAN &  KEKERASAN TAHUN {$year}",
+            },
         );
 
         if ($internal) {

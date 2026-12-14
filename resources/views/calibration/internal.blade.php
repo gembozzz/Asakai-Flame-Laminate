@@ -11,6 +11,8 @@
     dataUrl: @js(route('calibration-internal.data')),
     recordUrl: @js(route('calibration-internal.record.store', ['instrument' => '__ID__'])),
     deleteUrl: @js(route('calibration-internal.record.destroy', ['instrument' => '__ID__', 'plan' => '__PLAN__'])),
+    scheduleSetupUrl: @js(route('calibration-internal.setup', ['instrument' => '__ID__'])),
+    scheduleType: 'internal',
     year: new Date().getFullYear(), filter: 'all', search: '', page: 1
 })" @click.window="closeColumnFilterOnOutside($event)" @keydown.escape.window="closeColumnFilter()">
     <div class="flex flex-wrap items-center justify-between gap-3 pb-6">
@@ -129,6 +131,7 @@
                             <span x-show="hasColumnFilter('certificate')" class="kal-column-filter-dot"></span>
                         </button>
                     </div>
+                    <div class="px-2">Action</div>
                 </div>
                 <template x-if="loading && rows.length === 0"><div class="p-8 text-center text-sm text-gray-500">Memuat schedule...</div></template>
                 <template x-if="!loading && !error && rows.length === 0"><div class="p-8 text-center text-sm text-gray-500">Tidak ada alat untuk filter ini.</div></template>
@@ -184,6 +187,17 @@
                             <span x-show="row.certificate === 'missing'" class="kal-chip bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">Belum upload</span>
                             <span x-show="row.certificate === 'none'" class="text-gray-400">-</span>
                         </div>
+                        <div class="flex justify-center px-2">
+                            @canany(['calibration-internal.setup', 'calibration-master.edit'])
+                            <button type="button" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-300 text-gray-600 transition hover:bg-gray-50 hover:text-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800" aria-label="Atur Schedule" title="Atur Schedule" @click="openScheduleSettings(row)">
+                                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                    <path fill-rule="evenodd" clip-rule="evenodd" d="M10.4858 3.5L13.5182 3.5C13.9233 3.5 14.2518 3.82851 14.2518 4.23377C14.2518 5.9529 16.1129 7.02795 17.602 6.1682C17.9528 5.96567 18.4014 6.08586 18.6039 6.43667L20.1203 9.0631C20.3229 9.41407 20.2027 9.86286 19.8517 10.0655C18.3625 10.9253 18.3625 13.0747 19.8517 13.9345C20.2026 14.1372 20.3229 14.5859 20.1203 14.9369L18.6039 17.5634C18.4013 17.9142 17.9528 18.0344 17.602 17.8318C16.1129 16.9721 14.2518 18.0471 14.2518 19.7663C14.2518 20.1715 13.9233 20.5 13.5182 20.5H10.4858C10.0804 20.5 9.75182 20.1714 9.75182 19.766C9.75182 18.0461 7.88983 16.9717 6.40067 17.8314C6.04945 18.0342 5.60037 17.9139 5.39767 17.5628L3.88167 14.937C3.67903 14.586 3.79928 14.1372 4.15026 13.9346C5.63949 13.0748 5.63946 10.9253 4.15025 10.0655C3.79926 9.86282 3.67901 9.41401 3.88165 9.06303L5.39764 6.43725C5.60034 6.08617 6.04943 5.96581 6.40065 6.16858C7.88982 7.02836 9.75182 5.9539 9.75182 4.23399C9.75182 3.82862 10.0804 3.5 10.4858 3.5ZM13.5182 2L10.4858 2C9.25201 2 8.25182 3.00019 8.25182 4.23399C8.25182 4.79884 7.64013 5.15215 7.15065 4.86955C6.08213 4.25263 4.71559 4.61859 4.0986 5.68725L2.58261 8.31303C1.96575 9.38146 2.33183 10.7477 3.40025 11.3645C3.88948 11.647 3.88947 12.3531 3.40026 12.6355C2.33184 13.2524 1.96578 14.6186 2.58263 15.687L4.09863 18.3128C4.71562 19.3814 6.08215 19.7474 7.15067 19.1305C7.64015 18.8479 8.25182 19.2012 8.25182 19.766C8.25182 20.9998 9.25201 22 10.4858 22H13.5182C14.7519 22 15.7518 20.9998 15.7518 19.7663C15.7518 19.2015 16.3632 18.8487 16.852 19.1309C17.9202 19.7476 19.2862 19.3816 19.9029 18.3134L21.4193 15.6869C22.0361 14.6185 21.6701 13.2523 20.6017 12.6355C20.1125 12.3531 20.1125 11.647 20.6017 11.3645C21.6701 10.7477 22.0362 9.38152 21.4193 8.3131L19.903 5.68667C19.2862 4.61842 17.9202 4.25241 16.852 4.86917C16.3632 5.15138 15.7518 4.79856 15.7518 4.23377C15.7518 3.00024 14.7519 2 13.5182 2ZM9.6659 11.9999C9.6659 10.7103 10.7113 9.66493 12.0009 9.66493C13.2905 9.66493 14.3359 10.7103 14.3359 11.9999C14.3359 13.2895 13.2905 14.3349 12.0009 14.3349C10.7113 14.3349 9.6659 13.2895 9.6659 11.9999ZM12.0009 8.16493C9.88289 8.16493 8.1659 9.88191 8.1659 11.9999C8.1659 14.1179 9.88289 15.8349 12.0009 15.8349C14.1189 15.8349 15.8359 14.1179 15.8359 11.9999C15.8359 9.88191 14.1189 8.16493 12.0009 8.16493Z" fill="currentColor"/>
+                                </svg>
+                            </button>
+                            @else
+                            <span class="text-gray-400">-</span>
+                            @endcanany
+                        </div>
                     </div>
                 </template>
             </div>
@@ -229,6 +243,7 @@
     </template>
 
     @include('calibration.partials.certificate-preview-modal')
+    @include('calibration.partials.schedule-settings-modal', ['type' => 'internal', 'label' => 'Internal'])
 
     <template x-teleport="body">
         <div x-show="modal" x-transition.opacity class="kal-modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="kal-internal-title" @click.self="closeModal()" @keydown.escape.window="closeModal()">
@@ -237,7 +252,7 @@
                     <div><h2 id="kal-internal-title" class="text-lg font-semibold text-gray-800 dark:text-white/90" x-text="selected?.month?.record ? 'Edit Aktual Kalibrasi' : 'Input Aktual Kalibrasi'"></h2><p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Catat kapan alat benar-benar dikalibrasi dan unggah sertifikatnya.</p></div>
                     <button type="button" class="kal-modal-close" aria-label="Tutup" @click="closeModal()"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
                 </header>
-                <form @submit.prevent="saveRecord($event)" class="space-y-4 p-5 sm:p-6">
+                <form @submit.prevent="saveRecord($event)" class="kal-modal-form space-y-4 p-5 sm:p-6">
                     @csrf
                     <template x-if="error"><div class="rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700" role="alert" x-text="error"></div></template>
                     <div class="flex flex-wrap items-start justify-between gap-3 rounded-xl bg-gray-50 p-4 dark:bg-gray-800">
@@ -277,7 +292,7 @@
                         <div x-show="!file && selected?.month?.record?.certificate_name" class="kal-file-card mt-2"><a :href="selected?.month?.record?.certificate_url" target="_blank" rel="noopener" class="underline" x-text="selected?.month?.record?.certificate_name"></a><label class="flex items-center gap-2 text-xs"><input type="checkbox" name="remove_certificate" value="1" x-model="removeCertificate">Hapus sertifikat</label></div>
                     </div>
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Catatan<textarea name="notes" rows="3" x-model="notes" placeholder="Masukkan catatan (opsional)" class="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white"></textarea></label>
-                    <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4 dark:border-gray-800">
+                    <footer class="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 bg-white pt-4 dark:border-gray-800 dark:bg-gray-900">
                         @can('calibration-internal.delete')
                         <button x-show="selected?.month?.record" type="button" class="kal-button rounded-lg border border-error-300 px-4 py-2 text-sm font-medium text-error-600" @click="deleteActual()">Hapus aktual</button>
                         @else

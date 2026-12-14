@@ -666,6 +666,7 @@
                                         Lokasi
                                     </label>
                                     <input id="update-internal-reject-location" name="location" type="text"
+                                        maxlength="255"
                                         x-model="location" placeholder="Contoh: Area Produksi"
                                         :tabindex="productionType === 'trial' ? 16 : 10"
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition placeholder:text-gray-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">

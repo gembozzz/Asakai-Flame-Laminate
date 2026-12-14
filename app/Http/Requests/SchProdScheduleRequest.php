@@ -2,15 +2,21 @@
 
 namespace App\Http\Requests;
 
+use App\Models\SchProd;
 use App\Support\ScheduleShift;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Str;
 
 class SchProdScheduleRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
+        if (! $this->has('schedule_mode')) {
+            $this->merge(['schedule_mode' => config('sch_prod.mode', 'two-shift')]);
+        }
+
         $serializedItems = $this->input('_items_payload');
         if (is_string($serializedItems) && $serializedItems !== '') {
             try {
@@ -85,9 +91,34 @@ class SchProdScheduleRequest extends FormRequest
 
     public function rules(): array
     {
+        $hasShiftTwoOvertimeWindow = $this->input('schedule_mode') === 'two-shift'
+            && $this->input('shift') === 'Shift 2';
         $rules = [
             'schedule_date' => ['required', 'date_format:Y-m-d'],
-            'shift' => ['required', 'string', Rule::in(ScheduleShift::OPTIONS)],
+            'shift' => [
+                'required',
+                'string',
+                Rule::in($this->input('schedule_mode') === 'one-shift'
+                    ? ['Shift 1']
+                    : ScheduleShift::OPTIONS),
+            ],
+            'schedule_mode' => [
+                'required',
+                'string',
+                Rule::in(['one-shift', 'two-shift']),
+            ],
+            'overtime_start' => [
+                Rule::excludeIf(! $hasShiftTwoOvertimeWindow),
+                Rule::requiredIf($hasShiftTwoOvertimeWindow),
+                'nullable',
+                'date_format:H:i',
+            ],
+            'overtime_end' => [
+                Rule::excludeIf(! $hasShiftTwoOvertimeWindow),
+                Rule::requiredIf($hasShiftTwoOvertimeWindow),
+                'nullable',
+                'regex:/^(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]|24:00)$/',
+            ],
             'base_revision' => [Rule::requiredIf($this->isMethod('put')), 'nullable', 'integer', 'min:0'],
             'base_schedule_version' => [Rule::requiredIf($this->isMethod('put')), 'nullable', 'integer', 'min:0'],
             'revision_reason' => ['nullable', 'string', 'max:1000'],
@@ -153,12 +184,43 @@ class SchProdScheduleRequest extends FormRequest
             $isManualTime = ($item['production_type'] ?? 'regular') === 'trial'
                 || (array_key_exists('no_setting', $item) && blank($item['no_setting']))
                 || $missingAutomaticInput;
-            if ($isManualTime) {
+            if ($this->isUnscheduledExistingTrial($item)) {
+                $rules["items.$index.process_minutes"] = ['nullable', 'integer', 'min:0', 'max:1440'];
+            } elseif ($isManualTime) {
                 $rules["items.$index.process_minutes"] = ['required', 'integer', 'min:1', 'max:1440'];
             }
         }
 
         return $rules;
+    }
+
+    private function isUnscheduledExistingTrial(array $item): bool
+    {
+        if (! $this->isMethod('put') || ($item['production_type'] ?? null) !== 'trial') {
+            return false;
+        }
+        if (
+            (int) ($item['process_minutes'] ?? 0) !== 0
+            || (int) ($item['preparation_menit'] ?? 0) !== 0
+            || filled($item['start_time'] ?? null)
+            || filled($item['finish_time'] ?? null)
+        ) {
+            return false;
+        }
+
+        $productUid = $item['source_product_uid'] ?? $item['product_uid'] ?? null;
+        if (! is_string($productUid) || ! Str::isUuid($productUid)) {
+            return false;
+        }
+
+        return SchProd::query()
+            ->where('product_uid', $productUid)
+            ->where('row_type', 'product')
+            ->where('production_type', 'trial')
+            ->whereNull('duration_minutes')
+            ->whereNull('start_time')
+            ->whereNull('finish_time')
+            ->exists();
     }
 
     public function messages(): array
@@ -168,6 +230,12 @@ class SchProdScheduleRequest extends FormRequest
             'schedule_date.date_format' => 'Tanggal jadwal tidak valid.',
             'shift.required' => 'Shift wajib dipilih.',
             'shift.in' => 'Shift harus Shift 1 atau Shift 2.',
+            'schedule_mode.required' => 'Mode schedule wajib dipilih.',
+            'schedule_mode.in' => 'Mode schedule harus 1 Shift atau 2 Shift.',
+            'overtime_start.required' => 'Jam mulai overtime Shift 2 wajib diisi.',
+            'overtime_start.date_format' => 'Jam mulai overtime tidak valid.',
+            'overtime_end.required' => 'Jam selesai overtime Shift 2 wajib diisi.',
+            'overtime_end.regex' => 'Jam selesai overtime tidak valid.',
             'items.required' => 'Tambahkan minimal satu baris schedule.',
             'items.min' => 'Tambahkan minimal satu baris schedule.',
             'items.*.id_barang.required' => 'Pilih Item Master untuk setiap baris regular.',

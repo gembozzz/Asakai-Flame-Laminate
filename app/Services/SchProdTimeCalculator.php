@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 class SchProdTimeCalculator
@@ -89,12 +90,68 @@ class SchProdTimeCalculator
      * @param array<int, array{roll?: int|null, speed: int|float|string|null, meter?: int|float|string|null, preparation_menit?: int|string|null}> $items
      * @return array{products: array<int, array{start_time: string|null, finish_time: string|null, time_status: string, process_minutes: int|null, preparation_minutes: int, duration_minutes: int|null, segments: array<int, array{seq: int, segment_type: string, start_time: string, finish_time: string, meter: float|null, roll: int|null, preparation_minutes: int, process_minutes: int, duration_minutes: int}>}>, pauses: array<int, array{start_time: string, finish_time: string, label: string, class: string}>, finish_time: string|null, overtime: bool}
      */
-    public function calculate(array $items, ?string $scheduleDate = null): array
+    public function calculate(
+        array $items,
+        ?string $scheduleDate = null,
+        ?string $shift = null,
+        ?string $overtimeStart = null,
+        ?string $overtimeEnd = null,
+        ?string $scheduleMode = null,
+    ): array
     {
-        $startMinute = $this->minute((string) config('sch_prod.start_time', '07:30'));
-        $overtimeEnd = PHP_INT_MAX;
+        $configuration = $this->configurationForShift(
+            $shift,
+            $overtimeStart,
+            $overtimeEnd,
+            $scheduleMode,
+        );
+        $normalSchedule = $this->calculateAtStart(
+            $items,
+            $scheduleDate,
+            $configuration,
+            (string) ($configuration['start_time'] ?? '07:30'),
+        );
+        if ($normalSchedule['overtime'] && isset($configuration['overtime_start'])) {
+            $overtimeSchedule = $this->calculateAtStart(
+                $items,
+                $scheduleDate,
+                $configuration,
+                (string) $configuration['overtime_start'],
+            );
+            $overtimeSchedule['overtime'] = true;
+
+            return $overtimeSchedule;
+        }
+
+        return $normalSchedule;
+    }
+
+    /**
+     * @param array<int, array{roll?: int|null, speed: int|float|string|null, meter?: int|float|string|null, preparation_menit?: int|string|null}> $items
+     * @param array<string, mixed> $configuration
+     * @return array{products: array<int, array{start_time: string|null, finish_time: string|null, time_status: string, process_minutes: int|null, preparation_minutes: int, duration_minutes: int|null, segments: array<int, array{seq: int, segment_type: string, start_time: string, finish_time: string, meter: float|null, roll: int|null, preparation_minutes: int, process_minutes: int, duration_minutes: int}>}>, pauses: array<int, array{start_time: string, finish_time: string, label: string, class: string}>, finish_time: string|null, overtime: bool}
+     */
+    private function calculateAtStart(
+        array $items,
+        ?string $scheduleDate,
+        array $configuration,
+        string $startTime,
+    ): array {
+        $startMinute = $this->minute($startTime);
+        $regularEnd = isset($configuration['regular_end'])
+            ? $this->minute(
+                (string) $configuration['regular_end'],
+                (int) ($configuration['regular_end_day_offset'] ?? 0),
+            )
+            : null;
+        $overtimeEnd = isset($configuration['overtime_end'])
+            ? $this->minute(
+                (string) $configuration['overtime_end'],
+                (int) ($configuration['overtime_end_day_offset'] ?? 0),
+            )
+            : PHP_INT_MAX;
         $isFriday = $scheduleDate !== null && Carbon::parse($scheduleDate)->isFriday();
-        $configuredPauses = collect(config('sch_prod.pauses', []))
+        $configuredPauses = collect($configuration['pauses'] ?? [])
             ->map(function (array $pause) use ($isFriday): array {
                 $fridayOverride = $pause['friday'] ?? [];
                 unset($pause['friday']);
@@ -103,8 +160,14 @@ class SchProdTimeCalculator
             })
             ->map(fn (array $pause): array => [
                 ...$pause,
-                'start_minute' => $this->minute($pause['start']),
-                'end_minute' => $this->minute($pause['end']),
+                'start_minute' => $this->minute(
+                    $pause['start'],
+                    (int) ($pause['start_day_offset'] ?? 0),
+                ),
+                'end_minute' => $this->minute(
+                    $pause['end'],
+                    (int) ($pause['end_day_offset'] ?? 0),
+                ),
             ])
             ->sortBy('start_minute')
             ->values();
@@ -121,7 +184,7 @@ class SchProdTimeCalculator
             if ((int) ($item['continuation_index'] ?? 0) > 0
                 && is_string($item['start_time'] ?? null)
                 && preg_match('/^\d{2}:\d{2}$/', $item['start_time'])) {
-                $startMinute = $this->minute($item['start_time']);
+                $startMinute = $this->scheduleMinute($item['start_time'], $startMinute);
                 $finishMinute = is_string($item['finish_time'] ?? null)
                     && preg_match('/^\d{2}:\d{2}$/', $item['finish_time'])
                     ? $this->minute($item['finish_time'])
@@ -283,7 +346,7 @@ class SchProdTimeCalculator
         }
 
         $lastFinish = collect($products)->pluck('finish_time')->filter()->last();
-        $lastFinishMinute = $this->minuteOrNull($lastFinish);
+        $lastFinishMinute = $previousProductFinish;
         foreach ($configuredPauses as $index => $pause) {
             $previousPause = $configuredPauses[$index - 1] ?? null;
             $showWithPrevious = ($pause['show_with_previous'] ?? false)
@@ -293,9 +356,15 @@ class SchProdTimeCalculator
                         && $visiblePause['finish_time'] === $previousPause['end'],
                 );
 
+            $reachedPause = $regularEnd !== null
+                && $pause['start_minute'] >= $regularEnd
+                    ? $lastFinishMinute !== null && $lastFinishMinute > $pause['start_minute']
+                    : $lastFinishMinute !== null
+                        && $lastFinishMinute >= $pause['start_minute'] - 1;
+
             if (($pause['always'] ?? false)
                 || $lastFinishMinute === null
-                || ($lastFinishMinute < $pause['start_minute'] - 1 && !$showWithPrevious)) {
+                || (!$reachedPause && !$showWithPrevious)) {
                 continue;
             }
 
@@ -310,8 +379,37 @@ class SchProdTimeCalculator
                 ->values()
                 ->all(),
             'finish_time' => $lastFinish,
-            'overtime' => false,
+            'overtime' => $regularEnd !== null && $cursor > $regularEnd,
         ];
+    }
+
+    private function configurationForShift(
+        ?string $shift,
+        ?string $overtimeStart = null,
+        ?string $overtimeEnd = null,
+        ?string $scheduleMode = null,
+    ): array
+    {
+        $configuration = config('sch_prod', []);
+        $resolvedMode = $scheduleMode ?? ($configuration['mode'] ?? 'two-shift');
+        if ($resolvedMode === 'one-shift'
+            && is_array($configuration['modes']['one-shift'] ?? null)) {
+            $configuration = array_replace($configuration, $configuration['modes']['one-shift']);
+        } elseif ($shift !== null && is_array($configuration['shifts'][$shift] ?? null)) {
+            $configuration = array_replace($configuration, $configuration['shifts'][$shift]);
+        }
+        if ($resolvedMode !== 'one-shift'
+            && $shift === 'Shift 2'
+            && $overtimeStart !== null) {
+            $configuration['overtime_start'] = $overtimeStart;
+        }
+        if ($resolvedMode !== 'one-shift'
+            && $shift === 'Shift 2'
+            && $overtimeEnd !== null) {
+            $configuration['overtime_end'] = $overtimeEnd;
+        }
+
+        return $configuration;
     }
 
     private function urgentOvertimeMinutes(array $items): int
@@ -352,7 +450,7 @@ class SchProdTimeCalculator
      */
     private function trialResult(array $item, int $cursor, ?int $previousFinish, int $index): array
     {
-        $start = $this->minuteOrNull($item['start_time'] ?? null) ?? $cursor;
+        $start = $this->scheduleMinute($item['start_time'] ?? null, $cursor);
         $preparation = is_numeric($item['preparation_menit'] ?? null)
             ? max(0, (int) $item['preparation_menit'])
             : 0;
@@ -360,6 +458,22 @@ class SchProdTimeCalculator
             ? max(0, (int) $item['process_minutes'])
             : null;
         if ($process === null || $process === 0) {
+            if (($item['allow_unscheduled_trial'] ?? false) === true) {
+                return [
+                    'result' => [
+                        'start_time' => null,
+                        'finish_time' => null,
+                        'time_status' => 'scheduled',
+                        'process_minutes' => 0,
+                        'preparation_minutes' => 0,
+                        'duration_minutes' => null,
+                        'segments' => [],
+                    ],
+                    'start_minute' => $cursor,
+                    'finish_minute' => $cursor,
+                ];
+            }
+
             throw ValidationException::withMessages([
                 "items.$index.process_minutes" => 'Isi durasi proses untuk baris Trial.',
             ]);
@@ -472,7 +586,11 @@ class SchProdTimeCalculator
         return $segments;
     }
 
-    private function skipPauseAtCursor(int &$cursor, $configuredPauses, array &$pauses): void
+    /**
+     * @param \Illuminate\Support\Collection<int, array<string, mixed>> $configuredPauses
+     * @param array<int, array{start_time: string, finish_time: string, label: string, class: string}> $pauses
+     */
+    private function skipPauseAtCursor(int &$cursor, Collection $configuredPauses, array &$pauses): void
     {
         foreach ($configuredPauses as $pause) {
             if ($cursor >= $pause['start_minute'] && $cursor < $pause['end_minute']) {
@@ -492,11 +610,21 @@ class SchProdTimeCalculator
         ];
     }
 
-    private function minute(string $time): int
+    private function minute(string $time, int $dayOffset = 0): int
     {
         [$hour, $minute] = array_map('intval', explode(':', $time));
 
-        return $hour * 60 + $minute;
+        return $hour * 60 + $minute + $dayOffset * 1440;
+    }
+
+    private function scheduleMinute(mixed $time, int $referenceMinute): int
+    {
+        $minute = $this->minuteOrNull($time);
+        if ($minute === null) {
+            return $referenceMinute;
+        }
+
+        return $minute < $referenceMinute ? $minute + 1440 : $minute;
     }
 
     private function requiresManualProcess(array $item): bool
@@ -511,7 +639,9 @@ class SchProdTimeCalculator
 
     private function formatTime(int $minute): string
     {
-        return sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60);
+        $normalized = (($minute % 1440) + 1440) % 1440;
+
+        return sprintf('%02d:%02d', intdiv($normalized, 60), $normalized % 60);
     }
 
     private function safeCeil(float $value): int

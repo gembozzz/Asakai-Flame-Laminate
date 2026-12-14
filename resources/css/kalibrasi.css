@@ -64,9 +64,17 @@
     border: 1px solid #eaecf0;
     border-radius: 16px;
     box-shadow: 0 20px 25px -5px rgb(16 24 40 / 12%), 0 8px 10px -6px rgb(16 24 40 / 10%);
+    display: flex;
+    flex-direction: column;
     max-height: calc(100dvh - 48px);
-    overflow-y: auto;
+    overflow: hidden;
     width: min(820px, 100%);
+}
+
+.kal-modal-form {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
 }
 
 .kal-modal-close {
@@ -112,15 +120,32 @@
     overflow-y: auto;
 }
 
+.kal-schedule-settings-panel {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.kal-schedule-settings-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
 .kal-certificate-preview-panel {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     width: min(1100px, 100%);
 }
 
 .kal-certificate-preview-content {
     align-items: center;
     display: flex;
+    flex: 1 1 auto;
     justify-content: center;
-    min-height: 280px;
+    min-height: min(280px, calc(100dvh - 180px));
+    overflow-y: auto;
     padding: 16px;
 }
 
@@ -325,9 +350,9 @@
 .kal-internal-grid {
     align-items: center;
     display: grid;
-    grid-template-columns: 38px 96px minmax(140px, 1.5fr) minmax(68px, .7fr) minmax(76px, .8fr) repeat(24, minmax(18px, 1fr)) 100px;
-    min-width: 1000px;
-    width: max(100%, 1000px);
+    grid-template-columns: 38px 96px minmax(140px, 1.5fr) minmax(68px, .7fr) minmax(76px, .8fr) repeat(24, minmax(18px, 1fr)) 100px 100px;
+    min-width: 1100px;
+    width: max(100%, 1100px);
 }
 
 .kal-internal-grid > * {
@@ -657,9 +682,9 @@
 .kal-external-matrix-grid {
     align-items: center;
     display: grid;
-    grid-template-columns: 38px 96px minmax(140px, 1.5fr) minmax(68px, .7fr) minmax(76px, .8fr) repeat(24, minmax(18px, 1fr)) 100px;
-    min-width: 1016px;
-    width: max(100%, 1016px);
+    grid-template-columns: 38px 96px minmax(140px, 1.5fr) minmax(68px, .7fr) minmax(76px, .8fr) repeat(24, minmax(18px, 1fr)) 100px 100px;
+    min-width: 1116px;
+    width: max(100%, 1116px);
 }
 
 .kal-external-matrix-grid > * {

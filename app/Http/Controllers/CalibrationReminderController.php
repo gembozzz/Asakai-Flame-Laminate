@@ -38,17 +38,24 @@ class CalibrationReminderController extends Controller
                     type: 'internal',
                     instrument: $plan->instrument,
                     date: $date,
-                    graceMonths: CalibrationScheduleService::INTERNAL_GRACE_MONTHS,
+                    graceDeadline: $schedules->graceDeadline($date, 'internal'),
                     today: $today,
                 ));
             }
         }
 
-        if ($user->can('calibration-external.view')) {
+        foreach ([
+            ['type' => 'external', 'permission' => 'calibration-external.view'],
+            ['type' => 'master', 'permission' => 'calibration-master-schedule.view'],
+        ] as $scheduleType) {
+            if (! $user->can($scheduleType['permission'])) {
+                continue;
+            }
+
             $instruments = CalibrationInstrument::query()
                 ->with(['records' => fn ($query) => $query->orderByDesc('calibrated_at')->orderByDesc('id')])
                 ->where('is_active', true)
-                ->where('calibration_type', 'external')
+                ->where('calibration_type', $scheduleType['type'])
                 ->get();
 
             foreach ($instruments as $instrument) {
@@ -62,11 +69,11 @@ class CalibrationReminderController extends Controller
                     }
 
                     $items->push($this->reminderItem(
-                        id: 'external-'.$instrument->id.'-'.$date->toDateString(),
-                        type: 'external',
+                        id: $scheduleType['type'].'-'.$instrument->id.'-'.$date->toDateString(),
+                        type: $scheduleType['type'],
                         instrument: $instrument,
                         date: $date,
-                        graceMonths: CalibrationScheduleService::EXTERNAL_GRACE_MONTHS,
+                        graceDeadline: $schedules->graceDeadline($date, $scheduleType['type']),
                         today: $today,
                     ));
                 }
@@ -88,18 +95,26 @@ class CalibrationReminderController extends Controller
         string $type,
         CalibrationInstrument $instrument,
         CarbonImmutable $date,
-        int $graceMonths,
+        CarbonImmutable $graceDeadline,
         CarbonImmutable $today,
     ): array {
-        $graceDeadline = $date->addMonthsNoOverflow($graceMonths);
         $late = $today->greaterThan($graceDeadline);
         $status = $late ? 'late' : ($today->greaterThanOrEqualTo($date) ? 'grace' : 'upcoming');
-        $routeName = $type === 'internal' ? 'calibration-internal' : 'calibration-external';
+        $routeName = match ($type) {
+            'internal' => 'calibration-internal',
+            'master' => 'calibration-master-schedule',
+            default => 'calibration-external',
+        };
+        $typeLabel = match ($type) {
+            'internal' => 'Internal',
+            'master' => 'Master Alat',
+            default => 'External',
+        };
 
         return [
             'id' => $id,
             'type' => $type,
-            'type_label' => $type === 'internal' ? 'Internal' : 'External',
+            'type_label' => $typeLabel,
             'instrument' => $instrument->inst_no_new ?: $instrument->inst_no ?: '-',
             'name' => $instrument->name,
             'plan_date' => $date->toDateString(),

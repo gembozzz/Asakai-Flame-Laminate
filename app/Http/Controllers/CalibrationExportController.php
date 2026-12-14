@@ -50,22 +50,36 @@ class CalibrationExportController extends Controller
 
     public function external(Request $request, CalibrationScheduleWorkbook $workbook): BinaryFileResponse
     {
-        [$rows, $year] = $this->externalRows($request);
+        [$rows, $year] = $this->intervalScheduleRows($request);
 
         return $workbook->downloadExcel('external', $year, $rows, 'schedule-kalibrasi-external.xlsx');
     }
 
     public function externalPdf(Request $request, CalibrationScheduleWorkbook $workbook): BinaryFileResponse
     {
-        [$rows, $year] = $this->externalRows($request);
+        [$rows, $year] = $this->intervalScheduleRows($request);
 
         return $workbook->downloadPdf('external', $year, $rows, 'schedule-kalibrasi-external.pdf');
+    }
+
+    public function masterSchedule(Request $request, CalibrationScheduleWorkbook $workbook): BinaryFileResponse
+    {
+        [$rows, $year] = $this->intervalScheduleRows($request, 'master');
+
+        return $workbook->downloadExcel('master', $year, $rows, 'schedule-kalibrasi-master-alat.xlsx');
+    }
+
+    public function masterSchedulePdf(Request $request, CalibrationScheduleWorkbook $workbook): BinaryFileResponse
+    {
+        [$rows, $year] = $this->intervalScheduleRows($request, 'master');
+
+        return $workbook->downloadPdf('master', $year, $rows, 'schedule-kalibrasi-master-alat.pdf');
     }
 
     private function masterRows(Request $request): array
     {
         $filters = $request->validate([
-            'type' => ['nullable', 'in:all,internal,external'],
+            'type' => ['nullable', 'in:all,internal,external,master'],
             'search' => ['nullable', 'string', 'max:200'],
         ]);
         $query = CalibrationInstrument::query()->where('is_active', true);
@@ -75,7 +89,7 @@ class CalibrationExportController extends Controller
             $internalMonths = $instrument->calibration_type === 'internal' && $instrument->first_plan_month
                 ? app(\App\Services\CalibrationScheduleService::class)->internalMonths((int) $instrument->first_plan_month)
                 : [];
-            $nextDate = $instrument->calibration_type === 'external'
+            $nextDate = in_array($instrument->calibration_type, ['external', 'master'], true)
                 ? app(\App\Services\CalibrationScheduleService::class)->nextExternalDate($instrument)
                 : null;
 
@@ -87,7 +101,11 @@ class CalibrationExportController extends Controller
                 $instrument->capacity ?: '-',
                 $instrument->department,
                 $instrument->location,
-                ucfirst($instrument->calibration_type),
+                match ($instrument->calibration_type) {
+                    'internal' => 'Internal',
+                    'master' => 'Master Alat',
+                    default => 'External',
+                },
                 $instrument->calibration_type === 'internal' ? '2× / tahun · 6 bln' : '1× per '.((int) $instrument->interval_months / 12).' tahun',
                 $instrument->calibration_type === 'internal'
                     ? collect($internalMonths)->map(fn (int $month) => CalibrationController::monthShort($month))->implode(' · ')
@@ -123,7 +141,7 @@ class CalibrationExportController extends Controller
                     && $plan->record === null
                     && $schedules->isLate(
                         $schedules->internalPlanDate($plan),
-                        CalibrationScheduleService::INTERNAL_GRACE_MONTHS,
+                        'internal',
                         $today,
                     )));
         }
@@ -162,7 +180,7 @@ class CalibrationExportController extends Controller
         return [$rows, $year];
     }
 
-    private function externalRows(Request $request): array
+    private function intervalScheduleRows(Request $request, string $type = 'external'): array
     {
         $filters = $request->validate([
             'year' => ['nullable', 'integer', 'between:2020,2100'],
@@ -175,15 +193,15 @@ class CalibrationExportController extends Controller
         $query = CalibrationInstrument::query()
             ->with(['records' => fn ($builder) => $builder->orderByDesc('calibrated_at')])
             ->where('is_active', true)
-            ->where('calibration_type', 'external');
+            ->where('calibration_type', $type);
         $this->applySearch($query, $filters['search'] ?? '', ['inst_no', 'inst_no_new', 'name', 'brand', 'department', 'location']);
-        $data = $query->get()->map(function (CalibrationInstrument $instrument) use ($today, $year, $schedules): array {
+        $data = $query->get()->map(function (CalibrationInstrument $instrument) use ($today, $year, $schedules, $type): array {
             $record = $instrument->records->first();
             $nextDate = $schedules->nextExternalDate($instrument);
             $days = $nextDate ? (int) $today->diffInDays($nextDate, false) : null;
             $late = $nextDate && $schedules->isLate(
                 $nextDate,
-                CalibrationScheduleService::EXTERNAL_GRACE_MONTHS,
+                $type,
                 $today,
             );
             $status = $days === null ? 'Data kosong' : ($late ? 'Terlambat' : ($days <= 90 ? 'Segera' : 'Terjadwal'));

@@ -20,6 +20,7 @@ use App\Services\SchProdHistoryService;
 use App\Services\SchProdPrintFormatter;
 use App\Services\SchProdScheduleService;
 use App\Services\SchProdTimeCalculator;
+use App\Services\ScheduleModeSettingService;
 use App\Support\PdfReport;
 use App\Support\ScheduleCode;
 use App\Support\ScheduleQrCode;
@@ -42,6 +43,7 @@ class SchJoinWipScheduleTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['sch_prod.mode' => 'two-shift']);
         URL::forceRootUrl('http://localhost');
 
         Schema::create('item_masters', function (Blueprint $table): void {
@@ -78,11 +80,20 @@ class SchJoinWipScheduleTest extends TestCase
             $table->string('prod_id')->unique();
             $table->date('schedule_date');
             $table->string('shift');
+            $table->string('schedule_mode', 20)->nullable();
+            $table->time('overtime_start')->nullable();
+            $table->time('overtime_end')->nullable();
             $table->unsignedInteger('revisi')->default(0);
             $table->unsignedInteger('schedule_version')->default(0);
             $table->string('revision_reason', 1000)->nullable();
             $table->timestamp('archived_at')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('app_settings', function (Blueprint $table): void {
+            $table->string('key', 100)->primary();
+            $table->text('value');
             $table->timestamps();
         });
 
@@ -386,6 +397,132 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertTrue($validator->passes(), json_encode($validator->errors()->toArray()));
     }
 
+    public function test_revision_allows_an_existing_unscheduled_trial_without_process_minutes(): void
+    {
+        $header = SchProdHeader::query()->create([
+            'prod_id' => 'PS1-261022-R0',
+            'schedule_date' => '2026-10-22',
+            'shift' => 'Shift 1',
+            'revisi' => 0,
+        ]);
+        $productUid = (string) Str::uuid();
+        SchProd::query()->create([
+            'schprod_id' => $header->prod_id,
+            'product_uid' => $productUid,
+            'row_type' => 'product',
+            'production_type' => 'trial',
+            'no_setting' => 'TRIAL',
+            'duration_minutes' => null,
+            'start_time' => null,
+            'finish_time' => null,
+        ]);
+
+        $data = [
+            'schedule_date' => '2026-10-22',
+            'shift' => 'Shift 1',
+            'base_revision' => 0,
+            'base_schedule_version' => 0,
+            'items' => [[
+                'production_type' => 'trial',
+                'product_uid' => $productUid,
+                'id_barang' => 'TRIAL',
+                'no_setting' => 'TRIAL',
+                'meter' => 0,
+                'speed' => null,
+                'process_minutes' => 0,
+            ]],
+        ];
+        $revisionRequest = SchProdScheduleRequest::create('/', 'PUT', $data);
+        $revisionValidator = Validator::make($data, $revisionRequest->rules());
+
+        $this->assertTrue(
+            $revisionValidator->passes(),
+            json_encode($revisionValidator->errors()->toArray()),
+        );
+
+        $newTrialRequest = SchProdScheduleRequest::create('/', 'POST', $data);
+        $newTrialValidator = Validator::make($data, $newTrialRequest->rules());
+
+        $this->assertFalse($newTrialValidator->passes());
+        $this->assertTrue($newTrialValidator->errors()->has('items.0.process_minutes'));
+    }
+
+    public function test_revision_does_not_treat_the_trial_id_label_as_a_historical_detail_change(): void
+    {
+        $header = SchProdHeader::query()->create([
+            'prod_id' => 'PS1-261022-R0',
+            'schedule_date' => '2026-10-22',
+            'shift' => 'Shift 1',
+            'revisi' => 0,
+        ]);
+        $productUid = (string) Str::uuid();
+        $product = SchProd::query()->create([
+            'schprod_id' => $header->prod_id,
+            'product_uid' => $productUid,
+            'row_type' => 'product',
+            'production_type' => 'trial',
+            'id_barang' => null,
+            'no_setting' => 'TRIAL',
+            'customer' => 'Customer',
+            'fabric' => 'Fabric',
+            'color' => 'Black',
+            'ft' => '5',
+            'foam' => 'ULQ-GR',
+            'size_foam' => '1530',
+            'tricot' => 'HT-75',
+            'duration_minutes' => null,
+            'start_time' => null,
+            'finish_time' => null,
+        ]);
+        DB::table('join_fabric_scans')->insert([
+            'sch_prod_id' => $product->id,
+            'product_uid' => $productUid,
+            'id_barang' => null,
+            'qty_fabric' => 4,
+            'scanned_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $revision = app(SchProdScheduleService::class)->revise($header, [
+            'schedule_date' => '2026-10-22',
+            'shift' => 'Shift 1',
+            'base_revision' => 0,
+            'base_schedule_version' => 0,
+            'items' => [[
+                'production_type' => 'trial',
+                'product_uid' => $productUid,
+                'id_barang' => 'TRIAL',
+                'no_setting' => 'TRIAL',
+                'customer' => 'Customer',
+                'fabric' => 'Fabric',
+                'color' => 'Black',
+                'ft' => '5',
+                'foam' => 'ULQ-GR',
+                'size_foam' => '1530',
+                'tricot' => 'HT-75',
+                'meter' => 0,
+                'total_meter' => 0,
+                'roll' => 0,
+                'total_roll' => 0,
+                'qty_roll' => null,
+                'speed' => null,
+                'preparation_menit' => 0,
+                'preparation_segments' => [0],
+                'process_minutes' => 0,
+                'no_urut' => 1,
+            ]],
+        ], null);
+
+        $revisedTrial = $revision->products()->firstOrFail();
+        $this->assertSame($productUid, $revisedTrial->product_uid);
+        $this->assertNull($revisedTrial->id_barang);
+        $this->assertDatabaseHas('join_fabric_scans', [
+            'product_uid' => $productUid,
+            'qty_fabric' => 4,
+        ]);
+    }
+
     public function test_item_master_picker_searches_server_side_and_orders_numeric_ids_naturally(): void
     {
         $this->createItemMaster('10');
@@ -643,6 +780,77 @@ class SchJoinWipScheduleTest extends TestCase
         $this->assertSame(0, SchJoinWip::query()->whereHas('productionRow', fn ($query) => $query
             ->where('schprod_id', $revision->prod_id)
             ->where('production_type', 'trial'))->count());
+    }
+
+    public function test_revision_snapshot_returns_full_schedule_and_changes_from_previous_revision(): void
+    {
+        $previousHeader = SchProdHeader::query()->create([
+            'prod_id' => 'PS1-261022-R0',
+            'schedule_date' => '2026-10-22',
+            'shift' => 'Shift 1',
+            'revisi' => 0,
+        ]);
+        $productUid = (string) Str::uuid();
+        SchProd::query()->create([
+            'schprod_id' => $previousHeader->prod_id,
+            'product_uid' => $productUid,
+            'no_urut' => 1,
+            'row_type' => 'product',
+            'production_type' => 'regular',
+            'id_barang' => '101',
+            'customer' => 'Customer',
+            'fabric' => 'Fabric A',
+            'color' => 'Black',
+            'ft' => '5',
+            'foam' => 'ULQ-GR',
+            'start_time' => '08:00',
+            'finish_time' => '08:30',
+            'meter' => 100,
+            'roll' => 2,
+        ]);
+        $currentHeader = SchProdHeader::query()->create([
+            'prod_id' => 'PS1-261022-R1',
+            'schedule_date' => '2026-10-22',
+            'shift' => 'Shift 1',
+            'revisi' => 1,
+            'revision_reason' => 'Update fabric dan waktu',
+        ]);
+        SchProd::query()->create([
+            'schprod_id' => $currentHeader->prod_id,
+            'product_uid' => $productUid,
+            'no_urut' => 1,
+            'row_type' => 'product',
+            'production_type' => 'regular',
+            'id_barang' => '101',
+            'customer' => 'Customer',
+            'fabric' => 'Fabric B',
+            'color' => 'Black',
+            'ft' => '5',
+            'foam' => 'ULQ-GR',
+            'start_time' => '08:10',
+            'finish_time' => '08:40',
+            'meter' => 120,
+            'roll' => 2,
+        ]);
+
+        $response = app(SchProdController::class)->revisionSnapshot($currentHeader->prod_id);
+        $payload = $response->getData(true);
+
+        $this->assertSame('PS1-261022-R1', $payload['schedule']['prod_id']);
+        $this->assertSame('Fabric B', $payload['rows'][0]['fabric']);
+        $this->assertSame('08:10', $payload['rows'][0]['start_time']);
+        $this->assertCount(1, $payload['changes']);
+        $this->assertSame('updated', $payload['changes'][0]['type']);
+        $changedFields = collect($payload['changes'][0]['fields'])->pluck('field')->all();
+        $this->assertContains('fabric', $changedFields);
+        $this->assertContains('start_time', $changedFields);
+        $this->assertContains('meter', $changedFields);
+
+        $history = app(\App\Services\SchProdRevisionHistoryService::class)->forHeader($currentHeader);
+        $this->assertSame(
+            ['PS1-261022-R0', 'PS1-261022-R1'],
+            array_column($history, 'prod_id'),
+        );
     }
 
     public function test_trial_time_calculation_sums_manual_preparation_and_process_and_rejects_overlap(): void
@@ -2057,6 +2265,358 @@ class SchJoinWipScheduleTest extends TestCase
 
         $fixture = json_decode(file_get_contents(base_path('tests/fixtures/sch-prod-schedule.json')), true, flags: JSON_THROW_ON_ERROR);
         $this->assertEquals($fixture['expected'], $calculator->calculate($fixture['items']));
+    }
+
+    public function test_shift_one_calculator_caps_overtime_at_twenty(): void
+    {
+        $schedule = app(SchProdTimeCalculator::class)->calculate([
+            ['roll' => 1000, 'speed' => 1, 'meter' => 1000, 'preparation_menit' => 0],
+        ], null, 'Shift 1');
+
+        $this->assertNull($schedule['finish_time']);
+        $this->assertTrue($schedule['overtime']);
+    }
+
+    public function test_shift_two_calculator_uses_overtime_window_from_nineteen_to_seven(): void
+    {
+        $calculator = app(SchProdTimeCalculator::class);
+        $normalSchedule = $calculator->calculate([
+            ['roll' => 300, 'speed' => 1, 'meter' => 300, 'preparation_menit' => 0],
+        ], null, 'Shift 2');
+        $overtimeSchedule = $calculator->calculate([
+            ['roll' => 450, 'speed' => 1, 'meter' => 450, 'preparation_menit' => 0],
+        ], null, 'Shift 2');
+        $maxSchedule = $calculator->calculate([
+            ['roll' => 600, 'speed' => 1, 'meter' => 600, 'preparation_menit' => 0],
+        ], null, 'Shift 2');
+
+        $this->assertSame('20:15', $normalSchedule['products'][0]['start_time']);
+        $this->assertSame('03:35', $normalSchedule['finish_time']);
+        $this->assertFalse($normalSchedule['overtime']);
+        $this->assertSame('19:00', $overtimeSchedule['products'][0]['start_time']);
+        $this->assertSame('05:05', $overtimeSchedule['finish_time']);
+        $this->assertTrue($overtimeSchedule['overtime']);
+        $this->assertNull($maxSchedule['finish_time']);
+        $this->assertTrue($maxSchedule['overtime']);
+    }
+
+    public function test_shift_two_calculator_accepts_manual_overtime_window(): void
+    {
+        $schedule = app(SchProdTimeCalculator::class)->calculate([
+            ['roll' => 445, 'speed' => 1, 'meter' => 445, 'preparation_menit' => 0],
+        ], null, 'Shift 2', '20:00', '06:00');
+
+        $this->assertSame('20:15', $schedule['products'][0]['start_time']);
+        $this->assertSame('06:00', $schedule['finish_time']);
+        $this->assertTrue($schedule['overtime']);
+    }
+
+    public function test_shift_one_calculator_ignores_shift_two_overtime_overrides(): void
+    {
+        $schedule = app(SchProdTimeCalculator::class)->calculate([
+            ['roll' => 1000, 'speed' => 1, 'meter' => 1000, 'preparation_menit' => 0],
+        ], null, 'Shift 1', '20:00', '06:00');
+
+        $this->assertNull($schedule['finish_time']);
+        $this->assertTrue($schedule['overtime']);
+    }
+
+    public function test_one_shift_mode_calculator_uses_midnight_overtime_limit(): void
+    {
+        config(['sch_prod.mode' => 'one-shift']);
+
+        $schedule = app(SchProdTimeCalculator::class)->calculate([
+            ['roll' => 500, 'speed' => 1, 'meter' => 500, 'preparation_menit' => 0],
+        ], null, 'Shift 1', '19:00', '20:00', 'one-shift');
+
+        $this->assertSame('16:25', $schedule['products'][0]['start_time']);
+        $lastSegment = $schedule['products'][0]['segments'][array_key_last($schedule['products'][0]['segments'])];
+        $this->assertSame('00:00', $lastSegment['finish_time']);
+        $this->assertNull($schedule['finish_time']);
+        $this->assertTrue($schedule['overtime']);
+    }
+
+    public function test_shift_two_schedule_persists_manual_overtime_window(): void
+    {
+        $this->createItemMaster();
+        $data = $this->scheduleData();
+        $data['shift'] = 'Shift 2';
+        $data['overtime_start'] = '20:00';
+        $data['overtime_end'] = '06:00';
+
+        $header = app(SchProdScheduleService::class)->create($data, null);
+
+        $this->assertSame('20:00', substr((string) $header->overtime_start, 0, 5));
+        $this->assertSame('06:00', substr((string) $header->overtime_end, 0, 5));
+    }
+
+    public function test_one_shift_schedule_persists_its_fixed_overtime_window(): void
+    {
+        config(['sch_prod.mode' => 'one-shift']);
+        $this->createItemMaster();
+        $data = $this->scheduleData();
+
+        $header = app(SchProdScheduleService::class)->create($data, null);
+
+        $this->assertSame('16:00', substr((string) $header->overtime_start, 0, 5));
+        $this->assertSame('24:00', substr((string) $header->overtime_end, 0, 5));
+
+        $revision = app(SchProdScheduleService::class)->revise($header, $data, null);
+
+        $this->assertSame('16:00', substr((string) $revision->overtime_start, 0, 5));
+        $this->assertSame('24:00', substr((string) $revision->overtime_end, 0, 5));
+    }
+
+    public function test_one_shift_schedule_request_does_not_require_overtime_start(): void
+    {
+        $this->createItemMaster();
+        $data = $this->scheduleData();
+        $data['schedule_mode'] = 'one-shift';
+        $data['items'][0]['id_barang'] = '101';
+        $data['items'][0]['production_type'] = 'regular';
+        $request = SchProdScheduleRequest::create('/', 'POST', $data);
+        $validator = Validator::make($request->all(), $request->rules());
+
+        $this->assertTrue($validator->passes(), json_encode($validator->errors()->toArray()));
+        $validated = $validator->validated();
+        $this->assertArrayNotHasKey('overtime_start', $validated);
+        $this->assertArrayNotHasKey('overtime_end', $validated);
+
+        $data['schedule_mode'] = 'two-shift';
+        $data['shift'] = 'Shift 2';
+        $request = SchProdScheduleRequest::create('/', 'POST', $data);
+        $validator = Validator::make($request->all(), $request->rules());
+        $this->assertTrue($validator->errors()->has('overtime_start'));
+        $this->assertTrue($validator->errors()->has('overtime_end'));
+
+        $data['overtime_start'] = '19:00';
+        $data['overtime_end'] = '07:00';
+        $request = SchProdScheduleRequest::create('/', 'POST', $data);
+        $validator = Validator::make($request->all(), $request->rules());
+        $this->assertTrue($validator->passes(), json_encode($validator->errors()->toArray()));
+    }
+
+    public function test_global_schedule_mode_setting_is_persisted(): void
+    {
+        $settings = app(ScheduleModeSettingService::class);
+
+        $settings->setMode('one-shift');
+        $this->assertSame('one-shift', $settings->getMode());
+
+        $settings->setMode('two-shift');
+        $this->assertSame('two-shift', $settings->getMode());
+    }
+
+    public function test_shift_one_does_not_show_pauses_at_the_exact_regular_end(): void
+    {
+        $schedule = app(SchProdTimeCalculator::class)->calculate([
+            ['roll' => 415, 'speed' => 1, 'meter' => 415, 'preparation_menit' => 0],
+        ], null, 'Shift 1');
+
+        $this->assertSame('16:00', $schedule['finish_time']);
+        $this->assertFalse($schedule['overtime']);
+        $this->assertFalse(collect($schedule['pauses'])->contains(
+            fn (array $pause): bool => $pause['start_time'] === '16:00'
+                && $pause['label'] === 'Break',
+        ));
+    }
+
+    public function test_shift_one_does_not_show_pauses_at_the_exact_finish_time(): void
+    {
+        $schedule = app(SchProdTimeCalculator::class)->calculate([
+            ['roll' => 510, 'speed' => 1, 'meter' => 510, 'preparation_menit' => 0],
+        ], null, 'Shift 1');
+
+        $this->assertSame('18:00', $schedule['finish_time']);
+        $this->assertFalse(collect($schedule['pauses'])->contains(
+            fn (array $pause): bool => $pause['start_time'] === '18:00'
+                && $pause['label'] === 'Ishoma',
+        ));
+    }
+
+    public function test_schedule_display_hides_saved_breaks_at_the_exact_regular_end(): void
+    {
+        $header = SchProdHeader::query()->create([
+            'prod_id' => 'TEST-REGULAR-END',
+            'schedule_date' => '2026-12-10',
+            'shift' => 'Shift 1',
+            'revisi' => 0,
+            'schedule_version' => 1,
+        ]);
+        $header->items()->create([
+            'schprod_id' => $header->prod_id,
+            'no_urut' => 1,
+            'row_type' => 'product',
+            'start_time' => '07:30',
+            'finish_time' => '16:00',
+            'time_status' => 'scheduled',
+            'production_type' => 'regular',
+            'id_barang' => '101',
+            'meter' => 415,
+            'roll' => 1,
+        ]);
+        $header->items()->create([
+            'schprod_id' => $header->prod_id,
+            'row_type' => 'break',
+            'break_label' => 'Break',
+            'start_time' => '16:00',
+            'finish_time' => '16:10',
+            'time_status' => 'scheduled',
+        ]);
+        $header->load(['items.joinWip', 'items.slices.segments']);
+
+        $displayRows = app(SchProdDisplayService::class)
+            ->prepare(collect([$header]))
+            ->first()
+            ->displayRows;
+
+        $this->assertSame('16:00', substr((string) $displayRows
+            ->where('row_type', 'product')
+            ->last()
+            ->finish_time, 0, 5));
+        $this->assertFalse($displayRows
+            ->where('row_type', 'break')
+            ->contains(fn (SchProd $row): bool => substr((string) $row->start_time, 0, 5) === '16:00'));
+    }
+
+    public function test_schedule_display_hides_saved_breaks_at_the_exact_overtime_finish(): void
+    {
+        $header = SchProdHeader::query()->create([
+            'prod_id' => 'TEST-OVERTIME-END',
+            'schedule_date' => '2026-12-10',
+            'shift' => 'Shift 1',
+            'revisi' => 0,
+            'schedule_version' => 1,
+        ]);
+        $header->items()->create([
+            'schprod_id' => $header->prod_id,
+            'no_urut' => 1,
+            'row_type' => 'product',
+            'start_time' => '16:25',
+            'finish_time' => '18:00',
+            'time_status' => 'scheduled',
+            'production_type' => 'regular',
+            'id_barang' => '101',
+            'meter' => 95,
+            'roll' => 1,
+        ]);
+        $header->items()->create([
+            'schprod_id' => $header->prod_id,
+            'row_type' => 'break',
+            'break_label' => 'Ishoma',
+            'start_time' => '18:00',
+            'finish_time' => '19:00',
+            'time_status' => 'scheduled',
+        ]);
+        $header->load(['items.joinWip', 'items.slices.segments']);
+
+        $displayRows = app(SchProdDisplayService::class)
+            ->prepare(collect([$header]))
+            ->first()
+            ->displayRows;
+
+        $this->assertFalse($displayRows
+            ->where('row_type', 'break')
+            ->contains(fn (SchProd $row): bool => substr((string) $row->start_time, 0, 5) === '18:00'));
+    }
+
+    public function test_shift_two_display_crosses_midnight_and_hides_break_at_regular_end(): void
+    {
+        $header = SchProdHeader::query()->create([
+            'prod_id' => 'TEST-SHIFT-TWO-END',
+            'schedule_date' => '2026-12-10',
+            'shift' => 'Shift 2',
+            'revisi' => 0,
+            'schedule_version' => 1,
+        ]);
+        $header->items()->create([
+            'schprod_id' => $header->prod_id,
+            'no_urut' => 1,
+            'row_type' => 'product',
+            'start_time' => '20:00',
+            'finish_time' => '03:00',
+            'time_status' => 'scheduled',
+            'production_type' => 'regular',
+            'id_barang' => '101',
+            'meter' => 420,
+            'roll' => 1,
+        ]);
+        $header->items()->create([
+            'schprod_id' => $header->prod_id,
+            'row_type' => 'break',
+            'break_label' => 'Break',
+            'start_time' => '03:00',
+            'finish_time' => '03:10',
+            'time_status' => 'scheduled',
+        ]);
+        $header->load(['items.joinWip', 'items.slices.segments']);
+
+        $displayRows = app(SchProdDisplayService::class)
+            ->prepare(collect([$header]))
+            ->first()
+            ->displayRows;
+
+        $this->assertSame('03:00', substr((string) $displayRows
+            ->where('row_type', 'product')
+            ->last()
+            ->finish_time, 0, 5));
+        $this->assertFalse($displayRows
+            ->where('row_type', 'break')
+            ->contains(fn (SchProd $row): bool => substr((string) $row->start_time, 0, 5) === '03:00'));
+    }
+
+    public function test_shift_two_display_hides_breaks_after_the_last_product_finish(): void
+    {
+        $header = SchProdHeader::query()->create([
+            'prod_id' => 'TEST-SHIFT-TWO-SHORT',
+            'schedule_date' => '2026-12-10',
+            'shift' => 'Shift 2',
+            'revisi' => 0,
+            'schedule_version' => 1,
+        ]);
+        $header->items()->create([
+            'schprod_id' => $header->prod_id,
+            'no_urut' => 1,
+            'row_type' => 'product',
+            'start_time' => '20:00',
+            'finish_time' => '20:15',
+            'time_status' => 'scheduled',
+            'production_type' => 'regular',
+            'id_barang' => '101',
+            'meter' => 15,
+            'roll' => 1,
+        ]);
+        foreach ([
+            ['Break', '22:00', '22:10'],
+            ['JSU', '22:10', '22:30'],
+            ['Ishoma', '00:00', '01:00'],
+            ['JSU', '01:00', '01:20'],
+            ['Break', '03:00', '03:10'],
+            ['JSU', '03:10', '03:30'],
+        ] as [$label, $start, $finish]) {
+            $header->items()->create([
+                'schprod_id' => $header->prod_id,
+                'row_type' => 'break',
+                'break_label' => $label,
+                'start_time' => $start,
+                'finish_time' => $finish,
+                'time_status' => 'scheduled',
+            ]);
+        }
+        $header->load(['items.joinWip', 'items.slices.segments']);
+
+        $displayRows = app(SchProdDisplayService::class)
+            ->prepare(collect([$header]))
+            ->first()
+            ->displayRows;
+
+        $this->assertSame(
+            ['20:00'],
+            $displayRows->where('row_type', 'break')
+                ->map(fn (SchProd $row): string => substr((string) $row->start_time, 0, 5))
+                ->values()
+                ->all(),
+        );
     }
 
     public function test_revision_recalculates_following_product_after_meter_changes(): void

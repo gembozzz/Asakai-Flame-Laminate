@@ -14,6 +14,7 @@ use App\Services\SchJoinWipSyncService;
 use App\Services\SchProdDisplayService;
 use App\Services\SchProdPrintFormatter;
 use App\Services\SchProdHistoryService;
+use App\Services\ScheduleModeSettingService;
 use App\Services\SchProdCarryoverService;
 use App\Services\SchProdRevisionHistoryService;
 use App\Services\SchProdScheduleService;
@@ -93,7 +94,129 @@ class SchProdController extends Controller
         return view('sch-prod.index', compact('headers', 'filters', 'stockIndicators'));
     }
 
-    public function create(SchProdPrintFormatter $printFormatter)
+    public function revisionSnapshot(string $prodId)
+    {
+        $header = SchProdHeader::query()
+            ->where('prod_id', $prodId)
+            ->firstOrFail();
+        $rows = $this->revisionSnapshotRows($header);
+        $previousHeader = SchProdHeader::query()
+            ->whereDate('schedule_date', $header->schedule_date->toDateString())
+            ->whereRaw('LOWER(TRIM(shift)) = ?', [mb_strtolower(trim($header->shift))])
+            ->where('id', '<', $header->getKey())
+            ->orderByDesc('id')
+            ->first();
+
+        return response()->json([
+            'schedule' => [
+                'prod_id' => $header->prod_id,
+                'revision' => (int) $header->revisi,
+                'schedule_date' => $header->schedule_date->translatedFormat('d F Y'),
+                'shift' => $header->shift,
+                'created_at' => $header->created_at?->format('d/m/Y H:i'),
+                'reason' => $header->revision_reason,
+            ],
+            'rows' => $rows,
+            'changes' => $previousHeader
+                ? $this->compareRevisionRows($this->revisionSnapshotRows($previousHeader), $rows)
+                : null,
+        ]);
+    }
+
+    private function revisionSnapshotRows(SchProdHeader $header): array
+    {
+        return $header->items()
+            ->orderByRaw('CASE WHEN start_time IS NULL THEN 1 ELSE 0 END')
+            ->orderBy('start_time')
+            ->orderBy('no_urut')
+            ->orderBy('continuation_index')
+            ->get()
+            ->map(fn (SchProd $item): array => [
+                'row_type' => $item->row_type,
+                'row_key' => $item->row_type === 'break'
+                    ? 'break-'.substr((string) $item->start_time, 0, 5).'-'
+                        .substr((string) $item->finish_time, 0, 5).'-'.$item->break_label
+                    : ($item->product_uid ?: 'row-'.$item->getKey()).'-'.$item->continuation_index,
+                'no_urut' => $item->no_urut,
+                'start_time' => $item->start_time ? substr((string) $item->start_time, 0, 5) : null,
+                'finish_time' => $item->finish_time ? substr((string) $item->finish_time, 0, 5) : null,
+                'production_type' => $item->production_type ?: 'regular',
+                'break_label' => $item->break_label,
+                'id_barang' => $item->production_type === 'trial' ? 'TRIAL' : $item->id_barang,
+                'no_setting' => $item->no_setting,
+                'customer' => $item->customer,
+                'model' => $item->model,
+                'fabric_code' => $item->fabric_code,
+                'fabric' => $item->fabric,
+                'color' => $item->color,
+                'ft' => $item->ft,
+                'foam' => $item->foam,
+                'size_foam' => $item->size_foam,
+                'tricot' => $item->tricot,
+                'wip_code' => $item->wip_code,
+                'foam_code' => $item->foam_code,
+                'foam_alt' => $item->foam_alt,
+                'scrim_code' => $item->scrim_code,
+                'qty_roll' => $item->qty_roll,
+                'speed' => $item->speed,
+                'meter' => $item->meter,
+                'roll' => $item->roll,
+                'actual_meter' => $item->actual_meter,
+                'actual_roll' => $item->actual_roll,
+                'preparation_menit' => (int) $item->preparation_menit,
+                'duration_minutes' => $item->duration_minutes,
+                'remark' => $item->remark,
+            ])
+            ->all();
+    }
+
+    private function compareRevisionRows(array $previousRows, array $currentRows): array
+    {
+        $previous = collect($previousRows)->keyBy('row_key');
+        $current = collect($currentRows)->keyBy('row_key');
+        $changes = [];
+
+        foreach ($current as $key => $row) {
+            $oldRow = $previous->get($key);
+            if ($oldRow === null) {
+                $changes[] = ['type' => 'added', 'row' => $row];
+                continue;
+            }
+
+            $changedFields = [];
+            foreach ([
+                'start_time', 'finish_time', 'production_type', 'id_barang', 'no_setting',
+                'customer', 'model', 'fabric_code', 'fabric', 'color', 'ft', 'foam', 'size_foam',
+                'tricot', 'wip_code', 'foam_code', 'foam_alt', 'scrim_code',
+                'qty_roll', 'speed', 'meter', 'roll', 'preparation_menit',
+                'duration_minutes', 'remark',
+            ] as $field) {
+                if ((string) ($oldRow[$field] ?? '') !== (string) ($row[$field] ?? '')) {
+                    $changedFields[] = [
+                        'field' => $field,
+                        'from' => $oldRow[$field] ?? null,
+                        'to' => $row[$field] ?? null,
+                    ];
+                }
+            }
+            if ($changedFields !== []) {
+                $changes[] = ['type' => 'updated', 'row' => $row, 'fields' => $changedFields];
+            }
+        }
+
+        foreach ($previous as $key => $row) {
+            if (! $current->has($key)) {
+                $changes[] = ['type' => 'removed', 'row' => $row];
+            }
+        }
+
+        return $changes;
+    }
+
+    public function create(
+        SchProdPrintFormatter $printFormatter,
+        ScheduleModeSettingService $scheduleModeSetting,
+    )
     {
         $initialItems = old('items', []);
         if (is_array($initialItems) && $initialItems !== []) {
@@ -143,9 +266,12 @@ class SchProdController extends Controller
             }
         }
 
+        $scheduleConfiguration = config('sch_prod');
+        $scheduleConfiguration['mode'] = $scheduleModeSetting->getMode();
+
         return view('sch-prod.form', [
             'initialItems' => $initialItems,
-            'scheduleConfiguration' => config('sch_prod'),
+            'scheduleConfiguration' => $scheduleConfiguration,
             'isRevision' => false,
         ]);
     }

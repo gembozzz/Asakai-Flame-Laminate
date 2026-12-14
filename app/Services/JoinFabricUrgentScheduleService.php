@@ -698,7 +698,14 @@ class JoinFabricUrgentScheduleService
             $specs,
             $header->products()->where('production_type', 'trial')->orderBy('no_urut')->orderBy('id')->get(),
         );
-        $schedule = $this->timeCalculator->calculate(array_column($timeline, 'item'));
+        $schedule = $this->timeCalculator->calculate(
+            array_column($timeline, 'item'),
+            null,
+            $header->shift,
+            $header->overtime_start,
+            $header->overtime_end,
+            $header->schedule_mode,
+        );
         $timesByProduct = [];
         $segmentSequences = [];
 
@@ -779,7 +786,14 @@ class JoinFabricUrgentScheduleService
             $specs,
             $header->products()->where('production_type', 'trial')->orderBy('no_urut')->orderBy('id')->get(),
         );
-        $schedule = $this->timeCalculator->calculate(array_column($timeline, 'item'));
+        $schedule = $this->timeCalculator->calculate(
+            array_column($timeline, 'item'),
+            null,
+            $header->shift,
+            $header->overtime_start,
+            $header->overtime_end,
+            $header->schedule_mode,
+        );
         $timesByProduct = [];
         $segmentSequences = [];
         foreach ($timeline as $index => $event) {

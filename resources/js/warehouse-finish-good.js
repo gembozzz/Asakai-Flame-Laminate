@@ -49,7 +49,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const [text, tone] = values[quality] || [quality, 'bg-gray-100 text-gray-700'];
         return badge(text, tone);
     };
-
     const dataTable = new DataTable(table, {
         data: [],
         columns: [

@@ -118,6 +118,22 @@ class UserAccountTest extends TestCase
             ->assertSee('Operator Role');
     }
 
+    public function test_user_create_and_edit_modals_scroll_inside_the_panel(): void
+    {
+        $manager = User::factory()->create();
+        $manager->givePermissionTo(
+            Permission::findOrCreate('user.view', 'web'),
+            Permission::findOrCreate('user.create', 'web'),
+            Permission::findOrCreate('user.edit', 'web'),
+        );
+
+        $this->actingAs($manager)
+            ->get(route('user'))
+            ->assertOk()
+            ->assertSee('max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden', false)
+            ->assertSee('min-h-0 flex-1 overflow-y-auto p-5 sm:p-6', false);
+    }
+
     public function test_profile_can_be_updated_without_an_email_address(): void
     {
         $user = User::factory()->create(['email' => null]);

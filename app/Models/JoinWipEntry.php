@@ -85,6 +85,7 @@ class JoinWipEntry extends Model
             ->where('reference_type', $this->getMorphClass());
     }
 
+
     public function isCanceled(): bool
     {
         return $this->canceled_at !== null;

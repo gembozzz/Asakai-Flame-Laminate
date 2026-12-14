@@ -441,13 +441,14 @@
                                 {{-- TEMPAT KECELAKAAN --}}
                                 {{-- ================================================= --}}
                                 <div>
-                                    <label for="create-work-accident-location"
+                                    <label for="create-location-of-accident"
                                         class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                         Tempat Kecelakaan
                                         <span class="text-error-500">*</span>
                                     </label>
 
                                     <input id="create-location-of-accident" name="location_of_accident" type="text"
+                                        maxlength="255"
                                         value="{{ old('location_of_accident') }}" placeholder="Contoh: Area Produksi"
                                         required
                                         class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-500">

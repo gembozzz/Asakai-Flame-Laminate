@@ -102,8 +102,14 @@ class JoinWipWorkflowTest extends TestCase
 
         $this->actingAs($this->user)
             ->postJson(route('join-wip.schedule'), ['schedule_code' => ScheduleCode::toJoinWip($old->prod_id)])
-            ->assertUnprocessable()
-            ->assertJsonPath('message', 'Jadwal sudah direvisi, gunakan QR revisi terbaru');
+            ->assertOk()
+            ->assertJsonPath('opened_latest_revision', true)
+            ->assertJsonPath('message', 'QR jadwal lama dibuka ke revisi terbaru.')
+            ->assertJsonPath('schedule.code', 'jwip-261025-shift-1-bd0f53-r3');
+        $this->actingAs($this->user)
+            ->postJson(route('join-wip.revision'), ['schedule_code' => ScheduleCode::toJoinWip($old->prod_id)])
+            ->assertOk()
+            ->assertJsonPath('schedule.code', 'jwip-261025-shift-1-bd0f53-r3');
 
         $this->actingAs($this->user)
             ->postJson(route('join-wip.schedule'), ['schedule_code' => 'jwip-261025-shift-1-bd0f53-r3'])
@@ -134,8 +140,9 @@ class JoinWipWorkflowTest extends TestCase
             ->postJson(route('join-wip.schedule'), [
                 'schedule_code' => ScheduleCode::toJoinWip($legacy->prod_id),
             ])
-            ->assertUnprocessable()
-            ->assertJsonPath('message', 'Jadwal sudah direvisi, gunakan QR revisi terbaru');
+            ->assertOk()
+            ->assertJsonPath('opened_latest_revision', true)
+            ->assertJsonPath('schedule.code', 'jwip-261025-shift-1-bd0f53-r3');
 
         $this->actingAs($this->user)
             ->postJson(route('join-wip.schedule'), [
