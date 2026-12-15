@@ -26,7 +26,7 @@
         </nav>
     </div>
 
-    <div class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
+    <div class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
 
         {{-- Header: tombol backup --}}
         <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6 sm:py-5">
@@ -38,14 +38,7 @@
             </div>
 
             @can('backup.backup')
-            <form action="{{ route('backup.run') }}" method="POST"
-                x-data="{ loading: false }"
-                data-confirm-title="Buat backup sekarang?"
-                data-confirm-text="Database dan foto akan disimpan ke file backup."
-                data-confirm-button-text="Ya, backup sekarang"
-                data-confirm-icon="question"
-                data-confirm-color="#465fff"
-                @submit="if ($event.target.dataset.submissionPending === 'true') loading = true">
+            <form action="{{ route('backup.run') }}" method="POST" x-data="{ loading: false }" @submit="loading = true">
                 @csrf
                 <button type="submit" :disabled="loading"
                     class="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60">
@@ -118,10 +111,9 @@
                                     {{ $backup['date']->timezone('Asia/Jakarta')->format('d M Y H:i') }}
                                 </td>
                                 <td class="px-5 py-4 sm:px-6">
-                                    <div class="flex flex-nowrap items-center gap-2">
+                                    <div class="flex flex-wrap items-center gap-2">
                                         @can('backup.restore')
                                         <form action="{{ route('backup.restore', $backup['name']) }}" method="POST"
-                                           class="shrink-0"
                                             x-data="{ loading: false }"
                                             data-confirm-title="Restore backup?"
                                             data-confirm-text="{{ 'Restore dari ' . $backup['name'] . '? Data dan foto saat ini akan ditimpa.' }}"
@@ -144,8 +136,7 @@
                                         </form>
                                         @endcan
                                         @can('backup.delete')
-                                        <form action="{{ route('backup.destroy', $backup['name']) }}" method="POST"
-                                            class="shrink-0">
+                                        <form action="{{ route('backup.destroy', $backup['name']) }}" method="POST">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit"

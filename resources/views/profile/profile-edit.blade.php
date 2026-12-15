@@ -25,14 +25,14 @@ $bag = $errors->updateProfile;
             }
 
             if (!['image/jpeg', 'image/png'].includes(file.type)) {
-                window.AppAlerts.notify('Format foto harus JPG, JPEG, atau PNG.', 'error');
+                alert('Format foto harus JPG, JPEG, atau PNG.');
                 event.target.value = '';
                 this.previewFoto = null;
                 return;
             }
 
             if (file.size > 10 * 1024 * 1024) {
-                window.AppAlerts.notify('Ukuran foto maksimal 10 MB.', 'error');
+                alert('Ukuran foto maksimal 10 MB.');
                 event.target.value = '';
                 this.previewFoto = null;
                 return;

@@ -21,7 +21,20 @@ function formatProductionDate(date) {
 }
 
 function showToast(message, type) {
-    window.AppAlerts.notify(message, type);
+    if (!window.Swal?.fire) {
+        console.error('SweetAlert2 tidak tersedia untuk notifikasi Maketory.', { message, type });
+        return;
+    }
+
+    window.Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon: type,
+        title: message,
+        showConfirmButton: false,
+        timer: 1500,
+        timerProgressBar: true,
+    });
 }
 
 function scanErrorMessage(payload) {

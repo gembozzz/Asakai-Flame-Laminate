@@ -5,28 +5,6 @@ import { configureColumnFilters, initializeColumnFilters } from './datatable-col
 const scrollDataTables = new Set();
 let scrollAdjustTimer;
 
-const actionColumnLabels = new Set(['action', 'actions', 'aksi']);
-
-const applyActionColumnSizing = (table) => {
-    const headers = Array.from(table.tHead?.rows[0]?.cells ?? []);
-    const actionColumn = headers.findIndex((header) => actionColumnLabels.has(
-        header.textContent?.trim().toLowerCase(),
-    ));
-
-    if (actionColumn < 0) {
-        return -1;
-    }
-
-    headers[actionColumn].classList.add('table-action-column');
-    Array.from(table.tBodies).forEach((body) => {
-        Array.from(body.rows).forEach((row) => {
-            row.cells[actionColumn]?.classList.add('table-action-column');
-        });
-    });
-
-    return actionColumn;
-};
-
 window.addEventListener('resize', () => {
     window.clearTimeout(scrollAdjustTimer);
     scrollAdjustTimer = window.setTimeout(() => {
@@ -64,8 +42,6 @@ window.addEventListener('click', (event) => {
 }, true);
 
 const initializeDataTables = () => {
-    document.querySelectorAll('table:not([data-datatable])').forEach(applyActionColumnSizing);
-
     document.querySelectorAll('table[data-datatable]').forEach((table) => {
         table.querySelectorAll('tbody tr[data-datatable-empty-state]').forEach((row) => row.remove());
         table.classList.add('display');
@@ -76,7 +52,11 @@ const initializeDataTables = () => {
 
             return label === 'no' || label === 'no.';
         });
-        const actionColumn = applyActionColumnSizing(table);
+        const actionColumn = headers.findIndex((header) => {
+            const label = header.textContent?.trim().toLowerCase();
+
+            return label === 'action' || label === 'aksi';
+        });
         const nonInteractiveColumns = [numberColumn, actionColumn]
             .filter((column) => column >= 0)
             .map((column) => ({
@@ -112,13 +92,6 @@ const initializeDataTables = () => {
                 targets: column,
                 visible: false,
             }));
-        const actionColumnSizing = actionColumn < 0 ? [] : [{
-            targets: actionColumn,
-            width: '1%',
-            createdCell(cell) {
-                cell.classList.add('table-action-column');
-            },
-        }];
         const ajaxUrl = table.dataset.datatableAjax;
         const serverSide = Boolean(ajaxUrl);
         const configuredPageLength = table.dataset.datatablePageLength;
@@ -144,7 +117,6 @@ const initializeDataTables = () => {
                 ...stickyLeftColumns,
                 ...stickyRightColumns,
             ]),
-            ...actionColumnSizing,
             ...hiddenColumns,
         ];
 

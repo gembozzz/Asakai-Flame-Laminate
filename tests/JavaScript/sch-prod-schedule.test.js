@@ -48,24 +48,24 @@ test('WIP schedule revision hydration keeps the saved meter until schedule value
     assert.equal(fields['.in-meter'].value, '2400');
 });
 
-test('production schedule row removal fails closed when SweetAlert is unavailable', async () => {
+test('production schedule row removal falls back to native confirmation when SweetAlert is unavailable', async () => {
     const form = readFileSync('resources/views/sch-prod/form.blade.php', 'utf8');
     const confirmationFunction = form.match(/async function confirmRowRemoval\(\) \{[\s\S]*?\n    \}/)?.[0];
     assert.ok(confirmationFunction, 'Production form should define row-removal confirmation');
 
-    let nativeConfirmationRequested = false;
+    const messages = [];
     const confirmRowRemoval = new Function(
         'window',
         `${confirmationFunction}; return confirmRowRemoval;`,
     )({
-        confirm: () => {
-            nativeConfirmationRequested = true;
+        confirm: (message) => {
+            messages.push(message);
             return true;
         },
     });
 
-    assert.equal(await confirmRowRemoval(), false);
-    assert.equal(nativeConfirmationRequested, false);
+    assert.equal(await confirmRowRemoval(), true);
+    assert.deepEqual(messages, ['Hapus baris schedule ini? Data pada baris akan dihapus.']);
 });
 
 test('production schedule movement buttons are not treated as production type controls', () => {

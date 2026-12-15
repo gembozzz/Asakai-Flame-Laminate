@@ -1084,24 +1084,25 @@
         ));
         if (!hasValues) return true;
 
-        if (!window.Swal?.fire) {
-            console.error('SweetAlert2 tidak tersedia untuk konfirmasi perubahan tipe produksi.');
-            return false;
+        if (window.Swal?.fire) {
+            const result = await window.Swal.fire({
+                icon: 'warning',
+                title: productionType === 'trial' ? 'Ubah ke Trial?' : 'Ubah ke Reguler?',
+                text: productionType === 'trial'
+                    ? 'Data Item Master pada baris ini akan dikosongkan.'
+                    : 'Data pada baris ini akan dikosongkan.',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, ganti tipe',
+                cancelButtonText: 'Batal',
+                reverseButtons: true,
+                focusCancel: true,
+            });
+            return result.isConfirmed;
         }
 
-        const result = await window.Swal.fire({
-            icon: 'warning',
-            title: productionType === 'trial' ? 'Ubah ke Trial?' : 'Ubah ke Reguler?',
-            text: productionType === 'trial'
-                ? 'Data Item Master pada baris ini akan dikosongkan.'
-                : 'Data pada baris ini akan dikosongkan.',
-            showCancelButton: true,
-            confirmButtonText: 'Ya, ganti tipe',
-            cancelButtonText: 'Batal',
-            reverseButtons: true,
-            focusCancel: true,
-        });
-        return result.isConfirmed;
+        return window.confirm(productionType === 'trial'
+            ? 'Ubah ke Trial? Data Item Master pada baris ini akan dikosongkan.'
+            : 'Ubah ke Reguler dan kosongkan detail baris?');
     }
 
     async function changeProductionType(row, productionType) {
@@ -1968,23 +1969,19 @@
                 ))
             ));
             if (hasExistingData) {
-                if (!window.Swal?.fire) {
-                    console.error('SweetAlert2 tidak tersedia untuk konfirmasi penggantian baris schedule.');
-                    return;
-                }
-
-                const confirmed = (await window.Swal.fire({
-                    icon: 'warning',
-                    title: 'Ganti semua baris schedule?',
-                    text: `Import akan menggantikan baris saat ini dengan ${importedItems.length} baris. Item yang cocok berdasarkan No. ID akan mempertahankan riwayat scan; jumlah roll tidak boleh di bawah jumlah yang sudah discan.`,
-                    showCancelButton: true,
-                    confirmButtonText: 'Ganti baris',
-                    cancelButtonText: 'Batal',
-                    reverseButtons: true,
-                })).isConfirmed;
+                const confirmed = window.Swal?.fire
+                    ? (await window.Swal.fire({
+                        icon: 'warning',
+                        title: 'Ganti semua baris schedule?',
+                        text: `Import akan menggantikan baris saat ini dengan ${importedItems.length} baris. Item yang cocok berdasarkan No. ID akan mempertahankan riwayat scan; jumlah roll tidak boleh di bawah jumlah yang sudah discan.`,
+                        showCancelButton: true,
+                        confirmButtonText: 'Ganti baris',
+                        cancelButtonText: 'Batal',
+                        reverseButtons: true,
+                    })).isConfirmed
+                    : window.confirm(`Import akan menggantikan semua baris dengan ${importedItems.length} baris. Item yang cocok berdasarkan No. ID mempertahankan riwayat scan. Lanjutkan?`);
                 if (!confirmed) {
-                    window.AppAlerts.notify('Import dibatalkan. Baris saat ini tidak berubah.', 'info');
-                    importStatus.textContent = '';
+                    importStatus.textContent = 'Import dibatalkan. Baris saat ini tidak berubah.';
                     return;
                 }
             }
@@ -1997,18 +1994,12 @@
             updateItemInputNames();
             updateUrgentPositionOptions();
             recalculateSchedule();
-            window.AppAlerts.notify(
-                `${result.count ?? importedItems.length} baris berhasil dimuat. Tinjau data, lalu pilih Simpan Schedule.`,
-                'success',
-            );
-            importStatus.textContent = '';
+            importStatus.textContent = `${result.count ?? importedItems.length} baris berhasil dimuat. Tinjau data, lalu pilih Simpan Schedule.`;
+            importStatus.className = 'mt-1 whitespace-pre-line text-xs text-success-600 dark:text-success-400';
         } catch (importError) {
             console.error('Gagal mengimpor schedule dari file.', importError);
-            window.AppAlerts.notify(
-                importError.message || 'File gagal diproses. Periksa format dan isi file.',
-                'error',
-            );
-            importStatus.textContent = '';
+            importStatus.textContent = importError.message || 'File gagal diproses. Periksa format dan isi file.';
+            importStatus.className = 'mt-1 whitespace-pre-line text-xs text-error-500';
         } finally {
             importButton.disabled = false;
             importFile.value = '';
@@ -2046,11 +2037,10 @@
                 ));
                 if (candidates.length === 0) {
                     const warningText = (result.warnings ?? []).join('\n');
-                    const message = result.source_schedule
+                    carryoverStatus.textContent = result.source_schedule
                         ? `Tidak ada sisa baru untuk ditambahkan.${warningText ? `\n${warningText}` : ''}`
                         : 'Schedule kemarin untuk tanggal dan shift ini tidak ditemukan.';
-                    window.AppAlerts.notify(message, 'info');
-                    carryoverStatus.textContent = '';
+                    carryoverStatus.className = 'mt-1 whitespace-pre-line text-xs text-gray-500 dark:text-gray-400';
                     return;
                 }
 
@@ -2083,29 +2073,29 @@
                     </div>
                 `;
                 let selectedIndexes = candidates.map((_, index) => index);
-                if (!window.Swal?.fire) {
-                    console.error('SweetAlert2 tidak tersedia untuk konfirmasi penambahan item sisa.');
+                if (window.Swal?.fire) {
+                    const confirmation = await window.Swal.fire({
+                        icon: 'info',
+                        title: `Sisa schedule ${result.source_schedule.prod_id}`,
+                        html: previewHtml,
+                        showCancelButton: true,
+                        confirmButtonText: 'Tambahkan ke awal',
+                        cancelButtonText: 'Batal',
+                        reverseButtons: true,
+                        preConfirm: () => {
+                            const selected = [...document.querySelectorAll('[data-carryover-index]:checked')]
+                                .map((input) => Number(input.dataset.carryoverIndex));
+                            if (selected.length === 0) {
+                                window.Swal.showValidationMessage('Pilih minimal satu item sisa.');
+                            }
+                            return selected;
+                        },
+                    });
+                    if (!confirmation.isConfirmed) return;
+                    selectedIndexes = confirmation.value ?? [];
+                } else if (!window.confirm(`Tambahkan ${candidates.length} item sisa ke awal schedule?`)) {
                     return;
                 }
-                const confirmation = await window.Swal.fire({
-                    icon: 'info',
-                    title: `Sisa schedule ${result.source_schedule.prod_id}`,
-                    html: previewHtml,
-                    showCancelButton: true,
-                    confirmButtonText: 'Tambahkan ke awal',
-                    cancelButtonText: 'Batal',
-                    reverseButtons: true,
-                    preConfirm: () => {
-                        const selected = [...document.querySelectorAll('[data-carryover-index]:checked')]
-                            .map((input) => Number(input.dataset.carryoverIndex));
-                        if (selected.length === 0) {
-                            window.Swal.showValidationMessage('Pilih minimal satu item sisa.');
-                        }
-                        return selected;
-                    },
-                });
-                if (!confirmation.isConfirmed) return;
-                selectedIndexes = confirmation.value ?? [];
 
                 const firstExistingRow = rows.querySelector('.sch-prod-row');
                 const addedRows = [];
@@ -2121,18 +2111,12 @@
                 updateUrgentPositionOptions();
                 recalculateSchedule();
                 const estimatedCount = selectedIndexes.filter((index) => candidates[index]?.carryover_meter_estimated).length;
-                window.AppAlerts.notify(
-                    `${addedRows.length} item sisa ditambahkan di awal.${estimatedCount ? ` Periksa meter estimasi pada ${estimatedCount} item.` : ''}`,
-                    'success',
-                );
-                carryoverStatus.textContent = '';
+                carryoverStatus.textContent = `${addedRows.length} item sisa ditambahkan di awal.${estimatedCount ? ` Periksa meter estimasi pada ${estimatedCount} item.` : ''}`;
+                carryoverStatus.className = 'mt-1 whitespace-pre-line text-xs text-success-600 dark:text-success-400';
             } catch (carryoverError) {
                 console.error('Gagal mengambil sisa schedule kemarin.', carryoverError);
-                window.AppAlerts.notify(
-                    carryoverError.message || 'Sisa schedule kemarin gagal dihitung.',
-                    'error',
-                );
-                carryoverStatus.textContent = '';
+                carryoverStatus.textContent = carryoverError.message || 'Sisa schedule kemarin gagal dihitung.';
+                carryoverStatus.className = 'mt-1 whitespace-pre-line text-xs text-error-500';
             } finally {
                 carryoverButton.disabled = false;
             }
@@ -2258,32 +2242,30 @@
     });
 
     async function confirmRowRemoval() {
-        if (!window.Swal?.fire) {
-            console.error('SweetAlert2 tidak tersedia untuk konfirmasi hapus baris schedule.');
-            return false;
+        if (window.Swal?.fire) {
+            try {
+                const result = await window.Swal.fire({
+                    icon: 'warning',
+                    title: 'Hapus baris schedule?',
+                    text: 'Baris schedule ini sudah terisi. Data pada baris akan dihapus.',
+                    showCancelButton: true,
+                    confirmButtonText: 'Ya, hapus baris',
+                    cancelButtonText: 'Batal',
+                    confirmButtonColor: '#d92d20',
+                    cancelButtonColor: '#667085',
+                    reverseButtons: true,
+                    focusCancel: true,
+                    width: 'min(28rem, calc(100vw - 2rem))',
+                    customClass: { popup: 'delete-confirm-popup' },
+                });
+
+                return result.isConfirmed;
+            } catch (error) {
+                console.error('Gagal menampilkan konfirmasi hapus baris schedule.', error);
+            }
         }
 
-        try {
-            const result = await window.Swal.fire({
-                icon: 'warning',
-                title: 'Hapus baris schedule?',
-                text: 'Baris schedule ini sudah terisi. Data pada baris akan dihapus.',
-                showCancelButton: true,
-                confirmButtonText: 'Ya, hapus baris',
-                cancelButtonText: 'Batal',
-                confirmButtonColor: '#d92d20',
-                cancelButtonColor: '#667085',
-                reverseButtons: true,
-                focusCancel: true,
-                width: 'min(28rem, calc(100vw - 2rem))',
-                customClass: { popup: 'delete-confirm-popup' },
-            });
-
-            return result.isConfirmed;
-        } catch (error) {
-            console.error('Gagal menampilkan konfirmasi hapus baris schedule.', error);
-            return false;
-        }
+        return window.confirm('Hapus baris schedule ini? Data pada baris akan dihapus.');
     }
 
     rows.addEventListener('click', async (event) => {

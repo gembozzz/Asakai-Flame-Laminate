@@ -87,17 +87,6 @@
 .dark .jw-wip-detail{color:#98a2b3}
 .dark .jw-defect-section{background:#1d2939;border-color:#344054}
 .dark .jw-defect.is-filled{background:#55160c;border-color:#f97066}
-.dark .jw-modal .bg-success-50{background:#054f31}
-.dark .jw-modal .bg-error-50{background:#55160c}
-.dark .jw-modal .bg-warning-50{background:#533c1b}
-.dark .jw-modal .text-gray-600{color:#d0d5dd}
-.dark .jw-modal .text-success-700{color:#a6f4c5}
-.dark .jw-modal .text-error-700{color:#fda29b}
-.dark .jw-modal .text-warning-700,
-.dark .jw-modal .text-warning-800{color:#fedf89}
-.dark .jw-modal .border-success-200{border-color:#05603a}
-.dark .jw-modal .border-error-200{border-color:#912018}
-.dark .jw-modal .border-warning-200{border-color:#93370d}
 
 @media (min-width:768px){.join-wip-summary-grid.jw-summary-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media (max-width:1100px){.jw-defects{grid-template-columns:repeat(3,minmax(0,1fr))}}

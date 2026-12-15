@@ -38,18 +38,12 @@ class FabricReceivingExport extends DefaultValueBinder implements FromCollection
 
     public function query(): Builder
     {
-        $query = FabricReceiving::query()->with([
-            'createdBy:id,name',
-            'itemMaster:id_barang',
-        ]);
+        $query = FabricReceiving::query()->with('createdBy:id,name');
         if (isset($this->filters['start_date'])) {
             $query->whereDate('created_at', '>=', $this->filters['start_date']);
         }
         if (isset($this->filters['end_date'])) {
             $query->whereDate('created_at', '<=', $this->filters['end_date']);
-        }
-        if (isset($this->filters['status'])) {
-            $query->where('fabric_status', $this->filters['status']);
         }
 
         return $query->orderByDesc('created_at')->orderByDesc('id');
@@ -59,17 +53,14 @@ class FabricReceivingExport extends DefaultValueBinder implements FromCollection
     {
         return [
             'No.',
-            'Receiving No',
-            'Tanggal Receiving',
-            'Status',
-            'Item',
             'Fabric Code',
             'Fabric',
             'Color',
             'Lot Production',
             'No. Roll',
             'Qty',
-            'PIC',
+            'Tanggal Input',
+            'Operator',
             'Aksi',
         ];
     }
@@ -82,21 +73,13 @@ class FabricReceivingExport extends DefaultValueBinder implements FromCollection
 
         return [
             ++$this->rowNumber,
-            $receiving->receiving_no,
-            $receiving->created_at->timezone('Asia/Jakarta')->format('d-m-Y H:i'),
-            match ($receiving->fabric_status) {
-                'plan' => 'Allocated',
-                'common' => 'Common',
-                'trial' => 'Trial',
-                default => ucfirst($receiving->fabric_status),
-            },
-            $receiving->fabric_status === 'plan' ? $receiving->item_id : '-',
             $receiving->fabric_code,
             $receiving->fabric,
             $receiving->color,
             $receiving->lot_production,
             $receiving->roll_no,
             (float) $receiving->qty,
+            $receiving->created_at->timezone('Asia/Jakarta')->format('d/m/Y H:i:s'),
             $receiving->createdBy?->name ?? '-',
             '',
         ];
@@ -104,8 +87,7 @@ class FabricReceivingExport extends DefaultValueBinder implements FromCollection
 
     public function bindValue(Cell $cell, mixed $value): bool
     {
-        if (in_array($cell->getColumn(), ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'L', 'M'], true)
-            && $cell->getRow() > 1) {
+        if (in_array($cell->getColumn(), ['B', 'C', 'D', 'E', 'F'], true) && $cell->getRow() > 1) {
             $cell->setValueExplicit((string) $value, DataType::TYPE_STRING);
 
             return true;

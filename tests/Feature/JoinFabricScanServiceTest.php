@@ -410,30 +410,6 @@ class JoinFabricScanServiceTest extends TestCase
         $this->assertDatabaseCount('warehouse_fabric_movements', 1);
     }
 
-    public function test_common_receiving_qr_can_be_completed_from_schedule_items_then_scanned_as_full_barcode(): void
-    {
-        $header = $this->createSchedule();
-        $this->createProduct($header, 'AF-81', 2);
-        $this->createWarehouseRoll('COMMON-LOT', 35, now());
-
-        $selection = $this->scanService->commonItemOptions($header, '|COMMON-LOT|35');
-        $this->assertSame(true, $selection['common_item_selection_required']);
-        $this->assertSame('COMMON-LOT', $selection['lot_fabric']);
-        $this->assertSame(35.0, $selection['qty_fabric']);
-        $this->assertSame(['AF-81'], array_column($selection['items'], 'id_barang'));
-
-        $preview = $this->scanService->previewCommonBarcode($header, '|COMMON-LOT|35', 'AF-81');
-        $this->assertSame('AF-81|COMMON-LOT|35', $preview['barcode']);
-        $this->assertStringStartsWith('data:image/png;base64,', $preview['qr_code']);
-
-        $result = $this->scanService->scan($header, $preview['barcode'], $this->operator->id);
-        $scan = JoinFabricScan::query()->findOrFail($result['item']['scan_id']);
-        $this->assertSame('AF-81', $scan->id_barang);
-        $this->assertSame('AF-81|COMMON-LOT|35', $scan->barcode);
-        $this->assertSame('COMMON-LOT', $scan->lot_fabric);
-        $this->assertSame('35.00', $scan->qty_fabric);
-    }
-
     public function test_scan_rejects_legacy_qr_quantity_above_available_warehouse_stock(): void
     {
         $header = $this->createSchedule();
@@ -1651,62 +1627,6 @@ class JoinFabricScanServiceTest extends TestCase
             $this->operator->name,
             collect($viewModel['items'])->firstWhere('id_barang', 'AF-82')['scan_user'],
         );
-    }
-
-    public function test_trial_manual_slot_keeps_only_one_active_lot_and_quantity(): void
-    {
-        $header = $this->createSchedule();
-        $trial = $this->createProduct($header, 'AF-TRIAL', 0, 1);
-        $trial->update(['production_type' => 'trial']);
-        $builder = new JoinFabricSlotBuilder;
-        $manualService = new JoinFabricManualUsageService(
-            new JoinFabricScheduleResolver,
-            $builder,
-            new \App\Services\SchProdHistoryService,
-        );
-
-        $created = $manualService->create(
-            $header,
-            $trial->product_uid,
-            'TRIAL-LOT-A',
-            12.5,
-            null,
-            $this->operator->id,
-        );
-        $firstScan = JoinFabricScan::query()->findOrFail($created['item']['manual_entries'][0]['id']);
-        $this->assertValidationFailure(
-            fn () => $manualService->create(
-                $header,
-                $trial->product_uid,
-                'TRIAL-LOT-B',
-                7.5,
-                null,
-                $this->operator->id,
-            ),
-            'Slot Trial sudah memiliki input aktif',
-        );
-
-        $legacyDuplicate = $firstScan->replicate();
-        $legacyDuplicate->forceFill([
-            'lot_fabric' => 'LEGACY-LOT',
-            'qty_fabric' => 3.5,
-            'scanned_at' => now()->addSecond(),
-        ])->save();
-        $updated = $manualService->update(
-            $header,
-            $firstScan,
-            $trial->product_uid,
-            'TRIAL-LOT-C',
-            9.25,
-            null,
-            $this->operator->id,
-        );
-
-        $this->assertCount(1, $updated['item']['manual_entries']);
-        $this->assertSame('TRIAL-LOT-C', $updated['item']['manual_entries'][0]['lot_fabric']);
-        $this->assertSame(9.25, $updated['item']['manual_entries'][0]['qty_fabric']);
-        $this->assertNotNull($firstScan->fresh()->canceled_at);
-        $this->assertNotNull($legacyDuplicate->fresh()->canceled_at);
     }
 
     public function test_trial_manual_usage_is_visible_editable_and_canceled_without_changing_stock(): void

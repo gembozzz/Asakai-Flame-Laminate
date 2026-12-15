@@ -202,7 +202,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function showNotice(message, isError = true) {
-        window.AppAlerts.notify(message, isError ? 'error' : 'success');
+        notice.textContent = message;
+        notice.className = isError
+            ? 'mb-5 rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400'
+            : 'mb-5 rounded-lg border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-400';
     }
 
     async function loadData() {

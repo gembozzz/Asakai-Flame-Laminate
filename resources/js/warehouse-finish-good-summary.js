@@ -34,7 +34,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function showNotice(message) {
-        window.AppAlerts.notify(message, 'error');
+        notice.textContent = message;
+        notice.className = 'mb-3 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400';
     }
 
     function renderRows(elementId, rows, columns, queryForRow) {

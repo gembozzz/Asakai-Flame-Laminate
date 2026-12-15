@@ -17,8 +17,12 @@
     data-can-delete="{{ auth()->user()->can('foam-receiving.delete') ? '1' : '0' }}">
     <input id="foam-receiving-csrf" type="hidden" value="{{ csrf_token() }}">
 
+    <div id="foam-receiving-notice"
+        class="mb-5 hidden rounded-lg border px-4 py-3 text-sm"
+        role="status"
+        aria-live="polite"></div>
 
-    <section class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] sm:p-6">
+    <section class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/3 sm:p-6">
         <label for="foam-receiving-barcode"
             class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Scan Barcode Foam</label>
         <input id="foam-receiving-barcode"
@@ -75,7 +79,7 @@
     <div id="foam-receiving-cards" class="mt-6 space-y-5" aria-live="polite"></div>
 
     <div id="foam-receiving-empty"
-        class="mt-6 hidden rounded-2xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-white/[0.03] dark:text-gray-400">
+        class="mt-6 hidden rounded-2xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-white/3 dark:text-gray-400">
         Belum ada data receiving untuk rentang tanggal ini.
     </div>
 

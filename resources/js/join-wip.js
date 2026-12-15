@@ -134,11 +134,30 @@ const bootJoinWip = () => {
             console.warn('Audio notifikasi Join WIP tidak tersedia.', error);
         }
     };
-    const showNotice = (message, kind = 'error', toast = false) => {
+    const showNotice = (message, kind = 'error') => {
+        const icon = kind === 'success' ? 'success' : kind === 'warning' ? 'warning' : 'error';
         playNotificationSound(kind);
-        return toast
-            ? window.AppAlerts.toast(message, kind)
-            : window.AppAlerts.notify(message, kind);
+        if (window.Swal?.fire) {
+            window.Swal.fire({
+                toast: true,
+                backdrop: false,
+                position: 'top-end',
+                icon,
+                title: message,
+                showConfirmButton: false,
+                timer: kind === 'error' ? 5000 : 3500,
+                timerProgressBar: true,
+                width: 'min(28rem, calc(100vw - 2rem))',
+            });
+            return;
+        }
+        notice.className = kind === 'success'
+            ? 'mb-5 rounded-lg border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-400'
+            : kind === 'warning'
+                ? 'mb-5 rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-400'
+                : 'mb-5 rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400';
+        notice.textContent = message;
+        notice.classList.remove('hidden');
     };
     const request = async (url, method = 'GET', body = null) => {
         const response = await fetch(url, {
@@ -452,11 +471,11 @@ const bootJoinWip = () => {
             if (notify) {
                 showNotice(result.opened_latest_revision
                     ? `QR jadwal lama dibuka ke revisi terbaru: ${result.schedule.code}.`
-                    : `Schedule ${result.schedule.code} berhasil dimuat.`, 'success', true);
+                    : `Schedule ${result.schedule.code} berhasil dimuat.`, 'success');
             }
             return true;
         } catch (error) {
-            await showNotice(error.message, 'error', notify);
+            await showNotice(error.message);
             flashScanInput('error');
             if (restoring) {
                 console.error('Gagal memulihkan schedule Join WIP tersimpan.', error);
@@ -745,7 +764,7 @@ const bootJoinWip = () => {
                 applyProgress(state.row.entry_row_id, result.progress);
                 await showSuccessAnimation(result.message);
                 closeModal(actualModal);
-                await showNotice(result.message, 'success', true);
+                await showNotice(result.message, 'success');
             } catch (error) {
                 state.error = error.message;
                 renderLateModal();
@@ -786,7 +805,7 @@ const bootJoinWip = () => {
             applyProgress(body.sch_join_wip_id, result.progress);
             await showSuccessAnimation(result.message);
             closeModal(actualModal);
-            await showNotice(result.message, 'success', true);
+            await showNotice(result.message, 'success');
         } catch (error) {
             state.error = error.message;
             renderProductionModal();
@@ -1238,8 +1257,8 @@ const bootJoinWip = () => {
     window.addEventListener('join-wip-history:updated', (event) => {
         const { rowId, progress, action, message } = event.detail;
         applyProgress(rowId, progress);
-        if ((action === 'edit' || action === 'delete') && message) {
-            showNotice(message, 'success', true);
+        if (action === 'delete' && message) {
+            showNotice(message, 'success');
         }
     });
 };

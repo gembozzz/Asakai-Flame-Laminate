@@ -983,7 +983,7 @@
                         confirmButtonText: 'Mengerti',
                     });
                 } else {
-                    window.AppAlerts.notify(error.message || 'File Excel gagal diimpor.', 'error');
+                    window.alert(error.message || 'File Excel gagal diimpor.');
                 }
             } finally {
                 importButton.disabled = false;

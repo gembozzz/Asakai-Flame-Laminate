@@ -8,6 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const csrfToken = document.getElementById('foam-receiving-csrf').value;
     const barcodeInput = document.getElementById('foam-receiving-barcode');
+    const notice = document.getElementById('foam-receiving-notice');
     const filterForm = document.getElementById('foam-receiving-filter');
     const startDateInput = document.getElementById('foam-receiving-start-date');
     const endDateInput = document.getElementById('foam-receiving-end-date');
@@ -21,6 +22,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let page = 1;
     let hasMore = false;
     let loading = false;
+    let noticeTimeout;
     let audioContext;
 
     function setButtonVisibility(button, visible) {
@@ -61,7 +63,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function showNotice(message, type) {
-        window.AppAlerts.notify(message, type);
+        window.clearTimeout(noticeTimeout);
+        notice.textContent = message;
+        notice.className = type === 'success'
+            ? 'mb-5 rounded-lg border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-400'
+            : type === 'warning'
+                ? 'mb-5 rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-400'
+                : 'mb-5 rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400';
+        noticeTimeout = window.setTimeout(() => notice.classList.add('hidden'), 4500);
     }
 
     function flashInput(type) {

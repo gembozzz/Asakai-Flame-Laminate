@@ -91,7 +91,7 @@
 <!-- Breadcrumb End -->
 
 <div class="space-y-5 sm:space-y-6">
-    <div class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
+    <div class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
         <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6 sm:py-5">
             <h3 class="text-base font-medium text-gray-800 dark:text-white/90">
                 Daftar Item Master
@@ -134,7 +134,7 @@
             <x-date-filter :action="route('item-master')" /> --}}
             <!-- ====== Table Six Start -->
             <div
-                class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
+                class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
                 <div class="custom-scrollbar data-table-scroll-wrapper">
                     <table class="item-master-data-table w-full whitespace-nowrap" style="min-width: 2350px;"
                         data-datatable data-datatable-scroll data-datatable-ajax="{{ route('item-master.data') }}"

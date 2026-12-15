@@ -1,5 +1,5 @@
 <section
-    class="dash-card quality-calendar-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]"
+    class="dash-card quality-calendar-card rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3"
     data-quality-calendar data-calendar-type="{{ $type }}"
     data-calendar-url="{{ route('dashboard.quality-calendar') }}">
     <div class="dash-head quality-calendar-header">

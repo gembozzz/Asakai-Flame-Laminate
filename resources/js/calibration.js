@@ -10,7 +10,21 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     ?? '';
 
 const showCalibrationToast = (message, type = 'success') => {
-    window.AppAlerts.notify(String(message || 'Permintaan berhasil diproses.'), type);
+    if (!window.Swal?.fire) {
+        console.error('SweetAlert2 tidak tersedia untuk notifikasi kalibrasi.', { message, type });
+        return;
+    }
+
+    window.Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon: type,
+        title: String(message || 'Permintaan berhasil diproses.'),
+        showConfirmButton: false,
+        timer: type === 'error' ? 5000 : 3500,
+        timerProgressBar: true,
+        width: 'min(28rem, calc(100vw - 2rem))',
+    });
 };
 
 window.addEventListener('calibration:notice', (event) => {

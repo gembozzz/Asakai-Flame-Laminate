@@ -6,12 +6,13 @@ use App\Models\JoinFabricScan;
 use App\Models\SchProd;
 use App\Models\SchProdHeader;
 use App\Support\JoinFabricScanType;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class JoinFabricManualUsageService
 {
+    private const MAX_ACTIVE_ENTRIES_PER_PRODUCT = 50;
+
     public function __construct(
         private readonly JoinFabricScheduleResolver $scheduleResolver,
         private readonly JoinFabricSlotBuilder $slotBuilder,
@@ -29,7 +30,7 @@ class JoinFabricManualUsageService
         return DB::transaction(function () use ($header, $productUid, $lotFabric, $qtyFabric, $notes, $userId): array {
             $lockedHeader = $this->scheduleResolver->assertLatestForUpdate($header);
             $product = $this->lockTrialProduct($lockedHeader, $productUid);
-            $this->assertNoActiveEntry($productUid);
+            $this->assertEntryLimit($productUid);
             $this->newEntry($product, $lotFabric, $qtyFabric, $notes, $userId);
             $viewModel = $this->slotBuilder->build($lockedHeader);
 
@@ -51,8 +52,12 @@ class JoinFabricManualUsageService
             $product = $this->lockTrialProduct($lockedHeader, $productUid);
             $lockedScan = JoinFabricScan::query()->lockForUpdate()->findOrFail($scan->getKey());
             $this->assertManualEntry($lockedScan, $productUid);
-            $activeEntries = $this->activeEntriesForUpdate($productUid);
-            $this->cancelEntries($activeEntries, $userId);
+            $this->assertEntryLimit($productUid, (int) $lockedScan->getKey());
+            app(FinishGoodService::class)->cancelFromJoinFabric($lockedScan, $userId);
+            $lockedScan->forceFill([
+                'canceled_at' => now(),
+                'canceled_by' => $userId,
+            ])->save();
             $this->newEntry($product, $lotFabric, $qtyFabric, $notes, $userId);
             $viewModel = $this->slotBuilder->build($lockedHeader);
 
@@ -67,21 +72,18 @@ class JoinFabricManualUsageService
             $sourceProduct = SchProd::query()->findOrFail($source->sch_prod_id);
             $header = $this->scheduleResolver->resolve($sourceProduct->schprod_id);
             $lockedHeader = $this->scheduleResolver->assertLatestForUpdate($header);
-            $productUid = (string) $source->product_uid;
-            $lockedHeader->products()
-                ->where('row_type', 'product')
-                ->where('product_uid', $productUid)
-                ->orderBy('no_urut')
-                ->lockForUpdate()
-                ->firstOrFail();
             $lockedScan = JoinFabricScan::query()->lockForUpdate()->findOrFail($source->getKey());
-            $this->assertManualEntry($lockedScan, $productUid);
-            $this->cancelEntries($this->activeEntriesForUpdate($productUid), $userId);
+            $this->assertManualEntry($lockedScan, (string) $lockedScan->product_uid);
+            app(FinishGoodService::class)->cancelFromJoinFabric($lockedScan, $userId);
+            $lockedScan->forceFill([
+                'canceled_at' => now(),
+                'canceled_by' => $userId,
+            ])->save();
             $viewModel = $this->slotBuilder->build($lockedHeader);
 
             return $this->response(
                 $viewModel,
-                $productUid,
+                (string) $lockedScan->product_uid,
                 'Input manual Trial berhasil dihapus.',
                 true,
             );
@@ -107,39 +109,21 @@ class JoinFabricManualUsageService
         return $product;
     }
 
-    private function assertNoActiveEntry(string $productUid): void
+    private function assertEntryLimit(string $productUid, ?int $exceptScanId = null): void
     {
-        $hasActiveEntry = JoinFabricScan::query()
+        $query = JoinFabricScan::query()
             ->where('product_uid', $productUid)
             ->where('scan_type', JoinFabricScanType::MANUAL)
             ->whereNull('canceled_at');
 
-        if ($hasActiveEntry->exists()) {
-            throw ValidationException::withMessages([
-                'lot_fabric' => 'Slot Trial sudah memiliki input aktif. Gunakan edit untuk mengubah lot atau qty.',
-            ]);
+        if ($exceptScanId !== null) {
+            $query->where('id', '<>', $exceptScanId);
         }
-    }
 
-    private function activeEntriesForUpdate(string $productUid): Collection
-    {
-        return JoinFabricScan::query()
-            ->where('product_uid', $productUid)
-            ->where('scan_type', JoinFabricScanType::MANUAL)
-            ->whereNull('canceled_at')
-            ->orderBy('id')
-            ->lockForUpdate()
-            ->get();
-    }
-
-    private function cancelEntries(Collection $entries, int $userId): void
-    {
-        foreach ($entries as $entry) {
-            app(FinishGoodService::class)->cancelFromJoinFabric($entry, $userId);
-            $entry->forceFill([
-                'canceled_at' => now(),
-                'canceled_by' => $userId,
-            ])->save();
+        if ($query->count() >= self::MAX_ACTIVE_ENTRIES_PER_PRODUCT) {
+            throw ValidationException::withMessages([
+                'lot_fabric' => 'Maksimal 50 input manual aktif untuk satu baris Trial.',
+            ]);
         }
     }
 

@@ -9,11 +9,6 @@ table :is(th, td) * {
     font-size: 0.625rem !important;
 }
 
-.table-action-column {
-    width: 1%;
-    white-space: nowrap;
-}
-
 #warehouse-wip-table :is(th, td),
 #warehouse-wip-table :is(th, td) * {
     font-size: 0.75rem !important;
@@ -1796,42 +1791,6 @@ table :is(th, td) * {
 
 #join-fabric-table > tbody > tr:last-child > td:last-child {
     border-bottom-right-radius: 0.5rem;
-}
-
-#join-fabric-table > tbody > tr.join-fabric-row--filled > td {
-    background-color: #fff;
-    color: #1d2939;
-}
-
-#join-fabric-table > tbody > tr.join-fabric-row--empty > td {
-    background-color: #f9fafb;
-    color: #98a2b3;
-}
-
-#join-fabric-table > tbody > tr.join-fabric-row--repair > td {
-    background-color: #fffaeb;
-}
-
-#join-fabric-table > tbody > tr.join-fabric-row--highlighted > td {
-    background-color: #ecfdf3;
-}
-
-.dark #join-fabric-table > tbody > tr.join-fabric-row--filled > td {
-    background-color: #101828;
-    color: #d0d5dd;
-}
-
-.dark #join-fabric-table > tbody > tr.join-fabric-row--empty > td {
-    background-color: #161f2e;
-    color: #667085;
-}
-
-.dark #join-fabric-table > tbody > tr.join-fabric-row--repair > td {
-    background-color: #3d2b1b;
-}
-
-.dark #join-fabric-table > tbody > tr.join-fabric-row--highlighted > td {
-    background-color: #054f31;
 }
 
 .join-compact-table > thead > tr > th,

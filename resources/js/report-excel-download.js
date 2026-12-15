@@ -36,7 +36,17 @@ const renderPreview = (preview) => {
 };
 
 const showError = (message) => {
-    return window.AppAlerts.notify(message, 'error');
+    if (window.Swal) {
+        return window.Swal.fire({
+            icon: 'error',
+            title: 'Gagal',
+            text: message,
+            confirmButtonText: 'Tutup',
+        });
+    }
+
+    window.alert(message);
+    return Promise.resolve();
 };
 
 const getSelectedDates = (button) => {

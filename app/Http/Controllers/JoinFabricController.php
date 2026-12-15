@@ -15,7 +15,6 @@ use App\Services\JoinFabricSlotBuilder;
 use App\Services\JoinFabricTrialQrService;
 use App\Services\JoinFabricUrgentScheduleService;
 use App\Services\SchProdRevisionHistoryService;
-use App\ValueObjects\JoinFabricCommonBarcode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -116,12 +115,6 @@ class JoinFabricController extends Controller
     {
         $validated = $request->validated();
         $header = $this->scheduleResolver->resolve($validated['schedule_code']);
-        if (JoinFabricCommonBarcode::matches($validated['barcode'])) {
-            return response()->json(
-                $this->scanService->commonItemOptions($header, $validated['barcode']),
-            );
-        }
-
         $result = $this->scanService->scan(
             $header,
             $validated['barcode'],
@@ -134,22 +127,6 @@ class JoinFabricController extends Controller
             (bool) ($validated['auto_stock_confirmed'] ?? false),
         );
         return response()->json($result);
-    }
-
-    public function previewCommonScan(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'schedule_code' => ['required', 'string', 'max:255'],
-            'barcode' => ['required', 'string', 'max:255'],
-            'item_id' => ['required', 'string', 'max:50'],
-        ]);
-        $header = $this->scheduleResolver->resolve($validated['schedule_code']);
-
-        return response()->json($this->scanService->previewCommonBarcode(
-            $header,
-            $validated['barcode'],
-            $validated['item_id'],
-        ));
     }
 
     public function checkDuplicate(

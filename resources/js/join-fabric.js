@@ -134,16 +134,27 @@ async function requestJson(url, method, csrfToken, body = null) {
     return payload;
 }
 
-function showNotice(message, type = 'error', playSound = false, toast = false) {
+function showNotice(message, type = 'error', playSound = false) {
     if (playSound) {
         playNotificationSound(type);
     }
 
-    if (toast) {
-        return window.AppAlerts.toast(message, type);
+    if (!window.Swal?.fire) {
+        console.error('SweetAlert2 tidak tersedia untuk notifikasi Join Fabric.', { message, type });
+        return;
     }
 
-    return window.AppAlerts.notify(message, type);
+    const icon = type === 'success' ? 'success' : type === 'warning' ? 'warning' : 'error';
+    window.Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon,
+        title: message,
+        showConfirmButton: false,
+        timer: type === 'error' ? 5000 : 3500,
+        timerProgressBar: true,
+        width: 'min(28rem, calc(100vw - 2rem))',
+    });
 }
 
 function renderRow(item, rowNumber, canDelete, canUrgent, canManual) {
@@ -174,9 +185,6 @@ function renderRow(item, rowNumber, canDelete, canUrgent, canManual) {
             'data-repair': isRepair ? '1' : '0',
         })
         : '';
-    const activeManualEntries = (Array.isArray(item.manual_entries) ? item.manual_entries : [])
-        .filter((entry) => !entry.canceled_at);
-    const latestManualEntry = activeManualEntries[activeManualEntries.length - 1];
     const positionButton = canUrgent && isUrgent
         ? window.joinIconActionButton('move', 'primary', 'Atur posisi urgent', {
             class: 'move-urgent-position',
@@ -186,21 +194,14 @@ function renderRow(item, rowNumber, canDelete, canUrgent, canManual) {
     const manualButton = isTrial && (
         canManual || (canDelete && Number(item.manual_entry_count) > 0)
     )
-        ? window.joinIconActionButton('edit', 'primary', Number(item.manual_entry_count) > 0
+        ? window.joinIconActionButton('pencil', 'primary', Number(item.manual_entry_count) > 0
             ? (canManual ? 'Lihat atau ubah input manual' : 'Lihat input manual')
             : 'Input Manual', {
             class: 'trial-manual-input',
             'data-product-uid': item.product_uid,
         })
         : '';
-    const cancelManualButton = isTrial && canDelete && latestManualEntry
-        ? window.joinIconActionButton('trash', 'danger', 'Batalkan input Trial', {
-            class: 'cancel-trial-manual-entry',
-            'data-entry-id': latestManualEntry.id,
-            'data-lot': latestManualEntry.lot_fabric,
-        })
-        : '';
-    const actions = `<div class="join-table-actions">${[positionButton, cancelButton, manualButton, cancelManualButton].filter(Boolean).join('')}</div>`;
+    const actions = `<div class="join-table-actions">${[positionButton, cancelButton, manualButton].filter(Boolean).join('')}</div>`;
     const emptyValue = (value) => {
         const text = value === null || value === undefined ? '' : String(value);
         const display = text || (isTrial ? '-' : '');
@@ -272,15 +273,12 @@ function initializeJoinFabric() {
     const scheduleHeading = document.querySelector('#schedule-heading');
     const scheduleHistory = document.querySelector('#schedule-history');
     const manualModal = document.querySelector('#trial-manual-modal');
-    const commonBarcodeModal = document.querySelector('#common-barcode-modal');
-    const commonItems = document.querySelector('#common-barcode-items');
-    const commonPreview = document.querySelector('#common-barcode-preview');
-    const commonError = document.querySelector('#common-barcode-error');
     const manualForm = document.querySelector('#trial-manual-form');
     const manualLot = document.querySelector('#manual-lot-fabric');
     const manualQty = document.querySelector('#manual-qty-fabric');
     const manualNotes = document.querySelector('#manual-notes');
     const manualSaveButton = document.querySelector('#trial-manual-save');
+    const manualEntryList = document.querySelector('#manual-entry-list');
     if (manualModal && manualModal.parentElement !== document.body) {
         document.body.append(manualModal);
     }
@@ -331,9 +329,6 @@ function initializeJoinFabric() {
     let checkingScheduleRevision = false;
     let pendingUrgentBarcode = null;
     let pendingManualItem = null;
-    let pendingCommonBarcode = null;
-    let completedCommonBarcode = null;
-    let commonLabelPreview = null;
     let editingManualEntryId = null;
     let highlightedRowKey = null;
     let highlightTimer = null;
@@ -523,31 +518,34 @@ function initializeJoinFabric() {
         if (event.key === 'Escape' && manualModal && !manualModal.classList.contains('hidden')) {
             closeManualModal();
         }
-        if (event.key === 'Escape' && commonBarcodeModal && !commonBarcodeModal.classList.contains('hidden')) {
-            closeCommonBarcodeModal();
-        }
     });
 
-    const renderManualEditor = (item, entry = null) => {
-        const entries = (Array.isArray(item?.manual_entries) ? item.manual_entries : [])
-            .filter((candidate) => !candidate.canceled_at);
-        const selectedEntry = entry
-            ? entries.find((candidate) => String(candidate.id) === String(entry.id)) || null
-            : null;
-        editingManualEntryId = selectedEntry?.id ?? null;
-
-        manualLot.value = selectedEntry?.lot_fabric || '';
-        manualQty.value = selectedEntry?.qty_fabric ?? '';
-        manualNotes.value = selectedEntry?.notes || '';
-        document.querySelector('#trial-manual-form-title').textContent = selectedEntry ? 'Edit input' : 'Tambah input';
-        document.querySelector('#manual-entry-meta').textContent = selectedEntry
-            ? `${selectedEntry.user || 'pengguna'} · ${selectedEntry.scanned_at || 'waktu tidak diketahui'}`
-            : '';
-        manualSaveButton.textContent = selectedEntry ? 'Simpan Perubahan' : 'Simpan';
-        manualSaveButton.disabled = !canManual;
-        manualLot.disabled = !canManual;
-        manualQty.disabled = !canManual;
-        manualNotes.disabled = !canManual;
+    const renderManualEntries = (item) => {
+        const entries = Array.isArray(item?.manual_entries) ? item.manual_entries : [];
+        manualEntryList.innerHTML = entries.length === 0
+            ? '<p class="rounded-lg border border-dashed border-gray-300 px-3 py-4 text-center text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">Belum ada input manual.</p>'
+            : entries.map((entry) => `
+                <article class="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-800/50">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="text-sm font-semibold text-gray-800 dark:text-white/90">${escapeHtml(entry.lot_fabric)} · ${formatNumber.format(entry.qty_fabric)} m</p>
+                            <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">${escapeHtml(entry.user || 'pengguna')} · ${escapeHtml(entry.scanned_at || 'waktu tidak diketahui')}</p>
+                            ${entry.notes ? `<p class="mt-1 break-words text-xs text-gray-600 dark:text-gray-300">${escapeHtml(entry.notes)}</p>` : ''}
+                        </div>
+                        <div class="flex shrink-0 gap-1">
+                            ${canManual ? window.joinIconActionButton('pencil', 'neutral', 'Edit input manual', {
+                                class: 'edit-manual-entry',
+                                'data-entry-id': entry.id,
+                            }) : ''}
+                            ${canDelete ? window.joinIconActionButton('trash', 'danger', 'Hapus input manual', {
+                                class: 'delete-manual-entry',
+                                'data-entry-id': entry.id,
+                                'data-lot': entry.lot_fabric,
+                            }) : ''}
+                        </div>
+                    </div>
+                </article>
+            `).join('');
     };
 
     const closeManualModal = () => {
@@ -560,104 +558,27 @@ function initializeJoinFabric() {
 
     const openManualModal = (item) => {
         pendingManualItem = item;
+        editingManualEntryId = null;
         document.querySelector('#manual-info-customer').textContent = item.customer || '-';
         document.querySelector('#manual-info-fabric').textContent = item.fabric || item.fabric_code || '-';
         document.querySelector('#manual-info-color').textContent = item.color || '-';
         const meter = item.schedule_meter == null ? '-' : `${formatNumber.format(item.schedule_meter)} m`;
         const rolls = item.schedule_roll == null ? '-' : `${formatNumber.format(item.schedule_roll)} roll`;
         document.querySelector('#manual-info-schedule').textContent = `${meter} / ${rolls}`;
+        manualLot.value = '';
+        manualQty.value = '';
+        manualNotes.value = '';
         document.querySelector('#manual-form-error').classList.add('hidden');
-        const activeEntries = (Array.isArray(item.manual_entries) ? item.manual_entries : [])
-            .filter((entry) => !entry.canceled_at);
-        renderManualEditor(item, activeEntries[activeEntries.length - 1] || null);
+        document.querySelector('#trial-manual-form-title').textContent = 'Tambah input';
+        manualSaveButton.textContent = 'Simpan';
+        manualSaveButton.disabled = !canManual;
+        manualLot.disabled = !canManual;
+        manualQty.disabled = !canManual;
+        manualNotes.disabled = !canManual;
+        renderManualEntries(item);
         manualModal.classList.remove('hidden');
         manualModal.classList.add('flex');
         window.requestAnimationFrame(() => manualLot.focus());
-    };
-
-    const closeCommonBarcodeModal = () => {
-        commonBarcodeModal?.classList.add('hidden');
-        commonBarcodeModal?.classList.remove('flex');
-        pendingCommonBarcode = null;
-        completedCommonBarcode = null;
-        commonLabelPreview = null;
-        if (scanInput) {
-            scanInput.disabled = !schedule;
-            if (scanSubmit) {
-                scanSubmit.disabled = !schedule;
-            }
-            if (schedule) {
-                scanInput.focus();
-            }
-        }
-    };
-
-    const setCommonButtonVisible = (selector, visible) => {
-        const button = document.querySelector(selector);
-        button.classList.toggle('hidden', !visible);
-        button.classList.toggle('inline-flex', visible);
-    };
-
-    const openCommonItemSelection = (rawBarcode, result) => {
-        pendingCommonBarcode = rawBarcode;
-        completedCommonBarcode = null;
-        commonLabelPreview = null;
-        commonItems.replaceChildren();
-        commonError.textContent = '';
-        commonError.classList.add('hidden');
-        commonPreview.classList.add('hidden');
-        document.querySelector('[data-common-items-section]').classList.remove('hidden');
-        setCommonButtonVisible('[data-common-back]', false);
-        setCommonButtonVisible('[data-common-print]', false);
-        setCommonButtonVisible('[data-common-continue]', false);
-        document.querySelector('[data-common-lot]').textContent = result.lot_fabric || '-';
-        document.querySelector('[data-common-qty]').textContent = `${formatNumber.format(result.qty_fabric || 0)} m`;
-
-        const options = Array.isArray(result.items) ? result.items : [];
-        if (options.length === 0) {
-            commonError.textContent = 'Tidak ada item schedule dengan slot tersedia. Periksa schedule atau muat ulang halaman.';
-            commonError.classList.remove('hidden');
-        } else {
-            commonItems.innerHTML = options.map((item) => `
-                <button type="button" data-common-item-id="${escapeHtml(item.id_barang)}"
-                    class="flex w-full items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white px-3 py-3 text-left text-sm transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700">
-                    <span class="min-w-0">
-                        <span class="block font-semibold text-gray-800 dark:text-white/90">${escapeHtml(item.id_barang)} · ${escapeHtml(item.customer || '-')}</span>
-                        <span class="mt-1 block truncate text-xs text-gray-500 dark:text-gray-400">${escapeHtml(item.model || '-')} · ${escapeHtml(item.fabric || item.fabric_code || '-')} · ${escapeHtml(item.color || '-')}</span>
-                    </span>
-                    <span class="shrink-0 rounded-md bg-brand-50 px-2 py-1 text-xs font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">${formatNumber.format(item.available_rolls)} slot</span>
-                </button>
-            `).join('');
-        }
-
-        commonBarcodeModal.classList.remove('hidden');
-        commonBarcodeModal.classList.add('flex');
-        scanInput.disabled = true;
-        if (scanSubmit) {
-            scanSubmit.disabled = true;
-        }
-    };
-
-    const showCommonBarcodePreview = (preview) => {
-        commonLabelPreview = preview;
-        completedCommonBarcode = preview.barcode;
-        const title = document.querySelector('[data-common-title]');
-        const qr = document.querySelector('[data-common-qr]');
-        const lines = document.querySelector('[data-common-lines]');
-        title.textContent = preview.title;
-        qr.src = preview.qr_code;
-        document.querySelector('[data-common-payload]').textContent = preview.barcode;
-        lines.replaceChildren(...preview.lines.map((line) => {
-            const element = document.createElement('div');
-            element.className = 'max-h-[6.4mm] overflow-hidden break-words leading-[3.2mm]';
-            element.textContent = line;
-            return element;
-        }));
-        document.querySelector('[data-common-items-section]').classList.add('hidden');
-        commonPreview.classList.remove('hidden');
-        setCommonButtonVisible('[data-common-back]', true);
-        setCommonButtonVisible('[data-common-print]', true);
-        setCommonButtonVisible('[data-common-continue]', true);
     };
 
     manualForm?.addEventListener('submit', async (event) => {
@@ -685,17 +606,82 @@ function initializeJoinFabric() {
             const result = await requestJson(url, editingManualEntryId ? 'PUT' : 'POST', csrfToken, body);
             applyResult(result, false, true);
             pendingManualItem = result.item || pendingManualItem;
-            const activeEntries = (Array.isArray(pendingManualItem.manual_entries) ? pendingManualItem.manual_entries : [])
-                .filter((entry) => !entry.canceled_at);
-            renderManualEditor(pendingManualItem, activeEntries[activeEntries.length - 1] || null);
+            editingManualEntryId = null;
+            manualLot.value = '';
+            manualQty.value = '';
+            manualNotes.value = '';
+            document.querySelector('#trial-manual-form-title').textContent = 'Tambah input';
+            manualSaveButton.textContent = 'Simpan';
+            renderManualEntries(pendingManualItem);
         } catch (error) {
             errorElement.textContent = error.message;
             errorElement.classList.remove('hidden');
-            showNotice(error.message, 'error', false, true);
+            showNotice(error.message, 'error');
         } finally {
             manualSaveButton.disabled = !canManual;
             manualSaveButton.textContent = editingManualEntryId ? 'Simpan Perubahan' : 'Simpan';
         }
+    });
+
+    manualEntryList?.addEventListener('click', (event) => {
+        const editButton = event.target.closest('.edit-manual-entry');
+        if (editButton && canManual && pendingManualItem) {
+            const entry = pendingManualItem.manual_entries?.find(
+                (candidate) => String(candidate.id) === editButton.dataset.entryId,
+            );
+            if (!entry) {
+                showNotice('Input manual tidak ditemukan. Muat ulang schedule lalu coba kembali.', 'error');
+                return;
+            }
+            editingManualEntryId = entry.id;
+            manualLot.value = entry.lot_fabric || '';
+            manualQty.value = entry.qty_fabric ?? '';
+            manualNotes.value = entry.notes || '';
+            document.querySelector('#trial-manual-form-title').textContent = 'Edit input';
+            manualSaveButton.textContent = 'Simpan Perubahan';
+            manualLot.focus();
+            return;
+        }
+
+        const deleteButton = event.target.closest('.delete-manual-entry');
+        if (!deleteButton || !canDelete) {
+            return;
+        }
+        enqueue(async () => {
+            if (!window.Swal?.fire) {
+                throw new Error('SweetAlert2 tidak tersedia untuk konfirmasi penghapusan input manual.');
+            }
+            const confirmation = await window.Swal.fire({
+                title: 'Hapus input manual?',
+                text: `Input lot ${deleteButton.dataset.lot} akan ditandai dibatalkan dan tetap tercatat di riwayat.`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, hapus',
+                cancelButtonText: 'Kembali',
+                confirmButtonColor: '#f04438',
+                cancelButtonColor: '#667085',
+                reverseButtons: true,
+                focusCancel: true,
+            });
+            if (!confirmation.isConfirmed) {
+                return;
+            }
+
+            const url = config.dataset.manualDeleteUrlTemplate.replace(
+                '__SCAN_ID__',
+                encodeURIComponent(deleteButton.dataset.entryId),
+            );
+            const result = await requestJson(url, 'DELETE', csrfToken);
+            applyResult(result, true);
+            pendingManualItem = result.item || pendingManualItem;
+            editingManualEntryId = null;
+            manualLot.value = '';
+            manualQty.value = '';
+            manualNotes.value = '';
+            document.querySelector('#trial-manual-form-title').textContent = 'Tambah input';
+            manualSaveButton.textContent = 'Simpan';
+            renderManualEntries(pendingManualItem);
+        }).catch((error) => showNotice(error.message, 'error'));
     });
 
     manualModal?.querySelectorAll('[data-close-manual-modal]').forEach((button) => {
@@ -713,24 +699,31 @@ function initializeJoinFabric() {
 
         row.dataset.rowKey = marker.dataset.rowKey;
         row.classList.remove(
-            'join-fabric-row--filled',
-            'join-fabric-row--empty',
-            'join-fabric-row--repair',
-            'join-fabric-row--highlighted',
+            'bg-white',
+            'dark:bg-transparent',
+            'bg-gray-50/40',
+            'text-gray-400',
+            'dark:bg-white/[0.01]',
+            'dark:text-gray-500',
+            'bg-warning-50/70',
+            'dark:bg-warning-500/10',
+            'bg-success-50/70',
+            'dark:bg-success-500/10',
         );
         row.classList.add(
             'border-b',
             'border-gray-100',
             'dark:border-gray-800',
-            marker.dataset.rowState === 'filled'
-                ? 'join-fabric-row--filled'
-                : 'join-fabric-row--empty',
+            ...(marker.dataset.rowState === 'filled'
+                ? ['bg-white', 'dark:bg-transparent']
+                : ['bg-gray-50/40', 'text-gray-400', 'dark:bg-white/[0.01]', 'dark:text-gray-500']),
         );
         if (marker.dataset.repairStatus === 'repair') {
-            row.classList.add('join-fabric-row--repair');
+            row.classList.remove('bg-white', 'dark:bg-transparent');
+            row.classList.add('bg-warning-50/70', 'dark:bg-warning-500/10');
         }
         if (marker.dataset.rowKey === highlightedRowKey) {
-            row.classList.add('join-fabric-row--highlighted');
+            row.classList.add('bg-success-50/70', 'dark:bg-success-500/10');
         }
     };
 
@@ -1053,7 +1046,7 @@ function initializeJoinFabric() {
         }
     };
 
-    const applyResult = (result, canceled = false, scanned = false, notifyAsCrud = false) => {
+    const applyResult = (result, canceled = false, scanned = false) => {
         const isPartialUpdate = Array.isArray(result.updated_items);
         const removedRowKeys = Array.isArray(result.removed_row_keys) ? result.removed_row_keys : [];
         const orderedRowKeys = Array.isArray(result.ordered_row_keys) ? result.ordered_row_keys : null;
@@ -1130,7 +1123,6 @@ function initializeJoinFabric() {
             `${result.message}${revisionChanged ? ' Jadwal telah diperbarui ke revisi terbaru.' : ''}`,
             'success',
             scanned,
-            scanned || notifyAsCrud,
         );
     };
 
@@ -1209,7 +1201,7 @@ function initializeJoinFabric() {
                 : schedule.schedule_date !== today
                     ? `${result.message} Jadwal ini bukan untuk hari ini (${schedule.schedule_date}).`
                     : result.message;
-            showNotice(scheduleMessage, 'success', !restoring, !restoring && !automaticRefresh);
+            showNotice(scheduleMessage, 'success', !restoring);
             if (items.length > 0) {
                 window.setTimeout(() => scanInput?.focus(), 50);
             }
@@ -1221,7 +1213,7 @@ function initializeJoinFabric() {
                 showNotice(`${error.message} Jadwal tersimpan telah dibersihkan.`, 'error');
                 return false;
             }
-            showNotice(error.message, 'error', true, true);
+            showNotice(error.message, 'error', true);
             scheduleInput.select();
             scheduleInput.focus();
             return false;
@@ -1324,7 +1316,7 @@ function initializeJoinFabric() {
         });
 
         if (dialog.isDenied) {
-            showNotice('Scan dibatalkan; tidak ada data atau stok yang berubah.', 'warning', false, true);
+            showNotice('Scan dibatalkan; tidak ada data atau stok yang berubah.', 'warning');
             scanInput?.focus();
             return;
         }
@@ -1387,7 +1379,7 @@ function initializeJoinFabric() {
                     schedule_code: schedule.prod_id,
                     qr: barcode,
                 });
-                applyResult(result, false, true);
+                applyResult(result);
                 if (canManual && result.item?.is_trial) {
                     openManualModal(result.item);
                 }
@@ -1405,10 +1397,6 @@ function initializeJoinFabric() {
                     confirmation_schedule_version: confirmedSchedule?.schedule_version,
                 } : {}),
             });
-            if (result.common_item_selection_required) {
-                openCommonItemSelection(barcode, result);
-                return;
-            }
             if (result.confirmation_required === 'auto_stock_adjustment') {
                 if (!window.Swal?.fire) {
                     throw new Error('SweetAlert2 tidak tersedia untuk konfirmasi penambahan stok otomatis.');
@@ -1429,7 +1417,7 @@ function initializeJoinFabric() {
                     if (confirmationType === CONFIRMATION_URGENT) {
                         pendingUrgentBarcode = null;
                     }
-                    showNotice('Scan dibatalkan; stok tidak berubah.', 'warning', false, true);
+                    showNotice('Scan dibatalkan; stok tidak berubah.', 'warning');
                 }
                 return;
             }
@@ -1531,17 +1519,17 @@ function initializeJoinFabric() {
                     if (duplicate.duplicate) {
                         await processDuplicateLabel(barcode, duplicate);
                     } else {
-                        showNotice(error.message, 'error', false, true);
+                        showNotice(error.message, 'error');
                     }
                 } catch (checkError) {
-                    showNotice(checkError.message, 'error', false, true);
+                    showNotice(checkError.message, 'error');
                 }
                 return;
             }
             const noticeType = error.scheduleRefreshed || error.message.includes('melebihi sisa stok')
                 ? 'warning'
                 : 'error';
-            showNotice(error.message, noticeType, true, true);
+            showNotice(error.message, noticeType, true);
         } finally {
             if (!pendingUrgentBarcode) {
                 scanInput?.focus();
@@ -1549,107 +1537,12 @@ function initializeJoinFabric() {
         }
     };
 
-    commonItems?.addEventListener('click', async (event) => {
-        const button = event.target.closest('[data-common-item-id]');
-        if (!(button instanceof HTMLButtonElement) || !pendingCommonBarcode) {
-            return;
-        }
-
-        commonItems.querySelectorAll('button').forEach((option) => {
-            option.disabled = true;
-        });
-        commonError.textContent = '';
-        commonError.classList.add('hidden');
-
-        try {
-            const preview = await requestJson(config.dataset.commonPreviewUrl, 'POST', csrfToken, {
-                schedule_code: schedule.prod_id,
-                barcode: pendingCommonBarcode,
-                item_id: button.dataset.commonItemId,
-            });
-            showCommonBarcodePreview(preview);
-        } catch (error) {
-            commonError.textContent = error.message;
-            commonError.classList.remove('hidden');
-            commonItems.querySelectorAll('button').forEach((option) => {
-                option.disabled = false;
-            });
-            showNotice(error.message, 'error', false, true);
-        }
-    });
-
-    document.querySelectorAll('[data-common-close]').forEach((button) => {
-        button.addEventListener('click', closeCommonBarcodeModal);
-    });
-    commonBarcodeModal?.addEventListener('click', (event) => {
-        if (event.target === commonBarcodeModal) {
-            closeCommonBarcodeModal();
-        }
-    });
-    document.querySelector('[data-common-back]')?.addEventListener('click', () => {
-        completedCommonBarcode = null;
-        commonLabelPreview = null;
-        commonPreview.classList.add('hidden');
-        document.querySelector('[data-common-items-section]').classList.remove('hidden');
-        setCommonButtonVisible('[data-common-back]', false);
-        setCommonButtonVisible('[data-common-print]', false);
-        setCommonButtonVisible('[data-common-continue]', false);
-        commonItems.querySelectorAll('button').forEach((option) => {
-            option.disabled = false;
-        });
-    });
-    document.querySelector('[data-common-continue]')?.addEventListener('click', () => {
-        if (!completedCommonBarcode) {
-            showNotice('Pilih item schedule untuk melengkapi barcode terlebih dahulu.', 'error');
-            return;
-        }
-        const barcode = completedCommonBarcode;
-        closeCommonBarcodeModal();
-        enqueue(() => submitScan(barcode));
-    });
-    document.querySelector('[data-common-print]')?.addEventListener('click', () => {
-        if (!commonLabelPreview) {
-            showNotice('Preview barcode lengkap belum tersedia.', 'error');
-            return;
-        }
-
-        const printWindow = window.open('', '_blank');
-        if (!printWindow) {
-            showNotice('Browser memblokir jendela cetak. Izinkan pop-up lalu coba kembali.', 'error');
-            return;
-        }
-        printWindow.opener = null;
-        const label = commonLabelPreview;
-        const lines = label.lines.map((line) => `<div class="line">${escapeHtml(line)}</div>`).join('');
-        printWindow.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Label ${escapeHtml(label.item.id_barang)}</title><style>@page{size:100mm 50mm;margin:0}html,body{width:100mm;height:50mm;margin:0;padding:0}body{color:#000;background:#fff;font-family:Arial,sans-serif}.label{box-sizing:border-box;position:relative;width:100mm;height:50mm;overflow:hidden}.qr{position:absolute;top:10mm;left:6.5mm;width:30mm;height:30mm}.content{position:absolute;top:11.5mm;right:2mm;bottom:4mm;left:40mm;overflow:hidden}.title,.line{overflow:hidden;overflow-wrap:break-word}.title{max-height:8.4mm;line-height:4.2mm;margin-bottom:1mm;font-size:12pt;font-weight:bold}.line{max-height:6.4mm;line-height:3.2mm;margin-bottom:.6mm;font-size:9pt}</style></head><body><main class="label"><img class="qr" src="${escapeHtml(label.qr_code)}" alt="QR barcode lengkap"><section class="content"><div class="title">${escapeHtml(label.title)}</div>${lines}</section></main></body></html>`);
-        printWindow.document.close();
-        const qrImage = printWindow.document.querySelector('.qr');
-        const printLabel = () => {
-            printWindow.focus();
-            printWindow.print();
-        };
-        const failPrint = () => {
-            printWindow.close();
-            showNotice('QR label tidak berhasil dimuat untuk dicetak.', 'error');
-        };
-        if (qrImage.complete) {
-            if (qrImage.naturalWidth > 0) {
-                printLabel();
-            } else {
-                failPrint();
-            }
-            return;
-        }
-        qrImage.addEventListener('load', printLabel, { once: true });
-        qrImage.addEventListener('error', failPrint, { once: true });
-    });
-
     const enqueue = (callback) => {
         activeQueuedActions += 1;
         requestQueue = requestQueue
             .then(callback)
             .catch((error) => {
-                showNotice(error.message, 'error', false, true);
+                showNotice(error.message, 'error');
             })
             .finally(() => {
                 activeQueuedActions -= 1;
@@ -1765,45 +1658,6 @@ function initializeJoinFabric() {
             return;
         }
 
-        const manualCancelButton = event.target.closest('.cancel-trial-manual-entry');
-        if (manualCancelButton && canDelete) {
-            event.preventDefault();
-            enqueue(async () => {
-                if (!window.Swal?.fire) {
-                    throw new Error('SweetAlert2 tidak tersedia untuk konfirmasi pembatalan input Trial.');
-                }
-                const confirmation = await window.Swal.fire({
-                    title: 'Batalkan input Trial?',
-                    text: `Input lot ${manualCancelButton.dataset.lot} akan dibatalkan dan tetap tercatat di riwayat.`,
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonText: 'Ya, batalkan',
-                    cancelButtonText: 'Kembali',
-                    confirmButtonColor: '#f04438',
-                    cancelButtonColor: '#667085',
-                    reverseButtons: true,
-                    focusCancel: true,
-                });
-                if (!confirmation.isConfirmed) {
-                    return;
-                }
-
-                try {
-                    const deleteUrl = config.dataset.manualDeleteUrlTemplate.replace(
-                        '__SCAN_ID__',
-                        encodeURIComponent(manualCancelButton.dataset.entryId),
-                    );
-                    const result = await requestJson(deleteUrl, 'DELETE', csrfToken);
-                    applyResult(result, true, false, true);
-                } catch (error) {
-                    showNotice(error.message, 'error', false, true);
-                } finally {
-                    scanInput?.focus();
-                }
-            });
-            return;
-        }
-
         const positionButton = event.target.closest('.move-urgent-position');
         if (positionButton && canUrgent) {
             event.preventDefault();
@@ -1873,7 +1727,7 @@ function initializeJoinFabric() {
                     schedule_code: schedule.prod_id,
                     ...dialog.value,
                 });
-                applyResult(result, false, false, true);
+                applyResult(result);
             });
             return;
         }
@@ -1910,9 +1764,9 @@ function initializeJoinFabric() {
             try {
                 const deleteUrl = config.dataset.deleteUrlTemplate.replace('__SCAN_ID__', encodeURIComponent(button.dataset.scanId));
                 const result = await requestJson(deleteUrl, 'DELETE', csrfToken);
-                applyResult(result, true, false, true);
+                applyResult(result, true);
             } catch (error) {
-                showNotice(error.message, 'error', false, true);
+                showNotice(error.message, 'error');
             } finally {
                 scanInput?.focus();
             }

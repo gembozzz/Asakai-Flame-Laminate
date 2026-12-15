@@ -193,6 +193,7 @@
                         <span id="pr-auto-icon" aria-hidden="true">&#10074;&#10074;</span>
                     </button>
                 </nav>
+                <div class="pr-toast-stack" id="pr-live-toasts" role="status" aria-live="polite"></div>
             </main>
         </div>
     </div>

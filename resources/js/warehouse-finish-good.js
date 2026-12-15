@@ -134,7 +134,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function showNotice(message, error = true) {
-        window.AppAlerts.notify(message, error ? 'error' : 'success');
+        notice.textContent = message;
+        notice.className = error
+            ? 'mb-3 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400'
+            : 'mb-3 rounded-lg border border-success-200 bg-success-50 px-3 py-2 text-sm text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-400';
     }
 
     async function request(url, options = {}) {

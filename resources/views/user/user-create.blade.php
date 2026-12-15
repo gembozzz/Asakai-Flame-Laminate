@@ -12,14 +12,14 @@
             }
 
             if (!file.type.startsWith('image/')) {
-                window.AppAlerts.notify('File harus berupa gambar.', 'error');
+                alert('File harus berupa gambar.');
                 event.target.value = '';
                 this.previewFoto = null;
                 return;
             }
 
             if (file.size > 10 * 1024 * 1024) {
-                window.AppAlerts.notify('Ukuran foto maksimal 10 MB.', 'error');
+                alert('Ukuran foto maksimal 10 MB.');
                 event.target.value = '';
                 this.previewFoto = null;
                 return;
