@@ -381,18 +381,3 @@
 </div>
 @include('components.revision-history-modal')
 @endsection
-
-@section('script')
-@if (session('error'))
-<script>
-    document.addEventListener('DOMContentLoaded', () => {
-        window.Swal.fire({
-            icon: 'error',
-            title: 'Gagal',
-            text: @json(session('error')),
-            confirmButtonText: 'Mengerti',
-        });
-    });
-</script>
-@endif
-@endsection

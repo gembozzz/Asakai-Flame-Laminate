@@ -41,6 +41,7 @@
                     x-transition
                     x-init="setTimeout(() => show = false, 2000)"
                     class="text-sm text-gray-600"
+                    role="status"
                 >{{ __('Saved.') }}</p>
             @endif
         </div>

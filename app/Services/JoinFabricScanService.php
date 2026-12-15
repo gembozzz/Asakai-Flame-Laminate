@@ -10,6 +10,8 @@ use App\Models\SchProdSlice;
 use App\Support\JoinFabricConfirmationType;
 use App\Support\JoinFabricScanType;
 use App\Support\SchProdSliceType;
+use App\Support\FabricReceivingQrCode;
+use App\ValueObjects\JoinFabricCommonBarcode;
 use App\ValueObjects\JoinFabricBarcode;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -24,6 +26,87 @@ class JoinFabricScanService
         private readonly JoinFabricSlotBuilder $slotBuilder,
         private readonly WarehouseFabricStockService $stockService,
     ) {}
+
+    /**
+     * @return array{common_item_selection_required: true, lot_fabric: string, qty_fabric: float, items: array<int, array<string, mixed>>}
+     */
+    public function commonItemOptions(SchProdHeader $header, string $rawBarcode): array
+    {
+        $barcode = JoinFabricCommonBarcode::parse($rawBarcode);
+        $lockedHeader = $this->scheduleResolver->assertLatestForUpdate($header);
+        $products = $this->lockProducts($lockedHeader);
+        $activeSlotNumbers = $this->activeSlotNumbers($products);
+        $items = $products
+            ->filter(fn (SchProd $product): bool => filled($product->id_barang))
+            ->groupBy('id_barang')
+            ->map(function (Collection $rows) use ($activeSlotNumbers): ?array {
+                $itemId = (string) $rows->first()->id_barang;
+                $matchingProducts = $this->findProductsByItem($rows, $itemId);
+                $availableRolls = $matchingProducts->sum(
+                    fn (SchProd $product): int => max(
+                        (int) $product->roll - $activeSlotNumbers->get($this->productSlotKey($product), collect())->count(),
+                        0,
+                    ),
+                );
+                if ($availableRolls < 1) {
+                    return null;
+                }
+
+                $product = $matchingProducts->first();
+
+                return [
+                    'id_barang' => $itemId,
+                    'customer' => (string) ($product->customer ?? ''),
+                    'model' => (string) ($product->model ?? ''),
+                    'fabric_code' => (string) ($product->fabric_code ?? ''),
+                    'fabric' => (string) ($product->fabric ?? ''),
+                    'color' => (string) ($product->color ?? ''),
+                    'available_rolls' => $availableRolls,
+                ];
+            })
+            ->filter()
+            ->sortBy(['customer', 'model', 'id_barang'])
+            ->values()
+            ->all();
+
+        return [
+            'common_item_selection_required' => true,
+            'lot_fabric' => $barcode->lotFabric,
+            'qty_fabric' => $barcode->quantity,
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * @return array{barcode: string, qr_code: string, title: string, lines: array<int, string>, item: array<string, mixed>}
+     */
+    public function previewCommonBarcode(SchProdHeader $header, string $rawBarcode, string $itemId): array
+    {
+        $options = $this->commonItemOptions($header, $rawBarcode);
+        $item = collect($options['items'])->firstWhere('id_barang', $itemId);
+        if ($item === null) {
+            throw ValidationException::withMessages([
+                'item_id' => 'Item tidak memiliki slot kosong pada schedule ini. Muat ulang schedule lalu pilih kembali.',
+            ]);
+        }
+
+        $barcode = JoinFabricCommonBarcode::parse($rawBarcode);
+        $completedBarcode = implode('|', [$itemId, $barcode->lotFabric, $barcode->formattedQuantity]);
+        $title = trim($itemId.' | '.$item['customer']);
+        $lines = [
+            trim($item['fabric'].' '.$item['color']),
+            'Lot No: '.$barcode->lotFabric,
+            'Qty: '.$barcode->formattedQuantity.' mtr',
+        ];
+
+        return [
+            'barcode' => $completedBarcode,
+            'qr_code' => FabricReceivingQrCode::dataUri($completedBarcode),
+            'title' => $title,
+            'lines' => $lines,
+            'item' => $item,
+        ];
+    }
 
     /**
      * @return array{message: string, item: array<string, mixed>, items: array<int, array<string, mixed>>, summary: array<string, mixed>}

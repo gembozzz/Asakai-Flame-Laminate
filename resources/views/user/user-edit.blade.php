@@ -43,14 +43,14 @@
             }
 
             if (!['image/jpeg', 'image/png'].includes(file.type)) {
-                alert('Format foto harus JPG, JPEG, atau PNG.');
+                window.AppAlerts.notify('Format foto harus JPG, JPEG, atau PNG.', 'error');
                 event.target.value = '';
                 this.previewFoto = null;
                 return;
             }
 
             if (file.size > 10 * 1024 * 1024) {
-                alert('Ukuran foto maksimal 10 MB.');
+                window.AppAlerts.notify('Ukuran foto maksimal 10 MB.', 'error');
                 event.target.value = '';
                 this.previewFoto = null;
                 return;

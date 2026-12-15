@@ -15,6 +15,19 @@ class FabricReceiving extends Model
         'fabric_code',
         'fabric',
         'color',
+        'receiving_no',
+        'receiving_batch_id',
+        'fabric_status',
+        'item_id',
+        'trial_id',
+        'trial_customer',
+        'trial_model',
+        'trial_fabric_name',
+        'trial_color',
+        'trial_foam_type',
+        'trial_ft',
+        'trial_size_foam',
+        'trial_scrim',
         'lot_production',
         'roll_no',
         'qty',
@@ -36,5 +49,15 @@ class FabricReceiving extends Model
     public function warehouseFabric(): HasOne
     {
         return $this->hasOne(WarehouseFabric::class, 'fabric_receiving_id');
+    }
+
+    public function itemMaster(): BelongsTo
+    {
+        return $this->belongsTo(ItemMaster::class, 'item_id', 'id_barang');
+    }
+
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(FabricReceivingBatch::class, 'receiving_batch_id');
     }
 }

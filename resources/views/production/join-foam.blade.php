@@ -11,12 +11,9 @@
 <input id="join-foam-csrf" type="hidden" value="{{ csrf_token() }}">
 @include('components.join-icon-action-button')
 
-<div id="join-foam-notice" class="mb-5 hidden rounded-lg border px-4 py-3 text-sm" role="status" aria-live="polite">
-</div>
-
 @can('join-foam.scan')
 <section id="schedule-scan-section"
-    class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/3 sm:p-6">
+    class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] sm:p-6">
     <form id="schedule-scan-form" class="flex flex-col gap-3 sm:flex-row sm:items-end">
         <div class="w-full sm:max-w-xl">
             <label for="schedule-code" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Scan QR
@@ -85,7 +82,7 @@
         </div>
         <div id="join-foam-tracking-newer-revision" class="mb-4 hidden items-center justify-between gap-3 rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm dark:border-warning-500/30 dark:bg-warning-500/10">
             <p class="font-medium text-warning-800 dark:text-warning-300">Ada revisi lebih baru</p>
-            <button id="join-foam-tracking-open-newer" type="button" class="shrink-0 rounded-lg bg-warning-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-warning-700">Buka revisi terbaru</button>
+            <button id="join-foam-tracking-open-newer" type="button" class="shrink-0 rounded-lg bg-warning-500 px-3 py-2 text-xs font-semibold text-gray-900 transition hover:opacity-90">Buka revisi terbaru</button>
         </div>
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             <div class="rounded-xl border border-brand-200 bg-brand-50 p-3 dark:border-brand-500/30 dark:bg-brand-500/10"><p class="text-xs font-medium text-brand-700 dark:text-brand-300">Target Roll</p><p id="join-foam-track-target-roll" class="mt-1 text-xl font-bold tabular-nums text-gray-800 dark:text-white/90">0</p></div>
@@ -170,7 +167,6 @@
         document.body.append(historyModal);
         const historyContent = document.getElementById('join-foam-tracking-history-content');
         const historySubtitle = document.getElementById('join-foam-tracking-history-subtitle');
-        const notice = document.getElementById('join-foam-notice');
         const newerRevisionBanner = document.getElementById('join-foam-tracking-newer-revision');
         const openNewerButton = document.getElementById('join-foam-tracking-open-newer');
         let currentScheduleCode = '';
@@ -186,12 +182,7 @@
         const formatNumber = (value, digits = 2) => Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: digits });
         const formatMeter = (value) => `${formatNumber(value)} m`;
         const notify = (message, type = 'error') => {
-            if (window.Swal?.fire) {
-                window.Swal.fire({ toast: true, position: 'top-end', icon: type, title: message, showConfirmButton: false, timer: 4500 });
-                return;
-            }
-            notice.textContent = message;
-            notice.classList.remove('hidden');
+            window.AppAlerts.notify(message, type);
         };
         const requestJson = async (url) => {
             const response = await fetch(url, { headers: { Accept: 'application/json' } });
@@ -483,7 +474,7 @@
     </div>
 
     <div id="schedule-empty"
-        class="mx-5 mb-5 hidden rounded-xl border border-dashed border-gray-300 bg-white p-6 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-white/3 dark:text-gray-400 sm:mx-6">
+        class="mx-5 mb-5 hidden rounded-xl border border-dashed border-gray-300 bg-white p-6 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-white/[0.03] dark:text-gray-400 sm:mx-6">
         Schedule ini belum memiliki baris WIP.
     </div>
 
@@ -716,7 +707,6 @@
 <script>
     (() => {
         const csrfToken = document.getElementById('join-foam-csrf').value;
-        const notice = document.getElementById('join-foam-notice');
         const scheduleSection = document.getElementById('schedule-scan-section');
         const scheduleForm = document.getElementById('schedule-scan-form');
         const scheduleInput = document.getElementById('schedule-code');
@@ -903,35 +893,18 @@
             };
         }
 
-        function showNotice(message, type) {
-            const icon = type === 'success' ? 'success' : type === 'warning' ? 'warning' : 'error';
+        function showNotice(message, type, toast = false) {
             playNotificationSound(type);
-
-            if (window.Swal?.fire) {
-                window.Swal.fire({
-                    toast: true,
-                    position: 'top-end',
-                    icon,
-                    title: message,
-                    showConfirmButton: false,
-                    timer: type === 'error' ? 5000 : 3500,
-                    timerProgressBar: true,
-                    width: 'min(28rem, calc(100vw - 2rem))',
-                });
+            if (toast) {
+                window.AppAlerts.toast(message, type);
                 return;
             }
 
-            notice.textContent = message;
-            notice.className = type === 'success'
-                ? 'mb-5 rounded-lg border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-400'
-                : type === 'warning'
-                    ? 'mb-5 rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-400'
-                    : 'mb-5 rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400';
-            notice.classList.remove('hidden');
+            window.AppAlerts.notify(message, type);
         }
 
-        function showRequestError(error) {
-            showNotice(error.message, error.code === 'schedule_refreshed' ? 'warning' : 'error');
+        function showRequestError(error, toast = false) {
+            showNotice(error.message, error.code === 'schedule_refreshed' ? 'warning' : 'error', toast);
         }
 
         function flashInput(type) {
@@ -1062,9 +1035,9 @@
                     renderHistory(data.item);
                 }
                 closeTrialModal();
-                showNotice(data.message, 'success');
+                showNotice(data.message, 'success', true);
             } catch (error) {
-                showRequestError(error);
+                showRequestError(error, true);
             } finally {
                 saveButton.disabled = false;
             }
@@ -1097,10 +1070,10 @@
                 summary = data.summary;
                 updateSummary();
                 renderHistory(data.item);
-                showNotice(data.message, 'success');
+                showNotice(data.message, 'success', true);
             } catch (error) {
                 button.disabled = false;
-                showRequestError(error);
+                showRequestError(error, true);
             }
         });
 
@@ -1296,11 +1269,11 @@
                     window.setTimeout(() => scanInput.focus(), 50);
                 }
                 if (!restoring) {
-                    showNotice(data.message || `Schedule ${data.schedule.wip_id} berhasil dimuat.`, 'success');
+                    showNotice(data.message || `Schedule ${data.schedule.wip_id} berhasil dimuat.`, 'success', true);
                 }
                 return true;
             } catch (error) {
-                showRequestError(error);
+                showRequestError(error, !restoring);
                 scheduleInput.select();
                 scheduleInput.focus();
                 if (restoring) {
@@ -1352,7 +1325,7 @@
                         reverseButtons: true,
                     });
                     if (!confirmation.isConfirmed) {
-                        showNotice('Scan dibatalkan; stok tidak berubah.', 'warning');
+                        showNotice('Scan dibatalkan; stok tidak berubah.', 'warning', true);
                         return;
                     }
                     data = await sendJson(scanEndpoint, 'POST', {
@@ -1366,7 +1339,7 @@
                 if (historyItemId === Number(data.item.id)) {
                     renderHistory(data.item);
                 }
-                showNotice(data.message, 'success');
+                showNotice(data.message, 'success', true);
                 flashInput('success');
             } catch (error) {
                 if (error.code === 'schedule_refreshed') {
@@ -1377,9 +1350,10 @@
                             ? 'Revisi terbaru dimuat. Barcode foam tetap tersedia; tekan Scan kembali. QR Schedule tidak perlu dipindai lagi.'
                             : 'Revisi terbaru dimuat, tetapi belum ada baris WIP untuk diproses.',
                         'warning',
+                        true,
                     );
                 } else {
-                    showRequestError(error);
+                    showRequestError(error, true);
                     flashInput('error');
                 }
             } finally {
@@ -1440,11 +1414,11 @@
                 summary = data.summary;
                 updateSummary();
                 renderHistory(data.item);
-                showNotice(data.message, 'success');
+                showNotice(data.message, 'success', true);
                 flashInput('success');
             } catch (error) {
                 button.disabled = false;
-                showRequestError(error);
+                showRequestError(error, true);
                 flashInput('error');
             }
         });
@@ -1487,7 +1461,6 @@
             scanInput.disabled = true;
             scanSubmit.disabled = true;
             scheduleInput.focus();
-            notice.classList.add('hidden');
         });
 
         const savedScheduleCode = window.localStorage.getItem(savedScheduleKey);

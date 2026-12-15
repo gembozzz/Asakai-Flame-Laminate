@@ -84,6 +84,33 @@
 @media (max-width:700px){.rw-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.rw-totals{grid-template-columns:1fr}.rw-modal{overflow-y:auto}.rw-list{flex:none;overflow:visible}.rw-head,.rw-summary,.rw-toolbar{padding-left:16px;padding-right:16px}.rw-list{padding-left:16px;padding-right:16px}.rw-error-alert{margin-left:16px;margin-right:16px}.rw-row{gap:7px;padding:10px}.rw-editfoot{align-items:stretch}.rw-editfoot>*{width:100%}}
 @media (prefers-reduced-motion:reduce){.rw-overlay *{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 .dark .rw-modal{background:#101828;color:#f2f4f7}
-.dark :is(.rw-summary,.rw-detail){background:#1d2939}
+.dark :is(.rw-head,.rw-summary,.rw-detail){border-color:#344054}
+.dark .rw-summary,.dark .rw-detail{background:#1d2939}
+.dark .rw-toolbar,.dark .rw-muted,.dark .rw-chevron{color:#98a2b3}
 .dark :is(.rw-stat,.rw-row,.rw-identity,.rw-panel,.rw-defect,.rw-input,.rw-square,.rw-editfoot,.rw-btn:not(.is-primary,.is-danger),.rw-editor-roll){background:#101828;border-color:#344054;color:#f2f4f7}
+.dark .rw-item{border-color:#344054}
+.dark .rw-item.is-open{border-color:#7592ff}
+.dark .rw-item.is-open .rw-row{background:#1f2a5c}
+.dark .rw-tabs{background:#1d2939}
+.dark .rw-tabs button{color:#d0d5dd}
+.dark .rw-tabs button.is-active{background:#344054}
+.dark .rw-icon{background:#252f68;color:#b4c6fc}
+.dark .rw-avatar{background:#293a9b;color:#d4ddff}
+.dark .rw-pill{background:#054f31;color:#a6f4c5}
+.dark .rw-pill.is-ng{background:#55160c;color:#fda29b}
+.dark .rw-pill.is-warn{background:#533c1b;color:#fedf89}
+.dark .rw-pill.is-info{background:#252f68;color:#b4c6fc}
+.dark .rw-pill.is-neutral{background:#344054;color:#d0d5dd}
+.dark .rw-ok{color:#a6f4c5}
+.dark .rw-ng{color:#fda29b}
+.dark .rw-dofu{color:#fedf89}
+.dark .rw-bar{background:#344054}
+.dark .rw-clean,.dark .rw-success{background:#054f31;color:#a6f4c5}
+.dark .rw-roll{border-color:#475467}
+.dark .rw-btn.is-danger-line{border-color:#7a271a;color:#fda29b}
+.dark .rw-confirm{background:#55160c;color:#fda29b}
+.dark .rw-total.is-ok{background:#054f31;border-color:#05603a;color:#a6f4c5}
+.dark .rw-total.is-ng{background:#55160c;border-color:#912018;color:#fda29b}
+.dark .rw-total.is-dofu,.dark .rw-note{background:#533c1b;border-color:#93370d;color:#fedf89}
+.dark .rw-empty{border-color:#475467;color:#98a2b3}
 .dark .rw-defect.is-filled{background:#55160c;border-color:#f97066}

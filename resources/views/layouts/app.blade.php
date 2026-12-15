@@ -2006,30 +2006,75 @@
     <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     @vite(['resources/js/app.js'])
     <script>
-        @if (session()->has('success'))
-        document.addEventListener('DOMContentLoaded', () => {
-            const message = @json(session('success'));
+        window.AppAlerts = window.AppAlerts || {};
+        window.AppAlerts.notify = (message, type = 'info', title = null, { toast = false } = {}) => {
+            if (!window.Swal?.fire) {
+                console.error('SweetAlert2 tidak tersedia untuk menampilkan notifikasi.', { message, type });
+                return Promise.resolve();
+            }
 
-            document.querySelectorAll('[role="status"]').forEach(element => {
-                if (element.textContent.trim() === message) {
+            const icon = ['success', 'error', 'warning', 'info'].includes(type) ? type : 'info';
+            const messageText = String(message ?? '');
+            if (!toast) {
+                const defaultTitles = {
+                    success: 'Berhasil',
+                    error: 'Gagal',
+                    warning: 'Perhatian',
+                    info: 'Informasi',
+                };
+                return window.Swal.fire({
+                    icon,
+                    title: title ? String(title) : defaultTitles[icon],
+                    text: messageText,
+                    showConfirmButton: true,
+                    confirmButtonText: 'Mengerti',
+                    confirmButtonColor: '#465fff',
+                    width: 'min(28rem, calc(100vw - 2rem))',
+                });
+            }
+
+            return window.Swal.fire({
+                toast: true,
+                position: 'top-end',
+                icon,
+                title: title ? String(title) : messageText,
+                text: title ? messageText : undefined,
+                showConfirmButton: false,
+                timer: icon === 'error' ? 5000 : 3500,
+                timerProgressBar: true,
+                width: 'min(28rem, calc(100vw - 2rem))',
+            });
+        };
+        window.AppAlerts.toast = (message, type = 'info', title = null) =>
+            window.AppAlerts.notify(message, type, title, { toast: true });
+
+        @if (session()->has('success') || session()->has('error') || session()->has('status'))
+        const statusMessages = {
+            'verification-link-sent': @json(__('A new verification link has been sent to your email address.')),
+            'profile-updated': @json(__('Saved.')),
+            'password-updated': @json(__('Saved.')),
+        };
+        const status = @json(session('status'));
+        const notifications = [
+            { type: 'success', message: @json(session('success')) },
+            { type: 'error', message: @json(session('error')) },
+            { type: 'success', message: statusMessages[status] || status },
+        ].filter(notification => typeof notification.message === 'string' && notification.message.trim() !== '');
+
+        notifications.forEach(notification => {
+            const message = notification.message.trim().replace(/\s+/g, ' ');
+            document.querySelectorAll('[role="status"], [role="alert"]').forEach(element => {
+                if (element.textContent.trim().replace(/\s+/g, ' ') === message) {
                     element.hidden = true;
                 }
             });
+        });
 
-            if (window.Swal) {
-                window.Swal.fire({
-                    icon: 'success',
-                    title: 'Berhasil',
-                    text: message,
-                    confirmButtonText: 'OK',
-                    confirmButtonColor: '#12b76a',
-                    width: 'min(28rem, calc(100vw - 2rem))',
-                    customClass: { popup: 'delete-confirm-popup' },
-                });
-                return;
+        document.addEventListener('DOMContentLoaded', async () => {
+            for (const notification of notifications) {
+                const message = notification.message.trim();
+                await window.AppAlerts.notify(message, notification.type);
             }
-
-            console.error('SweetAlert2 tidak tersedia untuk menampilkan notifikasi.', message);
         });
         @endif
 

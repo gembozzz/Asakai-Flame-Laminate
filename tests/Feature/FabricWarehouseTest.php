@@ -7,6 +7,7 @@ use App\Exports\WarehouseFabricExport;
 use App\Exports\WarehouseFabricSummaryExport;
 use App\Http\Controllers\WarehouseFabricSummaryController;
 use App\Models\FabricReceiving;
+use App\Models\FabricReceivingBatch;
 use App\Models\User;
 use App\Models\WarehouseFabric;
 use App\Models\WarehouseFabricMovement;
@@ -41,14 +42,33 @@ class FabricWarehouseTest extends TestCase
             $table->timestamps();
         });
         Schema::create('item_masters', function (Blueprint $table): void {
-            $table->unsignedBigInteger('id_barang')->primary();
+            $table->string('id_barang')->primary();
+            $table->string('customer')->nullable();
+            $table->string('model')->nullable();
             $table->string('fabric_code')->nullable()->index();
             $table->string('fabric')->nullable();
             $table->string('color')->nullable();
+            $table->string('foam')->nullable();
+            $table->string('ft')->nullable();
+            $table->double('foam_width')->nullable();
+            $table->string('scrim_code')->nullable();
             $table->decimal('qty_roll', 10, 2)->nullable();
         });
         Schema::create('fabric_receivings', function (Blueprint $table): void {
             $table->id();
+            $table->string('receiving_no')->nullable()->index();
+            $table->unsignedBigInteger('receiving_batch_id')->nullable();
+            $table->string('fabric_status')->default('common');
+            $table->string('item_id')->nullable();
+            $table->string('trial_id')->nullable();
+            $table->string('trial_customer')->nullable();
+            $table->string('trial_model')->nullable();
+            $table->string('trial_fabric_name')->nullable();
+            $table->string('trial_color')->nullable();
+            $table->string('trial_foam_type')->nullable();
+            $table->string('trial_ft')->nullable();
+            $table->string('trial_size_foam')->nullable();
+            $table->string('trial_scrim')->nullable();
             $table->string('fabric_code')->index();
             $table->string('fabric');
             $table->string('color')->index();
@@ -58,6 +78,19 @@ class FabricWarehouseTest extends TestCase
             $table->unsignedBigInteger('created_by')->nullable();
             $table->timestamps();
             $table->softDeletes();
+        });
+        Schema::create('fabric_receiving_daily_counters', function (Blueprint $table): void {
+            $table->date('receiving_date')->primary();
+            $table->unsignedInteger('last_number')->default(0);
+        });
+        Schema::create('fabric_receiving_batches', function (Blueprint $table): void {
+            $table->id();
+            $table->string('receiving_no')->unique();
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->string('reservation_token_hash', 64)->nullable()->unique();
+            $table->string('status')->default('open');
+            $table->timestamp('completed_at')->nullable();
+            $table->timestamps();
         });
         Schema::create('warehouse_fabrics', function (Blueprint $table): void {
             $table->id();
@@ -150,6 +183,7 @@ class FabricWarehouseTest extends TestCase
 
     protected function tearDown(): void
     {
+        Carbon::setTestNow();
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         Schema::dropIfExists('model_has_roles');
         Schema::dropIfExists('role_has_permissions');
@@ -158,7 +192,9 @@ class FabricWarehouseTest extends TestCase
         Schema::dropIfExists('permissions');
         Schema::dropIfExists('warehouse_fabric_movements');
         Schema::dropIfExists('warehouse_fabrics');
+        Schema::dropIfExists('fabric_receiving_daily_counters');
         Schema::dropIfExists('fabric_receivings');
+        Schema::dropIfExists('fabric_receiving_batches');
         Schema::dropIfExists('item_masters');
         Schema::dropIfExists('users');
 
@@ -170,12 +206,13 @@ class FabricWarehouseTest extends TestCase
         $this->createItemMaster();
         $this->grant('fabric-receiving.create', 'fabric-receiving.edit');
 
-        $this->post(route('fabric-receiving.store'), $this->receivingPayload())
+        $this->postReceiving($this->receivingPayload())
             ->assertRedirect(route('fabric-receiving.index'));
 
         $receiving = FabricReceiving::query()->sole();
         $warehouse = WarehouseFabric::query()->sole();
         $this->assertSame('FABRIC-001', $receiving->fabric_code);
+        $this->assertSame('FA-'.now('Asia/Jakarta')->format('ymd').'001', $receiving->receiving_no);
         $this->assertSame('FABRIC-001', $warehouse->fabric_code);
         $this->assertSame('NAVY', $warehouse->color);
         $this->assertSame('80.00', $warehouse->qty_remaining);
@@ -190,12 +227,13 @@ class FabricWarehouseTest extends TestCase
 
         $this->put(route('fabric-receiving.update', $receiving->id), [
             ...$this->receivingPayload(),
-            'fabric' => 'Updated Fabric',
+            'lot_production' => 'LOT-UPDATED',
             'qty' => '95.25',
         ])->assertRedirect(route('fabric-receiving.index'));
 
         $warehouse->refresh();
-        $this->assertSame('Updated Fabric', $warehouse->fabric);
+        $this->assertSame('Fabric A', $warehouse->fabric);
+        $this->assertSame('LOT-UPDATED', $warehouse->lot_production);
         $this->assertSame('95.25', $warehouse->qty_remaining);
         $this->assertDatabaseCount('warehouse_fabric_movements', 2);
         $this->assertDatabaseHas('warehouse_fabric_movements', [
@@ -211,19 +249,432 @@ class FabricWarehouseTest extends TestCase
         ]);
     }
 
+    public function test_receiving_numbers_increment_per_jakarta_day_and_status_filter_applies_to_exports(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-14 01:00:00', 'UTC'));
+        $this->createItemMaster();
+        $this->grant('fabric-receiving.create', 'fabric-receiving.view', 'fabric-receiving.export');
+
+        $this->postReceiving([...$this->receivingPayload(), 'lot_production' => 'LOT-A'])
+            ->assertRedirect(route('fabric-receiving.index'));
+        $this->postReceiving([...$this->receivingPayload(), 'lot_production' => 'LOT-B'])
+            ->assertRedirect(route('fabric-receiving.index'));
+        $this->assertSame(
+            ['FA-261214001', 'FA-261214002'],
+            FabricReceiving::query()->orderBy('id')->pluck('receiving_no')->all(),
+        );
+
+        Carbon::setTestNow(Carbon::parse('2026-12-15 01:00:00', 'UTC'));
+        $this->postReceiving([...$this->receivingPayload(), 'lot_production' => 'LOT-C'])
+            ->assertRedirect(route('fabric-receiving.index'));
+        $this->assertSame('FA-261215001', FabricReceiving::query()->orderByDesc('id')->value('receiving_no'));
+
+        $this->createItemMaster(2, 'FABRIC-002', 'Fabric B', 'RED');
+        $this->postReceiving([
+            'fabric_status' => 'plan',
+            'item_id' => '2',
+            'lot_production' => 'PLAN-LOT',
+            'qty' => '10',
+        ])->assertRedirect(route('fabric-receiving.index'));
+
+        $this->get(route('fabric-receiving.index', ['status' => 'common']))
+            ->assertOk()
+            ->assertSee('fabric-receiving-table');
+        $this->get(route('fabric-receiving.index', ['status' => 'plan']))
+            ->assertOk()
+            ->assertSee('/fabric-receiving/data')
+            ->assertSee('Allocated');
+        $this->getJson(route('fabric-receiving.data', ['status' => 'plan', 'draw' => 1, 'start' => 0, 'length' => 10]))
+            ->assertOk()
+            ->assertJsonPath('recordsTotal', 1)
+            ->assertJsonPath('data.0.lot_production', 'PLAN-LOT');
+
+        $export = new FabricReceivingExport(['status' => 'common']);
+        $this->assertSame(13, count($export->headings()));
+        $this->assertSame(3, $export->query()->count());
+        $planExport = new FabricReceivingExport(['status' => 'plan']);
+        $this->assertSame(1, $planExport->query()->count());
+        $this->assertSame('Allocated', $planExport->map($planExport->query()->first())[3]);
+        Carbon::setTestNow();
+    }
+
+    public function test_receiving_table_uses_server_pagination_search_and_column_filters(): void
+    {
+        $this->grant('fabric-receiving.view');
+        foreach (range(1, 12) as $index) {
+            FabricReceiving::query()->create([
+                'receiving_no' => sprintf('FA-260101%03d', $index),
+                'fabric_status' => $index === 12 ? 'plan' : 'common',
+                'item_id' => $index === 12 ? 'ITEM-12' : null,
+                'fabric_code' => 'FABRIC-'.$index,
+                'fabric' => 'Fabric '.$index,
+                'color' => $index === 12 ? 'RED' : 'BLUE',
+                'lot_production' => 'LOT-'.$index,
+                'roll_no' => 'R-'.$index,
+                'qty' => $index * 10,
+                'created_by' => $this->operator->id,
+            ]);
+        }
+
+        $this->getJson(route('fabric-receiving.data', [
+            'draw' => 2,
+            'start' => 5,
+            'length' => 5,
+        ]))
+            ->assertOk()
+            ->assertJsonPath('draw', 2)
+            ->assertJsonPath('recordsTotal', 12)
+            ->assertJsonPath('recordsFiltered', 12)
+            ->assertJsonCount(5, 'data')
+            ->assertJsonPath('totalQtyFiltered', 780);
+
+        $this->getJson(route('fabric-receiving.data', [
+            'draw' => 3,
+            'start' => 0,
+            'length' => 10,
+            'search' => ['value' => 'LOT-12'],
+        ]))
+            ->assertOk()
+            ->assertJsonPath('recordsFiltered', 1)
+            ->assertJsonPath('data.0.receiving_no', 'FA-260101012');
+
+        $this->getJson(route('fabric-receiving.data', [
+            'draw' => 4,
+            'start' => 0,
+            'length' => 10,
+            'filters' => ['fabric_status' => ['plan']],
+        ]))
+            ->assertOk()
+            ->assertJsonPath('recordsFiltered', 1)
+            ->assertJsonPath('data.0.fabric_status', '<span class="inline-flex rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">Allocated</span>');
+
+        $this->getJson(route('fabric-receiving.filter-options', ['column' => 'fabric_status']))
+            ->assertOk()
+            ->assertJsonPath('values.0.value', 'plan')
+            ->assertJsonPath('values.0.label', 'Allocated')
+            ->assertJsonPath('values.1.value', 'common');
+    }
+
+    public function test_plan_and_trial_receivings_store_status_data_and_preserve_warehouse_fields(): void
+    {
+        DB::table('item_masters')->insert([
+            'id_barang' => '106',
+            'customer' => 'TOYOTA BOSHOKU INDONESIA',
+            'model' => 'TJIM2 MID GREY',
+            'fabric_code' => 'FABRIC-106',
+            'fabric' => 'TJIM2 MID GREY',
+            'color' => 'GREY',
+            'foam' => 'ULQ-GR',
+            'ft' => '3',
+            'foam_width' => 1530,
+            'scrim_code' => 'NT',
+        ]);
+        $this->grant('fabric-receiving.create');
+
+        $this->postReceiving([
+            'fabric_status' => 'plan',
+            'item_id' => '106',
+            'lot_production' => '12365FF4',
+            'roll_no' => 'R-106',
+            'qty' => '30',
+        ])->assertRedirect(route('fabric-receiving.index'));
+
+        $planned = FabricReceiving::query()->sole();
+        $this->assertSame('plan', $planned->fabric_status);
+        $this->assertSame('106', $planned->item_id);
+        $this->assertSame('FABRIC-106', WarehouseFabric::query()->sole()->fabric_code);
+        $this->assertSame('TJIM2 MID GREY', WarehouseFabric::query()->sole()->fabric);
+
+        $this->postReceiving([
+            'fabric_status' => 'trial',
+            'trial_id' => 'TRIAL',
+            'trial_customer' => 'SHIMNU HANA INDONESIA',
+            'trial_model' => 'CL2D',
+            'trial_fabric_name' => 'CL2D-A1',
+            'trial_color' => 'BLACK',
+            'trial_foam_type' => 'ULQ-GR',
+            'trial_ft' => '3',
+            'trial_size_foam' => '1530',
+            'trial_scrim' => 'NT',
+            'lot_production' => 'TR001',
+            'qty' => '40',
+        ])->assertRedirect(route('fabric-receiving.index'));
+
+        $trial = FabricReceiving::query()->where('fabric_status', 'trial')->sole();
+        $this->assertSame('TRIAL', $trial->fabric_code);
+        $this->assertSame('CL2D-A1', $trial->fabric);
+        $this->assertSame('BLACK', $trial->color);
+        $this->assertSame(2, WarehouseFabric::query()->count());
+    }
+
+    public function test_identical_qr_payloads_and_separator_characters_are_rejected(): void
+    {
+        $this->createItemMaster();
+        $this->grant('fabric-receiving.create');
+        $payload = $this->receivingPayload();
+
+        $this->postReceiving($payload)->assertRedirect(route('fabric-receiving.index'));
+        $this->postReceiving($payload)
+            ->assertSessionHasErrors(['lot_production' => 'Kombinasi sudah ada: '.FabricReceiving::query()->first()->receiving_no]);
+        $this->postReceiving([...$payload, 'lot_production' => "LOT|\nB"])
+            ->assertSessionHasErrors('lot_production');
+        $this->assertDatabaseCount('fabric_receivings', 1);
+
+        $this->grant('fabric-receiving.delete');
+        $receiving = FabricReceiving::query()->sole();
+        $this->delete(route('fabric-receiving.destroy', $receiving->id))
+            ->assertRedirect(route('fabric-receiving.index'));
+        $this->postReceiving($payload)
+            ->assertSessionHasErrors(['lot_production' => "Kombinasi sudah ada: {$receiving->receiving_no}"]);
+    }
+
+    public function test_save_and_add_again_preserves_status_and_selection_but_clears_roll_fields(): void
+    {
+        $this->createItemMaster();
+        $this->grant('fabric-receiving.create');
+        $reservation = $this->reserveReceivingNumber();
+
+        $response = $this->postReceiving([
+            ...$this->receivingPayload(),
+            'submit_action' => 'add_another',
+        ], $reservation)->assertRedirect(route('fabric-receiving.index'));
+
+        $response->assertSessionHas('add_another', true);
+        $response->assertSessionMissing('print_receiving_id');
+        $response->assertSessionHas('_old_input.fabric_status', 'common');
+        $response->assertSessionHas('_old_input.fabric_code', 'FABRIC-001');
+        $response->assertSessionHas('_old_input.receiving_no', $reservation['receiving_no']);
+        $response->assertSessionHas('_old_input.reservation_token', $reservation['reservation_token']);
+        $response->assertSessionHas('_old_input.lot_production', '');
+        $response->assertSessionHas('_old_input.roll_no', '');
+        $response->assertSessionHas('_old_input.qty', '');
+        $this->assertDatabaseHas('fabric_receiving_batches', [
+            'receiving_no' => $reservation['receiving_no'],
+            'status' => FabricReceivingBatch::STATUS_OPEN,
+        ]);
+
+        $this->postReceiving([
+            ...$this->receivingPayload(),
+            'lot_production' => 'LOT-SECOND',
+            'roll_no' => 'R-02',
+            'submit_action' => 'save',
+        ], $reservation)->assertSessionHas('success', "Receiving {$reservation['receiving_no']} tersimpan");
+
+        $this->assertSame(
+            [$reservation['receiving_no'], $reservation['receiving_no']],
+            FabricReceiving::query()->orderBy('id')->pluck('receiving_no')->all(),
+        );
+        $this->assertSame(2, WarehouseFabric::query()->count());
+        $this->assertDatabaseHas('fabric_receiving_batches', [
+            'receiving_no' => $reservation['receiving_no'],
+            'status' => FabricReceivingBatch::STATUS_COMPLETED,
+        ]);
+
+        $this->postReceiving([
+            ...$this->receivingPayload(),
+            'lot_production' => 'LOT-AFTER-CLOSE',
+        ], $reservation)->assertSessionHasErrors('reservation_token');
+        $this->assertDatabaseCount('fabric_receivings', 2);
+    }
+
+    public function test_cancelled_empty_reservation_reuses_its_receiving_number(): void
+    {
+        $this->grant('fabric-receiving.create');
+        $cancelled = $this->reserveReceivingNumber();
+
+        $this->postJson(route('fabric-receiving.cancel-reservation'), [
+            'reservation_token' => $cancelled['reservation_token'],
+        ])->assertOk()->assertJsonPath('cancelled', true);
+
+        $next = $this->reserveReceivingNumber();
+        $this->assertSame($cancelled['receiving_no'], $next['receiving_no']);
+        $this->assertNotSame($cancelled['reservation_token'], $next['reservation_token']);
+        $this->assertDatabaseHas('fabric_receiving_batches', [
+            'receiving_no' => $cancelled['receiving_no'],
+            'status' => FabricReceivingBatch::STATUS_OPEN,
+        ]);
+        $this->assertDatabaseCount('fabric_receiving_batches', 1);
+    }
+
+    public function test_receiving_number_generator_uses_numeric_suffix_for_large_daily_sequences(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-15 08:00:00', 'Asia/Jakarta'));
+        $this->grant('fabric-receiving.create');
+        $prefix = 'FA-'.now('Asia/Jakarta')->format('ymd');
+
+        foreach ([999, 1000] as $sequence) {
+            DB::table('fabric_receivings')->insert([
+                'receiving_no' => $prefix.$sequence,
+                'fabric_code' => 'FABRIC-'.$sequence,
+                'fabric' => 'Fabric '.$sequence,
+                'color' => 'BLACK',
+                'lot_production' => 'LOT-'.$sequence,
+                'qty' => 1,
+            ]);
+        }
+
+        $reservation = $this->reserveReceivingNumber();
+
+        $this->assertSame($prefix.'1001', $reservation['receiving_no']);
+    }
+
+    public function test_cancelled_reservation_with_saved_rows_does_not_reuse_its_number(): void
+    {
+        $this->createItemMaster();
+        $this->grant('fabric-receiving.create');
+        $cancelled = $this->reserveReceivingNumber();
+
+        $this->postReceiving([
+            ...$this->receivingPayload(),
+            'submit_action' => 'add_another',
+        ], $cancelled)->assertRedirect(route('fabric-receiving.index'));
+        $this->postJson(route('fabric-receiving.cancel-reservation'), [
+            'reservation_token' => $cancelled['reservation_token'],
+        ])->assertOk();
+
+        $next = $this->reserveReceivingNumber();
+        $this->assertNotSame($cancelled['receiving_no'], $next['receiving_no']);
+        $this->assertDatabaseHas('fabric_receiving_batches', [
+            'receiving_no' => $cancelled['receiving_no'],
+            'status' => FabricReceivingBatch::STATUS_CANCELLED,
+        ]);
+    }
+
+    public function test_last_receiving_number_is_reused_after_all_its_rows_are_archived(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-14 08:00:00', 'Asia/Jakarta'));
+        $this->createItemMaster();
+        $this->grant('fabric-receiving.create', 'fabric-receiving.delete');
+
+        foreach (range(1, 5) as $index) {
+            $this->postReceiving([
+                ...$this->receivingPayload(),
+                'lot_production' => 'LOT-'.$index,
+                'roll_no' => 'R-'.$index,
+            ])->assertRedirect(route('fabric-receiving.index'));
+        }
+
+        $deleted = FabricReceiving::query()->where('receiving_no', 'FA-261214005')->firstOrFail();
+        $deletedBatchId = $deleted->receiving_batch_id;
+        $this->delete(route('fabric-receiving.destroy', $deleted->id))
+            ->assertRedirect(route('fabric-receiving.index'));
+
+        $this->postReceiving([
+            ...$this->receivingPayload(),
+            'lot_production' => 'LOT-REUSED',
+            'roll_no' => 'R-REUSED',
+        ])->assertRedirect(route('fabric-receiving.index'));
+
+        $reused = FabricReceiving::query()->where('receiving_no', 'FA-261214005')->firstOrFail();
+        $this->assertNotSame($deleted->id, $reused->id);
+        $this->assertSame($deletedBatchId, $reused->receiving_batch_id);
+        $this->assertSame(2, FabricReceiving::withTrashed()->where('receiving_no', 'FA-261214005')->count());
+    }
+
+    public function test_label_preview_and_pdf_use_the_receiving_qr_and_requested_copy_count(): void
+    {
+        $this->createItemMaster();
+        $this->grant('fabric-receiving.create');
+        $this->postReceiving($this->receivingPayload());
+        $receiving = FabricReceiving::query()->sole();
+
+        $this->get(route('fabric-receiving.label', [$receiving->id, 'preview' => 1]))
+            ->assertOk()
+            ->assertJsonPath('title', 'Fabric A NAVY')
+            ->assertJsonPath('receiving_no', $receiving->receiving_no)
+            ->assertJsonPath('qr_payload', '|LOT-001|80')
+            ->assertJsonPath('lines.0', 'Lot No: LOT-001')
+            ->assertJsonPath('url', route('fabric-receiving.label', $receiving->id));
+
+        $receiving->forceFill([
+            'fabric' => 'TIARA TH MID BROWN',
+            'color' => 'MID BROWN',
+        ])->save();
+        $this->get(route('fabric-receiving.label', [$receiving->id, 'preview' => 1]))
+            ->assertJsonPath('title', 'TIARA TH MID BROWN');
+
+        $pdf = $this->get(route('fabric-receiving.label', [$receiving->id, 'copies' => 2]))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $pdf->getContent());
+        preg_match_all('/\/Type\s*\/Page\b/', $pdf->getContent(), $pages);
+        $this->assertCount(2, $pages[0]);
+        $this->assertMatchesRegularExpression(
+            '/\/MediaBox\s+\[0(?:\.0+)?\s+0(?:\.0+)?\s+283\.\d+\s+141\.\d+\]/',
+            $pdf->getContent(),
+        );
+    }
+
+    public function test_receiving_batch_labels_preview_and_print_every_active_roll_with_latest_batch_default(): void
+    {
+        $this->createItemMaster();
+        $this->grant('fabric-receiving.create', 'fabric-receiving.view');
+
+        $firstReservation = $this->reserveReceivingNumber();
+        $this->postReceiving([
+            ...$this->receivingPayload(),
+            'lot_production' => 'LOT-FIRST',
+        ], $firstReservation);
+
+        $latestReservation = $this->reserveReceivingNumber();
+        $this->postReceiving([
+            ...$this->receivingPayload(),
+            'submit_action' => 'add_another',
+        ], $latestReservation)->assertRedirect(route('fabric-receiving.index'));
+
+        $this->postReceiving([
+            ...$this->receivingPayload(),
+            'lot_production' => 'LOT-SECOND',
+            'qty' => '20.00',
+            'submit_action' => 'print',
+        ], $latestReservation)->assertRedirect(
+            route('fabric-receiving.label-batch-print', $latestReservation['receiving_no']),
+        );
+
+        $this->getJson(route('fabric-receiving.label-batches'))
+            ->assertOk()
+            ->assertJsonPath('default_receiving_no', $latestReservation['receiving_no'])
+            ->assertJsonPath('batches.0.receiving_no', $latestReservation['receiving_no'])
+            ->assertJsonPath('batches.0.item_count', 2)
+            ->assertJsonPath('batches.0.total_qty', 100);
+
+        $this->getJson(route('fabric-receiving.label-batches.preview', $latestReservation['receiving_no']))
+            ->assertOk()
+            ->assertJsonPath('receiving_no', $latestReservation['receiving_no'])
+            ->assertJsonPath('item_count', 2)
+            ->assertJsonPath('items.0.type', 'Common')
+            ->assertJsonPath('items.0.lot_no', 'LOT-001')
+            ->assertJsonPath('items.0.qty', '80.00')
+            ->assertJsonPath('items.1.lot_no', 'LOT-SECOND')
+            ->assertJsonPath('items.1.qty', '20.00')
+            ->assertJsonPath('print_url', route('fabric-receiving.label-batch-print', $latestReservation['receiving_no']));
+
+        $this->get(route('fabric-receiving.index'))
+            ->assertOk()
+            ->assertSee('data-default-receiving-no="'.$latestReservation['receiving_no'].'"', false)
+            ->assertSee('data-default-print-url="'.route('fabric-receiving.label-batch-print', $latestReservation['receiving_no']).'"', false)
+            ->assertSee('LOT-SECOND');
+
+        $pdf = $this->get(route('fabric-receiving.label-batch-print', $latestReservation['receiving_no']))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+        preg_match_all('/\/Type\s*\/Page\b/', $pdf->getContent(), $pages);
+        $this->assertCount(2, $pages[0]);
+    }
+
     public function test_receiving_requires_a_fabric_code_from_item_master_and_allows_optional_roll_number(): void
     {
         $this->createItemMaster();
         $this->grant('fabric-receiving.create');
 
-        $this->post(route('fabric-receiving.store'), [
+        $this->postReceiving([
             ...$this->receivingPayload(),
             'fabric_code' => 'NOT-IN-MASTER',
         ])->assertSessionHasErrors([
             'fabric_code' => 'Fabric code tidak ditemukan di Item Master.',
         ]);
 
-        $this->post(route('fabric-receiving.store'), [
+        $this->postReceiving([
             ...$this->receivingPayload(),
             'roll_no' => '',
         ])->assertRedirect(route('fabric-receiving.index'));
@@ -235,7 +686,7 @@ class FabricWarehouseTest extends TestCase
     {
         $this->createItemMaster();
         $this->grant('fabric-receiving.create', 'fabric-receiving.delete');
-        $this->post(route('fabric-receiving.store'), $this->receivingPayload());
+        $this->postReceiving($this->receivingPayload());
 
         $receiving = FabricReceiving::query()->sole();
         $warehouse = WarehouseFabric::query()->sole();
@@ -261,11 +712,11 @@ class FabricWarehouseTest extends TestCase
         ]);
     }
 
-    public function test_receiving_qty_update_and_archive_are_rejected_after_outbound_movement(): void
+    public function test_receiving_qty_update_preserves_consumption_and_archive_is_rejected_after_outbound_movement(): void
     {
         $this->createItemMaster();
         $this->grant('fabric-receiving.create', 'fabric-receiving.edit', 'fabric-receiving.delete');
-        $this->post(route('fabric-receiving.store'), $this->receivingPayload());
+        $this->postReceiving($this->receivingPayload());
 
         $receiving = FabricReceiving::query()->sole();
         $warehouse = WarehouseFabric::query()->sole();
@@ -278,11 +729,37 @@ class FabricWarehouseTest extends TestCase
             'note' => 'Test consumption',
             'created_at' => now(),
         ]);
+        $warehouse->setRemainingQuantity(70);
+        $warehouse->save();
 
         $this->put(route('fabric-receiving.update', $receiving->id), [
             ...$this->receivingPayload(),
             'qty' => '90',
+        ])->assertRedirect(route('fabric-receiving.index'));
+
+        $receiving->refresh();
+        $warehouse->refresh();
+        $this->assertSame('90.00', $receiving->qty);
+        $this->assertSame('90.00', $warehouse->qty);
+        $this->assertSame('80.00', $warehouse->qty_remaining);
+        $this->assertDatabaseHas('warehouse_fabric_movements', [
+            'warehouse_fabric_id' => $warehouse->id,
+            'type' => 'adjustment',
+            'qty' => 10,
+            'qty_before' => 70,
+            'qty_after' => 80,
+            'note' => 'Penyesuaian qty pada Fabric Receiving.',
+        ]);
+
+        $this->put(route('fabric-receiving.update', $receiving->id), [
+            ...$this->receivingPayload(),
+            'qty' => '5',
         ])->assertSessionHasErrors('qty');
+
+        $receiving->refresh();
+        $warehouse->refresh();
+        $this->assertSame('90.00', $receiving->qty);
+        $this->assertSame('80.00', $warehouse->qty_remaining);
 
         $this->delete(route('fabric-receiving.destroy', $receiving->id))
             ->assertSessionHasErrors('receiving');
@@ -315,6 +792,17 @@ class FabricWarehouseTest extends TestCase
             'fabric_code' => 'FABRIC-001',
             'fabric' => 'Fabric A',
             'color' => 'RED',
+        ]);
+
+        $planResults = $this->getJson(route('fabric-receiving.item-master-search', [
+            'type' => 'items',
+            'q' => 'Customer A',
+        ]));
+        $planResults->assertOk()->assertJsonFragment([
+            'item_id' => '1',
+            'customer' => 'Customer A',
+            'model' => 'Model A',
+            'label' => '1 · Customer A · Model A',
         ]);
     }
 
@@ -417,13 +905,13 @@ class FabricWarehouseTest extends TestCase
         Excel::fake();
         $this->createItemMaster();
         $this->grant('fabric-receiving.create', 'fabric-receiving.export', 'warehouse-fabric.export');
-        $this->post(route('fabric-receiving.store'), $this->receivingPayload());
+        $this->postReceiving($this->receivingPayload());
 
         $this->get(route('fabric-receiving.export'))->assertOk();
         Excel::assertDownloaded('fabric-receiving.xlsx', function (FabricReceivingExport $export): bool {
             return $export->headings() === [
-                'No.', 'Fabric Code', 'Fabric', 'Color', 'Lot Production', 'No. Roll', 'Qty',
-                'Tanggal Input', 'Operator', 'Aksi',
+                'No.', 'Receiving No', 'Tanggal Receiving', 'Status', 'Item', 'Fabric Code', 'Fabric',
+                'Color', 'Lot Production', 'No. Roll', 'Qty', 'PIC', 'Aksi',
             ];
         });
 
@@ -463,9 +951,21 @@ class FabricWarehouseTest extends TestCase
         $this->actingAs($this->operator)
             ->get(route('fabric-receiving.index'))
             ->assertForbidden();
+        $this->getJson(route('fabric-receiving.data'))->assertForbidden();
+        $this->getJson(route('fabric-receiving.label-batches'))->assertForbidden();
 
         $this->grant('fabric-receiving.view');
-        $this->get(route('fabric-receiving.index'))->assertOk();
+        $this->grant('fabric-receiving.create');
+        $this->get(route('fabric-receiving.index'))
+            ->assertOk()
+            ->assertSee('data-label-batches-open', false)
+            ->assertSee('Preview Items')
+            ->assertSee('role="combobox"', false)
+            ->assertSee('data-batch-label-search', false)
+            ->assertSee(":formtarget=\"mode === 'create' ? '_blank' : null\"", false);
+        $this->getJson(route('fabric-receiving.data'))->assertOk();
+        $this->getJson(route('fabric-receiving.filter-options', ['column' => 'fabric_status']))->assertOk();
+        $this->getJson(route('fabric-receiving.label-batches'))->assertOk();
 
         $this->grant('warehouse-fabric.view', 'warehouse-fabric-summary.view');
         $this->get(route('warehouse-fabric.index'))->assertOk();
@@ -532,6 +1032,8 @@ class FabricWarehouseTest extends TestCase
     ): void {
         DB::table('item_masters')->insert([
             'id_barang' => $id,
+            'customer' => 'Customer A',
+            'model' => 'Model A',
             'fabric_code' => $code,
             'fabric' => $fabric,
             'color' => $color,
@@ -551,6 +1053,7 @@ class FabricWarehouseTest extends TestCase
     private function receivingPayload(): array
     {
         return [
+            'fabric_status' => 'common',
             'fabric_code' => ' FABRIC-001 ',
             'fabric' => 'Fabric A',
             'color' => 'NAVY',
@@ -558,6 +1061,23 @@ class FabricWarehouseTest extends TestCase
             'roll_no' => 'R-01',
             'qty' => '80.00',
         ];
+    }
+
+    private function reserveReceivingNumber(): array
+    {
+        return $this->postJson(route('fabric-receiving.reserve-number'))
+            ->assertOk()
+            ->json();
+    }
+
+    private function postReceiving(array $payload, ?array $reservation = null)
+    {
+        $reservation ??= $this->reserveReceivingNumber();
+
+        return $this->post(route('fabric-receiving.store'), [
+            ...$payload,
+            ...$reservation,
+        ]);
     }
 
     private function createRoll(

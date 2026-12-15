@@ -377,7 +377,15 @@ Route::middleware('auth')->group(function () {
     });
     Route::prefix('fabric-receiving')->name('fabric-receiving.')->group(function (): void {
         Route::get('/', [FabricReceivingController::class, 'index'])->middleware('permission:fabric-receiving.view')->name('index');
+        Route::get('/data', [FabricReceivingController::class, 'data'])->middleware('permission:fabric-receiving.view')->name('data');
+        Route::get('/filter-options', [FabricReceivingController::class, 'filterOptions'])->middleware('permission:fabric-receiving.view')->name('filter-options');
         Route::get('/item-master-search', [FabricReceivingController::class, 'itemMasterSearch'])->middleware('permission:fabric-receiving.create|fabric-receiving.edit')->name('item-master-search');
+        Route::post('/reserve-number', [FabricReceivingController::class, 'reserveNumber'])->middleware('permission:fabric-receiving.create')->name('reserve-number');
+        Route::post('/cancel-reservation', [FabricReceivingController::class, 'cancelReservation'])->middleware('permission:fabric-receiving.create')->name('cancel-reservation');
+        Route::get('/label-batches', [FabricReceivingController::class, 'labelBatches'])->middleware('permission:fabric-receiving.view|fabric-receiving.create|fabric-receiving.edit')->name('label-batches');
+        Route::get('/label-batches/{receivingNo}/preview', [FabricReceivingController::class, 'labelBatchPreview'])->middleware('permission:fabric-receiving.view|fabric-receiving.create|fabric-receiving.edit')->where('receivingNo', '[A-Za-z0-9-]+')->name('label-batches.preview');
+        Route::get('/label-batches/{receivingNo}/print', [FabricReceivingController::class, 'labelBatchPrint'])->middleware('permission:fabric-receiving.view|fabric-receiving.create|fabric-receiving.edit')->where('receivingNo', '[A-Za-z0-9-]+')->name('label-batch-print');
+        Route::get('/{id}/label', [FabricReceivingController::class, 'label'])->middleware('permission:fabric-receiving.view|fabric-receiving.create|fabric-receiving.edit')->whereNumber('id')->name('label');
         Route::post('/', [FabricReceivingController::class, 'store'])->middleware('permission:fabric-receiving.create')->name('store');
         Route::put('/{id}', [FabricReceivingController::class, 'update'])->middleware('permission:fabric-receiving.edit')->whereNumber('id')->name('update');
         Route::delete('/{id}', [FabricReceivingController::class, 'destroy'])->middleware('permission:fabric-receiving.delete')->whereNumber('id')->name('destroy');
@@ -505,6 +513,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/revision', [JoinFabricController::class, 'revision'])->middleware('permission:join-fabric.view')->name('revision');
         Route::post('/scan/check', [JoinFabricController::class, 'checkDuplicate'])
             ->middleware('permission:join-fabric.scan')->name('scan.check');
+        Route::post('/scan/common/preview', [JoinFabricController::class, 'previewCommonScan'])
+            ->middleware('permission:join-fabric.scan')->name('scan.common.preview');
         Route::post('/trial/scan', [JoinFabricController::class, 'storeTrialQr'])
             ->middleware('permission:join-fabric.urgent')->name('trial.scan');
         Route::post('/scan', [JoinFabricController::class, 'scan'])->middleware('permission:join-fabric.scan')->name('scan');
