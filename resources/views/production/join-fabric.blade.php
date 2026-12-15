@@ -62,6 +62,7 @@
     data-manual-update-url-template="{{ route('join-fabric.manual.update', ['scan' => '__SCAN_ID__']) }}"
     data-manual-delete-url-template="{{ route('join-fabric.manual.destroy', ['scan' => '__SCAN_ID__']) }}"
     data-resolve-url="{{ route('join-fabric.resolve') }}" data-revision-url="{{ route('join-fabric.revision') }}"
+    data-common-preview-url="{{ route('join-fabric.scan.common.preview') }}"
     data-trial-qr-url="{{ route('join-fabric.trial.scan') }}"
     data-position-url-template="{{ route('join-fabric.urgent.position', ['productUid' => '__PRODUCT_UID__']) }}"
     data-user-id="{{ auth()->id() }}" data-can-delete="{{ auth()->user()->can('join-fabric.scan-delete') ? '1' : '0' }}"
@@ -110,8 +111,9 @@
     </div>
 
     <div id="schedule-table-container" class="hidden min-w-0 px-5 pb-5 sm:px-6 sm:pb-6">
-        <div id="join-fabric-sticky-controls" class="join-fabric-sticky-controls">
-            <div id="join-fabric-scan-toolbar" class="mb-4 w-full max-w-[26rem]">
+        <div id="join-fabric-sticky-controls"
+            class="join-fabric-sticky-controls grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
+            <div id="join-fabric-scan-toolbar" class="w-full">
                 @can('join-fabric.scan')
                 <div class="flex items-end gap-2">
                     <div class="min-w-0 flex-1">
@@ -129,11 +131,11 @@
                 </div>
                 @endcan
             </div>
-            <div class="mb-3 flex w-full flex-wrap items-end gap-3">
-                <div class="flex max-w-full shrink-0 flex-col items-start gap-1">
+            <div class="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2">
+                <div class="flex min-w-0 flex-col items-start gap-1">
                     <span id="join-fabric-status-label"
                         class="whitespace-nowrap text-xs font-medium text-gray-700 dark:text-gray-300">Status</span>
-                    <div class="flex h-9 w-56 max-w-full items-center rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-gray-700 dark:bg-gray-800"
+                    <div class="flex h-9 w-full items-center rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-gray-700 dark:bg-gray-800"
                         role="radiogroup" aria-labelledby="join-fabric-status-label" data-status-segment>
                         <button type="button" data-status-option="all" role="radio" aria-checked="true" tabindex="0"
                             class="inline-flex h-8 flex-1 items-center justify-center rounded-md px-2 text-xs font-medium text-gray-500 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-gray-400 dark:hover:bg-white/5">
@@ -156,10 +158,10 @@
                         <option value="repair">Repair</option>
                     </select>
                 </div>
-                <div class="flex max-w-full shrink-0 flex-col items-start gap-1">
+                <div class="flex min-w-0 flex-col items-start gap-1">
                     <span id="join-fabric-empty-slots-label"
                         class="whitespace-nowrap text-xs font-medium text-gray-700 dark:text-gray-300">Slot Item</span>
-                    <div class="flex h-9 w-56 max-w-full items-center rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-gray-700 dark:bg-gray-800"
+                    <div class="flex h-9 w-full items-center rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-gray-700 dark:bg-gray-800"
                         role="radiogroup" aria-labelledby="join-fabric-empty-slots-label" data-empty-slots-segment>
                         <button type="button" data-empty-slots-option="0" role="radio" aria-checked="true" tabindex="0"
                             class="inline-flex h-8 flex-1 items-center justify-center rounded-md px-2 text-xs font-medium text-gray-500 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-gray-400 dark:hover:bg-white/5">
@@ -174,9 +176,9 @@
                     <input id="join-fabric-show-empty-slots" type="checkbox" class="sr-only" tabindex="-1"
                         aria-hidden="true">
                 </div>
-                <div class="ml-auto flex min-w-0 flex-1 justify-end">
+                <div class="col-span-full flex min-w-0 justify-end">
                     <p id="join-fabric-table-progress"
-                        class="whitespace-nowrap pb-2 text-right text-xs text-gray-500 dark:text-gray-400">
+                        class="whitespace-nowrap text-right text-xs text-gray-500 dark:text-gray-400">
                         Terscan 0 dari 0 slot · Sisa 0
                     </p>
                 </div>
@@ -274,7 +276,7 @@
                 class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 transition hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white">
                 <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                     <path fill-rule="evenodd"
-                        d="M4.22 4.22a.75.75 0 0 1 1.06 0L10 8.94l4.72-4.72a.75.75 0 1 1 1.06 1.06L11.06 10l4.72-4.72a.75.75 0 0 1-1.06 1.06L10 11.06l-4.72 4.72a.75.75 0 0 1-1.06-1.06L8.94 10 4.22 5.28a.75.75 0 0 1 0-1.06Z"
+                        d="M4.22 4.22a.75.75 0 0 1 1.06 0L10 8.94l4.72-4.72a.75.75 0 1 1 1.06 1.06L11.06 10l4.72 4.72a.75.75 0 0 1-1.06 1.06L10 11.06l-4.72 4.72a.75.75 0 0 1-1.06-1.06L8.94 10 4.22 5.28a.75.75 0 0 1 0-1.06Z"
                         clip-rule="evenodd" />
                 </svg>
             </button>
@@ -302,14 +304,14 @@
                     <dd id="manual-info-schedule" class="text-xs font-medium text-gray-800 dark:text-white/90"></dd>
                 </div>
             </dl>
-            <section>
-                <h3 class="mb-2 text-sm font-semibold text-gray-800 dark:text-white/90">Input yang sudah ada</h3>
-                <div id="manual-entry-list" class="space-y-2"></div>
-            </section>
             <form id="trial-manual-form"
                 class="space-y-3 rounded-xl border border-gray-200 p-3 dark:border-gray-700 sm:p-4">
-                <h3 id="trial-manual-form-title" class="text-sm font-semibold text-gray-800 dark:text-white/90">Tambah
-                    input</h3>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 id="trial-manual-form-title" class="text-sm font-semibold text-gray-800 dark:text-white/90">Tambah input</h3>
+                        <p id="manual-entry-meta" class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400"></p>
+                    </div>
+                </div>
                 <div>
                     <label for="manual-lot-fabric"
                         class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Lot No kain</label>
@@ -339,6 +341,72 @@
                 class="inline-flex h-10 items-center justify-center rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">Batal</button>
             <button id="trial-manual-save" type="submit" form="trial-manual-form"
                 class="inline-flex h-10 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white hover:bg-brand-600 disabled:cursor-wait disabled:opacity-60">Simpan</button>
+        </div>
+    </div>
+</div>
+<div id="common-barcode-modal" style="z-index: 1000005; background-color: rgba(17, 24, 39, 0.68)"
+    class="fixed inset-0 hidden items-center justify-center overflow-y-auto p-2 sm:p-4" role="dialog" aria-modal="true"
+    aria-labelledby="common-barcode-title">
+    <div style="max-width: 42rem"
+        class="my-auto flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-gray-900 sm:max-h-[calc(100dvh-2rem)]">
+        <div
+            class="flex shrink-0 items-center justify-between border-b border-gray-200 px-4 py-3 dark:border-gray-700 sm:px-5">
+            <div>
+                <h2 id="common-barcode-title" class="text-base font-semibold text-gray-800 dark:text-white/90">Pilih Item untuk Barcode Common</h2>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">Pilih item pada schedule untuk melengkapi barcode sebelum scan dicatat.</p>
+            </div>
+            <button type="button" data-common-close aria-label="Tutup modal"
+                class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 transition hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white">
+                <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <path fill-rule="evenodd"
+                        d="M4.22 4.22a.75.75 0 0 1 1.06 0L10 8.94l4.72-4.72a.75.75 0 1 1 1.06 1.06L11.06 10l4.72 4.72a.75.75 0 0 1-1.06 1.06L10 11.06l-4.72 4.72a.75.75 0 0 1-1.06-1.06L8.94 10 4.22 5.28a.75.75 0 0 1 0-1.06Z"
+                        clip-rule="evenodd" />
+                </svg>
+            </button>
+        </div>
+        <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-5">
+            <dl id="common-barcode-source"
+                class="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800/50">
+                <div>
+                    <dt class="text-[11px] text-gray-500 dark:text-gray-400">Lot Fabric</dt>
+                    <dd data-common-lot class="break-words text-xs font-medium text-gray-800 dark:text-white/90"></dd>
+                </div>
+                <div>
+                    <dt class="text-[11px] text-gray-500 dark:text-gray-400">Qty</dt>
+                    <dd data-common-qty class="text-xs font-medium text-gray-800 dark:text-white/90"></dd>
+                </div>
+            </dl>
+            <div data-common-items-section>
+                <h3 class="mb-2 text-sm font-semibold text-gray-800 dark:text-white/90">Item schedule dengan slot tersedia</h3>
+                <div id="common-barcode-items" class="space-y-2"></div>
+            </div>
+            <section id="common-barcode-preview" class="hidden space-y-3">
+                <div class="flex justify-center rounded-xl bg-gray-100 p-4 dark:bg-gray-800">
+                    <div class="relative h-[50mm] w-[100mm] shrink-0 overflow-hidden bg-white text-black shadow">
+                        <img data-common-qr alt="QR barcode lengkap" class="absolute left-[6.5mm] top-[10mm] h-[30mm] w-[30mm] object-contain">
+                        <div class="absolute bottom-[4mm] left-[40mm] right-[2mm] top-[11.5mm] overflow-hidden">
+                            <div data-common-title class="mb-[1mm] max-h-[8.4mm] overflow-hidden break-words text-[12pt] font-bold leading-[4.2mm]"></div>
+                            <div data-common-lines class="space-y-[0.6mm] text-[9pt]"></div>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <p class="mb-1 text-xs font-medium text-gray-700 dark:text-gray-300">Barcode lengkap</p>
+                    <code data-common-payload class="block break-all rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"></code>
+                </div>
+            </section>
+            <p id="common-barcode-error" class="hidden text-xs text-error-600 dark:text-error-400"></p>
+        </div>
+        <div
+            class="flex shrink-0 flex-col-reverse gap-2 border-t border-gray-200 p-3 dark:border-gray-700 sm:flex-row sm:justify-end sm:px-5">
+            <button type="button" data-common-close
+                class="inline-flex h-10 items-center justify-center rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">Batal</button>
+            <button type="button" data-common-back
+                class="hidden h-10 items-center justify-center rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">Kembali</button>
+            <button type="button" data-common-print
+                class="hidden h-10 items-center justify-center rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">Cetak Label</button>
+            <button type="button" data-common-continue
+                class="hidden h-10 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white hover:bg-brand-600 disabled:cursor-wait disabled:opacity-60">Gunakan &amp; Scan</button>
         </div>
     </div>
 </div>

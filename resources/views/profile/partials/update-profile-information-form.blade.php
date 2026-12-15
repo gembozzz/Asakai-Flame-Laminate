@@ -39,7 +39,7 @@
                     </p>
 
                     @if (session('status') === 'verification-link-sent')
-                        <p class="mt-2 font-medium text-sm text-green-600">
+                        <p class="mt-2 font-medium text-sm text-green-600" role="status">
                             {{ __('A new verification link has been sent to your email address.') }}
                         </p>
                     @endif
@@ -57,6 +57,7 @@
                     x-transition
                     x-init="setTimeout(() => show = false, 2000)"
                     class="text-sm text-gray-600"
+                    role="status"
                 >{{ __('Saved.') }}</p>
             @endif
         </div>

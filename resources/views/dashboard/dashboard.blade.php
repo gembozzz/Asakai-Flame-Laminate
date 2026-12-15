@@ -96,7 +96,8 @@
                             data-flow>
                             <div class="dash-head">
                                 <div>
-                                    <h3 class="dash-title text-gray-800 dark:text-white/90">External &amp; Internal</h3>
+                                    <h3 class="dash-title text-gray-800 dark:text-white/90">NG External &amp; Internal
+                                    </h3>
                                     <p class="dash-sub" data-flow-sub>Total qty per defect type</p>
                                 </div>
                                 <div class="range-box">

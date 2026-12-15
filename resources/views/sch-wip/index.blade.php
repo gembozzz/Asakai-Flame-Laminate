@@ -390,17 +390,7 @@
 @section('script')
 <script>
     document.addEventListener('DOMContentLoaded', async () => {
-        const error = @json(session('error'));
         const stockWarning = @json(session('stockWarning'));
-
-        if (error) {
-            await window.Swal.fire({
-                icon: 'error',
-                title: 'Gagal',
-                text: error,
-                confirmButtonText: 'Mengerti',
-            });
-        }
 
         if (!stockWarning) return;
         const content = document.createElement('div');

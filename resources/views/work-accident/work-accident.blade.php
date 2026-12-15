@@ -27,7 +27,7 @@
 <!-- Breadcrumb End -->
 
 <div class="space-y-5 sm:space-y-6">
-    <div class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+    <div class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
         <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6 sm:py-5">
             <h3 class="text-base font-medium text-gray-800 dark:text-white/90">
                 Daftar Kecelakaan Kerja
@@ -52,7 +52,7 @@
             <x-date-filter :action="route('work-accident')" />
             <!-- ====== Table Six Start -->
             <div
-                class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                 <div class="custom-scrollbar max-w-full overflow-x-auto">
                     <table class="w-full min-w-275.5" data-datatable data-datatable-filterable data-datatable-no-order>
                         <thead>

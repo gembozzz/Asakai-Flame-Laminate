@@ -110,8 +110,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function showNotice(message) {
-        notice.textContent = message;
-        notice.className = 'mb-5 rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400';
+        window.AppAlerts.notify(message, 'error');
     }
 
     async function loadData() {

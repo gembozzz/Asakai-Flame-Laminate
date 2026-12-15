@@ -27,7 +27,7 @@
 
 <div id="downtime-app" data-update-url-template="{{ url('/downtime/__ID__') }}">
     <div class="space-y-5 sm:space-y-6">
-        <section class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+        <section class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
             <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6 sm:py-5">
                 <h3 class="text-base font-medium text-gray-800 dark:text-white/90">Daftar Downtime</h3>
                 <div class="flex flex-wrap items-center gap-3">
@@ -45,11 +45,9 @@
                 </div>
             </div>
             <div class="border-t border-gray-100 p-5 dark:border-gray-800 sm:p-6">
-                <div id="downtime-notice" class="mb-5 hidden rounded-lg border px-4 py-3 text-sm" role="status"
-                    aria-live="polite"></div>
                 <x-date-filter :action="route('downtime')" :export-url="route('export.downtime')" />
                 <div
-                    class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+                    class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
                     <div class="custom-scrollbar data-table-scroll-wrapper">
                         <table id="downtime-table" class="display w-full whitespace-nowrap" style="min-width: 1500px;"
                             data-datatable data-datatable-filterable data-datatable-no-order data-datatable-scroll data-datatable-page-length="10">
@@ -243,22 +241,12 @@
             return;
         }
 
-        const notice = document.getElementById('downtime-notice');
         const createModal = document.getElementById('downtime-create-modal');
         const editModal = document.getElementById('downtime-edit-modal');
         const createForm = document.getElementById('downtime-create-form');
         const editForm = document.getElementById('downtime-edit-form');
-        let noticeTimer = null;
-
         const showNotice = (message, isError = false) => {
-            window.clearTimeout(noticeTimer);
-            notice.textContent = message;
-            notice.className = `mb-5 rounded-lg border px-4 py-3 text-sm ${
-                isError
-                    ? 'border-error-200 bg-error-50 text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400'
-                    : 'border-success-200 bg-success-50 text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-400'
-            }`;
-            noticeTimer = window.setTimeout(() => notice.classList.add('hidden'), 6000);
+            window.AppAlerts.notify(message, isError ? 'error' : 'success');
         };
 
         table.addEventListener('datatable:configuring', (event) => {

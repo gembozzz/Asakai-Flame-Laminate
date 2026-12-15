@@ -32,7 +32,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const liveStates = [...document.querySelectorAll('.pr-live-state')];
     const liveLabels = [...document.querySelectorAll('.pr-live-label')];
     const errorBanner = document.getElementById('pr-data-error');
-    const toastContainer = document.getElementById('pr-live-toasts');
     const autoButton = document.getElementById('pr-auto-toggle');
     const autoIcon = document.getElementById('pr-auto-icon');
     const previousSlideButton = document.getElementById('pr-slide-prev');
@@ -63,8 +62,6 @@ document.addEventListener('DOMContentLoaded', () => {
     let realtimeConnectionHandlers = [];
     let realtimeRefreshTimer = null;
     let pendingUpdateSource = null;
-    let toastSequence = 0;
-    const toastEntries = new Map();
     let pollingTimer = null;
     const realtimeChannelName = `production-realtime.${selectedDate}`;
 
@@ -190,93 +187,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    function dismissToast(id, immediate = false) {
-        const entry = toastEntries.get(id);
-        if (!entry || entry.dismissing) return;
-        entry.dismissing = true;
-        window.clearTimeout(entry.timeout);
-        entry.progressAnimation?.cancel();
-        entry.enterAnimation?.cancel();
-
-        if (immediate || reducedMotion) {
-            entry.element.remove();
-            toastEntries.delete(id);
-            return;
-        }
-
-        const animation = animate(entry.element, {
-            opacity: [1, 0],
-            x: [0, 56],
-        }, {
-            type: 'spring',
-            stiffness: 320,
-            damping: 28,
-        });
-        animation.finished.then(() => {
-            if (toastEntries.get(id) !== entry) return;
-            entry.element.remove();
-            toastEntries.delete(id);
-        });
-    }
-
     function showToast({ type, title, message }) {
-        while (toastContainer.children.length >= 3) {
-            const oldestId = Number(toastContainer.firstElementChild.dataset.toastId);
-            dismissToast(oldestId, true);
-        }
-
-        const id = ++toastSequence;
-        const card = make('article', `pr-toast pr-toast-${type}`);
-        card.dataset.toastId = String(id);
-        card.setAttribute('role', type === 'error' ? 'alert' : 'status');
-        const content = make('div', 'pr-toast-content');
-        const marks = { success: '✓', warning: '!', error: '×' };
-        content.append(make('span', 'pr-toast-icon', marks[type] || '•'));
-
-        const copy = make('div', 'pr-toast-copy');
-        copy.append(make('b', '', title), make('span', '', message));
-        content.append(copy);
-
-        const close = make('button', 'pr-toast-close', '×');
-        close.type = 'button';
-        close.setAttribute('aria-label', 'Tutup notifikasi');
-        close.addEventListener('click', () => dismissToast(id));
-        content.append(close);
-
-        const timerTrack = make('div', 'pr-toast-timer-track');
-        const timer = make('span', 'pr-toast-timer');
-        timerTrack.append(timer);
-        card.append(content, timerTrack);
-
-        const entry = {
-            element: card,
-            timeout: null,
-            enterAnimation: null,
-            progressAnimation: null,
-            dismissing: false,
-        };
-        toastEntries.set(id, entry);
-        toastContainer.append(card);
-
-        if (!reducedMotion) {
-            entry.enterAnimation = animate(card, {
-                opacity: [0, 1],
-                x: [380, 0],
-                scale: [0.94, 1],
-            }, {
-                type: 'spring',
-                stiffness: 300,
-                damping: 24,
-            });
-            entry.progressAnimation = animate(timer, {
-                scaleX: [1, 0],
-            }, {
-                duration: 5,
-                ease: 'linear',
-            });
-        }
-
-        entry.timeout = window.setTimeout(() => dismissToast(id), 5000);
+        return window.AppAlerts.notify(message, type, title);
     }
 
     function setSlide(index) {
@@ -925,12 +837,6 @@ document.addEventListener('DOMContentLoaded', () => {
         window.clearTimeout(idleTimer);
         window.clearTimeout(realtimeRefreshTimer);
         window.clearInterval(pollingTimer);
-        toastEntries.forEach(entry => {
-            window.clearTimeout(entry.timeout);
-            entry.enterAnimation?.cancel();
-            entry.progressAnimation?.cancel();
-        });
-        toastEntries.clear();
         themeObserver.disconnect();
         if (realtimeChannel && window.Echo) window.Echo.leave(realtimeChannelName);
         realtimeConnectionHandlers.forEach(([event, handler]) => realtimeConnection?.unbind(event, handler));
