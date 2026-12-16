@@ -252,7 +252,7 @@
                     <div><h2 id="kal-internal-title" class="text-lg font-semibold text-gray-800 dark:text-white/90" x-text="selected?.month?.record ? 'Edit Aktual Kalibrasi' : 'Input Aktual Kalibrasi'"></h2><p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Catat kapan alat benar-benar dikalibrasi dan unggah sertifikatnya.</p></div>
                     <button type="button" class="kal-modal-close" aria-label="Tutup" @click="closeModal()"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
                 </header>
-                <form @submit.prevent="saveRecord($event)" class="kal-modal-form space-y-4 p-5 sm:p-6">
+                <form data-enter-to-next @submit.prevent="saveRecord($event)" class="kal-modal-form space-y-4 p-5 sm:p-6">
                     @csrf
                     <template x-if="error"><div class="rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700" role="alert" x-text="error"></div></template>
                     <div class="flex flex-wrap items-start justify-between gap-3 rounded-xl bg-gray-50 p-4 dark:bg-gray-800">

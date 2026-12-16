@@ -70,7 +70,7 @@
                 </div>
 
                 {{-- Form --}}
-                <form method="POST" action="{{ route('user.store') }}" enctype="multipart/form-data" class="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6" data-image-upload>
+                <form method="POST" action="{{ route('user.store') }}" enctype="multipart/form-data" class="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6" data-image-upload data-enter-to-next>
                     @csrf
 
                     <div class="grid grid-cols-1 items-start gap-5 sm:grid-cols-2">

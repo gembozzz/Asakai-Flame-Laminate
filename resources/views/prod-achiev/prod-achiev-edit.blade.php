@@ -88,7 +88,7 @@ MODAL UPDATE PRODUCTION ACHIEVEMENT
         FORM
         ============================================================= --}}
 
-        <form method="POST" id="update-prod-achiev-form"
+        <form method="POST" id="update-prod-achiev-form" data-enter-to-next
             x-bind:action="'{{ url('/prod-achiev') }}/' + updateProdAchievId" class=" p-5 sm:p-6">
             @csrf
             @method('PUT')

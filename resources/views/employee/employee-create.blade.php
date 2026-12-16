@@ -49,7 +49,7 @@
                 </div>
 
                 {{-- Form --}}
-                <form method="POST" action="{{ route('employee.store') }}" enctype="multipart/form-data" data-image-upload
+                <form method="POST" action="{{ route('employee.store') }}" enctype="multipart/form-data" data-image-upload data-enter-to-next
                     class="p-5 sm:p-6">
                     @csrf
                     <div class="space-y-5">

@@ -101,7 +101,7 @@
                 </div>
 
                 {{-- Form --}}
-                <form method="POST" :action="form.action" enctype="multipart/form-data" class="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6" data-image-upload>
+                <form method="POST" :action="form.action" enctype="multipart/form-data" class="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6" data-image-upload data-enter-to-next>
                     @csrf
                     @method('PUT')
                     <input type="hidden" name="user_id" :value="form.id">

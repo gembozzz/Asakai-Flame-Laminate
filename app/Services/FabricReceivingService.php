@@ -7,98 +7,61 @@ use App\Models\FabricReceivingBatch;
 use App\Models\WarehouseFabric;
 use App\Support\FabricReceivingQrPayload;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class FabricReceivingService
 {
-    public function reserveNumber(int $userId): array
-    {
-        return DB::transaction(function () use ($userId): array {
-            $receivingNo = app(FabricReceivingNumberGenerator::class)->next();
-            $reservationToken = Str::random(64);
-            $batch = FabricReceivingBatch::query()
-                ->where('receiving_no', $receivingNo)
-                ->whereIn('status', [
-                    FabricReceivingBatch::STATUS_COMPLETED,
-                    FabricReceivingBatch::STATUS_CANCELLED,
-                ])
-                ->whereDoesntHave('receivings')
-                ->lockForUpdate()
-                ->first();
-
-            if ($batch === null) {
-                FabricReceivingBatch::query()->create([
-                    'receiving_no' => $receivingNo,
-                    'user_id' => $userId,
-                    'reservation_token_hash' => hash('sha256', $reservationToken),
-                    'status' => FabricReceivingBatch::STATUS_OPEN,
-                ]);
-            } else {
-                $batch->forceFill([
-                    'user_id' => $userId,
-                    'reservation_token_hash' => hash('sha256', $reservationToken),
-                    'status' => FabricReceivingBatch::STATUS_OPEN,
-                    'completed_at' => null,
-                ])->save();
-            }
-
-            return [
-                'receiving_no' => $receivingNo,
-                'reservation_token' => $reservationToken,
-            ];
-        });
-    }
-
-    public function cancelReservation(string $reservationToken, int $userId): void
-    {
-        DB::transaction(function () use ($reservationToken, $userId): void {
-            $batch = FabricReceivingBatch::query()
-                ->where('reservation_token_hash', hash('sha256', $reservationToken))
-                ->where('user_id', $userId)
-                ->lockForUpdate()
-                ->first();
-
-            if ($batch === null) {
-                throw ValidationException::withMessages([
-                    'reservation_token' => 'Reservasi nomor receiving tidak valid.',
-                ]);
-            }
-
-            if ($batch->status === FabricReceivingBatch::STATUS_OPEN) {
-                $batch->forceFill(['status' => FabricReceivingBatch::STATUS_CANCELLED])->save();
-            }
-        });
-    }
-
     public function receive(
         array $data,
         ?int $userId,
-        string $reservationToken,
         string $receivingNo,
+        ?int $continuingBatchId,
         bool $completeBatch,
     ): FabricReceiving {
         return DB::transaction(function () use (
             $data,
             $userId,
-            $reservationToken,
             $receivingNo,
+            $continuingBatchId,
             $completeBatch,
         ): FabricReceiving {
-            $batch = FabricReceivingBatch::query()
-                ->where('reservation_token_hash', hash('sha256', $reservationToken))
-                ->where('user_id', $userId)
-                ->lockForUpdate()
-                ->first();
+            $batch = null;
+            if ($continuingBatchId !== null) {
+                $batch = FabricReceivingBatch::query()
+                    ->whereKey($continuingBatchId)
+                    ->where('receiving_no', $receivingNo)
+                    ->where('status', FabricReceivingBatch::STATUS_OPEN)
+                    ->whereHas('receivings')
+                    ->lockForUpdate()
+                    ->first();
 
-            if (
-                $batch === null
-                || $batch->status !== FabricReceivingBatch::STATUS_OPEN
-                || $batch->receiving_no !== $receivingNo
-            ) {
-                throw ValidationException::withMessages([
-                    'reservation_token' => 'Nomor receiving sudah ditutup atau tidak valid. Buka kembali formulir untuk nomor baru.',
-                ]);
+                if ($batch === null) {
+                    throw ValidationException::withMessages([
+                        'continuing_batch_id' => 'Batch receiving sudah ditutup atau tidak valid. Buka formulir baru.',
+                    ]);
+                }
+            } else {
+                $receivingNo = app(FabricReceivingNumberGenerator::class)->next();
+                $batch = FabricReceivingBatch::query()
+                    ->where('receiving_no', $receivingNo)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($batch !== null && $batch->receivings()->exists()) {
+                    throw ValidationException::withMessages([
+                        'receiving_no' => 'Nomor receiving sudah digunakan. Muat ulang formulir sebelum menyimpan.',
+                    ]);
+                }
+
+                if ($batch === null) {
+                    $batch = new FabricReceivingBatch(['receiving_no' => $receivingNo]);
+                }
+                $batch->forceFill([
+                    'user_id' => $userId,
+                    'reservation_token_hash' => null,
+                    'status' => FabricReceivingBatch::STATUS_OPEN,
+                    'completed_at' => null,
+                ])->save();
             }
 
             $this->assertUniqueQrPayload($data);

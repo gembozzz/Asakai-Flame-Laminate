@@ -375,7 +375,7 @@
 
 
                 {{-- FORM --}}
-                <form method="POST" :action="updateId
+                <form method="POST" data-enter-to-next :action="updateId
                 ? '{{ url('internal-reject') }}/' + updateId
                 : '#'                " enctype="multipart/form-data" class="flex min-h-0 flex-1 flex-col overflow-hidden" data-image-upload>
 

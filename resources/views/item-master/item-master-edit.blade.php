@@ -118,7 +118,7 @@
                 {{-- FORM --}}
                 {{-- ===================================================== --}}
 
-                <form method="POST" :action="formAction"
+                <form method="POST" :action="formAction" data-enter-to-next
                     class="item-master-form flex min-h-0 flex-1 flex-col overflow-hidden [&_label]:truncate [&_label]:whitespace-nowrap">
 
                     @csrf

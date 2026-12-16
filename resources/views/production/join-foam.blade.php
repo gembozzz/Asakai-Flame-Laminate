@@ -661,7 +661,7 @@
                 </svg>
             </button>
         </header>
-        <form id="join-foam-trial-form" class="space-y-4 p-5 sm:p-6">
+        <form id="join-foam-trial-form" data-enter-to-next class="space-y-4 p-5 sm:p-6">
             <div>
                 <label for="join-foam-trial-meter"
                     class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">

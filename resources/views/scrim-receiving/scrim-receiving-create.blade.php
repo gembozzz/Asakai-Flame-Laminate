@@ -24,7 +24,7 @@
                         </button>
                     </div>
                 </div>
-                <form method="POST" action="{{ route('scrim-receiving.store') }}" class="min-h-0 flex-1 overflow-y-auto" @scroll="positionDropdown()" @submit="if (!scrimCodeValid) { $event.preventDefault(); $refs.scrimCodeInput.focus(); }">
+                <form method="POST" action="{{ route('scrim-receiving.store') }}" class="min-h-0 flex-1 overflow-y-auto" data-enter-to-next @scroll="positionDropdown()" @submit="if (!scrimCodeValid) { $event.preventDefault(); $refs.scrimCodeInput.focus(); }">
                     @csrf
                     <input type="hidden" name="_modal" value="create">
                     <div class="grid grid-cols-1 gap-5 px-5 py-5 sm:grid-cols-2 sm:px-6 sm:py-6">

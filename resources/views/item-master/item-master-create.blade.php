@@ -113,7 +113,7 @@
                 {{-- FORM --}}
                 {{-- ===================================================== --}}
 
-                <form method="POST" action="{{ route('item-master.store') }}"
+                <form method="POST" action="{{ route('item-master.store') }}" data-enter-to-next
                     class="item-master-form flex min-h-0 flex-1 flex-col overflow-hidden [&_label]:truncate [&_label]:whitespace-nowrap">
 
                     @csrf

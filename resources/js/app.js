@@ -9,6 +9,7 @@ import './scrim-receiving-form';
 import './sch-prod-form';
 import './revision-history';
 import './calibration';
+import './form-enter-navigation';
 
 import './alpine';
 

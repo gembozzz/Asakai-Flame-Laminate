@@ -8,7 +8,7 @@
                 </div>
                 <button type="button" class="kal-modal-close" aria-label="Tutup" @click="closeScheduleSettings()"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
             </header>
-            <form @submit.prevent="saveSchedule($event)" class="kal-schedule-settings-content space-y-5 p-5 sm:p-6">
+            <form data-enter-to-next @submit.prevent="saveSchedule($event)" class="kal-schedule-settings-content space-y-5 p-5 sm:p-6">
                 @csrf
                 <template x-if="scheduleError">
                     <div class="rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700" role="alert" x-text="scheduleError"></div>

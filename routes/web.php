@@ -380,8 +380,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/data', [FabricReceivingController::class, 'data'])->middleware('permission:fabric-receiving.view')->name('data');
         Route::get('/filter-options', [FabricReceivingController::class, 'filterOptions'])->middleware('permission:fabric-receiving.view')->name('filter-options');
         Route::get('/item-master-search', [FabricReceivingController::class, 'itemMasterSearch'])->middleware('permission:fabric-receiving.create|fabric-receiving.edit')->name('item-master-search');
-        Route::post('/reserve-number', [FabricReceivingController::class, 'reserveNumber'])->middleware('permission:fabric-receiving.create')->name('reserve-number');
-        Route::post('/cancel-reservation', [FabricReceivingController::class, 'cancelReservation'])->middleware('permission:fabric-receiving.create')->name('cancel-reservation');
+        Route::get('/next-number', [FabricReceivingController::class, 'nextNumber'])->middleware('permission:fabric-receiving.create')->name('next-number');
         Route::get('/label-batches', [FabricReceivingController::class, 'labelBatches'])->middleware('permission:fabric-receiving.view|fabric-receiving.create|fabric-receiving.edit')->name('label-batches');
         Route::get('/label-batches/{receivingNo}/preview', [FabricReceivingController::class, 'labelBatchPreview'])->middleware('permission:fabric-receiving.view|fabric-receiving.create|fabric-receiving.edit')->where('receivingNo', '[A-Za-z0-9-]+')->name('label-batches.preview');
         Route::get('/label-batches/{receivingNo}/print', [FabricReceivingController::class, 'labelBatchPrint'])->middleware('permission:fabric-receiving.view|fabric-receiving.create|fabric-receiving.edit')->where('receivingNo', '[A-Za-z0-9-]+')->name('label-batch-print');

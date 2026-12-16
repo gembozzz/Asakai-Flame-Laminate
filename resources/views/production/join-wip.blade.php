@@ -148,7 +148,7 @@
                 class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-white"
                 aria-label="Tutup">✕</button>
         </header>
-        <form id="join-wip-defect-form" class="flex min-h-0 flex-1 flex-col">
+        <form id="join-wip-defect-form" data-enter-to-next class="flex min-h-0 flex-1 flex-col">
             <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
                 <div>
                     <label for="join-wip-defect-entry"

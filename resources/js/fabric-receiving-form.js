@@ -1,9 +1,7 @@
 window.fabricReceivingForm = (config) => ({
     searchUrl: config.searchUrl,
     storeUrl: config.storeUrl,
-    reserveUrl: config.reserveUrl,
-    cancelReservationUrl: config.cancelReservationUrl,
-    csrfToken: config.csrfToken,
+    nextNumberUrl: config.nextNumberUrl,
     updateUrl: config.updateUrl,
     isOpen: config.isOpen,
     mode: config.mode,
@@ -16,8 +14,8 @@ window.fabricReceivingForm = (config) => ({
     rollNo: config.rollNo ?? '',
     qty: config.qty ?? '',
     receivingNo: config.receivingNo ?? '',
-    reservationToken: config.reservationToken ?? '',
-    reservationLoading: false,
+    continuingBatchId: config.continuingBatchId ?? '',
+    numberLoading: false,
     itemId: config.itemId ?? '',
     selectedItem: config.selectedItem ? window.fabricReceivingNormalizeItem(config.selectedItem) : null,
     itemSearch: '',
@@ -48,8 +46,8 @@ window.fabricReceivingForm = (config) => ({
         if (this.status === 'trial' && !this.trial.id) {
             this.trial.id = 'TRIAL';
         }
-        if (this.mode === 'create' && this.isOpen && !this.reservationToken) {
-            this.reserveNumber();
+        if (this.mode === 'create' && this.isOpen && !this.receivingNo) {
+            this.refreshNumber();
         }
     },
 
@@ -102,10 +100,10 @@ window.fabricReceivingForm = (config) => ({
         this.status = this.preferredStatus();
         this.clearForm();
         this.receivingNo = '';
-        this.reservationToken = '';
+        this.continuingBatchId = '';
         this.isOpen = true;
         this.formError = '';
-        this.reserveNumber();
+        this.refreshNumber();
         this.$nextTick(() => {
             const input = this.status === 'plan'
                 ? document.getElementById('fabric-receiving-item-search')
@@ -120,8 +118,8 @@ window.fabricReceivingForm = (config) => ({
         this.mode = 'edit';
         this.updateId = data.id;
         this.receivingNo = data.receiving_no || '';
-        this.reservationToken = '';
-        this.reservationLoading = false;
+        this.continuingBatchId = '';
+        this.numberLoading = false;
         this.status = data.fabric_status || 'common';
         this.itemId = data.item_id || '';
         this.selectedItem = data.item_master
@@ -150,80 +148,42 @@ window.fabricReceivingForm = (config) => ({
         this.isOpen = true;
     },
 
-    async reserveNumber() {
-        if (this.reservationLoading || this.reservationToken) {
+    async refreshNumber() {
+        if (this.numberLoading) {
             return;
         }
 
-        this.reservationLoading = true;
+        this.numberLoading = true;
         this.formError = '';
         try {
-            const response = await fetch(this.reserveUrl, {
-                method: 'POST',
+            const response = await fetch(this.nextNumberUrl, {
                 headers: {
                     Accept: 'application/json',
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': this.csrfToken,
                 },
                 credentials: 'same-origin',
-                body: JSON.stringify({}),
             });
             if (!response.ok) {
                 throw new Error(`Nomor receiving gagal disiapkan (${response.status}).`);
             }
 
-            const reservation = await response.json();
-            if (!reservation.receiving_no || !reservation.reservation_token) {
+            const result = await response.json();
+            if (!result.receiving_no) {
                 throw new Error('Respons nomor receiving tidak lengkap.');
             }
-            this.receivingNo = reservation.receiving_no;
-            this.reservationToken = reservation.reservation_token;
+            this.receivingNo = result.receiving_no;
         } catch (error) {
             console.error(error);
             this.formError = error instanceof Error ? error.message : 'Nomor receiving gagal disiapkan.';
         } finally {
-            this.reservationLoading = false;
+            this.numberLoading = false;
         }
     },
 
-    async releaseReservation() {
-        const response = await fetch(this.cancelReservationUrl, {
-            method: 'POST',
-            headers: {
-                Accept: 'application/json',
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': this.csrfToken,
-            },
-            credentials: 'same-origin',
-            body: JSON.stringify({ reservation_token: this.reservationToken }),
-        });
-        if (!response.ok) {
-            throw new Error(`Reservasi nomor receiving gagal ditutup (${response.status}).`);
-        }
-    },
-
-    async close() {
-        if (this.reservationLoading) {
-            this.formError = 'Tunggu nomor receiving selesai disiapkan sebelum menutup formulir.';
-            return;
-        }
-
-        if (this.mode === 'create' && this.reservationToken) {
-            try {
-                await this.releaseReservation();
-            } catch (error) {
-                console.error(error);
-                this.formError = error instanceof Error
-                    ? error.message
-                    : 'Reservasi nomor receiving gagal ditutup.';
-                return;
-            }
-        }
-
+    close() {
         this.isOpen = false;
         this.formError = '';
         this.receivingNo = '';
-        this.reservationToken = '';
+        this.continuingBatchId = '';
         this.closeSuggestions();
     },
 

@@ -144,7 +144,7 @@
                 {{-- ===================================================== --}}
                 {{-- FORM CONTENT --}}
                 {{-- ===================================================== --}}
-                <form method="POST" action="{{ route('work-accident.store') }}" enctype="multipart/form-data" data-image-upload
+                <form method="POST" action="{{ route('work-accident.store') }}" enctype="multipart/form-data" data-image-upload data-enter-to-next
                     class="min-h-0 flex-1 overflow-y-auto">
                     @csrf
 

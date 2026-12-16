@@ -109,7 +109,7 @@
 
 
                 {{-- Form --}}
-                <form method="POST"
+                <form method="POST" data-enter-to-next
                     :action="`{{ route('attendance.update', ['attendance' => '__ID__']) }}`.replace('__ID__', attendanceId)"
                     class="p-5 sm:p-6">
                     @csrf

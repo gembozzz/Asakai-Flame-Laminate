@@ -50,7 +50,7 @@ $bag = $errors->updatePassword;
                 </div>
 
                 {{-- Form --}}
-                <form x-ref="passwordForm" method="POST" action="{{ route('profile.password') }}" class="p-5 sm:p-6">
+                <form x-ref="passwordForm" method="POST" action="{{ route('profile.password') }}" class="p-5 sm:p-6" data-enter-to-next>
                     @csrf
                     @method('PUT')
 

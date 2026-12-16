@@ -304,7 +304,7 @@
                     <dd id="manual-info-schedule" class="text-xs font-medium text-gray-800 dark:text-white/90"></dd>
                 </div>
             </dl>
-            <form id="trial-manual-form"
+            <form id="trial-manual-form" data-enter-to-next
                 class="space-y-3 rounded-xl border border-gray-200 p-3 dark:border-gray-700 sm:p-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>

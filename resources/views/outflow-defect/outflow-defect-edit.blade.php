@@ -327,7 +327,7 @@
                     </div>
                 </div>
 
-                <form method="POST" :action="updateId ? '{{ url('outflow-defect') }}/' + updateId : '#'" data-image-upload
+                <form method="POST" :action="updateId ? '{{ url('outflow-defect') }}/' + updateId : '#'" data-image-upload data-enter-to-next
                     enctype="multipart/form-data" class="flex min-h-0 flex-1 flex-col overflow-hidden">
                     @csrf
                     @method('PUT')

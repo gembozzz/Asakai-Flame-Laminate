@@ -113,7 +113,7 @@
 
 
                 {{-- Form --}}
-                <form method="POST" action="{{ route('attendance.store') }}" class="p-5 sm:p-6">
+                <form method="POST" action="{{ route('attendance.store') }}" class="p-5 sm:p-6" data-enter-to-next>
                     @csrf
 
                     <div class="space-y-5">

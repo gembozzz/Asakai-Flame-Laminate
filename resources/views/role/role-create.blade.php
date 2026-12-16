@@ -272,7 +272,7 @@
 
 
                 {{-- FORM --}}
-                <form method="POST" action="{{ route('role.store') }}"
+                <form method="POST" action="{{ route('role.store') }}" data-enter-to-next
                     class="role-permission-modal-form flex min-h-0 flex-1 flex-col p-4 sm:p-5">
 
                     @csrf

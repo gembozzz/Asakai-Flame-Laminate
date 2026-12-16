@@ -26,7 +26,7 @@
 <div class="min-w-0 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
     <form method="POST"
         action="{{ isset($header) ? route('sch-wip.schedule.update', $header) : route('sch-wip.store') }}"
-        id="schedule-form">
+        id="schedule-form" data-enter-to-next>
         @csrf
         @if (isset($header))
         @method('PUT')

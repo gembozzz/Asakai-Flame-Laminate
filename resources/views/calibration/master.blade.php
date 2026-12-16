@@ -92,7 +92,7 @@
                     </div>
                     <button type="button" class="kal-modal-close" aria-label="Tutup" @click="modal = false"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
                 </header>
-                <form data-store-url="{{ route('calibration-master.store') }}" data-update-url="{{ route('calibration-master.update', ['instrument' => '__ID__']) }}" @submit.prevent="save($event)" class="kal-master-modal-form space-y-5 p-5 sm:p-6">
+                <form data-store-url="{{ route('calibration-master.store') }}" data-update-url="{{ route('calibration-master.update', ['instrument' => '__ID__']) }}" data-enter-to-next @submit.prevent="save($event)" class="kal-master-modal-form space-y-5 p-5 sm:p-6">
                     @csrf
                     <template x-if="error">
                         <div class="rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700" role="alert" x-text="error"></div>

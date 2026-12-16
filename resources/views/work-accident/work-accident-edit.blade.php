@@ -220,7 +220,7 @@ MODAL UPDATE WORK ACCIDENT
                 updateWorkAccidentId
                     ? '{{ url('/work-accident') }}/' + updateWorkAccidentId
                     : '#'
-            " enctype="multipart/form-data" class="min-h-0 flex-1 overflow-y-auto" data-image-upload>
+            " enctype="multipart/form-data" class="min-h-0 flex-1 overflow-y-auto" data-image-upload data-enter-to-next>
 
                     @csrf
                     @method('PUT')

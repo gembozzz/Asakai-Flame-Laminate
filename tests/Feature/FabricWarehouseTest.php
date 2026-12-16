@@ -432,24 +432,25 @@ class FabricWarehouseTest extends TestCase
     {
         $this->createItemMaster();
         $this->grant('fabric-receiving.create');
-        $reservation = $this->reserveReceivingNumber();
+        $receivingNo = $this->nextReceivingNumber()['receiving_no'];
 
         $response = $this->postReceiving([
             ...$this->receivingPayload(),
             'submit_action' => 'add_another',
-        ], $reservation)->assertRedirect(route('fabric-receiving.index'));
+        ], $receivingNo)->assertRedirect(route('fabric-receiving.index'));
 
         $response->assertSessionHas('add_another', true);
         $response->assertSessionMissing('print_receiving_id');
         $response->assertSessionHas('_old_input.fabric_status', 'common');
         $response->assertSessionHas('_old_input.fabric_code', 'FABRIC-001');
-        $response->assertSessionHas('_old_input.receiving_no', $reservation['receiving_no']);
-        $response->assertSessionHas('_old_input.reservation_token', $reservation['reservation_token']);
+        $response->assertSessionHas('_old_input.receiving_no', $receivingNo);
         $response->assertSessionHas('_old_input.lot_production', '');
         $response->assertSessionHas('_old_input.roll_no', '');
         $response->assertSessionHas('_old_input.qty', '');
+        $batch = FabricReceivingBatch::query()->sole();
+        $response->assertSessionHas('_old_input.continuing_batch_id', $batch->id);
         $this->assertDatabaseHas('fabric_receiving_batches', [
-            'receiving_no' => $reservation['receiving_no'],
+            'receiving_no' => $receivingNo,
             'status' => FabricReceivingBatch::STATUS_OPEN,
         ]);
 
@@ -458,42 +459,57 @@ class FabricWarehouseTest extends TestCase
             'lot_production' => 'LOT-SECOND',
             'roll_no' => 'R-02',
             'submit_action' => 'save',
-        ], $reservation)->assertSessionHas('success', "Receiving {$reservation['receiving_no']} tersimpan");
+        ], $receivingNo, $batch->id)->assertSessionHas('success', "Receiving {$receivingNo} tersimpan");
 
         $this->assertSame(
-            [$reservation['receiving_no'], $reservation['receiving_no']],
+            [$receivingNo, $receivingNo],
             FabricReceiving::query()->orderBy('id')->pluck('receiving_no')->all(),
         );
         $this->assertSame(2, WarehouseFabric::query()->count());
         $this->assertDatabaseHas('fabric_receiving_batches', [
-            'receiving_no' => $reservation['receiving_no'],
+            'receiving_no' => $receivingNo,
             'status' => FabricReceivingBatch::STATUS_COMPLETED,
         ]);
 
         $this->postReceiving([
             ...$this->receivingPayload(),
             'lot_production' => 'LOT-AFTER-CLOSE',
-        ], $reservation)->assertSessionHasErrors('reservation_token');
+        ], $receivingNo, $batch->id)->assertSessionHasErrors('continuing_batch_id');
         $this->assertDatabaseCount('fabric_receivings', 2);
     }
 
-    public function test_cancelled_empty_reservation_reuses_its_receiving_number(): void
+    public function test_number_preview_ignores_empty_legacy_reservations_and_does_not_create_them(): void
     {
+        $this->createItemMaster();
         $this->grant('fabric-receiving.create');
-        $cancelled = $this->reserveReceivingNumber();
+        $prefix = 'FA-'.now('Asia/Jakarta')->format('ymd');
+        foreach (['001', '002'] as $suffix) {
+            FabricReceivingBatch::query()->create([
+                'receiving_no' => $prefix.$suffix,
+                'reservation_token_hash' => hash('sha256', 'legacy-'.$suffix),
+                'status' => FabricReceivingBatch::STATUS_OPEN,
+            ]);
+        }
 
-        $this->postJson(route('fabric-receiving.cancel-reservation'), [
-            'reservation_token' => $cancelled['reservation_token'],
-        ])->assertOk()->assertJsonPath('cancelled', true);
+        $this->getJson(route('fabric-receiving.next-number'))
+            ->assertOk()
+            ->assertJsonPath('receiving_no', $prefix.'001');
+        $this->assertDatabaseCount('fabric_receivings', 0);
+        $this->assertDatabaseCount('fabric_receiving_batches', 2);
 
-        $next = $this->reserveReceivingNumber();
-        $this->assertSame($cancelled['receiving_no'], $next['receiving_no']);
-        $this->assertNotSame($cancelled['reservation_token'], $next['reservation_token']);
+        $this->postReceiving($this->receivingPayload(), $prefix.'001')
+            ->assertRedirect(route('fabric-receiving.index'));
+
+        $this->assertDatabaseHas('fabric_receivings', ['receiving_no' => $prefix.'001']);
         $this->assertDatabaseHas('fabric_receiving_batches', [
-            'receiving_no' => $cancelled['receiving_no'],
-            'status' => FabricReceivingBatch::STATUS_OPEN,
+            'receiving_no' => $prefix.'001',
+            'status' => FabricReceivingBatch::STATUS_COMPLETED,
+            'reservation_token_hash' => null,
         ]);
-        $this->assertDatabaseCount('fabric_receiving_batches', 1);
+        $this->getJson(route('fabric-receiving.next-number'))
+            ->assertOk()
+            ->assertJsonPath('receiving_no', $prefix.'002');
+        $this->assertDatabaseCount('fabric_receiving_batches', 2);
     }
 
     public function test_receiving_number_generator_uses_numeric_suffix_for_large_daily_sequences(): void
@@ -513,31 +529,9 @@ class FabricWarehouseTest extends TestCase
             ]);
         }
 
-        $reservation = $this->reserveReceivingNumber();
+        $receivingNo = $this->nextReceivingNumber()['receiving_no'];
 
-        $this->assertSame($prefix.'1001', $reservation['receiving_no']);
-    }
-
-    public function test_cancelled_reservation_with_saved_rows_does_not_reuse_its_number(): void
-    {
-        $this->createItemMaster();
-        $this->grant('fabric-receiving.create');
-        $cancelled = $this->reserveReceivingNumber();
-
-        $this->postReceiving([
-            ...$this->receivingPayload(),
-            'submit_action' => 'add_another',
-        ], $cancelled)->assertRedirect(route('fabric-receiving.index'));
-        $this->postJson(route('fabric-receiving.cancel-reservation'), [
-            'reservation_token' => $cancelled['reservation_token'],
-        ])->assertOk();
-
-        $next = $this->reserveReceivingNumber();
-        $this->assertNotSame($cancelled['receiving_no'], $next['receiving_no']);
-        $this->assertDatabaseHas('fabric_receiving_batches', [
-            'receiving_no' => $cancelled['receiving_no'],
-            'status' => FabricReceivingBatch::STATUS_CANCELLED,
-        ]);
+        $this->assertSame($prefix.'1001', $receivingNo);
     }
 
     public function test_last_receiving_number_is_reused_after_all_its_rows_are_archived(): void
@@ -610,52 +604,53 @@ class FabricWarehouseTest extends TestCase
         $this->createItemMaster();
         $this->grant('fabric-receiving.create', 'fabric-receiving.view');
 
-        $firstReservation = $this->reserveReceivingNumber();
+        $firstNumber = $this->nextReceivingNumber()['receiving_no'];
         $this->postReceiving([
             ...$this->receivingPayload(),
             'lot_production' => 'LOT-FIRST',
-        ], $firstReservation);
+        ], $firstNumber);
 
-        $latestReservation = $this->reserveReceivingNumber();
-        $this->postReceiving([
+        $latestNumber = $this->nextReceivingNumber()['receiving_no'];
+        $addAnotherResponse = $this->postReceiving([
             ...$this->receivingPayload(),
             'submit_action' => 'add_another',
-        ], $latestReservation)->assertRedirect(route('fabric-receiving.index'));
+        ], $latestNumber)->assertRedirect(route('fabric-receiving.index'));
+        $continuingBatchId = (int) $addAnotherResponse->getSession()->get('_old_input.continuing_batch_id');
 
         $this->postReceiving([
             ...$this->receivingPayload(),
             'lot_production' => 'LOT-SECOND',
             'qty' => '20.00',
             'submit_action' => 'print',
-        ], $latestReservation)->assertRedirect(
-            route('fabric-receiving.label-batch-print', $latestReservation['receiving_no']),
+        ], $latestNumber, $continuingBatchId)->assertRedirect(
+            route('fabric-receiving.label-batch-print', $latestNumber),
         );
 
         $this->getJson(route('fabric-receiving.label-batches'))
             ->assertOk()
-            ->assertJsonPath('default_receiving_no', $latestReservation['receiving_no'])
-            ->assertJsonPath('batches.0.receiving_no', $latestReservation['receiving_no'])
+            ->assertJsonPath('default_receiving_no', $latestNumber)
+            ->assertJsonPath('batches.0.receiving_no', $latestNumber)
             ->assertJsonPath('batches.0.item_count', 2)
             ->assertJsonPath('batches.0.total_qty', 100);
 
-        $this->getJson(route('fabric-receiving.label-batches.preview', $latestReservation['receiving_no']))
+        $this->getJson(route('fabric-receiving.label-batches.preview', $latestNumber))
             ->assertOk()
-            ->assertJsonPath('receiving_no', $latestReservation['receiving_no'])
+            ->assertJsonPath('receiving_no', $latestNumber)
             ->assertJsonPath('item_count', 2)
             ->assertJsonPath('items.0.type', 'Common')
             ->assertJsonPath('items.0.lot_no', 'LOT-001')
             ->assertJsonPath('items.0.qty', '80.00')
             ->assertJsonPath('items.1.lot_no', 'LOT-SECOND')
             ->assertJsonPath('items.1.qty', '20.00')
-            ->assertJsonPath('print_url', route('fabric-receiving.label-batch-print', $latestReservation['receiving_no']));
+            ->assertJsonPath('print_url', route('fabric-receiving.label-batch-print', $latestNumber));
 
         $this->get(route('fabric-receiving.index'))
             ->assertOk()
-            ->assertSee('data-default-receiving-no="'.$latestReservation['receiving_no'].'"', false)
-            ->assertSee('data-default-print-url="'.route('fabric-receiving.label-batch-print', $latestReservation['receiving_no']).'"', false)
+            ->assertSee('data-default-receiving-no="'.$latestNumber.'"', false)
+            ->assertSee('data-default-print-url="'.route('fabric-receiving.label-batch-print', $latestNumber).'"', false)
             ->assertSee('LOT-SECOND');
 
-        $pdf = $this->get(route('fabric-receiving.label-batch-print', $latestReservation['receiving_no']))
+        $pdf = $this->get(route('fabric-receiving.label-batch-print', $latestNumber))
             ->assertOk()
             ->assertHeader('Content-Type', 'application/pdf');
         preg_match_all('/\/Type\s*\/Page\b/', $pdf->getContent(), $pages);
@@ -1063,20 +1058,21 @@ class FabricWarehouseTest extends TestCase
         ];
     }
 
-    private function reserveReceivingNumber(): array
+    private function nextReceivingNumber(): array
     {
-        return $this->postJson(route('fabric-receiving.reserve-number'))
+        return $this->getJson(route('fabric-receiving.next-number'))
             ->assertOk()
             ->json();
     }
 
-    private function postReceiving(array $payload, ?array $reservation = null)
+    private function postReceiving(array $payload, ?string $receivingNo = null, ?int $continuingBatchId = null)
     {
-        $reservation ??= $this->reserveReceivingNumber();
+        $receivingNo ??= $this->nextReceivingNumber()['receiving_no'];
 
         return $this->post(route('fabric-receiving.store'), [
             ...$payload,
-            ...$reservation,
+            'receiving_no' => $receivingNo,
+            'continuing_batch_id' => $continuingBatchId,
         ]);
     }
 

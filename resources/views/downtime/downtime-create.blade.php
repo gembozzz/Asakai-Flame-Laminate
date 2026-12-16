@@ -13,7 +13,7 @@
                     </svg>
                 </button>
             </div>
-            <form id="downtime-create-form" action="{{ route('downtime.store') }}" method="POST" class="p-5 sm:p-6">
+            <form id="downtime-create-form" action="{{ route('downtime.store') }}" method="POST" class="p-5 sm:p-6" data-enter-to-next>
                 @csrf
                 <input type="hidden" name="_downtime_form" value="create">
                 <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">

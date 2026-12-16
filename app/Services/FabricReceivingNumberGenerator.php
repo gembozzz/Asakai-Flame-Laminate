@@ -7,6 +7,14 @@ use RuntimeException;
 
 class FabricReceivingNumberGenerator
 {
+    public function peek(): string
+    {
+        $now = now('Asia/Jakarta');
+        $prefix = 'FA-'.$now->format('ymd');
+
+        return $prefix.str_pad((string) $this->nextSequence($prefix), 3, '0', STR_PAD_LEFT);
+    }
+
     public function next(): string
     {
         $now = now('Asia/Jakarta');
@@ -26,8 +34,19 @@ class FabricReceivingNumberGenerator
         }
 
         $prefix = 'FA-'.$now->format('ymd');
+        $nextNumber = $this->nextSequence($prefix);
+
+        DB::table('fabric_receiving_daily_counters')
+            ->where('receiving_date', $date)
+            ->update(['last_number' => $nextNumber]);
+
+        return $prefix.str_pad((string) $nextNumber, 3, '0', STR_PAD_LEFT);
+    }
+
+    private function nextSequence(string $prefix): int
+    {
         $sequencePosition = strlen($prefix) + 1;
-        $lastReceivingNumber = DB::table('fabric_receivings')
+        $lastNumber = DB::table('fabric_receivings')
             ->where('receiving_no', 'like', $prefix.'%')
             ->whereNull('deleted_at')
             ->selectRaw(
@@ -35,34 +54,7 @@ class FabricReceivingNumberGenerator
                 [$sequencePosition],
             )
             ->value('max_suffix');
-        $lastBatchNumber = DB::table('fabric_receiving_batches')
-            ->where('receiving_no', 'like', $prefix.'%')
-            ->where(function ($query): void {
-                $query->where('status', 'open')
-                    ->orWhere(function ($query): void {
-                        $query->where('status', 'cancelled')
-                            ->whereExists(function ($receivings): void {
-                                $receivings->selectRaw('1')
-                                    ->from('fabric_receivings')
-                                    ->whereColumn(
-                                        'fabric_receivings.receiving_batch_id',
-                                        'fabric_receiving_batches.id',
-                                    );
-                            });
-                    });
-            })
-            ->selectRaw(
-                'MAX(CAST(SUBSTRING(receiving_no, ?) AS DECIMAL(20, 0))) AS max_suffix',
-                [$sequencePosition],
-            )
-            ->value('max_suffix');
-        $lastNumber = max((int) $lastReceivingNumber, (int) $lastBatchNumber);
-        $nextNumber = $lastNumber + 1;
 
-        DB::table('fabric_receiving_daily_counters')
-            ->where('receiving_date', $date)
-            ->update(['last_number' => $nextNumber]);
-
-        return $prefix.str_pad((string) $nextNumber, 3, '0', STR_PAD_LEFT);
+        return (int) $lastNumber + 1;
     }
 }

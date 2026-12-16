@@ -34,7 +34,7 @@
 
 <div class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
     <form method="POST" action="{{ $isRevision ? route('sch-prod.update', $rowId) : route('sch-prod.store') }}"
-        id="sch-prod-form" data-stock-impact-url="{{ route('sch-prod.stock-impact-preview') }}"
+        id="sch-prod-form" data-enter-to-next data-stock-impact-url="{{ route('sch-prod.stock-impact-preview') }}"
         data-import-url="{{ route('sch-prod.import') }}"
         data-carryover-url="{{ route('sch-prod.carryover-preview') }}"
         data-source-prod-id="{{ $isRevision ? $header->prod_id : '' }}">

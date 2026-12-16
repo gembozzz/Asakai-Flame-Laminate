@@ -47,7 +47,7 @@
                 </div>
 
                 {{-- Form --}}
-                <form method="POST" action="{{ route('ppe.store') }}" enctype="multipart/form-data" class="p-5 sm:p-6" data-image-upload>
+                <form method="POST" action="{{ route('ppe.store') }}" enctype="multipart/form-data" class="p-5 sm:p-6" data-image-upload data-enter-to-next>
                     @csrf
                     <div class="space-y-5">
 

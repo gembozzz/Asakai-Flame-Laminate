@@ -296,7 +296,7 @@
                 {{-- FORM --}}
                 {{-- ===================================================== --}}
 
-                <form method="POST" action="{{ route('outflow-defect.store') }}" enctype="multipart/form-data" data-image-upload
+                <form method="POST" action="{{ route('outflow-defect.store') }}" enctype="multipart/form-data" data-image-upload data-enter-to-next
                     class="flex min-h-0 flex-1 flex-col overflow-hidden">
 
                     @csrf

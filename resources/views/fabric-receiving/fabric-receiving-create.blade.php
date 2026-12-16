@@ -1,9 +1,7 @@
 <div x-data="fabricReceivingForm({
     searchUrl: @js(route('fabric-receiving.item-master-search')),
     storeUrl: @js(route('fabric-receiving.store')),
-    reserveUrl: @js(route('fabric-receiving.reserve-number')),
-    cancelReservationUrl: @js(route('fabric-receiving.cancel-reservation')),
-    csrfToken: @js(csrf_token()),
+    nextNumberUrl: @js(route('fabric-receiving.next-number')),
     updateUrl: @js(url('/fabric-receiving')),
     isOpen: @js(($errors->any() && old('_modal') !== null) || session('add_another', false)),
     mode: @js(old('_modal') === 'edit' ? 'edit' : 'create'),
@@ -16,7 +14,7 @@
     rollNo: @js(old('roll_no', '')),
     qty: @js(old('qty', '')),
     receivingNo: @js(old('receiving_no', '')),
-    reservationToken: @js(old('reservation_token', '')),
+    continuingBatchId: @js(old('continuing_batch_id', '')),
     itemId: @js(old('item_id', '')),
     selectedItem: @js($oldItemMaster),
     trial: {
@@ -48,12 +46,12 @@
                 </div>
             </div>
 
-            <form method="POST" :action="mode === 'create' ? storeUrl : `${updateUrl}/${updateId}`" class="min-h-0 flex-1 overflow-y-auto" @submit="validateBeforeSubmit($event)">
+            <form method="POST" :action="mode === 'create' ? storeUrl : `${updateUrl}/${updateId}`" class="min-h-0 flex-1 overflow-y-auto" data-enter-to-next @submit="validateBeforeSubmit($event)">
                 @csrf
                 <input type="hidden" name="_method" value="PUT" :disabled="mode === 'create'">
                 <input type="hidden" name="_modal" :value="mode">
                 <input type="hidden" name="fabric_status" x-model="status">
-                <input type="hidden" name="reservation_token" x-model="reservationToken" :disabled="mode !== 'create'">
+                <input type="hidden" name="continuing_batch_id" x-model="continuingBatchId" :disabled="mode !== 'create' || !continuingBatchId">
                 <input type="hidden" name="item_id" x-model="itemId" :disabled="status !== 'plan'">
 
                 <div class="px-5 pt-4 sm:px-6">
@@ -61,7 +59,7 @@
                     <input id="fabric-receiving-number" name="receiving_no" type="text" :value="receivingNo"
                         placeholder="Menyiapkan nomor receiving..." readonly
                         class="h-10 w-full rounded-lg border border-gray-300 bg-gray-100 px-3 text-sm font-medium text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
-                    @error('reservation_token')<p class="mt-1 text-xs text-error-500">{{ $message }}</p>@enderror
+                    @error('continuing_batch_id')<p class="mt-1 text-xs text-error-500">{{ $message }}</p>@enderror
                 </div>
 
                 <div class="px-5 pt-4 sm:px-6">
@@ -192,8 +190,8 @@
                 <div x-show="formError" x-text="formError" role="alert" class="px-5 pb-3 text-xs text-error-500 sm:px-6"></div>
                 <div class="flex shrink-0 justify-end gap-3 border-t border-gray-100 px-5 py-3 dark:border-gray-800 sm:px-6">
                     <button type="button" @click="close()" class="inline-flex h-10 items-center justify-center rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">Batal</button>
-                    <button type="submit" name="submit_action" value="add_another" x-show="mode === 'create'" :disabled="!reservationToken || reservationLoading" class="inline-flex h-10 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50">Simpan &amp; Tambah Lagi</button>
-                    <button type="submit" name="submit_action" :value="mode === 'create' ? 'print' : 'save'" :formtarget="mode === 'create' ? '_blank' : null" :disabled="mode === 'create' && (!reservationToken || reservationLoading)" class="inline-flex h-10 items-center justify-center rounded-lg px-5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50" :class="mode === 'create' ? 'bg-success-500 hover:bg-success-600' : 'bg-brand-500 hover:bg-brand-600'" x-text="mode === 'create' ? 'Cetak Label' : 'Simpan Perubahan'"></button>
+                    <button type="submit" name="submit_action" value="add_another" x-show="mode === 'create'" :disabled="numberLoading || !receivingNo" class="inline-flex h-10 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50">Simpan &amp; Tambah Lagi</button>
+                    <button type="submit" name="submit_action" :value="mode === 'create' ? 'print' : 'save'" :formtarget="mode === 'create' ? '_blank' : null" :disabled="mode === 'create' && (numberLoading || !receivingNo)" class="inline-flex h-10 items-center justify-center rounded-lg px-5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50" :class="mode === 'create' ? 'bg-success-500 hover:bg-success-600' : 'bg-brand-500 hover:bg-brand-600'" x-text="mode === 'create' ? 'Cetak Label' : 'Simpan Perubahan'"></button>
                 </div>
             </form>
         </div>

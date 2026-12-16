@@ -8,6 +8,7 @@ use App\Models\FabricReceivingBatch;
 use App\Models\ItemMaster;
 use App\Models\WarehouseFabric;
 use App\Models\WarehouseFabricMovement;
+use App\Services\FabricReceivingNumberGenerator;
 use App\Services\FabricReceivingService;
 use App\Services\FabricReceivingTableFilter;
 use App\Support\FabricReceivingQrCode;
@@ -252,41 +253,27 @@ class FabricReceivingController extends Controller
         return response()->json($items);
     }
 
-    public function reserveNumber(Request $request): JsonResponse
+    public function nextNumber(): JsonResponse
     {
         return response()
-            ->json(app(FabricReceivingService::class)->reserveNumber((int) $request->user()->getAuthIdentifier()))
+            ->json(['receiving_no' => app(FabricReceivingNumberGenerator::class)->peek()])
             ->header('Cache-Control', 'no-store');
-    }
-
-    public function cancelReservation(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'reservation_token' => ['required', 'string', 'size:64'],
-        ]);
-
-        app(FabricReceivingService::class)->cancelReservation(
-            $validated['reservation_token'],
-            (int) $request->user()->getAuthIdentifier(),
-        );
-
-        return response()->json(['cancelled' => true]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $reservation = $request->validate([
+        $validated = $request->validate([
             'receiving_no' => ['required', 'string', 'max:32'],
-            'reservation_token' => ['required', 'string', 'size:64'],
+            'continuing_batch_id' => ['nullable', 'integer', 'min:1'],
             'submit_action' => ['nullable', Rule::in(['save', 'add_another', 'print'])],
         ]);
-        $submitAction = $reservation['submit_action'] ?? 'save';
-        $validated = $this->validatedReceiving($request);
+        $submitAction = $validated['submit_action'] ?? 'save';
+        $receivingData = $this->validatedReceiving($request);
         $receiving = app(FabricReceivingService::class)->receive(
-            $validated,
+            $receivingData,
             (int) $request->user()->getAuthIdentifier(),
-            $reservation['reservation_token'],
-            $reservation['receiving_no'],
+            $validated['receiving_no'],
+            $validated['continuing_batch_id'] ?? null,
             $submitAction !== 'add_another',
         );
 
@@ -300,6 +287,8 @@ class FabricReceivingController extends Controller
 
         if ($request->input('submit_action') === 'add_another') {
             $input = $request->except(['_token', 'submit_action']);
+            $input['receiving_no'] = $receiving->receiving_no;
+            $input['continuing_batch_id'] = $receiving->receiving_batch_id;
             $input['lot_production'] = '';
             $input['roll_no'] = '';
             $input['qty'] = '';

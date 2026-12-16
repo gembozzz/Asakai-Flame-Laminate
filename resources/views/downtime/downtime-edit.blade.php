@@ -13,7 +13,7 @@
                     </svg>
                 </button>
             </div>
-            <form id="downtime-edit-form" method="POST" class="p-5 sm:p-6">
+            <form id="downtime-edit-form" method="POST" class="p-5 sm:p-6" data-enter-to-next>
                 @csrf
                 @method('PUT')
                 <input type="hidden" name="_downtime_form" value="edit">

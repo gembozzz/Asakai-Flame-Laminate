@@ -1,4 +1,4 @@
-# Asakai Flame Laminate
+# Smartflame
 
 Aplikasi internal untuk pencatatan produksi, gudang, kalibrasi, dan laporan.
 Panduan ini menjelaskan cara menyiapkan salinan baru di Windows menggunakan Laragon.
@@ -52,15 +52,15 @@ Buat database dan user aplikasi. Ganti password contoh dengan password lokal yan
 dan gunakan password yang sama untuk kedua host:
 
 ```sql
-CREATE DATABASE asakai_flame_laminate
+CREATE DATABASE smartflame
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
-CREATE USER 'asakai_app'@'localhost' IDENTIFIED BY 'GANTI_DENGAN_PASSWORD_KUAT';
-CREATE USER 'asakai_app'@'127.0.0.1' IDENTIFIED BY 'GANTI_DENGAN_PASSWORD_KUAT';
+CREATE USER 'smartflame_app'@'localhost' IDENTIFIED BY 'GANTI_DENGAN_PASSWORD_KUAT';
+CREATE USER 'smartflame_app'@'127.0.0.1' IDENTIFIED BY 'GANTI_DENGAN_PASSWORD_KUAT';
 
-GRANT ALL PRIVILEGES ON asakai_flame_laminate.* TO 'asakai_app'@'localhost';
-GRANT ALL PRIVILEGES ON asakai_flame_laminate.* TO 'asakai_app'@'127.0.0.1';
+GRANT ALL PRIVILEGES ON smartflame.* TO 'smartflame_app'@'localhost';
+GRANT ALL PRIVILEGES ON smartflame.* TO 'smartflame_app'@'127.0.0.1';
 ```
 
 Keluar dari MySQL dengan `exit`. Perintah ini ditujukan untuk database lokal yang baru.
@@ -79,7 +79,7 @@ notepad .env
 Isi atau sesuaikan nilai berikut di `.env`:
 
 ```dotenv
-APP_NAME="Asakai Flame Laminate"
+APP_NAME="Smartflame"
 APP_ENV=local
 APP_DEBUG=true
 APP_URL=http://127.0.0.1:8000
@@ -87,8 +87,8 @@ APP_URL=http://127.0.0.1:8000
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
 DB_PORT=3306
-DB_DATABASE=asakai_flame_laminate
-DB_USERNAME=asakai_app
+DB_DATABASE=smartflame
+DB_USERNAME=smartflame_app
 DB_PASSWORD="GANTI_DENGAN_PASSWORD_KUAT"
 
 BROADCAST_CONNECTION=reverb
@@ -116,8 +116,8 @@ key/secret dengan nilai unik, dan jangan memakai kredensial lokal untuk server p
 Host, port, dan scheme Reverb harus cocok: untuk pengaturan lokal di atas, Reverb berjalan
 di `127.0.0.1:8080` menggunakan `http`.
 
-Siapkan juga kredensial Admin awal. Seeder membutuhkan semua nilai ini dan password
-minimal 5 karakter:
+Jika menyiapkan database kosong dengan migration dan seeder, isi kredensial Admin awal
+di `.env`. Seeder membutuhkan semua nilai ini dan password minimal 5 karakter:
 
 ```dotenv
 INITIAL_ADMIN_NAME="Admin Flame Laminate"
@@ -126,24 +126,48 @@ INITIAL_ADMIN_EMAIL=admin@example.com
 INITIAL_ADMIN_PASSWORD="ISI_PASSWORD_MINIMAL_5_KARAKTER"
 ```
 
-Password lima karakter memenuhi batas minimum, tetapi kurang aman untuk penggunaan
-produksi. Isi password aktual hanya di `.env`, bukan di README.
+Nilai di atas hanya contoh. Gunakan password yang kuat dan unik untuk penggunaan
+sebenarnya. Nilai `INITIAL_ADMIN_*` hanya diperlukan saat membuat Admin melalui seeder;
+nilai tersebut tidak diperlukan jika menggunakan database siap-impor yang sudah berisi
+akun Admin.
+
+Jika menerima database siap-impor, dapatkan file backup dan kredensial login melalui
+kanal distribusi privat, lalu impor backup ke database yang sudah disiapkan. Jangan
+letakkan file backup atau password aktual di repository. Database menyimpan password
+sebagai hash, bukan sebagai teks yang dapat dipakai untuk login; sampaikan password
+awal secara terpisah dan ganti setelah login pertama.
+
 Jangan commit atau membagikan `.env`; file tersebut berisi password, secret, dan kunci
 aplikasi.
 
 ## 4. Install dan siapkan aplikasi
 
-Jalankan dari folder repository:
+Jalankan dari folder repository. Pilih salah satu alur database berikut:
+
+- **Database kosong:** lanjutkan dengan `php artisan migrate` dan `php artisan db:seed`.
+  Pastikan kredensial Admin pada langkah 3 sudah diisi di `.env`.
+- **Database siap-impor:** impor file backup privat ke database yang disiapkan pada
+  langkah 2. Jangan jalankan `migrate` atau `db:seed` saat instalasi awal; backup sudah
+  membawa skema dan data, termasuk akun Admin. Untuk pembaruan aplikasi berikutnya,
+  jalankan `php artisan migrate` setelah mengambil perubahan kode. Jangan jalankan
+  `db:seed` kecuali memang ingin menambah atau menyelaraskan data referensi.
+
+Perintah umum instalasi:
 
 ```powershell
 composer install
 npm ci
 php artisan key:generate
 php artisan optimize:clear
-php artisan migrate
-php artisan db:seed
 php artisan storage:link
 npm run build
+```
+
+Untuk alur **database kosong** saja, jalankan perintah berikut setelah perintah di atas:
+
+```powershell
+php artisan migrate
+php artisan db:seed
 ```
 
 `npm run build` membuat file CSS/JavaScript yang dipakai aplikasi. Jalankan setelah
@@ -182,8 +206,9 @@ php artisan reverb:start
 php artisan queue:work
 ```
 
-Buka <http://127.0.0.1:8000> dan login menggunakan akun Admin yang disiapkan pada langkah
-3. Untuk menghentikan proses, tekan `Ctrl+C` di terminal yang sesuai.
+Buka <http://127.0.0.1:8000> dan login menggunakan akun Admin yang dibuat melalui seeder
+atau disediakan bersama database siap-impor melalui kanal privat. Untuk menghentikan
+proses, tekan `Ctrl+C` di terminal yang sesuai.
 
 Jangan hanya menjalankan `php artisan serve` jika ingin fitur realtime: koneksi WebSocket
 membutuhkan proses Reverb tersendiri. Untuk tampilan tanpa error CSS/JavaScript, pastikan
