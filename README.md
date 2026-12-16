@@ -1,40 +1,31 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Asakai Flame Laminate
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Aplikasi internal untuk pencatatan produksi, gudang, kalibrasi, dan laporan.
+Panduan ini menjelaskan cara menyiapkan salinan baru di Windows menggunakan Laragon.
 
-## Setup di Windows dengan MySQL
+## Persyaratan
 
-Panduan ini menyiapkan database MySQL baru untuk menjalankan aplikasi secara lokal. Jangan
-gunakan `migrate:fresh` pada database yang berisi data karena perintah itu menghapus tabel.
+- Git
+- Laragon dengan PHP 8.2 atau lebih baru dan MySQL 8 atau lebih baru
+- Ekstensi PHP: `pdo_mysql`, `mbstring`, `openssl`, `fileinfo`, `gd`, dan `zip`
+- Composer 2
+- Node.js 18 atau lebih baru (termasuk npm)
 
-### 1. Pasang prasyarat
-
-- Git.
-- Laragon (atau PHP 8.2+ dan MySQL 8.0+ yang terpasang terpisah).
-- Aktifkan ekstensi PHP `pdo_mysql`, `mbstring`, `openssl`, `fileinfo`, dan `gd`.
-- Composer 2 dan Node.js 18+ (termasuk npm).
-
-Di terminal Laragon/PowerShell, pastikan PHP yang aktif benar dan ekstensi MySQL tersedia:
+Buka PowerShell atau Terminal Laragon dan pastikan versi serta ekstensi yang dipakai
+CLI sudah sesuai:
 
 ```powershell
 php -v
-php -m | findstr /I "pdo_mysql"
+php -m | findstr /I "pdo_mysql mbstring openssl fileinfo gd zip"
 composer --version
 node --version
 npm --version
 ```
 
-Jika `pdo_mysql` tidak muncul, aktifkan ekstensi itu pada `php.ini` yang digunakan oleh
-PHP CLI, lalu buka terminal baru dan periksa kembali.
+Jika ekstensi tidak muncul, aktifkan pada `php.ini` milik PHP CLI yang aktif, lalu buka
+terminal baru dan periksa kembali.
 
-### 2. Clone project
-
-Buka terminal, lalu jalankan:
+## 1. Clone repository
 
 ```powershell
 Set-Location C:\laragon\www
@@ -42,20 +33,23 @@ git clone https://github.com/gembozzz/Asakai-Flame-Laminate.git
 Set-Location .\Asakai-Flame-Laminate
 ```
 
-Jika project sudah di-clone, cukup masuk ke folder repository. Pastikan perubahan yang
-dibutuhkan sudah di-push ke branch yang akan di-clone.
+Untuk memperbarui salinan yang sudah ada:
 
-### 3. Buat database dan user MySQL
+```powershell
+git pull
+```
 
-Jalankan MySQL dari Laragon, lalu buka MySQL CLI:
+## 2. Buat database MySQL
+
+Jalankan MySQL dari Laragon, lalu masuk ke MySQL. Jika root MySQL tidak memakai password,
+tekan Enter saat diminta:
 
 ```powershell
 mysql -u root -p
 ```
 
-Masukkan password root MySQL. Jika instalasi lokal tidak memakai password root, tekan
-Enter saat diminta. Di prompt MySQL, buat schema dan user aplikasi. Ganti password contoh
-dengan password kuat yang sama pada kedua perintah `CREATE USER`:
+Buat database dan user aplikasi. Ganti password contoh dengan password lokal yang kuat
+dan gunakan password yang sama untuk kedua host:
 
 ```sql
 CREATE DATABASE asakai_flame_laminate
@@ -69,22 +63,23 @@ GRANT ALL PRIVILEGES ON asakai_flame_laminate.* TO 'asakai_app'@'localhost';
 GRANT ALL PRIVILEGES ON asakai_flame_laminate.* TO 'asakai_app'@'127.0.0.1';
 ```
 
-Hak akses tersebut hanya berlaku untuk schema aplikasi, bukan seluruh server MySQL.
-Jika user atau schema sudah ada, periksa konfigurasi dan hak aksesnya alih-alih menghapus
-database yang mungkin berisi data. Keluar dari MySQL dengan `exit`.
+Keluar dari MySQL dengan `exit`. Perintah ini ditujukan untuk database lokal yang baru.
+Jika database atau user sudah ada, periksa konfigurasi dan hak aksesnya; jangan menghapus
+database yang berisi data.
 
-### 4. Atur `.env`
+## 3. Siapkan `.env`
 
-Di folder project:
+Buat file konfigurasi lokal:
 
 ```powershell
 Copy-Item .env.example .env
 notepad .env
 ```
 
-Pastikan pengaturan ini cocok dengan MySQL yang baru dibuat:
+Isi atau sesuaikan nilai berikut di `.env`:
 
 ```dotenv
+APP_NAME="Asakai Flame Laminate"
 APP_ENV=local
 APP_DEBUG=true
 APP_URL=http://127.0.0.1:8000
@@ -95,130 +90,150 @@ DB_PORT=3306
 DB_DATABASE=asakai_flame_laminate
 DB_USERNAME=asakai_app
 DB_PASSWORD="GANTI_DENGAN_PASSWORD_KUAT"
+
+BROADCAST_CONNECTION=reverb
+REVERB_APP_ID=asakai-local
+REVERB_APP_KEY=asakai-local-key
+REVERB_APP_SECRET=GANTI_DENGAN_SECRET_RANDOM
+REVERB_HOST=127.0.0.1
+REVERB_PORT=8080
+REVERB_SCHEME=http
+REVERB_SERVER_HOST=127.0.0.1
+REVERB_SERVER_PORT=8080
+
+VITE_REVERB_APP_KEY="${REVERB_APP_KEY}"
+VITE_REVERB_HOST="${REVERB_HOST}"
+VITE_REVERB_PORT="${REVERB_PORT}"
+VITE_REVERB_SCHEME="${REVERB_SCHEME}"
 ```
 
-Simpan `.env`. Jangan commit atau membagikan file ini karena berisi password dan kunci
+Ubah baris yang sudah ada, jangan menambahkan definisi ganda. Pastikan hanya ada satu
+`BROADCAST_CONNECTION=reverb`; `.env.example` memakai `log` sebagai default sehingga
+Realtime belum aktif sampai nilainya diganti.
+
+Nilai `asakai-local-key` dan secret di atas hanya contoh untuk development lokal. Ganti
+key/secret dengan nilai unik, dan jangan memakai kredensial lokal untuk server publik.
+Host, port, dan scheme Reverb harus cocok: untuk pengaturan lokal di atas, Reverb berjalan
+di `127.0.0.1:8080` menggunakan `http`.
+
+Siapkan juga kredensial Admin awal. Seeder membutuhkan semua nilai ini dan password
+minimal 5 karakter:
+
+```dotenv
+INITIAL_ADMIN_NAME="Admin Flame Laminate"
+INITIAL_ADMIN_USERNAME=Administrator
+INITIAL_ADMIN_EMAIL=admin@example.com
+INITIAL_ADMIN_PASSWORD="ISI_PASSWORD_MINIMAL_5_KARAKTER"
+```
+
+Password lima karakter memenuhi batas minimum, tetapi kurang aman untuk penggunaan
+produksi. Isi password aktual hanya di `.env`, bukan di README.
+Jangan commit atau membagikan `.env`; file tersebut berisi password, secret, dan kunci
 aplikasi.
 
-### 5. Pasang dependency, buat kunci, dan jalankan migration
+## 4. Install dan siapkan aplikasi
+
+Jalankan dari folder repository:
 
 ```powershell
 composer install
 npm ci
 php artisan key:generate
-php artisan config:clear
+php artisan optimize:clear
 php artisan migrate
-php artisan migrate:status
-npm run build
+php artisan db:seed
 php artisan storage:link
+npm run build
 ```
 
-Pastikan `migrate` selesai tanpa error dan semua migration di `migrate:status` berstatus
-`Ran`. Jika muncul error koneksi, cek service MySQL, host/port, nama schema, user, password,
-dan ekstensi `pdo_mysql`.
+`npm run build` membuat file CSS/JavaScript yang dipakai aplikasi. Jalankan setelah
+mengatur `.env`, khususnya nilai `VITE_REVERB_*`. Ulangi build jika nilai `VITE_*` berubah.
 
-### 6. Buat role dan akun Admin pertama
-
-Atur data akun awal pada `.env` sebelum menjalankan seeder:
-
-```dotenv
-INITIAL_ADMIN_NAME="Nama Admin"
-INITIAL_ADMIN_USERNAME=admin
-INITIAL_ADMIN_EMAIL=admin@example.com
-INITIAL_ADMIN_PASSWORD="GANTI_DENGAN_PASSWORD_LOGIN_MINIMAL_12_KARAKTER"
-```
-
-Gunakan password kuat minimal 12 karakter. Kemudian jalankan:
+Periksa status migration:
 
 ```powershell
-php artisan db:seed
+php artisan migrate:status
 ```
 
-`DatabaseSeeder` menjalankan seeder role/permission, jenis defect bawaan, dan akun Admin
-awal. Seeder tersebut aman dijalankan kembali dan tidak mengganti password akun yang sudah
-ada. Kolom `tricot_label` Item Master tetap dipakai untuk cetakan schedule; tabel template
-tricot yang tidak digunakan telah dihapus.
+Migration seharusnya berstatus `Ran`. Database hasil clone tidak berisi data operasional
+dari komputer lain; data perlu dipindahkan secara terpisah jika memang dibutuhkan.
+Jangan gunakan `php artisan migrate:fresh` pada database yang berisi data karena perintah
+itu menghapus semua tabel.
 
-### 7. Jalankan aplikasi
+## 5. Jalankan aplikasi dan WebSocket
+
+Buka terminal terpisah untuk setiap proses. Biarkan terminal-terminal ini tetap berjalan.
+
+**Terminal 1 — aplikasi web:**
 
 ```powershell
 php artisan serve --host=127.0.0.1 --port=8000
 ```
 
-Buka `http://127.0.0.1:8000`, lalu login dengan akun Admin yang dibuat pada langkah 6.
-Untuk menghentikan server, tekan `Ctrl+C`.
+**Terminal 2 — WebSocket Reverb (dibutuhkan untuk fitur realtime):**
 
-Jika pekerjaan antrean perlu diproses, buka terminal kedua pada folder project dan jalankan:
+```powershell
+php artisan reverb:start
+```
+
+**Terminal 3 — queue worker:**
 
 ```powershell
 php artisan queue:work
 ```
 
-### Troubleshooting singkat
+Buka <http://127.0.0.1:8000> dan login menggunakan akun Admin yang disiapkan pada langkah
+3. Untuk menghentikan proses, tekan `Ctrl+C` di terminal yang sesuai.
 
-- **`could not find driver`**: aktifkan `pdo_mysql` pada `php.ini` PHP CLI yang dipakai
-  Composer/Artisan, lalu buka ulang terminal.
-- **`Access denied`**: cocokkan `DB_USERNAME`, `DB_PASSWORD`, `DB_HOST`, dan host user MySQL
-  (`localhost` atau `127.0.0.1`).
-- **`Unknown database`**: buat schema sesuai `DB_DATABASE` sebelum menjalankan migration.
-- **Perubahan `.env` tidak terbaca**: jalankan `php artisan config:clear`.
-- **Migration gagal**: baca error pertama, perbaiki penyebabnya, lalu jalankan kembali
-  `php artisan migrate`; jangan menghapus database untuk mengatasi error.
+Jangan hanya menjalankan `php artisan serve` jika ingin fitur realtime: koneksi WebSocket
+membutuhkan proses Reverb tersendiri. Untuk tampilan tanpa error CSS/JavaScript, pastikan
+`npm run build` berhasil sebelum membuka aplikasi.
 
-## About Laravel
+## Akses dari perangkat lain dalam jaringan lokal
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+Jika aplikasi hanya dijalankan dan dibuka pada komputer yang sama, gunakan konfigurasi
+`127.0.0.1` di atas. Jika browser berada di perangkat lain, `127.0.0.1` akan menunjuk ke
+perangkat browser itu sendiri, bukan komputer yang menjalankan aplikasi.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+Pada komputer server, ganti `192.168.1.20` di bawah dengan alamat IP LAN komputer tersebut:
+gunakan `ipconfig` untuk melihat alamat IPv4 komputer server.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+```dotenv
+APP_URL=http://192.168.1.20:8000
+REVERB_HOST=192.168.1.20
+REVERB_SERVER_HOST=0.0.0.0
+REVERB_PORT=8080
+REVERB_SERVER_PORT=8080
+VITE_REVERB_HOST="${REVERB_HOST}"
+VITE_REVERB_PORT="${REVERB_PORT}"
+```
 
-## Learning Laravel
+Setelah mengubah `.env`, jalankan `php artisan optimize:clear` dan `npm run build` lagi,
+lalu jalankan server dengan host yang menerima koneksi LAN:
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+```powershell
+php artisan serve --host=0.0.0.0 --port=8000
+php artisan reverb:start --host=0.0.0.0 --port=8080
+```
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+Izinkan koneksi TCP port `8000` dan `8080` hanya pada jaringan privat yang dipercaya.
+Jangan membuka server development ini ke internet publik.
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## Troubleshooting
 
-## Laravel Sponsors
-
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
-
-### Premium Partners
-
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[WebReinvent](https://webreinvent.com/)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Jump24](https://jump24.co.uk)**
-- **[Redberry](https://redberry.international/laravel/)**
-- **[Active Logic](https://activelogic.com)**
-- **[byte5](https://byte5.de)**
-- **[OP.GG](https://op.gg)**
-
-## Contributing
-
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+- **Tampilan tanpa styling atau JavaScript:** pastikan `npm ci` dan `npm run build`
+  berhasil. Setelah mengubah `.env`, jalankan lagi `php artisan optimize:clear` dan
+  `npm run build`, lalu refresh halaman.
+- **Vite manifest tidak ditemukan:** jalankan `npm run build` dari folder project.
+- **Realtime tidak tersambung:** pastikan `BROADCAST_CONNECTION=reverb`, terminal Reverb
+  tetap berjalan, dan host/port/scheme pada `REVERB_*` serta `VITE_REVERB_*` cocok.
+  Jika nilai `VITE_*` berubah, build ulang asset. Dari perangkat lain, gunakan IP LAN
+  server, bukan `127.0.0.1`.
+- **`could not find driver`:** aktifkan `pdo_mysql` pada `php.ini` PHP CLI, buka terminal
+  baru, lalu jalankan kembali perintah Artisan.
+- **`Access denied` atau `Unknown database`:** cek service MySQL, host, port, nama
+  database, user, dan password di `.env`.
+- **Perubahan `.env` tidak terbaca:** jalankan `php artisan optimize:clear`. Jika yang
+  berubah adalah `VITE_*`, jalankan juga `npm run build`.
+- **Migration gagal:** baca error pertama, perbaiki penyebabnya, lalu ulangi
+  `php artisan migrate`. Jangan menghapus database sebagai langkah troubleshooting.

@@ -23,8 +23,8 @@ class AdminUserSeeder extends Seeder
             );
         }
 
-        if (strlen($password) < 12) {
-            throw new RuntimeException('INITIAL_ADMIN_PASSWORD must contain at least 12 characters.');
+        if (mb_strlen($password) < 5) {
+            throw new RuntimeException('INITIAL_ADMIN_PASSWORD must contain at least 5 characters.');
         }
 
         $user = User::query()->firstOrCreate(
