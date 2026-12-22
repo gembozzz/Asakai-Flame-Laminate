@@ -109,6 +109,29 @@ class SchJoinWipSyncService
         }
 
         $this->assertNoActivity($joinWip);
+        $entryIds = DB::table('join_wip_entries')
+            ->where('sch_join_wip_id', $joinWip->id)
+            ->pluck('id');
+        if ($entryIds->isNotEmpty() && Schema::hasTable('join_wip_entry_defects')) {
+            DB::table('join_wip_entry_defects')
+                ->whereIn('join_wip_entry_id', $entryIds)
+                ->delete();
+        }
+        if ($entryIds->isNotEmpty() && Schema::hasTable('join_wip_entry_rolls')) {
+            DB::table('join_wip_entry_rolls')
+                ->whereIn('join_wip_entry_id', $entryIds)
+                ->delete();
+        }
+        if ($entryIds->isNotEmpty() && Schema::hasTable('join_wip_entry_audits')) {
+            DB::table('join_wip_entry_audits')
+                ->whereIn('join_wip_entry_id', $entryIds)
+                ->delete();
+        }
+        if (Schema::hasTable('join_wip_entries')) {
+            DB::table('join_wip_entries')
+                ->where('sch_join_wip_id', $joinWip->id)
+                ->delete();
+        }
         $joinWip->delete();
     }
 

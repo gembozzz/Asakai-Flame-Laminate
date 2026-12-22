@@ -261,6 +261,30 @@ class SchProdScheduleService
         return ! $this->scheduleHasOperationalHistory($headers, $rows);
     }
 
+    public function permanentDeleteBlockReason(SchProdHeader $header): ?string
+    {
+        $headers = $this->scheduleHeaders($header)->get();
+        if ($headers->isEmpty() || $headers->contains(fn (SchProdHeader $revision): bool => $revision->archived_at === null)) {
+            return 'Jadwal harus diarsipkan sebelum dapat dihapus permanen.';
+        }
+
+        $rows = SchProd::query()
+            ->whereIn('schprod_id', $headers->pluck('prod_id'))
+            ->get();
+        $activeFabricCount = $this->activeFabricHistoryCount($headers, $rows);
+        if ($activeFabricCount > 0) {
+            $finishGood = $this->activeFinishGoodSummary($headers, $rows);
+            if ($finishGood['count'] > 0) {
+                $meter = number_format((float) $finishGood['meter'], 0, ',', '.');
+                return "Masih ada {$finishGood['count']} Finish Good aktif, tersisa {$meter} m, dan {$activeFabricCount} scan kain aktif pada revisi lama. Batalkan scan/Finish Good tersebut terlebih dahulu.";
+            }
+
+            return "Masih ada {$activeFabricCount} scan kain aktif. Batalkan scan di menu Join Fabric terlebih dahulu.";
+        }
+
+        return null;
+    }
+
     public function permanentlyDeleteSchedule(string $prodId): void
     {
         DB::transaction(function () use ($prodId): void {
@@ -283,8 +307,9 @@ class SchProdScheduleService
                 ->lockForUpdate()
                 ->get();
             if ($this->scheduleHasOperationalHistory($headers, $rows)) {
+                $reason = $this->permanentDeleteBlockReason($source);
                 throw ValidationException::withMessages([
-                    'schedule' => 'Jadwal memiliki riwayat operasional dan tidak dapat dihapus permanen.',
+                    'schedule' => $reason ?? 'Jadwal memiliki riwayat operasional aktif dan tidak dapat dihapus permanen.',
                 ]);
             }
 
@@ -293,9 +318,17 @@ class SchProdScheduleService
             if (Schema::hasTable('sch_prod_product_audits')) {
                 DB::table('sch_prod_product_audits')->whereIn('prod_id', $prodIds)->delete();
             }
+            $this->detachCanceledOperationalHistory($headers, $rows);
+            $this->deleteJoinWipChildrenForProducts($rows->modelKeys());
+
+            if (Schema::hasTable('sch_prod_slices')) {
+                DB::table('sch_prod_slices')->whereIn('sch_prod_header_id', $headerIds)->delete();
+            }
+            if (Schema::hasTable('join_fabric_urgent_logs')) {
+                DB::table('join_fabric_urgent_logs')->whereIn('sch_prod_header_id', $headerIds)->delete();
+            }
 
             foreach ($rows as $row) {
-                $this->joinWipSync->deleteForProductionRow($row);
                 $this->deleteSegmentsForProductionRow($row);
                 $row->delete();
             }
@@ -314,35 +347,199 @@ class SchProdScheduleService
 
     private function scheduleHasOperationalHistory(Collection $headers, Collection $rows): bool
     {
+        return $this->activeFabricHistoryCount($headers, $rows) > 0;
+    }
+
+    private function activeFinishGoodSummary(Collection $headers, Collection $rows): array
+    {
+        if (! Schema::hasTable('warehouse_finish_goods') || ! Schema::hasTable('join_fabric_scans')) {
+            return ['count' => 0, 'meter' => 0];
+        }
+
         $headerIds = $headers->modelKeys();
+        $productIds = $rows->modelKeys();
+        $productUids = $rows->pluck('product_uid')->filter()->unique()->values();
+        $scanIds = DB::table('join_fabric_scans')
+            ->where(function ($query) use ($headerIds, $productIds, $productUids): void {
+                $query->whereIn('sch_prod_id', $productIds);
+                if (Schema::hasColumn('join_fabric_scans', 'repair_header_id')) {
+                    $query->orWhereIn('repair_header_id', $headerIds);
+                }
+                if (Schema::hasColumn('join_fabric_scans', 'product_uid')) {
+                    $query->orWhereIn('product_uid', $productUids);
+                }
+            })
+            ->whereNull('canceled_at')
+            ->pluck('id');
+        if ($scanIds->isEmpty()) {
+            return ['count' => 0, 'meter' => 0];
+        }
+
+        $finishGoods = DB::table('warehouse_finish_goods')
+            ->whereIn('join_fabric_id', $scanIds)
+            ->whereNull('deleted_at')
+            ->where('qty_remaining', '>', 0);
+
+        return [
+            'count' => (int) (clone $finishGoods)->count(),
+            'meter' => (float) (clone $finishGoods)->sum('qty_remaining'),
+        ];
+    }
+
+    private function activeFabricHistoryCount(Collection $headers, Collection $rows): int
+    {
+        $headerIds = $headers->modelKeys();
+        $productIds = $rows->modelKeys();
+        $productUids = $rows->pluck('product_uid')->filter()->unique()->values();
         if (
             Schema::hasTable('join_fabric_scans')
-            && Schema::hasColumn('join_fabric_scans', 'repair_header_id')
-            && DB::table('join_fabric_scans')->whereIn('repair_header_id', $headerIds)->exists()
         ) {
-            return true;
+            return (int) DB::table('join_fabric_scans')
+                ->where(function ($query) use ($headerIds, $productIds, $productUids): void {
+                    $query->whereIn('sch_prod_id', $productIds);
+                    if (Schema::hasColumn('join_fabric_scans', 'repair_header_id')) {
+                        $query->orWhereIn('repair_header_id', $headerIds);
+                    }
+                    if (Schema::hasColumn('join_fabric_scans', 'product_uid')) {
+                        $query->orWhereIn('product_uid', $productUids);
+                    }
+                })
+                ->whereNull('canceled_at')
+                ->when(
+                    Schema::hasColumn('join_fabric_scans', 'deleted_at'),
+                    fn ($query) => $query->whereNull('deleted_at'),
+                )
+                ->count();
         }
 
-        $products = $rows
-            ->reject(fn (SchProd $row): bool => $row->row_type === 'break')
-            ->groupBy(fn (SchProd $row): string => (string) ($row->product_uid ?: 'row-'.$row->getKey()))
-            ->map(fn (Collection $productRows): SchProd => $productRows->first());
+        return 0;
+    }
 
-        if ($products->contains(function (SchProd $product): bool {
-            foreach (['actual_meter', 'actual_roll', 'fabric_actual_meter', 'fabric_actual_roll'] as $column) {
-                if (Schema::hasColumn('sch_prods', $column) && (float) $product->{$column} > 0) {
-                    return true;
+    private function detachCanceledOperationalHistory(Collection $headers, Collection $rows): void
+    {
+        $headerIds = $headers->modelKeys();
+        $productIds = $rows->modelKeys();
+        $productUids = $rows->pluck('product_uid')->filter()->unique()->values();
+
+        if (Schema::hasTable('join_fabric_scans')) {
+            $detachedScans = DB::table('join_fabric_scans')
+                ->where(function ($query) use ($headerIds, $productIds, $productUids): void {
+                    $query->whereIn('sch_prod_id', $productIds);
+                    if (Schema::hasColumn('join_fabric_scans', 'repair_header_id')) {
+                        $query->orWhereIn('repair_header_id', $headerIds);
+                    }
+                    if (Schema::hasColumn('join_fabric_scans', 'product_uid')) {
+                        $query->orWhereIn('product_uid', $productUids);
+                    }
+                });
+
+            $updates = [];
+            if (Schema::hasColumn('join_fabric_scans', 'sch_prod_id')) {
+                $updates['sch_prod_id'] = null;
+            }
+            if (Schema::hasColumn('join_fabric_scans', 'repair_header_id')) {
+                $updates['repair_header_id'] = null;
+            }
+            if (Schema::hasColumn('join_fabric_scans', 'repair_of_scan_id')) {
+                $updates['repair_of_scan_id'] = null;
+            }
+            if ($updates !== []) {
+                $detachedScans->update($updates);
+            }
+        }
+
+        if (! Schema::hasTable('sch_join_wips')) {
+            return;
+        }
+
+        $joinWipIds = SchJoinWip::query()
+            ->whereIn('sch_prod_id', $productIds)
+            ->pluck('id');
+        if ($joinWipIds->isEmpty()) {
+            return;
+        }
+
+        if (Schema::hasTable('join_wip_entries')) {
+            $entryIds = DB::table('join_wip_entries')
+                ->whereIn('sch_join_wip_id', $joinWipIds)
+                ->pluck('id');
+            if ($entryIds->isNotEmpty()) {
+                if (Schema::hasTable('join_wip_entry_defects')) {
+                    DB::table('join_wip_entry_defects')
+                        ->whereIn('join_wip_entry_id', $entryIds)
+                        ->delete();
+                }
+                if (Schema::hasTable('join_wip_entry_rolls')) {
+                    DB::table('join_wip_entry_rolls')
+                        ->whereIn('join_wip_entry_id', $entryIds)
+                        ->delete();
+                }
+                if (Schema::hasTable('join_wip_entry_audits')) {
+                    DB::table('join_wip_entry_audits')
+                        ->whereIn('join_wip_entry_id', $entryIds)
+                        ->delete();
+                }
+                DB::table('join_wip_entries')
+                    ->whereIn('id', $entryIds)
+                    ->delete();
+            }
+        }
+
+        $this->deleteJoinWipChildrenForProducts($productIds);
+    }
+
+    private function deleteJoinWipChildrenForProducts(array $productIds): void
+    {
+        if (! Schema::hasTable('sch_join_wips')) {
+            return;
+        }
+
+        $joinWipIds = SchJoinWip::query()
+            ->whereIn('sch_prod_id', $productIds)
+            ->pluck('id');
+        if ($joinWipIds->isEmpty()) {
+            return;
+        }
+
+        if (Schema::hasTable('join_wip_entries')) {
+            $entryIds = DB::table('join_wip_entries')
+                ->whereIn('sch_join_wip_id', $joinWipIds)
+                ->pluck('id');
+            if ($entryIds->isNotEmpty()) {
+                foreach ([
+                    'join_wip_entry_audits',
+                    'join_wip_entry_rolls',
+                    'join_wip_entry_defects',
+                ] as $table) {
+                    if (Schema::hasTable($table)) {
+                        DB::table($table)
+                            ->whereIn('join_wip_entry_id', $entryIds)
+                            ->delete();
+                    }
+                }
+                DB::table('join_wip_entries')
+                    ->whereIn('id', $entryIds)
+                    ->delete();
+            }
+        }
+
+        foreach (['join_wip_activities', 'join_wip_scans', 'join_fabric_activities'] as $table) {
+            if (! Schema::hasTable($table)) {
+                continue;
+            }
+            foreach (['sch_join_wip_id', 'schedule_join_wip_id'] as $column) {
+                if (Schema::hasColumn($table, $column)) {
+                    DB::table($table)
+                        ->whereIn($column, $joinWipIds)
+                        ->delete();
+                    break;
                 }
             }
-
-            return false;
-        })) {
-            return true;
         }
 
-        return $products->contains(
-            fn (SchProd $product): bool => $this->historyService->summary($product)['has_history'],
-        );
+        SchJoinWip::query()
+            ->whereIn('id', $joinWipIds)
+            ->delete();
     }
 
     private function deleteSegmentsForProductionRow(SchProd $row): void
@@ -372,7 +569,7 @@ class SchProdScheduleService
     ): SchProdHeader {
         $date = $validated['schedule_date'];
         $shift = trim($validated['shift']);
-        $scheduleMode = $validated['schedule_mode'] ?? config('sch_prod.mode', 'two-shift');
+        $scheduleMode = $validated['schedule_mode'] ?? config('sch_prod.mode', 'one-shift');
         if ($scheduleMode === 'one-shift' && $shift !== 'Shift 1') {
             throw new \LogicException('Mode 1 Shift hanya mendukung Shift 1.');
         }
@@ -422,10 +619,16 @@ class SchProdScheduleService
             $allowUrgent,
             $preserveRegularNumbers,
             $userId,
+            $scheduleMode,
         ): array {
             $item['production_type'] = ($item['production_type'] ?? 'regular') === 'trial'
                 ? 'trial'
                 : 'regular';
+            if ($scheduleMode === 'one-shift' && $item['production_type'] === 'regular') {
+                $item['start_time'] = null;
+                $item['finish_time'] = null;
+                $item['continuation_index'] = 0;
+            }
             if ($item['production_type'] === 'trial') {
                 $item['id_barang'] = null;
                 $item['no_setting'] = $item['no_setting'] ?? 'TRIAL';
@@ -949,7 +1152,22 @@ class SchProdScheduleService
 
     private function assertProductHasNoHistory(SchProd $product): void
     {
-        if ($this->historyService->summary($product)['has_history']) {
+        $summary = $this->historyService->summary($product);
+        $hasCanceledAuditHistory = false;
+        if (Schema::hasTable('join_fabric_scans')) {
+            $query = DB::table('join_fabric_scans')->whereNotNull('canceled_at');
+            if (Schema::hasColumn('join_fabric_scans', 'deleted_at')) {
+                $query->whereNull('deleted_at');
+            }
+            if ($product->product_uid && Schema::hasColumn('join_fabric_scans', 'product_uid')) {
+                $query->where('product_uid', $product->product_uid);
+            } else {
+                $query->where('sch_prod_id', $product->getKey());
+            }
+            $hasCanceledAuditHistory = $query->exists();
+        }
+
+        if ($summary['has_history'] || $hasCanceledAuditHistory) {
             throw ValidationException::withMessages([
                 'items' => "Item ID {$product->id_barang} sudah punya riwayat: tidak dapat dihapus.",
             ]);

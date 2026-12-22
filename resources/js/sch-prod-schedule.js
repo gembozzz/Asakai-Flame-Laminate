@@ -162,7 +162,9 @@ export function calculateSchProdSchedule(items, configuration) {
         configuration,
         configuration.start_time,
     );
-    if (normalSchedule.overtime && configuration.overtime_start) {
+    if (configuration.mode !== 'one-shift'
+        && normalSchedule.overtime
+        && configuration.overtime_start) {
         const overtimeSchedule = calculateSchProdScheduleAtStart(
             items,
             configuration,
@@ -246,6 +248,7 @@ function calculateSchProdScheduleAtStart(items, configuration, startTime) {
             Number(item.continuation_index || 0) > 0
             && item.source_product_uid
             && item.start_time
+            && configuration.mode !== 'one-shift'
         ) {
             const startMinute = toMinute(item.start_time);
             const finishMinute = item.finish_time
@@ -483,7 +486,12 @@ export function getSchProdConfigurationForDate(
     const isFriday = scheduleDate
         && new Date(`${scheduleDate}T00:00:00`).getDay() === 5;
 
-    const resolvedMode = scheduleMode ?? configuration.mode ?? 'two-shift';
+    let resolvedMode = scheduleMode ?? configuration.mode ?? 'one-shift';
+    if (!scheduleMode
+        && overtimeStart === '16:00'
+        && overtimeEnd?.startsWith?.('24:00')) {
+        resolvedMode = 'one-shift';
+    }
     const selectedConfiguration = resolvedMode === 'one-shift'
         ? configuration.modes?.['one-shift'] ?? configuration
         : (shift && configuration.shifts?.[shift]) || configuration;

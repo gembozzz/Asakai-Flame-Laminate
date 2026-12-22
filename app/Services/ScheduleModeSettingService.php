@@ -18,9 +18,9 @@ class ScheduleModeSettingService
             }
         }
 
-        $mode = config('sch_prod.mode', 'two-shift');
+        $mode = config('sch_prod.mode', 'one-shift');
 
-        return in_array($mode, ['one-shift', 'two-shift'], true) ? $mode : 'two-shift';
+        return in_array($mode, ['one-shift', 'two-shift'], true) ? $mode : 'one-shift';
     }
 
     public function setMode(string $mode): void

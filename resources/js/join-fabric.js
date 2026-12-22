@@ -1149,9 +1149,10 @@ function initializeJoinFabric() {
         scheduleSubmit.textContent = 'Memuat...';
 
         try {
+            const exactRevision = new URLSearchParams(window.location.search).get('exact_revision') === '1';
             const result = await requestJson(config.dataset.resolveUrl, 'POST', csrfToken, identity
                 ? { schedule_date: identity.schedule_date, shift: identity.shift }
-                : { schedule_code: scheduleCode });
+                : { schedule_code: scheduleCode, exact_revision: exactRevision });
             schedule = result.schedule;
             items = result.items;
             summary = result.summary;
@@ -1746,7 +1747,10 @@ function initializeJoinFabric() {
     const identityToRestore = urlIdentity.schedule_date && urlIdentity.shift
         ? urlIdentity
         : savedIdentity;
-    if (identityToRestore?.schedule_date && identityToRestore?.shift) {
+    const exactRevisionCode = query.get('schedule_code')?.trim();
+    if (exactRevisionCode && query.get('exact_revision') === '1') {
+        loadSchedule(exactRevisionCode, null, true);
+    } else if (identityToRestore?.schedule_date && identityToRestore?.shift) {
         loadSchedule('', identityToRestore, true);
     }
 

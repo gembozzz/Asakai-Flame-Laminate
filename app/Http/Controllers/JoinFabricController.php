@@ -41,7 +41,9 @@ class JoinFabricController extends Controller
         $validated = $request->validated();
         $header = isset($validated['schedule_date'], $validated['shift'])
             ? $this->scheduleResolver->resolveByIdentity($validated['schedule_date'], $validated['shift'])
-            : $this->scheduleResolver->resolve($validated['schedule_code']);
+            : (($validated['exact_revision'] ?? false)
+                ? $this->scheduleResolver->resolveExact($validated['schedule_code'])
+                : $this->scheduleResolver->resolve($validated['schedule_code']));
         $viewModel = $this->slotBuilder->build($header);
         $requestedCode = trim((string) ($validated['schedule_code'] ?? ''));
         $openedOlderRevision = $requestedCode !== ''

@@ -636,13 +636,21 @@ class SchProdDisplayService
     ): array
     {
         $configuration = config('sch_prod', []);
-        $resolvedMode = $scheduleMode ?? ($configuration['mode'] ?? 'two-shift');
+        $resolvedMode = $scheduleMode ?? ($configuration['mode'] ?? 'one-shift');
+        if ($scheduleMode === null
+            && $overtimeStart !== null
+            && $overtimeEnd !== null
+            && substr((string) $overtimeStart, 0, 5) === '16:00'
+            && substr((string) $overtimeEnd, 0, 5) === '24:00') {
+            $resolvedMode = 'one-shift';
+        }
         if ($resolvedMode === 'one-shift'
             && is_array($configuration['modes']['one-shift'] ?? null)) {
             $configuration = array_replace($configuration, $configuration['modes']['one-shift']);
         } elseif ($shift !== null && is_array($configuration['shifts'][$shift] ?? null)) {
             $configuration = array_replace($configuration, $configuration['shifts'][$shift]);
         }
+        $configuration['mode'] = $resolvedMode;
         if ($resolvedMode !== 'one-shift'
             && $shift === 'Shift 2'
             && $overtimeStart !== null) {
@@ -753,6 +761,10 @@ class SchProdDisplayService
 
     private function formatTime(int $minute): string
     {
+        if ($minute === 1440) {
+            return '24:00';
+        }
+
         $normalized = (($minute % 1440) + 1440) % 1440;
 
         return sprintf('%02d:%02d', intdiv($normalized, 60), $normalized % 60);

@@ -17,6 +17,7 @@ class JoinFabricScheduleScanRequest extends FormRequest
             'schedule_code' => ['required_without:schedule_date', 'nullable', 'string', 'max:255'],
             'schedule_date' => ['required_without:schedule_code', 'nullable', 'date_format:Y-m-d'],
             'shift' => ['required_with:schedule_date', 'nullable', 'string', 'max:50'],
+            'exact_revision' => ['nullable', 'boolean'],
         ];
     }
 

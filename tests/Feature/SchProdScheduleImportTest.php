@@ -37,6 +37,11 @@ class SchProdScheduleImportTest extends TestCase
         $this->assertIsString($form);
         $this->assertStringContainsString("payload.append('source_prod_id', form.dataset.sourceProdId);", $form);
         $this->assertStringContainsString('reanchorUrgentPositionToRowOrder(row)', $form);
+
+        $layout = file_get_contents(resource_path('views/layouts/app.blade.php'));
+        $this->assertIsString($layout);
+        $this->assertStringContainsString('Mode 1 Shift Aktif', $layout);
+        $this->assertStringContainsString('Mode 2 Shift Aktif', $layout);
     }
 
     public function test_schedule_import_template_downloads_an_excel_file(): void
@@ -113,6 +118,121 @@ class SchProdScheduleImportTest extends TestCase
         $this->assertSame('07:45', $schedule['products'][0]['finish_time']);
 
         $this->assertSame(0, SchProdHeader::query()->count());
+    }
+
+    public function test_schedule_import_calculates_meter_from_roll_and_qty_per_roll(): void
+    {
+        ItemMaster::query()->create([
+            'id_barang' => 'ITEM-ROLL-METER',
+            'id_setting' => 'SET-ROLL-METER',
+            'qty_roll' => 30,
+            'speed' => 10,
+        ]);
+        $this->actingAs($this->userWithSchedulePermission());
+        URL::forceRootUrl('http://localhost');
+
+        $response = $this->postJson(route('sch-prod.import'), [
+            'schedule_mode' => 'one-shift',
+            'shift' => 'Shift 1',
+            'file' => $this->scheduleUpload([
+                'B' => '07:30',
+                'C' => '07:42',
+                'D' => 'ITEM-ROLL-METER',
+                'E' => 'SET-ROLL-METER',
+                'M' => null,
+                'N' => 4,
+            ]),
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('items.0.roll', 4)
+            ->assertJsonPath('items.0.qty_roll', 30)
+            ->assertJsonPath('items.0.meter', 120);
+
+        $schedule = app(SchProdTimeCalculator::class)->calculate(
+            $response->json('items'),
+            '2026-11-23',
+            'Shift 1',
+            '16:00',
+            '24:00',
+            'one-shift',
+        );
+        $this->assertSame('07:30', $schedule['products'][0]['start_time']);
+        $this->assertSame('07:42', $schedule['products'][0]['finish_time']);
+    }
+
+    public function test_schedule_import_reads_preparation_from_excel_start_and_finish(): void
+    {
+        ItemMaster::query()->create([
+            'id_barang' => 'ITEM-PREP',
+            'id_setting' => 'SET-PREP',
+            'qty_roll' => 80,
+            'speed' => 30,
+        ]);
+        $this->actingAs($this->userWithSchedulePermission());
+        URL::forceRootUrl('http://localhost');
+
+        $response = $this->postJson(route('sch-prod.import'), [
+            'schedule_mode' => 'one-shift',
+            'shift' => 'Shift 1',
+            'schedule_date' => '2026-11-23',
+            'file' => $this->scheduleUpload([
+                'B' => '07:30',
+                'C' => '07:51',
+                'D' => 'ITEM-PREP',
+                'E' => 'SET-PREP',
+                'M' => 330,
+                'N' => 11,
+            ]),
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('items.0.start_time', null)
+            ->assertJsonPath('items.0.finish_time', null)
+            ->assertJsonPath('items.0.process_minutes', 11)
+            ->assertJsonPath('items.0.preparation_menit', 10);
+    }
+
+    public function test_one_shift_import_discards_saved_regular_start_finish_and_duration(): void
+    {
+        ItemMaster::query()->create([
+            'id_barang' => 'ITEM-ONE-SHIFT',
+            'id_setting' => 'SET-ONE',
+            'qty_roll' => 80,
+            'speed' => 10,
+        ]);
+        $this->actingAs($this->userWithSchedulePermission());
+        URL::forceRootUrl('http://localhost');
+
+        $response = $this->postJson(route('sch-prod.import'), [
+            'schedule_date' => '2026-11-23',
+            'schedule_mode' => 'one-shift',
+            'shift' => 'Shift 1',
+            'file' => $this->scheduleUpload([
+                'B' => '16:25',
+                'C' => '16:46',
+                'D' => 'ITEM-ONE-SHIFT',
+                'E' => 'SET-ONE',
+                'M' => 120,
+                'N' => 2,
+            ]),
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('items.0.start_time', null)
+            ->assertJsonPath('items.0.finish_time', null)
+            ->assertJsonPath('items.0.process_minutes', 12)
+            ->assertJsonPath('items.0.preparation_menit', 9);
+
+        $schedule = app(SchProdTimeCalculator::class)->calculate(
+            $response->json('items'),
+            '2026-11-23',
+            'Shift 1',
+            '16:00',
+            '24:00',
+            'one-shift',
+        );
+        $this->assertSame('07:30', $schedule['products'][0]['start_time']);
     }
 
     public function test_revision_import_preserves_product_identity_and_allows_roll_reduction_to_scanned_count(): void

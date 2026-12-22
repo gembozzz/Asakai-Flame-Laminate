@@ -23,6 +23,22 @@ class JoinFabricScheduleResolver
         return $this->latestFor($header);
     }
 
+    public function resolveExact(string $scheduleCode): SchProdHeader
+    {
+        $normalizedCode = mb_strtolower(trim($scheduleCode));
+        $header = SchProdHeader::query()
+            ->whereRaw('LOWER(TRIM(prod_id)) = ?', [$normalizedCode])
+            ->first();
+
+        if (! $header) {
+            throw ValidationException::withMessages([
+                'schedule_code' => 'Revisi Schedule Produksi tidak ditemukan.',
+            ]);
+        }
+
+        return $header;
+    }
+
     public function resolveByIdentity(string $scheduleDate, string $shift): SchProdHeader
     {
         $header = SchProdHeader::query()

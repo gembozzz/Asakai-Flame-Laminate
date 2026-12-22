@@ -34,7 +34,7 @@ function renderUrgentEvents(events) {
     `;
 }
 
-function renderRevisions(revisions, snapshotUrlTemplate) {
+function renderRevisions(revisions, snapshotUrlTemplate, joinFabricUrlTemplate = '') {
     if (!Array.isArray(revisions) || revisions.length === 0) {
         return '<p class="rounded-xl border border-dashed border-gray-300 px-4 py-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">Belum ada riwayat revisi.</p>';
     }
@@ -59,6 +59,12 @@ function renderRevisions(revisions, snapshotUrlTemplate) {
                             class="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800">
                             Lihat schedule
                         </button>
+                        ${joinFabricUrlTemplate ? `
+                        <a href="${escapeHtml(joinFabricUrlTemplate.replace('__PROD_ID__', encodeURIComponent(revision.prod_id || '')))}"
+                            target="_blank" rel="noopener"
+                            class="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-error-300 bg-error-50 px-4 py-2 text-sm font-medium text-error-700 transition hover:bg-error-100 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300 dark:hover:bg-error-500/20">
+                            Buka revisi di Join Fabric
+                        </a>` : ''}
                     </div>
                     ${renderUrgentEvents(revision.urgent_events)}
                 </div>
@@ -271,7 +277,7 @@ function showRevisionHistory() {
     revisionModalSubtitle.textContent = '';
     revisionModalSubtitle.classList.add('hidden');
     hideRevisionExports();
-    revisionModalContent.innerHTML = `${renderRevisions(revisions, button.dataset.snapshotUrlTemplate)}${renderManualHistory(manualHistory)}`;
+    revisionModalContent.innerHTML = `${renderRevisions(revisions, button.dataset.snapshotUrlTemplate, button.dataset.joinFabricUrlTemplate)}${renderManualHistory(manualHistory)}`;
     revisionModalBack.classList.add('hidden');
     revisionModalBack.classList.remove('inline-flex');
     revisionModalPanel.classList.remove('max-w-[96rem]');

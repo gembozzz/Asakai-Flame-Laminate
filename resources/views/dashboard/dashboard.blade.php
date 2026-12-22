@@ -1036,6 +1036,6 @@ $dashboardConfig = [
 @endsection
 
 @section('script')
-<script defer src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/apexcharts@8.3.1"></script>
 @vite(['resources/css/dashboard.css', 'resources/js/dashboard.js'])
 @endsection

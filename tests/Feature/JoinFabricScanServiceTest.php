@@ -2136,6 +2136,92 @@ class JoinFabricScanServiceTest extends TestCase
         $this->assertSame(1, JoinFabricScan::query()->where('sch_prod_id', $product->id)->whereNotNull('canceled_at')->count());
     }
 
+    public function test_permanent_delete_detaches_canceled_repair_from_archive_headers(): void
+    {
+        $header = $this->createSchedule();
+        $this->createProduct($header, 'AF-81', 1);
+
+        JoinFabricScan::query()->create([
+            'sch_prod_id' => null,
+            'scan_type' => 'repair',
+            'repair_header_id' => $header->id,
+            'remark' => 'repair',
+            'repair_qty' => 5,
+            'repair_seq' => 1,
+            'slot_no' => null,
+            'id_barang' => 'AF-81',
+            'lot_fabric' => 'LOT-A',
+            'qty_fabric' => 5,
+            'scanned_at' => now(),
+            'barcode' => 'AF-81|LOT-A|5',
+            'canceled_at' => now(),
+        ]);
+
+        $scheduleService = new SchProdScheduleService(
+            app(SchJoinWipSyncService::class),
+            app(SchProdTimeCalculator::class),
+        );
+        $scheduleService->archiveSchedule($header->prod_id);
+
+        $this->assertTrue($scheduleService->canPermanentlyDeleteSchedule($header));
+        $scheduleService->permanentlyDeleteSchedule($header->prod_id);
+
+        $this->assertDatabaseMissing('sch_prod_headers', ['id' => $header->id]);
+        $this->assertDatabaseHas('join_fabric_scans', [
+            'repair_header_id' => null,
+        ]);
+    }
+
+    public function test_archived_schedule_reports_active_fabric_scan_as_delete_blocker(): void
+    {
+        $header = $this->createSchedule();
+        $product = $this->createProduct($header, 'AF-81', 1);
+        $this->createWarehouseRoll('LOT-A', 50, now());
+        $this->scanService->scan($header, 'AF-81|LOT-A|20', $this->operator->id);
+
+        $scheduleService = new SchProdScheduleService(
+            app(SchJoinWipSyncService::class),
+            app(SchProdTimeCalculator::class),
+        );
+        $scheduleService->archiveSchedule($header->prod_id);
+
+        $this->assertFalse($scheduleService->canPermanentlyDeleteSchedule($header));
+        $reason = $scheduleService->permanentDeleteBlockReason($header);
+        $this->assertStringContainsString('scan kain aktif', (string) $reason);
+        $this->assertDatabaseHas('sch_prods', ['id' => $product->id]);
+    }
+
+    public function test_archived_schedule_can_be_permanently_deleted_after_fabric_scan_is_canceled(): void
+    {
+        $header = $this->createSchedule();
+        $product = $this->createProduct($header, 'AF-81', 1);
+        $this->createWarehouseRoll('LOT-A', 50, now());
+        $scan = $this->scanService->scan($header, 'AF-81|LOT-A|20', $this->operator->id);
+        $this->scanService->cancel(
+            JoinFabricScan::query()->findOrFail($scan['item']['scan_id']),
+            $this->operator->id,
+        );
+
+        $scheduleService = new SchProdScheduleService(
+            app(SchJoinWipSyncService::class),
+            app(SchProdTimeCalculator::class),
+        );
+        $scheduleService->archiveSchedule($header->prod_id);
+
+        $this->assertTrue($scheduleService->canPermanentlyDeleteSchedule($header));
+        $scheduleService->permanentlyDeleteSchedule($header->prod_id);
+
+        $this->assertDatabaseMissing('sch_prod_headers', ['prod_id' => $header->prod_id]);
+        $this->assertDatabaseMissing('sch_prods', ['id' => $product->id]);
+        $this->assertSame(
+            0,
+            JoinFabricScan::query()
+                ->where('sch_prod_id', $product->id)
+                ->whereNull('canceled_at')
+                ->count(),
+        );
+    }
+
     public function test_schedule_revision_keeps_scan_history_and_archived_schedule_resolvable(): void
     {
         $header = $this->createSchedule();
@@ -2300,6 +2386,30 @@ class JoinFabricScanServiceTest extends TestCase
             ),
             'kualitasnya HOLD',
         );
+    }
+
+    public function test_join_fabric_cancellation_ignores_already_voided_repair_movement(): void
+    {
+        $header = $this->createSchedule();
+        $this->createProduct($header, 'AF-81', 1);
+        $this->createWarehouseRoll('FG-LOT', 25, now());
+        $result = $this->scanService->scan($header, 'AF-81|FG-LOT|12.5', $this->operator->id);
+        $scan = JoinFabricScan::query()->findOrFail($result['item']['scan_id']);
+        $finishGood = WarehouseFinishGood::query()->where('join_fabric_id', $scan->id)->firstOrFail();
+
+        FinishGoodMovement::query()->create([
+            'finish_good_id' => $finishGood->id,
+            'type' => FinishGoodMovement::TYPE_REPAIR,
+            'qty' => 2,
+            'qty_before' => 12.5,
+            'qty_after' => 12.5,
+            'voided_at' => now(),
+        ]);
+
+        $this->scanService->cancel($scan, $this->operator->id);
+
+        $this->assertNotNull($scan->fresh()->canceled_at);
+        $this->assertSoftDeleted('warehouse_finish_goods', ['id' => $finishGood->id]);
     }
 
     public function test_join_fabric_cancellation_is_rejected_after_finish_good_shipment(): void

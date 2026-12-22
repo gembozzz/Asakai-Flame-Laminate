@@ -14,7 +14,7 @@ class SchProdScheduleRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         if (! $this->has('schedule_mode')) {
-            $this->merge(['schedule_mode' => config('sch_prod.mode', 'two-shift')]);
+            $this->merge(['schedule_mode' => config('sch_prod.mode', 'one-shift')]);
         }
 
         $serializedItems = $this->input('_items_payload');

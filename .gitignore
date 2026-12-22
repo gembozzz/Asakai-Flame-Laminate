@@ -1,12 +1,6 @@
 /.phpunit.cache
 /node_modules
-/public/build
-/public/hot
-/public/storage
 /database/database.sqlite
-/storage/*.key
-/storage/pail
-/vendor
 .env
 .env.backup
 .env.production

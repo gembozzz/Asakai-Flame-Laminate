@@ -630,7 +630,7 @@
                                 <!-- Dropdown Menu End -->
                             </li>
                             <!-- Menu Production -->
-                            @endcanany
+                            @endcan
 
                             @canany(['ppe.view','work-accident.view'])
                             <!-- Menu Safety -->
@@ -1746,7 +1746,7 @@
                         <div class="relative" x-data="{
                                    dropdownOpen: false,
                                    scheduleModeOpen: false,
-                                   scheduleMode: 'two-shift',
+                                   scheduleMode: 'one-shift',
                                    scheduleModeSaving: false,
                                    scheduleModeError: '',
                                    async refreshScheduleMode() {
@@ -1785,6 +1785,16 @@
                                            window.dispatchEvent(new CustomEvent('schedule-mode-setting:changed', {
                                                detail: { mode: data.mode },
                                            }));
+                                           if (window.AppAlerts?.toast) {
+                                               const isOneShift = data.mode === 'one-shift';
+                                               window.AppAlerts.toast(
+                                                   isOneShift
+                                                       ? 'Hanya Shift 1 aktif. Shift normal 07:30–16:00, overtime 16:25–24:00.'
+                                                       : 'Shift 1 dan Shift 2 aktif. Pengaturan overtime Shift 2 dapat digunakan.',
+                                                   'info',
+                                                   isOneShift ? 'Mode 1 Shift Aktif' : 'Mode 2 Shift Aktif',
+                                               );
+                                           }
                                        } catch (error) {
                                            this.scheduleMode = previousMode;
                                            this.scheduleModeError = error.message;

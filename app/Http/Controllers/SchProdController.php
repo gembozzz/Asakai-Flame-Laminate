@@ -89,6 +89,12 @@ class SchProdController extends Controller
                 'can_permanently_delete',
                 $header->archived_at !== null && $scheduleService->canPermanentlyDeleteSchedule($header),
             );
+            $header->setAttribute(
+                'permanent_delete_block_reason',
+                $header->archived_at !== null
+                    ? $scheduleService->permanentDeleteBlockReason($header)
+                    : null,
+            );
         });
 
         return view('sch-prod.index', compact('headers', 'filters', 'stockIndicators'));
@@ -842,8 +848,11 @@ class SchProdController extends Controller
         $validated = $request->validate([
             'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:10240'],
             'schedule_date' => ['nullable', 'date_format:Y-m-d'],
+            'schedule_mode' => ['nullable', 'string', 'in:one-shift,two-shift'],
+            'shift' => ['nullable', 'string', 'in:Shift 1,Shift 2'],
             'source_prod_id' => ['nullable', 'string', 'max:100'],
         ]);
+        $isOneShiftImport = ($validated['schedule_mode'] ?? null) === 'one-shift';
 
         $filePath = $validated['file']->getRealPath();
         try {
@@ -1042,8 +1051,12 @@ class SchProdController extends Controller
 
             $item = [
                 'production_type' => $productionType,
-                'start_time' => $row['start_time'],
-                'finish_time' => $row['finish_time'],
+                'start_time' => $isOneShiftImport && $productionType === 'regular'
+                    ? null
+                    : $row['start_time'],
+                'finish_time' => $isOneShiftImport && $productionType === 'regular'
+                    ? null
+                    : $row['finish_time'],
                 'process_minutes' => $row['process_minutes'],
                 'meter' => $row['meter'],
                 'roll' => $row['roll'],
@@ -1059,6 +1072,12 @@ class SchProdController extends Controller
                 $item[$field] = $value === null || $value === ''
                     ? ($defaults[$field] ?? null)
                     : $value;
+            }
+            $meterMissing = ! is_numeric($item['meter'] ?? null) || (float) $item['meter'] <= 0;
+            $roll = is_numeric($item['roll'] ?? null) ? (float) $item['roll'] : 0;
+            $qtyPerRoll = is_numeric($item['qty_roll'] ?? null) ? (float) $item['qty_roll'] : 0;
+            if ($meterMissing && $roll > 0 && $qtyPerRoll > 0) {
+                $item['meter'] = (int) round($roll * $qtyPerRoll);
             }
             $foamCode = $item['foam_code'] ?: $itemMaster?->foam_code;
             $warehouseSize = $foamCode ? $foamRolls->get($foamCode)?->size_foam : null;

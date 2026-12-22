@@ -110,11 +110,14 @@ class FinishGoodService
             return;
         }
 
-        if ($finishGood->movements()->whereNotIn('type', [
-            FinishGoodMovement::TYPE_RECEIPT,
-            FinishGoodMovement::TYPE_VOID,
-            FinishGoodMovement::TYPE_RESTORATION,
-        ])->exists()) {
+        if ($finishGood->movements()
+            ->whereNull('voided_at')
+            ->whereNotIn('type', [
+                FinishGoodMovement::TYPE_RECEIPT,
+                FinishGoodMovement::TYPE_VOID,
+                FinishGoodMovement::TYPE_RESTORATION,
+            ])
+            ->exists()) {
             throw ValidationException::withMessages([
                 'scan' => "Join Fabric tidak dapat dibatalkan: {$finishGood->fg_code} memiliki movement stok yang tidak dapat dibatalkan.",
             ]);

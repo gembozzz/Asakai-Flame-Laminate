@@ -187,6 +187,7 @@ document.addEventListener('DOMContentLoaded', () => {
             document.documentElement.classList.contains('dark');
         const isFullscreen = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
         const isTabletLandscape = () => document.documentElement.dataset.tabletLandscape === 'true';
+        const isKioskFrame = () => window.parent !== window;
         const chartValueFontSize = () => isTabletLandscape() ? '14px' : isFullscreen() ? '18px' : '12px';
         const chartAxisFontSize = () => isTabletLandscape() || isFullscreen() ? '14px' : '10px';
         const dashboardLegendOptions = () => ({
@@ -247,10 +248,10 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         const productionChartColors = () => ['#465fff', '#12b76a', '#f79009'];
         const productionChartScale = () => {
-            if (!isTabletLandscape() || window.parent === window) return 1;
+            if (!isKioskFrame()) return 1;
             return Math.max(0.1, Math.min(1, window.parent.innerWidth / 1600));
         };
-        const productionBarRadius = radius => radius / productionChartScale();
+        const scaledBarRadius = radius => radius / productionChartScale();
         const dateDayLabel = value => String(value).match(/^\s*(\d{1,2})\b/)?.[1] ?? value;
         const isTwoDayRange = name => {
             const fields = filterForm.elements;
@@ -787,8 +788,10 @@ document.addEventListener('DOMContentLoaded', () => {
             legend: { ...base().legend, ...dashboardLegendOptions() },
             plotOptions: {
                 bar: {
-                    columnWidth: '60%',
-                    borderRadius: isTabletLandscape() ? 8 : 4,
+                    columnWidth: isKioskFrame() ? '100%' : '60%',
+                    borderRadius: scaledBarRadius(
+                        isKioskFrame() ? 16 : isTabletLandscape() ? 8 : 4,
+                    ),
                     borderRadiusApplication: 'end',
                     dataLabels: { position: 'top' },
                 },
@@ -876,8 +879,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     plotOptions: {
                         bar: {
                             horizontal: false,
-                            columnWidth: '68%',
-                            borderRadius: productionBarRadius(12),
+                            columnWidth: isKioskFrame() ? '80%' : '68%',
+                            borderRadius: scaledBarRadius(12),
                             borderRadiusApplication: 'end',
                             distributed: false,
                             dataLabels: { position: 'top' },
@@ -928,8 +931,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     plotOptions: {
                         bar: {
                             horizontal: false,
-                            columnWidth: '68%',
-                            borderRadius: productionBarRadius(12),
+                            columnWidth: isKioskFrame() ? '80%' : '68%',
+                            borderRadius: scaledBarRadius(12),
                             borderRadiusApplication: 'end',
                             dataLabels: { position: 'top' },
                         },
@@ -984,8 +987,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     colors: productionChartColors().slice(0, 2),
                     plotOptions: {
                         bar: {
-                            columnWidth: isTabletLandscape() ? '80%' : '58%',
-                            borderRadius: productionBarRadius(8),
+                            columnWidth: isTabletLandscape() || isKioskFrame() ? '80%' : '58%',
+                            borderRadius: scaledBarRadius(8),
                             borderRadiusApplication: 'end',
                         },
                     },
@@ -1985,8 +1988,10 @@ document.addEventListener('DOMContentLoaded', () => {
                         plotOptions: {
                             bar: {
                                 horizontal: false,
-                                columnWidth: '60%',
-                                borderRadius: 8,
+                                columnWidth: isSummaryFlow && isKioskFrame() ? '80%' : '60%',
+                                borderRadius: isSummaryFlow && isKioskFrame()
+                                    ? scaledBarRadius(8)
+                                    : 8,
                                 borderRadiusApplication: 'end',
                                 dataLabels: { position: 'top' },
                             },

@@ -1,6 +1,6 @@
 <?php
 
-$shiftMode = 'two-shift';
+$shiftMode = 'one-shift';
 
 $shift1 = [
     'start_time' => '07:30',

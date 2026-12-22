@@ -78,6 +78,7 @@
                 <button type="button"
                     data-revision-history="{{ json_encode($header->revision_history, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
                     data-snapshot-url-template="{{ route('sch-prod.revision.snapshot', ['prodId' => '__PROD_ID__']) }}"
+                    data-join-fabric-url-template="{{ route('join-fabric.index') }}?schedule_code=__PROD_ID__&exact_revision=1"
                     data-excel-url-template="{{ route('sch-prod.schedule.export', ['prodId' => '__PROD_ID__']) }}"
                     data-pdf-url-template="{{ route('sch-prod.schedule.pdf', ['prodId' => '__PROD_ID__']) }}"
                     data-revision-title="Riwayat revisi · {{ $header->schedule_date->translatedFormat('d F Y') }} · {{ $header->shift }}"
@@ -148,7 +149,9 @@
                     </button>
                 </form>
                 @else
-                <span class="text-xs text-gray-500 dark:text-gray-400">Memiliki riwayat operasional, tidak dapat dihapus</span>
+                <span class="text-xs text-gray-500 dark:text-gray-400">
+                    {{ $header->permanent_delete_block_reason ?? 'Memiliki riwayat operasional aktif, tidak dapat dihapus.' }}
+                </span>
                 @endif
                 @else
                 <form method="POST" action="{{ route('sch-prod.schedule.archive', $header->prod_id) }}"

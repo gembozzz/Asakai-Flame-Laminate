@@ -61,8 +61,8 @@
                     </div>
                     <div class="min-w-0 flex-1 basis-full sm:basis-64">
                         @php($shiftMode = $isRevision
-                            ? ($header->schedule_mode ?? ($scheduleConfiguration['mode'] ?? 'two-shift'))
-                            : ($scheduleConfiguration['mode'] ?? 'two-shift'))
+                            ? ($header->schedule_mode ?? ($scheduleConfiguration['mode'] ?? 'one-shift'))
+                            : ($scheduleConfiguration['mode'] ?? 'one-shift'))
                         @php($selectedShift = old('shift', $isRevision ? $header->shift : 'Shift 1'))
                         @php($selectedShift = $shiftMode === 'one-shift' ? 'Shift 1' : $selectedShift)
                         @php($overtimeStart = $shiftMode === 'one-shift'
@@ -1937,6 +1937,8 @@
             const payload = new FormData();
             payload.append('file', file);
             payload.append('schedule_date', form.querySelector('[name="schedule_date"]').value);
+            payload.append('schedule_mode', scheduleModeInput.value);
+            payload.append('shift', shiftInput.value);
             if (form.dataset.sourceProdId) {
                 payload.append('source_prod_id', form.dataset.sourceProdId);
             }

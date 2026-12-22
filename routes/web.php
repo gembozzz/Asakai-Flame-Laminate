@@ -311,42 +311,15 @@ Route::middleware('auth')->group(function () {
 
     // join-foam
     Route::get('/production/join-foam', [JoinFoamController::class, 'index'])->middleware('permission:join-foam.view|join-foam.track')->name('join-foam');
-    Route::get('/reports/join-fabric', [ProductionScanReportController::class, 'index'])
-        ->defaults('process', 'join-fabric')
-        ->middleware('permission:join-fabric.view')
-        ->name('reports.join-fabric.index');
-    Route::get('/reports/join-fabric/data', [ProductionScanReportController::class, 'data'])
-        ->defaults('process', 'join-fabric')
-        ->middleware('permission:join-fabric.view')
-        ->name('reports.join-fabric.data');
-    Route::get('/reports/join-fabric/options', [ProductionScanReportController::class, 'options'])
-        ->defaults('process', 'join-fabric')
-        ->middleware('permission:join-fabric.view')
-        ->name('reports.join-fabric.options');
-    Route::get('/reports/join-wip', [ProductionScanReportController::class, 'index'])
-        ->defaults('process', 'join-wip')
-        ->middleware('permission:join-wip.view')
-        ->name('reports.join-wip.index');
-    Route::get('/reports/join-wip/data', [ProductionScanReportController::class, 'data'])
-        ->defaults('process', 'join-wip')
-        ->middleware('permission:join-wip.view')
-        ->name('reports.join-wip.data');
-    Route::get('/reports/join-wip/options', [ProductionScanReportController::class, 'options'])
-        ->defaults('process', 'join-wip')
-        ->middleware('permission:join-wip.view')
-        ->name('reports.join-wip.options');
-    Route::get('/reports/join-foam', [ProductionScanReportController::class, 'index'])
-        ->defaults('process', 'join-foam')
-        ->middleware('permission:join-foam.view|join-foam.track')
-        ->name('reports.join-foam.index');
-    Route::get('/reports/join-foam/data', [ProductionScanReportController::class, 'data'])
-        ->defaults('process', 'join-foam')
-        ->middleware('permission:join-foam.view|join-foam.track')
-        ->name('reports.join-foam.data');
-    Route::get('/reports/join-foam/options', [ProductionScanReportController::class, 'options'])
-        ->defaults('process', 'join-foam')
-        ->middleware('permission:join-foam.view|join-foam.track')
-        ->name('reports.join-foam.options');
+    Route::get('/reports/join-fabric', [ProductionScanReportController::class, 'index'])->defaults('process', 'join-fabric')->middleware('permission:join-fabric.view')->name('reports.join-fabric.index');
+    Route::get('/reports/join-fabric/data', [ProductionScanReportController::class, 'data'])->defaults('process', 'join-fabric')->middleware('permission:join-fabric.view')->name('reports.join-fabric.data');
+    Route::get('/reports/join-fabric/options', [ProductionScanReportController::class, 'options'])->defaults('process', 'join-fabric')->middleware('permission:join-fabric.view')->name('reports.join-fabric.options');
+    Route::get('/reports/join-wip', [ProductionScanReportController::class, 'index'])->defaults('process', 'join-wip')->middleware('permission:join-wip.view')->name('reports.join-wip.index');
+    Route::get('/reports/join-wip/data', [ProductionScanReportController::class, 'data'])->defaults('process', 'join-wip')->middleware('permission:join-wip.view')->name('reports.join-wip.data');
+    Route::get('/reports/join-wip/options', [ProductionScanReportController::class, 'options'])->defaults('process', 'join-wip')->middleware('permission:join-wip.view')->name('reports.join-wip.options');
+    Route::get('/reports/join-foam', [ProductionScanReportController::class, 'index'])->defaults('process', 'join-foam')->middleware('permission:join-foam.view|join-foam.track')->name('reports.join-foam.index');
+    Route::get('/reports/join-foam/data', [ProductionScanReportController::class, 'data'])->defaults('process', 'join-foam')->middleware('permission:join-foam.view|join-foam.track')->name('reports.join-foam.data');
+    Route::get('/reports/join-foam/options', [ProductionScanReportController::class, 'options'])->defaults('process', 'join-foam')->middleware('permission:join-foam.view|join-foam.track')->name('reports.join-foam.options');
     Route::post('/production/join-foam/schedule', [JoinFoamController::class, 'schedule'])->middleware('permission:join-foam.view')->name('join-foam.schedule');
     Route::get('/production/join-foam/tracking/schedules', [JoinFoamController::class, 'trackingSchedules'])->middleware('permission:join-foam.track')->name('join-foam.track.schedules');
     Route::get('/production/join-foam/tracking/{schedule}/export', [JoinFoamController::class, 'trackingExport'])->middleware('permission:join-foam.track')->where('schedule', 'wip-[A-Za-z0-9-]+')->name('join-foam.track.export');
@@ -510,47 +483,24 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [JoinFabricController::class, 'index'])->middleware('permission:join-fabric.view')->name('index');
         Route::post('/resolve', [JoinFabricController::class, 'resolve'])->middleware('permission:join-fabric.view')->name('resolve');
         Route::post('/revision', [JoinFabricController::class, 'revision'])->middleware('permission:join-fabric.view')->name('revision');
-        Route::post('/scan/check', [JoinFabricController::class, 'checkDuplicate'])
-            ->middleware('permission:join-fabric.scan')->name('scan.check');
-        Route::post('/scan/common/preview', [JoinFabricController::class, 'previewCommonScan'])
-            ->middleware('permission:join-fabric.scan')->name('scan.common.preview');
-        Route::post('/trial/scan', [JoinFabricController::class, 'storeTrialQr'])
-            ->middleware('permission:join-fabric.urgent')->name('trial.scan');
+        Route::post('/scan/check', [JoinFabricController::class, 'checkDuplicate'])->middleware('permission:join-fabric.scan')->name('scan.check');
+        Route::post('/scan/common/preview', [JoinFabricController::class, 'previewCommonScan'])->middleware('permission:join-fabric.scan')->name('scan.common.preview');
+        Route::post('/trial/scan', [JoinFabricController::class, 'storeTrialQr'])->middleware('permission:join-fabric.urgent')->name('trial.scan');
         Route::post('/scan', [JoinFabricController::class, 'scan'])->middleware('permission:join-fabric.scan')->name('scan');
-        Route::post('/scan/repair', [JoinFabricController::class, 'storeRepairScan'])
-            ->middleware('permission:join-fabric.scan')->name('scan.repair');
-        Route::post('/manual', [JoinFabricController::class, 'storeManual'])
-            ->middleware('permission:join-fabric.scan')->name('manual.store');
-        Route::put('/manual/{scan}', [JoinFabricController::class, 'updateManual'])
-            ->middleware('permission:join-fabric.scan')->whereNumber('scan')->name('manual.update');
-        Route::delete('/manual/{scan}', [JoinFabricController::class, 'destroyManual'])
-            ->middleware('permission:join-fabric.scan-delete')->whereNumber('scan')->name('manual.destroy');
-        Route::post('/urgent/{productUid}/position', [JoinFabricController::class, 'moveUrgentPosition'])
-            ->middleware('permission:join-fabric.urgent')
-            ->whereUuid('productUid')
-            ->name('urgent.position');
-        Route::delete('/scan/{scan}', [JoinFabricController::class, 'destroy'])
-            ->middleware('permission:join-fabric.scan-delete')->whereNumber('scan')->name('scans.destroy');
+        Route::post('/scan/repair', [JoinFabricController::class, 'storeRepairScan'])->middleware('permission:join-fabric.scan')->name('scan.repair');
+        Route::post('/manual', [JoinFabricController::class, 'storeManual'])->middleware('permission:join-fabric.scan')->name('manual.store');
+        Route::put('/manual/{scan}', [JoinFabricController::class, 'updateManual'])->middleware('permission:join-fabric.scan')->whereNumber('scan')->name('manual.update');
+        Route::delete('/manual/{scan}', [JoinFabricController::class, 'destroyManual'])->middleware('permission:join-fabric.scan-delete')->whereNumber('scan')->name('manual.destroy');
+        Route::post('/urgent/{productUid}/position', [JoinFabricController::class, 'moveUrgentPosition'])->middleware('permission:join-fabric.urgent')->whereUuid('productUid')->name('urgent.position');
+        Route::delete('/scan/{scan}', [JoinFabricController::class, 'destroy'])->middleware('permission:join-fabric.scan-delete')->whereNumber('scan')->name('scans.destroy');
     });
     // join-fabric
-    Route::redirect('/join-fabric', '/production/join-fabric')
-        ->middleware('permission:join-fabric.view')
-        ->name('join-fabric');
-    Route::get('/maketory', [MaketoryController::class, 'index'])
-        ->middleware('permission:maketory.view')
-        ->name('maketory');
-    Route::get('/maketory/stats', [MaketoryController::class, 'stats'])
-        ->middleware('permission:maketory.view')
-        ->name('maketory.stats');
-    Route::get('/maketory/records', [MaketoryController::class, 'records'])
-        ->middleware('permission:maketory.view')
-        ->name('maketory.records');
-    Route::get('/maketory/export', [MaketoryController::class, 'export'])
-        ->middleware('permission:maketory.view')
-        ->name('maketory.export');
-    Route::post('/maketory/scan', [MaketoryController::class, 'scan'])
-        ->middleware('permission:maketory.scan')
-        ->name('maketory.scan');
+    Route::redirect('/join-fabric', '/production/join-fabric')->middleware('permission:join-fabric.view')->name('join-fabric');
+    Route::get('/maketory', [MaketoryController::class, 'index'])->middleware('permission:maketory.view')->name('maketory');
+    Route::get('/maketory/stats', [MaketoryController::class, 'stats'])->middleware('permission:maketory.view')->name('maketory.stats');
+    Route::get('/maketory/records', [MaketoryController::class, 'records'])->middleware('permission:maketory.view')->name('maketory.records');
+    Route::get('/maketory/export', [MaketoryController::class, 'export'])->middleware('permission:maketory.view')->name('maketory.export');
+    Route::post('/maketory/scan', [MaketoryController::class, 'scan'])->middleware('permission:maketory.scan')->name('maketory.scan');
 
     // fabric recieving
     Route::get('/fabric-recieving', [SchWipController::class, 'index'])->middleware('permission:fabric-recieving.view')->name('fabric-recieving');

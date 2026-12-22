@@ -189,92 +189,16 @@ class RolePermissionSeeder extends Seeder
             ]);
         }
 
+        Role::where('guard_name', 'web')
+            ->where('name', '!=', 'Admin Flame Laminate')
+            ->get()
+            ->each(fn (Role $role) => $role->delete());
+
         $admin = Role::firstOrCreate([
-            'name' => 'Admin',
+            'name' => 'Admin Flame Laminate',
             'guard_name' => 'web',
         ]);
 
-        $supervisor = Role::firstOrCreate([
-            'name' => 'Supervisor',
-            'guard_name' => 'web',
-        ]);
-
-        $operator = Role::firstOrCreate([
-            'name' => 'Operator',
-            'guard_name' => 'web',
-        ]);
-
-        // Admin mendapatkan semua permission
-        $admin->givePermissionTo(Permission::all());
-
-        // Supervisor
-        $supervisor->givePermissionTo([
-            'dashboard.view',
-            'dashboard.production.view',
-
-            'employee.view',
-
-            'attendance.view',
-            'attendance.create',
-            'attendance.edit',
-
-            'internal-reject.view',
-            'internal-reject.create',
-            'internal-reject.edit',
-
-            'outflow-defect.view',
-            'outflow-defect.create',
-            'outflow-defect.edit',
-
-            'prod-achiev.view',
-            'prod-achiev.create',
-            'downtime.view',
-            'downtime.create',
-            'downtime.edit',
-            'downtime.delete',
-            'join-foam.view',
-            'join-foam.scan',
-            'join-foam.scan-delete',
-            'join-fabric.view',
-            'join-fabric.scan',
-            'join-fabric.scan-delete',
-            'maketory.view',
-            'maketory.scan',
-            'foam-receiving.view',
-            'foam-receiving.scan',
-            'foam-receiving.delete',
-        ]);
-
-        // Operator
-        $operator->givePermissionTo([
-            'dashboard.view',
-            'dashboard.production.view',
-
-            'attendance.view',
-            'attendance.create',
-
-            'internal-reject.view',
-            'internal-reject.create',
-
-            'outflow-defect.view',
-            'outflow-defect.create',
-
-            'prod-achiev.view',
-            'prod-achiev.create',
-            'downtime.view',
-            'downtime.create',
-            'join-foam.view',
-            'join-foam.scan',
-            'join-fabric.view',
-            'join-fabric.scan',
-            'maketory.view',
-            'maketory.scan',
-            'foam-receiving.view',
-            'foam-receiving.scan',
-        ]);
-
-        Role::where('guard_name', 'web')->get()->each(
-            fn (Role $role) => $role->givePermissionTo('version.view')
-        );
+        $admin->syncPermissions(Permission::where('guard_name', 'web')->get());
     }
 }

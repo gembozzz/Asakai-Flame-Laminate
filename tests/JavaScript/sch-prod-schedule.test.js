@@ -736,12 +736,23 @@ test('one-shift mode uses Shift 1 configuration with midnight overtime limit', (
         'Shift 1',
     );
     const schedule = calculateSchProdSchedule([
-        { roll: 500, speed: 1, meter: 500, qty_roll: 500 },
+        {
+            roll: 500,
+            speed: 1,
+            meter: 500,
+            qty_roll: 500,
+            continuation_index: 1,
+            source_product_uid: '00000000-0000-0000-0000-000000000001',
+            start_time: '16:25',
+            finish_time: '17:50',
+        },
     ], oneShift);
 
     assert.equal(oneShift.mode, 'one-shift');
     assert.equal(oneShift.overtime_end, '24:00');
-    assert.equal(schedule.finish_time, null);
+    assert.equal(schedule.products[0].start_time, '07:30');
+    assert.equal(schedule.products[0].finish_time, '17:50');
+    assert.equal(schedule.finish_time, '17:50');
     assert.equal(schedule.overtime, true);
 });
 

@@ -111,7 +111,9 @@ class SchProdTimeCalculator
             $configuration,
             (string) ($configuration['start_time'] ?? '07:30'),
         );
-        if ($normalSchedule['overtime'] && isset($configuration['overtime_start'])) {
+        if (($scheduleMode ?? $configuration['mode'] ?? 'one-shift') !== 'one-shift'
+            && $normalSchedule['overtime']
+            && isset($configuration['overtime_start'])) {
             $overtimeSchedule = $this->calculateAtStart(
                 $items,
                 $scheduleDate,
@@ -181,7 +183,10 @@ class SchProdTimeCalculator
         $products = [];
 
         foreach ($items as $index => $item) {
-            if ((int) ($item['continuation_index'] ?? 0) > 0
+            $ignoreSavedContinuation = isset($configuration['mode'])
+                && $configuration['mode'] === 'one-shift';
+            if (! $ignoreSavedContinuation
+                && (int) ($item['continuation_index'] ?? 0) > 0
                 && is_string($item['start_time'] ?? null)
                 && preg_match('/^\d{2}:\d{2}$/', $item['start_time'])) {
                 $startMinute = $this->scheduleMinute($item['start_time'], $startMinute);
@@ -391,13 +396,20 @@ class SchProdTimeCalculator
     ): array
     {
         $configuration = config('sch_prod', []);
-        $resolvedMode = $scheduleMode ?? ($configuration['mode'] ?? 'two-shift');
+        $resolvedMode = $scheduleMode ?? ($configuration['mode'] ?? 'one-shift');
+        if ($scheduleMode === null
+            && $overtimeStart === '16:00'
+            && $overtimeEnd !== null
+            && substr((string) $overtimeEnd, 0, 5) === '24:00') {
+            $resolvedMode = 'one-shift';
+        }
         if ($resolvedMode === 'one-shift'
             && is_array($configuration['modes']['one-shift'] ?? null)) {
             $configuration = array_replace($configuration, $configuration['modes']['one-shift']);
         } elseif ($shift !== null && is_array($configuration['shifts'][$shift] ?? null)) {
             $configuration = array_replace($configuration, $configuration['shifts'][$shift]);
         }
+        $configuration['mode'] = $resolvedMode;
         if ($resolvedMode !== 'one-shift'
             && $shift === 'Shift 2'
             && $overtimeStart !== null) {
@@ -639,6 +651,10 @@ class SchProdTimeCalculator
 
     private function formatTime(int $minute): string
     {
+        if ($minute === 1440) {
+            return '24:00';
+        }
+
         $normalized = (($minute % 1440) + 1440) % 1440;
 
         return sprintf('%02d:%02d', intdiv($normalized, 60), $normalized % 60);

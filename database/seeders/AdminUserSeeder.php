@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use RuntimeException;
+use Spatie\Permission\Models\Role;
 
 class AdminUserSeeder extends Seeder
 {
@@ -42,6 +43,11 @@ class AdminUserSeeder extends Seeder
             );
         }
 
-        $user->assignRole('Admin');
+        $role = Role::query()
+            ->where('guard_name', 'web')
+            ->where('name', 'Admin Flame Laminate')
+            ->firstOrFail();
+
+        $user->syncRoles([$role]);
     }
 }

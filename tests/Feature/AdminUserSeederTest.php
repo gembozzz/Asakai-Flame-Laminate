@@ -8,6 +8,7 @@ use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use RuntimeException;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class AdminUserSeederTest extends TestCase
@@ -23,7 +24,11 @@ class AdminUserSeederTest extends TestCase
             $this->assertDatabaseHas('users', ['email' => 'admin@example.com']);
             $admin = User::query()->where('email', 'admin@example.com')->firstOrFail();
             $this->assertTrue(Hash::check('12345', $admin->password));
-            $this->assertTrue($admin->hasRole('Admin'));
+            $this->assertTrue($admin->hasRole('Admin Flame Laminate'));
+            $this->assertEqualsCanonicalizing(
+                Role::where('guard_name', 'web')->pluck('name')->all(),
+                $admin->getRoleNames()->all(),
+            );
         });
     }
 

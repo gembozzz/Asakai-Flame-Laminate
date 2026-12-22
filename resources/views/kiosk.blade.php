@@ -10,7 +10,7 @@
   </style>
 </head>
 <body>
-  <iframe id="app" src="{{ route('dashboard') }}" allow="fullscreen" title="Asakai Flame Laminate dashboard"></iframe>
+  <iframe id="app" src="{{ route('dashboard') }}?kiosk_version={{ now()->format('Uu') }}" allow="fullscreen" title="Asakai Flame Laminate dashboard"></iframe>
   <script>
     var frame = document.getElementById('app');
     function fit() {
