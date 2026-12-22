@@ -336,24 +336,18 @@ class ScrimReceivingTest extends TestCase
         }
     }
 
-    public function test_destroy_preserves_receiving_with_immutable_inbound_history(): void
+    public function test_destroy_removes_unused_receiving_and_inbound_movement(): void
     {
         $this->storeReceiving();
         $receiving = ScrimReceiving::query()->sole();
-        $warehouse = WarehouseScrim::query()->sole();
         $controller = app(ScrimReceivingController::class);
 
-        try {
-            $controller->destroy($receiving->id);
-            $this->fail('Expected validation to preserve the inbound movement history.');
-        } catch (ValidationException $exception) {
-            $this->assertStringContainsString('riwayat movement', $exception->errors()['receiving'][0]);
-        }
+        $response = $controller->destroy($receiving->id);
 
-        $this->assertDatabaseCount('scrim_receivings', 1);
-        $this->assertDatabaseCount('warehouse_scrims', 1);
-        $this->assertDatabaseCount('warehouse_scrim_movements', 1);
-        $this->assertDatabaseHas('warehouse_scrims', ['id' => $warehouse->id, 'qty_remaining' => 80]);
+        $this->assertSame(route('scrim-receiving.index'), $response->getTargetUrl());
+        $this->assertDatabaseMissing('scrim_receivings', ['id' => $receiving->id]);
+        $this->assertDatabaseCount('warehouse_scrims', 0);
+        $this->assertDatabaseCount('warehouse_scrim_movements', 0);
     }
 
     public function test_receiving_date_filter_summarizes_only_the_filtered_rows(): void

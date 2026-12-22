@@ -321,6 +321,7 @@ class JoinFabricScanService
                     mb_strtoupper(trim((string) $itemMaster->fabric_code)),
                     mb_strtoupper(trim((string) $itemMaster->color)),
                     $this->normalizeLot($barcode->lotFabric),
+                    self::formatMeters($barcode->quantity),
                 ]));
                 $warehouseRoll = $this->stockService->addAutoScanQuantity(
                     $adjustmentRoll,
@@ -340,6 +341,7 @@ class JoinFabricScanService
                     mb_strtoupper(trim((string) $itemMaster->fabric_code)),
                     mb_strtoupper(trim((string) $itemMaster->color)),
                     $this->normalizeLot($barcode->lotFabric),
+                    self::formatMeters($barcode->quantity),
                 ]));
                 $warehouseRoll = $this->stockService->createAutoScanRoll(
                     (string) $itemMaster->fabric_code,

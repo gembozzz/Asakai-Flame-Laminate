@@ -150,12 +150,20 @@ class ScrimReceivingController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($warehouseScrim->movements()->exists()) {
+            $operationalMovement = $warehouseScrim->movements()
+                ->where('type', '!=', WarehouseScrimMovement::TYPE_IN)
+                ->exists();
+            $qtyIsFull = abs((float) $warehouseScrim->qty_remaining - (float) $warehouseScrim->qty) <= 0.000001;
+
+            if ($operationalMovement || ! $qtyIsFull) {
                 throw ValidationException::withMessages([
-                    'receiving' => 'Receiving tidak dapat dihapus karena riwayat movement roll scrim harus dipertahankan.',
+                    'receiving' => 'Receiving tidak dapat dihapus karena roll scrim masih dipakai atau memiliki movement selain penerimaan awal.',
                 ]);
             }
 
+            WarehouseScrimMovement::query()
+                ->where('warehouse_scrim_id', $warehouseScrim->id)
+                ->delete();
             $warehouseScrim->delete();
             $receiving->delete();
         });

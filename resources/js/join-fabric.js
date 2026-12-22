@@ -923,6 +923,24 @@ function initializeJoinFabric() {
         scheduleHistory.classList.toggle('hidden', revisions.length === 0 && manualHistory.length === 0);
     };
 
+    const focusHighlightedRow = () => {
+        if (!highlightedRowKey || !dataTable) {
+            return;
+        }
+
+        window.requestAnimationFrame(() => {
+            window.setTimeout(() => {
+                const appliedRows = dataTable.rows({ search: 'applied', order: 'applied' }).nodes().toArray();
+                const highlightedRow = appliedRows.find((row) => row.dataset.rowKey === highlightedRowKey);
+                if (!highlightedRow) {
+                    return;
+                }
+
+                highlightedRow.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+            }, 50);
+        });
+    };
+
     const drawItems = () => {
         if (!dataTable) {
             const error = new Error('DataTables belum siap saat data Join Fabric akan ditampilkan.');
@@ -943,11 +961,7 @@ function initializeJoinFabric() {
             dataTable.rows.add(rows);
             dataTable.draw(false);
             dataTable.columns.adjust();
-            if (highlightedRowKey) {
-                const appliedRows = dataTable.rows({ search: 'applied', order: 'applied' }).nodes().toArray();
-                const highlightedRow = appliedRows.find((row) => row.dataset.rowKey === highlightedRowKey);
-                highlightedRow?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-            }
+            focusHighlightedRow();
         } catch (error) {
             console.error('Gagal merender tabel Join Fabric.', error);
             showNotice(`Data tabel Join Fabric gagal ditampilkan: ${error.message}`, 'error');
@@ -1012,11 +1026,7 @@ function initializeJoinFabric() {
                 styleJoinFabricRow(node);
             }
         });
-        if (highlightedRowKey) {
-            const appliedRows = dataTable.rows({ search: 'applied', order: 'applied' }).nodes().toArray();
-            const highlightedRow = appliedRows.find((row) => row.dataset.rowKey === highlightedRowKey);
-            highlightedRow?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-        }
+        focusHighlightedRow();
     };
 
     const drawOrderedItems = (updatedItems) => {
@@ -1046,11 +1056,7 @@ function initializeJoinFabric() {
         dataTable.rows.add(rows);
         dataTable.draw(false);
         dataTable.columns.adjust();
-        if (highlightedRowKey) {
-            const appliedRows = dataTable.rows({ search: 'applied', order: 'applied' }).nodes().toArray();
-            const highlightedRow = appliedRows.find((row) => row.dataset.rowKey === highlightedRowKey);
-            highlightedRow?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-        }
+        focusHighlightedRow();
     };
 
     const applyResult = (result, canceled = false, scanned = false, notifyAsCrud = false) => {
@@ -1657,12 +1663,26 @@ function initializeJoinFabric() {
             });
     };
 
+    let scanProcessing = false;
+    const setScanProcessing = (processing) => {
+        scanProcessing = processing;
+        if (scanInput) {
+            scanInput.disabled = processing;
+        }
+        if (scanSubmit) {
+            scanSubmit.disabled = processing;
+            scanSubmit.textContent = processing ? 'Memproses...' : 'Scan';
+        }
+    };
+
     const handleScan = () => {
         if (!scanInput) {
             return;
         }
+        if (scanProcessing) {
+            return;
+        }
         const barcode = scanInput.value.trim();
-        scanInput.value = '';
         if (!barcode || scanInput.disabled) {
             scanInput.focus();
             return;
@@ -1674,7 +1694,20 @@ function initializeJoinFabric() {
         }
         lastBarcode = barcode;
         lastBarcodeAt = now;
-        enqueue(() => submitScan(barcode));
+        setScanProcessing(true);
+        enqueue(async () => {
+            try {
+                await submitScan(barcode);
+            } finally {
+                setScanProcessing(false);
+                scanInput.value = '';
+                if (schedule) {
+                    scanInput.disabled = false;
+                    scanSubmit.disabled = false;
+                    scanInput.focus();
+                }
+            }
+        });
     };
 
     scheduleInput.addEventListener('keydown', (event) => {

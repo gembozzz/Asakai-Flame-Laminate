@@ -503,11 +503,12 @@ class JoinFoamController extends Controller
                         $scan,
                         $request->user()->getKey(),
                     );
-                $header->load([
-                    'items.scans' => fn ($query) => $query->with(['scrimMovements', 'warehouseWip'])->orderByDesc('scanned_at')->orderByDesc('id'),
-                    'items.trialUsages.user',
-                    'items.trialUsages.warehouseFoam',
-                ]);
+                $summaryItems = $header->items()
+                    ->with([
+                        'scans',
+                        'trialUsages',
+                    ])
+                    ->get();
 
                 $actualRoll = $item->scans()->count();
                 $actualRollAlt = $item->scans()->where('is_alt', true)->count();
@@ -569,7 +570,7 @@ class JoinFoamController extends Controller
                 return [
                     'message' => $message,
                     'item' => $this->loadAndFormatItem($item),
-                    'summary' => $this->formatSummary($header->items),
+                    'summary' => $this->formatSummary($summaryItems),
                 ];
             }, attempts: 3);
         } catch (ValidationException $exception) {
@@ -958,9 +959,9 @@ class JoinFoamController extends Controller
     private function loadAndFormatItem(SchWip $item): array
     {
         $item->load([
-            'header',
             'scans' => fn ($query) => $query->with(['scrimMovements', 'warehouseWip', 'warehouseFoam'])->orderByDesc('scanned_at')->orderByDesc('id'),
             'trialUsages' => fn ($query) => $query->with(['user:id,name', 'warehouseFoam:id,lot_looper', 'scrimMovements'])->orderByDesc('created_at')->orderByDesc('id'),
+            'warehouseWips',
         ]);
 
         return $this->formatItem($item);

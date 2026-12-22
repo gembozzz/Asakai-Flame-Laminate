@@ -15,6 +15,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -158,10 +159,24 @@ class FoamReceivingController extends Controller
                 ->lockForUpdate()
                 ->first();
 
+            $hasOperationalMovement = $warehouseFoam
+                ? $warehouseFoam->movements()->where('type', '!=', 'in')->exists()
+                : false;
+            $hasJoinFoamReference = $warehouseFoam
+                && (
+                    (Schema::hasTable('join_foam_scans') && DB::table('join_foam_scans')
+                        ->where('warehouse_foam_id', $warehouseFoam->id)
+                        ->exists())
+                    || (Schema::hasTable('join_foam_trial_usages') && DB::table('join_foam_trial_usages')
+                        ->where('warehouse_foam_id', $warehouseFoam->id)
+                        ->exists())
+                );
+
             if ($warehouseFoam && (
-                $warehouseFoam->movements()->exists()
+                $hasOperationalMovement
+                || $hasJoinFoamReference
                 || $warehouseFoam->status === WarehouseFoam::STATUS_ISSUED
-                || (float) $warehouseFoam->qty_remaining < (float) $warehouseFoam->qty
+                || abs((float) $warehouseFoam->qty_remaining - (float) $warehouseFoam->qty) > 0.000001
             )) {
                 return [
                     'blocked' => true,
@@ -171,10 +186,10 @@ class FoamReceivingController extends Controller
 
             $date = $receiving->receiving_date->toDateString();
             if ($warehouseFoam) {
-                return [
-                    'blocked' => true,
-                    'date' => null,
-                ];
+                DB::table('warehouse_foam_movements')
+                    ->where('warehouse_foam_id', $warehouseFoam->id)
+                    ->delete();
+                $warehouseFoam->delete();
             }
             $receiving->delete();
 

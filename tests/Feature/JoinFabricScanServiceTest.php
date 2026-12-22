@@ -1973,6 +1973,39 @@ class JoinFabricScanServiceTest extends TestCase
         ]);
     }
 
+    public function test_canceled_auto_stock_label_with_different_qty_can_be_scanned_again(): void
+    {
+        $header = $this->createSchedule();
+        $this->createProduct($header, 'AF-81', 2);
+        config(['warehouse.allow_auto_warehouse_on_scan' => true]);
+
+        $first = $this->scanService->scan(
+            $header,
+            'AF-81|AUTO-DIFF-QTY|20',
+            $this->operator->id,
+        );
+        $firstScan = JoinFabricScan::query()->findOrFail($first['item']['scan_id']);
+        $firstRollId = $firstScan->warehouse_fabric_id;
+        $this->assertNotNull($firstRollId);
+
+        $this->scanService->cancel($firstScan, $this->operator->id);
+
+        $second = $this->scanService->scan(
+            $header,
+            'AF-81|AUTO-DIFF-QTY|30',
+            $this->operator->id,
+        );
+        $secondScan = JoinFabricScan::query()->findOrFail($second['item']['scan_id']);
+
+        $this->assertNotSame($firstScan->getKey(), $secondScan->getKey());
+        $this->assertSame(30.0, (float) $secondScan->qty_fabric);
+        $this->assertDatabaseHas('warehouse_fabrics', [
+            'id' => $secondScan->warehouse_fabric_id,
+            'lot_production' => 'AUTO-DIFF-QTY',
+            'qty_remaining' => '0.00',
+        ]);
+    }
+
     public function test_canceled_label_can_be_scanned_again_without_missing_finish_good_anomaly(): void
     {
         $header = $this->createSchedule();

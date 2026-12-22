@@ -20,6 +20,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -365,28 +366,34 @@ class FabricReceivingController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($warehouseFabric->movements()->where('type', '!=', WarehouseFabricMovement::TYPE_IN)->exists()) {
+            $activeScanReference = Schema::hasTable('join_fabric_scans')
+                ? DB::table('join_fabric_scans')
+                    ->where('warehouse_fabric_id', $warehouseFabric->id)
+                    ->whereNull('canceled_at')
+                    ->when(Schema::hasColumn('join_fabric_scans', 'deleted_at'), fn ($query) => $query->whereNull('deleted_at'))
+                    ->exists()
+                : false;
+            $operationalMovement = $warehouseFabric->movements()
+                ->where('type', '!=', WarehouseFabricMovement::TYPE_IN)
+                ->exists();
+            $qtyIsFull = abs((float) $warehouseFabric->qty_remaining - (float) $warehouseFabric->qty) <= 0.000001;
+
+            if ($activeScanReference || $operationalMovement || ! $qtyIsFull) {
                 throw ValidationException::withMessages([
-                    'receiving' => 'Receiving tidak dapat dihapus karena roll fabric sudah memiliki movement selain penerimaan awal.',
+                    'receiving' => 'Receiving tidak dapat dihapus karena roll fabric masih dipakai atau memiliki movement selain penerimaan awal.',
                 ]);
             }
 
-            $remaining = (float) $warehouseFabric->qty_remaining;
-            if ($remaining > 0) {
-                WarehouseFabricMovement::query()->create([
-                    'warehouse_fabric_id' => $warehouseFabric->id,
-                    'type' => WarehouseFabricMovement::TYPE_ADJUSTMENT,
-                    'qty' => $remaining,
-                    'qty_before' => $remaining,
-                    'qty_after' => 0,
-                    'note' => 'Receiving diarsipkan; stok roll ditutup.',
-                    'user_id' => $request->user()->getKey(),
-                    'created_at' => now(),
-                ]);
-                $warehouseFabric->setRemainingQuantity(0);
-                $warehouseFabric->save();
+            if (Schema::hasTable('join_fabric_scans')) {
+                DB::table('join_fabric_scans')
+                    ->where('warehouse_fabric_id', $warehouseFabric->id)
+                    ->whereNotNull('canceled_at')
+                    ->update(['warehouse_fabric_id' => null]);
             }
 
+            WarehouseFabricMovement::query()
+                ->where('warehouse_fabric_id', $warehouseFabric->id)
+                ->delete();
             $warehouseFabric->delete();
             $receiving->delete();
         });

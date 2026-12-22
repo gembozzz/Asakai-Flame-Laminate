@@ -677,7 +677,7 @@ class FabricWarehouseTest extends TestCase
         $this->assertNull(FabricReceiving::query()->sole()->roll_no);
     }
 
-    public function test_receiving_archive_preserves_inbound_movement_and_records_adjustment(): void
+    public function test_unused_receiving_and_roll_are_removed_together(): void
     {
         $this->createItemMaster();
         $this->grant('fabric-receiving.create', 'fabric-receiving.delete');
@@ -689,22 +689,8 @@ class FabricWarehouseTest extends TestCase
             ->assertRedirect(route('fabric-receiving.index'));
 
         $this->assertNotNull(FabricReceiving::withTrashed()->findOrFail($receiving->id)->deleted_at);
-        $archivedRoll = WarehouseFabric::withTrashed()->findOrFail($warehouse->id);
-        $this->assertNotNull($archivedRoll->deleted_at);
-        $this->assertSame('0.00', $archivedRoll->qty_remaining);
-        $this->assertSame(WarehouseFabric::STATUS_ISSUED, $archivedRoll->status);
-        $this->assertDatabaseHas('warehouse_fabric_movements', [
-            'warehouse_fabric_id' => $warehouse->id,
-            'type' => 'in',
-            'qty' => 80,
-        ]);
-        $this->assertDatabaseHas('warehouse_fabric_movements', [
-            'warehouse_fabric_id' => $warehouse->id,
-            'type' => 'adjustment',
-            'qty_before' => 80,
-            'qty_after' => 0,
-            'note' => 'Receiving diarsipkan; stok roll ditutup.',
-        ]);
+        $this->assertNotNull(WarehouseFabric::withTrashed()->findOrFail($warehouse->id)->deleted_at);
+        $this->assertDatabaseMissing('warehouse_fabric_movements', ['warehouse_fabric_id' => $warehouse->id]);
     }
 
     public function test_receiving_qty_update_preserves_consumption_and_archive_is_rejected_after_outbound_movement(): void

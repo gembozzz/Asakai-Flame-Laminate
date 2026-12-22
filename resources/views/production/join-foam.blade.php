@@ -1166,13 +1166,17 @@
             }
 
             if (highlight) {
-                const row = dataTable.row(rowIndex).node();
-                if (row) {
+                window.setTimeout(() => {
+                    const row = dataTable.row(rowIndex).node();
+                    if (!row) {
+                        return;
+                    }
                     row.classList.remove('join-foam-row-highlight');
                     void row.offsetWidth;
                     row.classList.add('join-foam-row-highlight');
+                    row.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
                     window.setTimeout(() => row.classList.remove('join-foam-row-highlight'), 1800);
-                }
+                }, 50);
             }
         }
 
@@ -1303,6 +1307,7 @@
             window.clearTimeout(focusAfterScanTimer);
             scanInput.disabled = true;
             scanSubmit.disabled = true;
+            scanSubmit.textContent = 'Memproses...';
             let keepBarcode = false;
             try {
                 const payload = {
@@ -1360,6 +1365,7 @@
                 if (!keepBarcode) {
                     scanInput.value = '';
                 }
+                scanSubmit.textContent = 'Scan';
                 scanInput.disabled = itemsById.size === 0;
                 scanSubmit.disabled = itemsById.size === 0;
                 focusAfterScanTimer = window.setTimeout(() => {

@@ -80,46 +80,89 @@ class WarehouseFabricStockService
     ): WarehouseFabric {
         $quantity = $this->validatedQuantity($quantity);
         $now = now();
-        $inserted = DB::table('warehouse_fabrics')->insertOrIgnore([
-            'fabric_receiving_id' => null,
-            'fabric_code' => $fabricCode,
-            'fabric' => $fabric,
-            'color' => $color,
-            'lot_production' => $lot,
-            'roll_no' => null,
-            'qty' => $quantity,
-            'qty_remaining' => $quantity,
-            'location' => null,
-            'status' => WarehouseFabric::STATUS_IN_STOCK,
-            'received_at' => null,
-            'created_by' => $userId,
-            'source' => WarehouseFabric::SOURCE_AUTO_SCAN,
-            'auto_created_at' => $now,
-            'auto_created_by' => $userId,
-            'auto_ref' => $reference->getKey(),
-            'auto_key' => $autoKey,
-            'completed_at' => null,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-        $roll = WarehouseFabric::query()->where('auto_key', $autoKey)->lockForUpdate()->firstOrFail();
+        return DB::transaction(function () use (
+            $fabricCode,
+            $fabric,
+            $color,
+            $lot,
+            $quantity,
+            $autoKey,
+            $reference,
+            $userId,
+            $now,
+        ): WarehouseFabric {
+            $existing = WarehouseFabric::withTrashed()
+                ->where('auto_key', $autoKey)
+                ->lockForUpdate()
+                ->first();
+            $inserted = false;
 
-        if ($inserted > 0) {
-            WarehouseFabricMovement::query()->create([
-                'warehouse_fabric_id' => $roll->getKey(),
-                'type' => WarehouseFabricMovement::TYPE_IN,
-                'qty' => $quantity,
-                'qty_before' => 0,
-                'qty_after' => $quantity,
-                'reference_type' => $reference->getMorphClass(),
-                'reference_id' => $reference->getKey(),
-                'note' => 'Stok warehouse otomatis dari scan Join Fabric.',
-                'user_id' => $userId,
-                'created_at' => $now,
-            ]);
-        }
+            if ($existing) {
+                if ($existing->trashed()) {
+                    $existing->restore();
+                }
+                $existing->forceFill([
+                    'fabric_receiving_id' => null,
+                    'fabric_code' => $fabricCode,
+                    'fabric' => $fabric,
+                    'color' => $color,
+                    'lot_production' => $lot,
+                    'roll_no' => null,
+                    'qty' => $quantity,
+                    'qty_remaining' => $quantity,
+                    'location' => null,
+                    'status' => WarehouseFabric::STATUS_IN_STOCK,
+                    'received_at' => null,
+                    'created_by' => $userId,
+                    'source' => WarehouseFabric::SOURCE_AUTO_SCAN,
+                    'auto_created_at' => $now,
+                    'auto_created_by' => $userId,
+                    'auto_ref' => $reference->getKey(),
+                    'auto_key' => $autoKey,
+                    'completed_at' => null,
+                ])->save();
+                $roll = $existing;
+            } else {
+                $roll = WarehouseFabric::query()->create([
+                    'fabric_receiving_id' => null,
+                    'fabric_code' => $fabricCode,
+                    'fabric' => $fabric,
+                    'color' => $color,
+                    'lot_production' => $lot,
+                    'roll_no' => null,
+                    'qty' => $quantity,
+                    'qty_remaining' => $quantity,
+                    'location' => null,
+                    'status' => WarehouseFabric::STATUS_IN_STOCK,
+                    'received_at' => null,
+                    'created_by' => $userId,
+                    'source' => WarehouseFabric::SOURCE_AUTO_SCAN,
+                    'auto_created_at' => $now,
+                    'auto_created_by' => $userId,
+                    'auto_ref' => $reference->getKey(),
+                    'auto_key' => $autoKey,
+                    'completed_at' => null,
+                ]);
+                $inserted = true;
+            }
 
-        return $roll;
+            if ($inserted) {
+                WarehouseFabricMovement::query()->create([
+                    'warehouse_fabric_id' => $roll->getKey(),
+                    'type' => WarehouseFabricMovement::TYPE_IN,
+                    'qty' => $quantity,
+                    'qty_before' => 0,
+                    'qty_after' => $quantity,
+                    'reference_type' => $reference->getMorphClass(),
+                    'reference_id' => $reference->getKey(),
+                    'note' => 'Stok warehouse otomatis dari scan Join Fabric.',
+                    'user_id' => $userId,
+                    'created_at' => $now,
+                ]);
+            }
+
+            return $roll;
+        }, attempts: 3);
     }
 
     public function addAutoScanQuantity(

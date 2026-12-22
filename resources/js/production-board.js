@@ -188,7 +188,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function showToast({ type, title, message }) {
-        return window.AppAlerts.notify(message, type, title);
+        return window.AppAlerts.toast(message, type, title);
     }
 
     function setSlide(index) {

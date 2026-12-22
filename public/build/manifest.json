@@ -76,7 +76,7 @@
     "src": "node_modules/lineicons/dist/d495aba62101f856c80f.eot"
   },
   "resources/css/app.css": {
-    "file": "assets/app-CVAq_3E1.css",
+    "file": "assets/app-Dy0dFj2x.css",
     "src": "resources/css/app.css",
     "isEntry": true
   },
@@ -110,7 +110,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-Dku0E1ET.js",
+    "file": "assets/app-frd3WdyX.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -161,7 +161,7 @@
     ]
   },
   "resources/js/join-fabric.js": {
-    "file": "assets/join-fabric-CzcWgYx3.js",
+    "file": "assets/join-fabric-rcKYmLxb.js",
     "name": "join-fabric",
     "src": "resources/js/join-fabric.js",
     "isEntry": true
@@ -179,7 +179,7 @@
     ]
   },
   "resources/js/maketory.js": {
-    "file": "assets/maketory-9i_iP--Q.js",
+    "file": "assets/maketory-DtUSYqK0.js",
     "name": "maketory",
     "src": "resources/js/maketory.js",
     "isEntry": true,
@@ -198,7 +198,7 @@
     ]
   },
   "resources/js/production-board.js": {
-    "file": "assets/production-board-DixdrHCT.js",
+    "file": "assets/production-board-CmZQq4Ie.js",
     "name": "production-board",
     "src": "resources/js/production-board.js",
     "isEntry": true,

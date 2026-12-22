@@ -21,7 +21,22 @@ function formatProductionDate(date) {
 }
 
 function showToast(message, type) {
-    window.AppAlerts.notify(message, type);
+    const normalizedType = ['success', 'error', 'warning', 'info'].includes(type) ? type : 'info';
+    if (window.Swal?.fire) {
+        window.Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon: normalizedType,
+            title: String(message ?? ''),
+            showConfirmButton: false,
+            timer: normalizedType === 'error' ? 5000 : 3500,
+            timerProgressBar: true,
+            width: 'min(28rem, calc(100vw - 2rem))',
+        });
+        return;
+    }
+
+    window.AppAlerts?.toast?.(message, normalizedType);
 }
 
 function scanErrorMessage(payload) {

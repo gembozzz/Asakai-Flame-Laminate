@@ -2083,7 +2083,11 @@
         document.addEventListener('DOMContentLoaded', async () => {
             for (const notification of notifications) {
                 const message = notification.message.trim();
-                await window.AppAlerts.notify(message, notification.type);
+                if (window.location.pathname.replace(/\/+$/, '').endsWith('/maketory')) {
+                    await window.AppAlerts.toast(message, notification.type);
+                } else {
+                    await window.AppAlerts.notify(message, notification.type);
+                }
             }
         });
         @endif

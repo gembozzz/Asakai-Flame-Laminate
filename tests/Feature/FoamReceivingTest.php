@@ -491,15 +491,15 @@ class FoamReceivingTest extends TestCase
         $this->assertDatabaseMissing('foam_receiving', ['id' => $receiving->id]);
     }
 
-    public function test_delete_preserves_warehouse_history_and_rejects_receivings_with_rolls(): void
+    public function test_delete_removes_unused_in_stock_receiving_and_roll_but_preserves_issued_roll(): void
     {
         $inStockReceiving = $this->createReceiving('BARCODE-STOCK-DELETE');
         $inStockWarehouse = $this->createWarehouseFoam($inStockReceiving, 'in_stock');
 
         $response = app(FoamReceivingController::class)->destroy($inStockReceiving->id);
-        $this->assertSame(422, $response->getStatusCode());
-        $this->assertDatabaseHas('warehouse_foams', ['id' => $inStockWarehouse->id]);
-        $this->assertDatabaseHas('foam_receiving', ['id' => $inStockReceiving->id]);
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertDatabaseMissing('warehouse_foams', ['id' => $inStockWarehouse->id]);
+        $this->assertDatabaseMissing('foam_receiving', ['id' => $inStockReceiving->id]);
 
         $issuedReceiving = $this->createReceiving('BARCODE-ISSUED-DELETE');
         $issuedWarehouse = $this->createWarehouseFoam($issuedReceiving, 'issued');
