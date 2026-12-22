@@ -228,13 +228,25 @@ document.addEventListener('DOMContentLoaded', () => {
     function scrollToRunning() {
         if (!currentData || freeScroll) return;
         const running = currentData.items.find(item => isProduct(item) && item.status === 'Berjalan');
-        const row = running
-            ? [...rowsContainer.querySelectorAll('[data-run]')]
-                .find(candidate => candidate.dataset.run === itemKey(running))
+        const products = [...(currentData.items || [])].filter(isProduct);
+        const highlighted = expandedItemKey
+            ? products.find(item => itemKey(item) === expandedItemKey)
             : null;
-        const rowTop = rowsContainer.offsetTop + (row?.offsetTop || 0);
+        const target = running
+            || highlighted
+            || products.find(item => item.status !== 'Selesai')
+            || products.at(-1);
+        const row = target
+            ? [...rowsContainer.querySelectorAll('[data-run]')]
+                .find(candidate => candidate.dataset.run === itemKey(target))
+            : null;
+        if (!row) return;
+        const rowRect = row.getBoundingClientRect();
+        const listRect = scheduleList.getBoundingClientRect();
+        const top = scheduleList.scrollTop + rowRect.top - listRect.top
+            - Math.max(20, scheduleList.clientHeight * 0.35);
         scheduleList.scrollTo({
-            top: row ? Math.max(0, rowTop - scheduleList.clientHeight * 0.35) : 0,
+            top: Math.max(0, top),
             behavior: reducedMotion ? 'auto' : 'smooth',
         });
     }
@@ -493,9 +505,13 @@ document.addEventListener('DOMContentLoaded', () => {
             completedBody.append(row);
         }
 
-        if (!freeScroll) anchorRunningItem();
         updateFilters(rows);
         renderRows(rows);
+        if (!freeScroll) {
+            window.requestAnimationFrame(() => {
+                window.requestAnimationFrame(anchorRunningItem);
+            });
+        }
     }
 
     function updateDowntime(downtime) {

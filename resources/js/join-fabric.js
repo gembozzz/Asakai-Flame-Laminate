@@ -313,14 +313,6 @@ function initializeJoinFabric() {
     const showEmptySlotsSegment = document.querySelector('[data-empty-slots-segment]');
     const canUrgent = config.dataset.canUrgent === '1';
     const savedScheduleKey = `join-fabric-schedule:${config.dataset.userId}`;
-    const stickyHeader = document.createElement('div');
-    const stickyHeaderTable = document.createElement('table');
-    stickyHeader.className = 'join-fabric-sticky-header';
-    stickyHeader.setAttribute('aria-hidden', 'true');
-    stickyHeaderTable.className = 'join-compact-table join-compact-table--main join-compact-table--fabric-main';
-    stickyHeader.append(stickyHeaderTable);
-    document.body.append(stickyHeader);
-
     let schedule = null;
     let items = [];
     let summary = null;
@@ -342,98 +334,21 @@ function initializeJoinFabric() {
     let lastBarcode = '';
     let lastBarcodeAt = 0;
     let showEmptySlots = false;
-    let stickyHeaderFrame = null;
-
     const visibleScheduleItems = () => (showEmptySlots
         ? items
         : items.filter((item) => item.is_trial === true || hasCompleteScanData(item)));
 
-    const refreshStickyHeader = () => {
-        if (!table.tHead) {
-            return;
-        }
-
-        const colgroup = table.querySelector('colgroup')?.cloneNode(true);
-        const thead = table.tHead.cloneNode(true);
-        thead.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
-        stickyHeaderTable.replaceChildren(...[colgroup, thead].filter(Boolean));
-    };
-
-    const updateStickyHeader = () => {
-        stickyHeaderFrame = null;
-        const appHeaderBottom = appHeader?.getBoundingClientRect().bottom ?? 0;
-        const extendedStickyHeader = window.matchMedia('(min-width: 1024px)').matches
-            && pageHeading?.classList.contains('has-active-schedule');
-        if (extendedStickyHeader) {
-            const pageHeadingHeight = pageHeading.getBoundingClientRect().height;
-            const scheduleHeaderTop = appHeaderBottom + pageHeadingHeight;
-            const scheduleHeaderHeight = scheduleCardHeader?.getBoundingClientRect().height ?? 0;
-            pageHeading.style.setProperty('--join-fabric-page-heading-top', `${appHeaderBottom}px`);
-            scheduleCardHeader?.style.setProperty('--join-fabric-schedule-header-top', `${scheduleHeaderTop}px`);
-            stickyControls?.style.setProperty('--join-fabric-sticky-top', `${scheduleHeaderTop + scheduleHeaderHeight}px`);
-        } else {
-            stickyControls?.style.setProperty('--join-fabric-sticky-top', `${appHeaderBottom}px`);
-        }
-        if (!dataTable || !tableScroll || !table.tHead || scheduleContent.classList.contains('hidden')
-            || tableContainer.classList.contains('hidden')) {
-            stickyHeader.classList.remove('is-visible');
-            return;
-        }
-
-        const headerRect = table.tHead.getBoundingClientRect();
-        const tableRect = table.getBoundingClientRect();
-        const scrollRect = tableScroll.getBoundingClientRect();
-        const controlsRect = stickyControls?.getBoundingClientRect();
-        const stickyTop = extendedStickyHeader
-            ? Math.max(
-                appHeaderBottom,
-                pageHeading.getBoundingClientRect().bottom,
-                scheduleCardHeader?.getBoundingClientRect().bottom ?? 0,
-                controlsRect?.bottom ?? 0,
-            )
-            : controlsRect && controlsRect.top <= appHeaderBottom + 1
-                ? Math.max(appHeaderBottom, controlsRect.bottom)
-                : appHeaderBottom;
-        const headerHeight = headerRect.height;
-        if (headerRect.bottom > stickyTop || tableRect.bottom <= stickyTop + headerHeight) {
-            stickyHeader.classList.remove('is-visible');
-            return;
-        }
-
-        const sourceHeaders = [...table.tHead.rows[0].cells];
-        const stickyHeaders = [...(stickyHeaderTable.tHead?.rows[0]?.cells ?? [])];
-        const stickyColumns = [...(stickyHeaderTable.querySelector('colgroup')?.children ?? [])];
-        sourceHeaders.forEach((header, index) => {
-            const width = `${header.getBoundingClientRect().width}px`;
-            if (stickyHeaders[index]) stickyHeaders[index].style.width = width;
-            if (stickyColumns[index]) stickyColumns[index].style.width = width;
-        });
-
-        stickyHeader.style.top = `${stickyTop}px`;
-        stickyHeader.style.left = `${scrollRect.left}px`;
-        stickyHeader.style.width = `${scrollRect.width}px`;
-        stickyHeader.style.height = `${headerHeight}px`;
-        stickyHeaderTable.style.setProperty('width', `${tableRect.width}px`, 'important');
-        stickyHeaderTable.style.transform = `translateX(${tableRect.left - scrollRect.left}px)`;
-        stickyHeader.classList.add('is-visible');
-    };
-
     const scheduleStickyHeaderUpdate = () => {
-        if (stickyHeaderFrame === null) {
-            stickyHeaderFrame = window.requestAnimationFrame(updateStickyHeader);
-        }
+        const appHeaderBottom = appHeader?.getBoundingClientRect().bottom ?? 0;
+        const controlsRect = stickyControls?.getBoundingClientRect();
+        const controlsBottom = controlsRect?.bottom ?? appHeaderBottom;
+        const stickyTop = controlsRect && controlsRect.top <= appHeaderBottom + 1
+            ? Math.max(appHeaderBottom, controlsBottom)
+            : appHeaderBottom;
+        tableScroll?.style.setProperty('--join-fabric-table-header-top', `${Math.max(0, Math.ceil(stickyTop - tableScroll.getBoundingClientRect().top + 8))}px`);
+        stickyControls?.style.setProperty('--join-fabric-sticky-top', `${appHeaderBottom}px`);
     };
 
-    stickyHeader.addEventListener('click', (event) => {
-        if (!(event.target instanceof Element)) {
-            return;
-        }
-        const cell = event.target.closest('th');
-        const index = cell ? [...cell.parentElement.cells].indexOf(cell) : -1;
-        if (index >= 0) {
-            table.tHead.rows[0].cells[index]?.click();
-        }
-    });
     contentArea?.addEventListener('scroll', scheduleStickyHeaderUpdate, { passive: true });
     tableScroll?.addEventListener('scroll', scheduleStickyHeaderUpdate, { passive: true });
     window.addEventListener('scroll', scheduleStickyHeaderUpdate, { passive: true });
@@ -782,7 +697,6 @@ function initializeJoinFabric() {
 
     table.addEventListener('datatable:initialized', (event) => {
         dataTable = event.detail.dataTable;
-        refreshStickyHeader();
         scheduleStickyHeaderUpdate();
         dataTable.on('draw', () => {
             const filteredRows = dataTable.rows({ search: 'applied', order: 'applied' }).nodes().toArray();
@@ -797,7 +711,6 @@ function initializeJoinFabric() {
             if (emptyCell && dataTable.rows().count() === 0) {
                 emptyCell.textContent = 'Belum ada item yang discan. Scan barcode kain untuk memulai.';
             }
-            refreshStickyHeader();
             scheduleStickyHeaderUpdate();
         });
         statusFilter?.addEventListener('change', () => {
