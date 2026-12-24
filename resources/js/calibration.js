@@ -104,6 +104,9 @@ document.addEventListener('click', async (event) => {
             if (state?.filter) url.searchParams.set('filter', state.filter);
             if (state?.search) url.searchParams.set('search', state.search);
             if (state?.year) url.searchParams.set('year', state.year);
+            Object.entries(state?.columnFilters || {}).forEach(([column, values]) => {
+                values.forEach((value) => url.searchParams.append(`filters[${column}][]`, value));
+            });
         }
         if (exportLink.dataset.format === 'pdf') {
             window.open(url.toString(), '_blank', 'noopener');

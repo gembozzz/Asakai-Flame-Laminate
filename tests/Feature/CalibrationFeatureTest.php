@@ -7,12 +7,16 @@ use App\Models\CalibrationInstrument;
 use App\Models\CalibrationPlan;
 use App\Models\CalibrationRecord;
 use App\Models\User;
+use App\Reports\CalibrationMasterReport;
 use App\Services\CalibrationImportService;
 use App\Services\CalibrationScheduleService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -1178,14 +1182,23 @@ class CalibrationFeatureTest extends TestCase
 
         $exportResponse = $this->get(route('calibration.internal.export', ['year' => 2027]))->assertOk();
         $export = $this->loadWorkbookFromDownload($exportResponse)->getSheetByName('INTERNAL');
-        $this->assertSame('TB-01', $export->getCell('D13')->getValue());
-        $this->assertNull($export->getCell('C13')->getValue());
-        $this->assertSame('o', $export->getCell('L13')->getValue());
-        $this->assertSame('o', $export->getCell('Q13')->getValue());
-        $this->assertSame('Castellar', $export->getStyle('L13')->getFont()->getName());
-        $this->assertSame(20.0, $export->getStyle('Q13')->getFont()->getSize());
-        $this->assertSame(2027, $export->getCell('L10')->getValue());
+        $this->assertSame('TB-01', $export->getCell('C13')->getValue());
+        $this->assertSame('TIMBANGAN DIGITAL', $export->getCell('D13')->getValue());
+        $this->assertSame('○', $export->getCell('K13')->getValue());
+        $this->assertSame('○', $export->getCell('P13')->getValue());
+        $this->assertSame('center', $export->getStyle('D13')->getAlignment()->getHorizontal());
+        $this->assertSame('center', $export->getStyle('H13')->getAlignment()->getHorizontal());
+        $this->assertSame(
+            $export->getColumnDimension('K')->getWidth(),
+            $export->getColumnDimension('L')->getWidth(),
+        );
+        $this->assertSame('Arial', $export->getStyle('K13')->getFont()->getName());
+        $this->assertSame(14.0, $export->getStyle('K13')->getFont()->getSize());
+        $this->assertSame(2027, $export->getCell('K10')->getValue());
         $this->assertContains('B10:B12', $export->getMergeCells());
+        $this->assertSame('Date : '.now('Asia/Jakarta')->locale('id')->translatedFormat('d F Y'), $export->getCell('W2')->getValue());
+        $this->assertSame('Approved', $export->getCell('W3')->getValue());
+        $this->assertSame(8.0, $export->getStyle('K12')->getFont()->getSize());
 
         $this->get(route('calibration.internal.pdf', ['year' => 2027]))
             ->assertOk()
@@ -1215,19 +1228,146 @@ class CalibrationFeatureTest extends TestCase
         $spreadsheet = $this->loadWorkbookFromDownload($response);
         $this->assertSame(['INTERNAL'], $spreadsheet->getSheetNames());
         $this->assertContains('B10:B12', $spreadsheet->getActiveSheet()->getMergeCells());
-        $this->assertSame('TB-01', $spreadsheet->getActiveSheet()->getCell('D13')->getValue());
-        $this->assertSame('TB-02', $spreadsheet->getActiveSheet()->getCell('D14')->getValue());
-        $this->assertSame('B1:AK22', $spreadsheet->getActiveSheet()->getPageSetup()->getPrintArea());
-        $this->assertSame('AK', $spreadsheet->getActiveSheet()->getHighestColumn());
+        $this->assertSame('TB-01', $spreadsheet->getActiveSheet()->getCell('C13')->getValue());
+        $this->assertSame('TB-02', $spreadsheet->getActiveSheet()->getCell('C14')->getValue());
+        $this->assertSame('B2:AJ20', $spreadsheet->getActiveSheet()->getPageSetup()->getPrintArea());
+        $this->assertSame('AJ', $spreadsheet->getActiveSheet()->getHighestColumn());
         $this->assertTrue($spreadsheet->getActiveSheet()->getPageSetup()->getFitToPage());
         $this->assertSame(1, $spreadsheet->getActiveSheet()->getPageSetup()->getFitToWidth());
-        $this->assertSame(1, $spreadsheet->getActiveSheet()->getPageSetup()->getFitToHeight());
+        $this->assertSame(0, $spreadsheet->getActiveSheet()->getPageSetup()->getFitToHeight());
         $this->assertTrue($spreadsheet->getActiveSheet()->getRowDimension(11)->getVisible());
         $this->assertTrue($spreadsheet->getActiveSheet()->getRowDimension(12)->getVisible());
-        $this->assertSame('B10:AK14', $spreadsheet->getActiveSheet()->getAutoFilter()->getRange());
-        $this->assertSame([], $spreadsheet->getActiveSheet()->getAutoFilter()->getColumns());
         $this->assertTrue($spreadsheet->getActiveSheet()->getRowDimension(13)->getVisible());
         $this->assertTrue($spreadsheet->getActiveSheet()->getRowDimension(14)->getVisible());
+        $this->assertSame('NOTE :', $spreadsheet->getActiveSheet()->getCell('B16')->getValue());
+        $this->assertNull($spreadsheet->getActiveSheet()->getCell('B17')->getValue());
+        $this->assertSame('left', $spreadsheet->getActiveSheet()->getStyle('B16')->getAlignment()->getHorizontal());
+        $this->assertSame(
+            \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN,
+            $spreadsheet->getActiveSheet()->getStyle('B2')->getBorders()->getTop()->getBorderStyle(),
+        );
+    }
+
+    public function test_schedule_export_applies_column_filters_and_handles_empty_results(): void
+    {
+        foreach ([
+            ['TB-01', 'Timbangan Digital', 'QC AUTO'],
+            ['TB-02', 'Timbangan Presisi', 'QC FLEX'],
+        ] as [$number, $name, $department]) {
+            CalibrationInstrument::create([
+                'inst_no_new' => $number,
+                'name' => $name,
+                'department' => $department,
+                'location' => 'Karawang 1',
+                'calibration_type' => 'internal',
+            ]);
+        }
+
+        $this->actingAs($this->userWithPermissions([
+            'calibration-internal.view',
+            'calibration.export',
+        ]));
+        $filtered = $this->get(route('calibration.internal.export', [
+            'year' => 2027,
+            'filters' => ['department' => ['QC FLEX']],
+        ]))->assertOk();
+        $sheet = $this->loadWorkbookFromDownload($filtered)->getActiveSheet();
+        $this->assertSame(1, $sheet->getCell('B13')->getValue());
+        $this->assertSame('TB-02', $sheet->getCell('C13')->getValue());
+        $this->assertNull($sheet->getCell('C14')->getValue());
+
+        $empty = $this->get(route('calibration.internal.export', [
+            'year' => 2027,
+            'search' => 'no matching instrument',
+        ]))->assertOk();
+        $emptySheet = $this->loadWorkbookFromDownload($empty)->getActiveSheet();
+        $this->assertSame('Tidak ada data', $emptySheet->getCell('B13')->getValue());
+
+        $this->get(route('calibration.internal.pdf', [
+            'year' => 2027,
+            'filters' => ['department' => ['QC FLEX']],
+        ]))->assertOk()->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_master_schedule_exports_dynamic_year_periods_and_configured_signers(): void
+    {
+        $instrument = CalibrationInstrument::create([
+            'inst_no_new' => 'MS-01',
+            'name' => 'Master Gauge',
+            'capacity' => 'F2',
+            'department' => 'Lab Kalibrasi',
+            'location' => 'Karawang 1',
+            'calibration_type' => 'master',
+            'interval_months' => 24,
+            'last_calibrated_at' => '2024-03-01',
+        ]);
+        $instrument->records()->create([
+            'calibrated_at' => '2024-03-01',
+            'vendor' => 'PT STM',
+            'certificate_no' => 'CERT-2024-01',
+        ]);
+        DB::table('app_settings')->updateOrInsert(
+            ['key' => 'calibration_report'],
+            ['value' => json_encode([
+                'approved_by' => 'Signer Test',
+                'checked_by' => 'Checker Test',
+                'prepared_by' => 'Preparer Test',
+                'lab_title' => 'LAB TEST',
+            ])],
+        );
+
+        $response = $this->actingAs($this->userWithPermissions([
+            'calibration-master-schedule.view',
+            'calibration.export',
+        ]))
+            ->get(route('calibration.master-schedule.export', ['year' => 2027]))
+            ->assertOk();
+        $sheet = $this->loadWorkbookFromDownload($response)->getActiveSheet();
+        $this->assertSame('MASTER KALIBRASI', $sheet->getTitle());
+        $this->assertSame(2022, $sheet->getCell('H10')->getValue());
+        $this->assertSame('MARET', $sheet->getCell('L11')->getValue());
+        $this->assertSame('○', $sheet->getCell('M13')->getValue());
+        $this->assertSame('○', $sheet->getCell('P13')->getValue());
+        $this->assertSame('CERT-2024-01', $sheet->getCell('T13')->getValue());
+        $this->assertSame('PT STM', $sheet->getCell('U13')->getValue());
+        $this->assertSame('Signer Test', $sheet->getCell('P5')->getValue());
+        $this->assertSame('LAB TEST', $sheet->getCell('B3')->getValue());
+
+        $pdf = $this->get(route('calibration.master-schedule.pdf', ['year' => 2027]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+        $this->assertStringContainsString('List alat ukur 2027.pdf', $pdf->headers->get('content-disposition'));
+    }
+
+    public function test_master_schedule_keeps_only_four_periods_per_year(): void
+    {
+        $instrument = CalibrationInstrument::create([
+            'inst_no_new' => 'MS-PERIODS',
+            'name' => 'Master Gauge',
+            'department' => 'Lab Kalibrasi',
+            'location' => 'Karawang 1',
+            'calibration_type' => 'master',
+            'interval_months' => 24,
+            'last_calibrated_at' => '2027-05-10',
+        ]);
+        foreach ([
+            '2027-01-10',
+            '2027-02-10',
+            '2027-03-10',
+            '2027-04-10',
+            '2027-05-10',
+        ] as $date) {
+            $instrument->records()->create(['calibrated_at' => $date]);
+        }
+
+        $report = app(CalibrationMasterReport::class)->build(Request::create(
+            '/calibration/master-schedule/export',
+            'GET',
+            ['year' => 2027],
+        ));
+
+        $this->assertSame([1, 2, 3, 4], $report['header']['year_blocks'][5]['months']);
+        $this->assertSame([5], $report['omitted_period_months'][2027]);
     }
 
     public function test_internal_schedule_returns_every_certificate_for_the_selected_year(): void
@@ -1543,14 +1683,12 @@ class CalibrationFeatureTest extends TestCase
             $export2026 = $this->get(route('calibration.external.export', ['year' => 2026, 'search' => 'LM-01']))
                 ->assertOk();
             $sheet2026 = $this->loadWorkbookFromDownload($export2026)->getSheetByName('EXTERNAL');
-            $this->assertSame('LM-01', $sheet2026->getCell('D13')->getValue());
-            $this->assertSame('o', $sheet2026->getCell('O13')->getValue());
-            $this->assertSame('o', $sheet2026->getCell('AJ13')->getValue());
-            $this->assertSame('Castellar', $sheet2026->getStyle('O13')->getFont()->getName());
-            $this->assertSame('B1:AL19', $sheet2026->getPageSetup()->getPrintArea());
-            $this->assertSame('AL', $sheet2026->getHighestColumn());
-            $this->assertSame('B10:AL13', $sheet2026->getAutoFilter()->getRange());
-            $this->assertSame([], $sheet2026->getAutoFilter()->getColumns());
+            $this->assertSame('LM-01', $sheet2026->getCell('C13')->getValue());
+            $this->assertSame('○', $sheet2026->getCell('N13')->getValue());
+            $this->assertSame('○', $sheet2026->getCell('J13')->getValue());
+            $this->assertSame('○', $sheet2026->getCell('AI13')->getValue());
+            $this->assertSame('B2:AK19', $sheet2026->getPageSetup()->getPrintArea());
+            $this->assertSame('AK', $sheet2026->getHighestColumn());
             $this->assertTrue($sheet2026->getRowDimension(13)->getVisible());
             $this->assertTrue($sheet2026->getRowDimension(11)->getVisible());
             $this->assertTrue($sheet2026->getRowDimension(12)->getVisible());
@@ -1558,8 +1696,8 @@ class CalibrationFeatureTest extends TestCase
             $export2027 = $this->get(route('calibration.external.export', ['year' => 2027, 'search' => 'LM-01']))
                 ->assertOk();
             $sheet2027 = $this->loadWorkbookFromDownload($export2027)->getSheetByName('EXTERNAL');
-            $this->assertSame('o', $sheet2027->getCell('N13')->getValue());
-            $this->assertSame(2027, $sheet2027->getCell('L10')->getValue());
+            $this->assertSame('○', $sheet2027->getCell('M13')->getValue());
+            $this->assertSame(2027, $sheet2027->getCell('K10')->getValue());
 
             $this->get(route('calibration.external.pdf', ['year' => 2027, 'search' => 'LM-01']))
                 ->assertOk()
@@ -1572,7 +1710,7 @@ class CalibrationFeatureTest extends TestCase
     public function test_excel_import_is_repeatable_and_marks_legacy_certificates(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'calibration-').'.xlsx';
-        $workbook = new Spreadsheet();
+        $workbook = new Spreadsheet;
         $internal = $workbook->getActiveSheet();
         $internal->setTitle('INTERNAL');
         $internal->setCellValue('B6', 'SCHEDULE INTERNAL KALIBRASI TAHUN 2027');
@@ -1610,7 +1748,7 @@ class CalibrationFeatureTest extends TestCase
 
     public function test_calibration_import_endpoint_previews_then_imports_internal_and_external_sheets(): void
     {
-        $workbook = new Spreadsheet();
+        $workbook = new Spreadsheet;
         $internal = $workbook->getActiveSheet();
         $internal->setTitle('INTERNAL');
         $internal->setCellValue('B6', 'SCHEDULE INTERNAL KALIBRASI TAHUN 2027');
@@ -1675,7 +1813,7 @@ class CalibrationFeatureTest extends TestCase
         }
     }
 
-    private function loadWorkbookFromDownload(\Illuminate\Testing\TestResponse $response): Spreadsheet
+    private function loadWorkbookFromDownload(TestResponse $response): Spreadsheet
     {
         $baseResponse = $response->baseResponse;
         if (! ($baseResponse instanceof BinaryFileResponse)) {
