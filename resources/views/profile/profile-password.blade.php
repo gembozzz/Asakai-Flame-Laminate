@@ -76,8 +76,8 @@ $bag = $errors->updatePassword;
                                 class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                 Password Baru <span class="text-error-500">*</span>
                             </label>
-                            <input id="new-password" name="password" type="password" required
-                                autocomplete="new-password" placeholder="Minimal 8 karakter" class="{{ $inputClass }}">
+                            <input id="new-password" name="password" type="password" required minlength="5"
+                                autocomplete="new-password" placeholder="Minimal 5 karakter" class="{{ $inputClass }}">
                             @if ($bag->has('password'))
                             <p class="mt-1.5 text-xs text-error-500">{{ $bag->first('password') }}</p>
                             @endif
@@ -89,7 +89,7 @@ $bag = $errors->updatePassword;
                                 class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                                 Konfirmasi Password Baru <span class="text-error-500">*</span>
                             </label>
-                            <input id="new-password-confirmation" name="password_confirmation" type="password" required
+                            <input id="new-password-confirmation" name="password_confirmation" type="password" required minlength="5"
                                 autocomplete="new-password" placeholder="Ulangi password baru"
                                 class="{{ $inputClass }}">
                         </div>

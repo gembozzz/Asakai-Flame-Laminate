@@ -96,7 +96,7 @@
             </div>
             @endcan
         </div>
-        <div class="warehouse-foam-table-scroll min-w-0 overflow-x-auto">
+        <div class="custom-scrollbar warehouse-foam-table-scroll mx-5 mb-5 mt-4 min-w-0 overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03] sm:mx-6">
             <table id="warehouse-foam-table" class="warehouse-foam-data-table w-full whitespace-nowrap text-left" style="min-width: 1250px;" data-datatable-filterable data-datatable-no-order>
                 <thead>
                     <tr class="border-b border-gray-100 dark:border-gray-800">

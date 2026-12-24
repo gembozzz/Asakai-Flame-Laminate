@@ -428,7 +428,7 @@ class FabricReceivingController extends Controller
             'rows' => $rows,
             'summary' => [
                 'Jumlah roll' => count($rows),
-                'Total qty' => array_sum(array_column($rows, 10)),
+                'Total qty' => array_sum(array_column($rows, 9)),
             ],
         ], 'Laporan Fabric Receiving');
     }

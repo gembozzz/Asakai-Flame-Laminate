@@ -25,6 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let detailDataTable = null;
     const detailRequests = new Map();
 
+    table.classList.add('display');
     configureColumnFilters(table, {});
     const dataTable = new DataTable(table, {
         data: [],
@@ -52,7 +53,6 @@ document.addEventListener('DOMContentLoaded', () => {
             },
         ],
         autoWidth: false,
-        scrollX: true,
         order: [[1, 'asc']],
         pageLength: 10,
         lengthMenu: [10, 25, 50, 100],
@@ -162,7 +162,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </tr>`;
         }).join('');
 
-        return `<div class="warehouse-wip-summary-detail-table-container min-w-0 max-w-full overflow-x-auto rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/50">
+        return `<div class="modal-table-card warehouse-wip-summary-detail-table-container">
             <table class="warehouse-wip-summary-detail-data-table display w-full min-w-[1100px] text-left text-sm" data-datatable-filterable>
                 <thead>
                     <tr class="border-b border-gray-200 dark:border-gray-700">

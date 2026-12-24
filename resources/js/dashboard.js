@@ -367,6 +367,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         const addChart = (el, buildOptions) => {
             let chart;
+            let chartRenderPromise;
             let barSizeObserver;
             const item = {
                 slide: slideOf(el),
@@ -396,7 +397,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (shouldSizeBars) {
                         barSizeObserver = observeApexBarSize(currentChart, el, sizing);
                     }
-                    currentChart.render().catch(error => {
+                    chartRenderPromise = currentChart.render().catch(error => {
                         if (chart === currentChart) {
                             console.error('Gagal merender chart dashboard', error);
                         }
@@ -405,7 +406,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 async update(options, series, animate = true, signal) {
                     if (!chart || signal?.aborted) return false;
                     const currentChart = chart;
+                    const currentRenderPromise = chartRenderPromise;
                     try {
+                        await currentRenderPromise;
+                        if (chart !== currentChart || signal?.aborted) return false;
                         await currentChart.updateOptions(options, false, animate);
                         if (chart !== currentChart || signal?.aborted) return false;
                         await currentChart.updateSeries(series, animate);
@@ -422,6 +426,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     barSizeObserver = undefined;
                     chart?.destroy();
                     chart = undefined;
+                    chartRenderPromise = undefined;
                 },
             };
             registry.push(item);
@@ -1344,8 +1349,18 @@ document.addEventListener('DOMContentLoaded', () => {
             setCardStatus(achievementElement, achievement >= 100 ? 'green' : 'amber');
         };
 
+        const productionSeriesKey = (name, data) => name === 'achievement'
+            ? JSON.stringify([Number(data.schedule) || 0, Number(data.actual) || 0, Number(data.balance) || 0])
+            : JSON.stringify((data.items || []).map(item => [
+                item.label,
+                Number(item.schedule) || 0,
+                Number(item.actual) || 0,
+                Number(item.balance) || 0,
+            ]));
+
         const applyProductionAchievementData = (data, date = null) => {
             productionChartCacheKeys.achievement = date || 'latest';
+            productionChartElements.achievement._productionSeriesKey = productionSeriesKey('achievement', data);
             const hasData = data.has_data === true && Number(data.schedule) > 0;
             productionChartElements.achievement._productionChartReady = hasData;
             productionAchievementEmpty.textContent = 'Belum ada data pencapaian sebelumnya';
@@ -1380,13 +1395,26 @@ document.addEventListener('DOMContentLoaded', () => {
                 signal,
             );
             if (signal?.aborted || activeSlide !== productionSlideIndex) return;
-            if (applyProductionAchievementData(data, date)) {
+            const previousSeriesKey = productionChartElements.achievement._productionSeriesKey;
+            if (!applyProductionAchievementData(data, date) ||
+                previousSeriesKey === productionChartElements.achievement._productionSeriesKey) return;
+
+            const series = [
+                { name: 'Schedule', data: [Number(data.schedule)] },
+                { name: 'Aktual', data: [Number(data.actual)] },
+                { name: 'Balance', data: [Number(data.balance)] },
+            ];
+            const updated = await productionCharts.achievement.update({
+                chart: { animations: { enabled: false } },
+            }, series, false, signal);
+            if (!updated && !signal?.aborted && activeSlide === productionSlideIndex) {
                 renderProductionChart('achievement');
             }
         };
 
         const applyProductionTodayData = (data, date = productionTodaySelectedDate) => {
             productionChartCacheKeys.today = date || productionDefaultDate;
+            productionChartElements.today._productionSeriesKey = productionSeriesKey('today', data);
             const payloadKey = JSON.stringify(data);
             const hasData = data.has_data === true && data.items.length > 0;
             productionChartElements.today._productionChartReady = hasData;
@@ -1412,24 +1440,21 @@ document.addEventListener('DOMContentLoaded', () => {
             const payloadKey = JSON.stringify(data);
             if (realtime && payloadKey === productionTodayPayloadKey) return;
 
-            const hasData = applyProductionTodayData(data, date);
-            if (hasData) {
-                if (realtime) {
-                    const series = [
-                        { name: 'Schedule', data: data.items.map(item => item.schedule) },
-                        { name: 'Aktual', data: data.items.map(item => item.actual) },
-                        { name: 'Balance', data: data.items.map(item => item.balance) },
-                    ];
-                    const updated = await productionCharts.today.update({
-                        chart: { animations: { enabled: false } },
-                        xaxis: { categories: data.items.map(item => item.label) },
-                    }, series, false, signal);
-                    if (!updated && !signal?.aborted && activeSlide === productionSlideIndex) {
-                        productionCharts.today.render();
-                    }
-                } else {
-                    renderProductionChart('today');
-                }
+            const previousSeriesKey = productionChartElements.today._productionSeriesKey;
+            if (!applyProductionTodayData(data, date) ||
+                previousSeriesKey === productionChartElements.today._productionSeriesKey) return;
+
+            const series = [
+                { name: 'Schedule', data: data.items.map(item => item.schedule) },
+                { name: 'Aktual', data: data.items.map(item => item.actual) },
+                { name: 'Balance', data: data.items.map(item => item.balance) },
+            ];
+            const updated = await productionCharts.today.update({
+                chart: { animations: { enabled: false } },
+                xaxis: { categories: data.items.map(item => item.label) },
+            }, series, false, signal);
+            if (!updated && !signal?.aborted && activeSlide === productionSlideIndex) {
+                renderProductionChart('today');
             }
         };
 
@@ -2351,9 +2376,16 @@ document.addEventListener('DOMContentLoaded', () => {
                         axisTicks: { show: false },
                         labels: {
                             ...axisLabel(),
-                            rotate: -35,
+                            rotate: 0,
+                            rotateAlways: false,
                             trim: false,
-                            hideOverlappingLabels: false,
+                            hideOverlappingLabels: true,
+                            formatter: value => {
+                                const label = String(value);
+                                if (label.length <= 10) return label;
+
+                                return label.slice(0, 7).trimEnd() + '...';
+                            },
                         },
                     },
                     yaxis: [
@@ -4364,7 +4396,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 g.syncBar();
                 g.activate();
             });
-            if (cur === productionSlideIndex) {
+            if (cur === productionSlideIndex && previousSlide !== cur) {
                 const productionWasStale = staleProductionParts.delete('production');
                 staleProductionParts.delete('downtime');
                 activateProduction({ forceRefresh: productionWasStale });

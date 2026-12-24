@@ -142,6 +142,7 @@ class RolePermissionSeeder extends Seeder
 
             'warehouse-foam-summary.view',
             'warehouse-foam-summary.export',
+            'stock-taking.summary-foam',
 
             'warehouse-scrim.view',
             'warehouse-scrim.update',

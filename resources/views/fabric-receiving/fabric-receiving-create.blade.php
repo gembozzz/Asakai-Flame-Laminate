@@ -170,16 +170,11 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 gap-3 px-5 pb-4 sm:grid-cols-3 sm:px-6">
+                <div class="grid grid-cols-1 gap-3 px-5 pb-4 sm:grid-cols-2 sm:px-6">
                     <div>
                         <label for="fabric-receiving-lot" class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Lot Production <span class="text-error-500">*</span></label>
                         <input id="fabric-receiving-lot" name="lot_production" type="text" maxlength="255" x-model="lotProduction" required class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:text-white/90">
                         @error('lot_production')<p class="mt-1 text-xs text-error-500">{{ $message }}</p>@enderror
-                    </div>
-                    <div>
-                        <label for="fabric-receiving-roll" class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">No. Roll <span class="font-normal text-gray-500">(opsional)</span></label>
-                        <input id="fabric-receiving-roll" name="roll_no" type="text" maxlength="50" x-model="rollNo" class="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 dark:border-gray-700 dark:text-white/90">
-                        @error('roll_no')<p class="mt-1 text-xs text-error-500">{{ $message }}</p>@enderror
                     </div>
                     <div>
                         <label for="fabric-receiving-qty" class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Qty (meter) <span class="text-error-500">*</span></label>

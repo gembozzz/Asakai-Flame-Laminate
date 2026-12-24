@@ -3,7 +3,7 @@ import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
 import { initializeStockFilterSegments } from './stock-filter-segment';
 import { withPageFilters } from './warehouse-query-filters';
-import { chooseWarehouseStockAction, promptWarehouseStockCorrection, warehouseGearIcon } from './warehouse-stock-actions';
+import { warehouseGearIcon } from './warehouse-stock-actions';
 
 document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-fabric-app');
@@ -24,6 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const closeMovementsButton = document.getElementById('close-warehouse-fabric-movements');
     const canUpdate = app.dataset.canUpdate === '1';
 
+    table.classList.add('display');
     configureColumnFilters(table, {});
     const dataTable = new DataTable(table, {
         data: [],
@@ -70,7 +71,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         ? `<button type="button" data-warehouse-fabric-complete="${escapeHtml(row.id)}" class="inline-flex h-8 items-center rounded-lg border border-warning-200 px-2 text-xs font-medium text-warning-700 hover:bg-warning-50 dark:border-warning-500/30 dark:text-warning-400">Lengkapi</button>`
                         : '';
                     const manageButton = canUpdate
-                        ? `<button type="button" data-warehouse-fabric-manage="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Kelola stok fabric" aria-label="Kelola stok fabric">${warehouseGearIcon}</button>`
+                        ? `<button type="button" data-warehouse-fabric-manage="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Ubah lokasi fabric" aria-label="Ubah lokasi fabric">${warehouseGearIcon}</button>`
                         : '';
                     const movementsButton = `<button type="button" data-warehouse-fabric-movements="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Riwayat stok fabric" aria-label="Riwayat stok fabric"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
 
@@ -172,55 +173,6 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        async function completeAuto(button) {
-            const row = dataTable.row(button.closest('tr')).data();
-            if (!row || !window.Swal?.fire) return;
-            const result = await window.Swal.fire({
-                title: 'Lengkapi stok Fabric',
-                html: `<input id="auto-roll-no" class="swal2-input" placeholder="No. Roll" value="${escapeHtml(row.roll_no || '')}"><input id="auto-fabric-location" class="swal2-input" placeholder="Lokasi" value="${escapeHtml(row.location || '')}"><input id="auto-fabric-date" class="swal2-input" type="date">`,
-                showCancelButton: true,
-                confirmButtonText: 'Simpan',
-                cancelButtonText: 'Batal',
-                preConfirm: () => ({
-                    roll_no: document.getElementById('auto-roll-no').value || null,
-                    location: document.getElementById('auto-fabric-location').value || null,
-                    received_at: document.getElementById('auto-fabric-date').value || null,
-                }),
-            });
-            if (!result.isConfirmed) return;
-            try {
-                await requestJson(`${app.dataset.completeUrl}/${encodeURIComponent(row.id)}/complete-auto`, 'PUT', result.value);
-                await loadData();
-            } catch (error) {
-                showNotice(error.message);
-            }
-        }
-
-        async function manageStock(button) {
-            const row = dataTable.row(button.closest('tr')).data();
-            if (!row) return;
-            try {
-                const action = await chooseWarehouseStockAction(`${row.fabric_code} · ${row.fabric} · ${row.color} · ${row.lot_production} · sisa ${formatNumber(row.qty_remaining)} m`);
-                if (action === 'location') {
-                    await updateLocation(button);
-                    return;
-                }
-                if (action !== 'correct') return;
-
-                const correction = await promptWarehouseStockCorrection(
-                    `${row.fabric_code} · ${row.lot_production} · sisa ${formatNumber(row.qty_remaining)} m`,
-                    row.qty_remaining,
-                    row.qty,
-                );
-                if (!correction) return;
-                const result = await requestJson(`${app.dataset.adjustUrl}/${encodeURIComponent(row.id)}/adjust`, 'POST', correction);
-                showNotice(result.message, 'success');
-                await loadData();
-            } catch (error) {
-                showNotice(error.message);
-            }
-        }
-
         const result = await window.Swal.fire({
             title: 'Ubah lokasi fabric',
             input: 'text',
@@ -248,6 +200,30 @@ document.addEventListener('DOMContentLoaded', () => {
             showNotice(error.message);
         } finally {
             button.disabled = false;
+        }
+    }
+
+    async function completeAuto(button) {
+        const row = dataTable.row(button.closest('tr')).data();
+        if (!row || !window.Swal?.fire) return;
+        const result = await window.Swal.fire({
+            title: 'Lengkapi stok Fabric',
+            html: `<input id="auto-roll-no" class="swal2-input" placeholder="No. Roll" value="${escapeHtml(row.roll_no || '')}"><input id="auto-fabric-location" class="swal2-input" placeholder="Lokasi" value="${escapeHtml(row.location || '')}"><input id="auto-fabric-date" class="swal2-input" type="date">`,
+            showCancelButton: true,
+            confirmButtonText: 'Simpan',
+            cancelButtonText: 'Batal',
+            preConfirm: () => ({
+                roll_no: document.getElementById('auto-roll-no').value || null,
+                location: document.getElementById('auto-fabric-location').value || null,
+                received_at: document.getElementById('auto-fabric-date').value || null,
+            }),
+        });
+        if (!result.isConfirmed) return;
+        try {
+            await requestJson(`${app.dataset.completeUrl}/${encodeURIComponent(row.id)}/complete-auto`, 'PUT', result.value);
+            await loadData();
+        } catch (error) {
+            showNotice(error.message);
         }
     }
 
@@ -289,7 +265,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!(event.target instanceof Element)) return;
         const manageButton = event.target.closest('[data-warehouse-fabric-manage]');
         if (manageButton instanceof HTMLButtonElement) {
-            void manageStock(manageButton);
+            void updateLocation(manageButton);
             return;
         }
         const movementsButton = event.target.closest('[data-warehouse-fabric-movements]');

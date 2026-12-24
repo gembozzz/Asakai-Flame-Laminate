@@ -349,10 +349,19 @@ function initializeJoinFabric() {
         stickyControls?.style.setProperty('--join-fabric-sticky-top', `${appHeaderBottom}px`);
     };
 
+    const fitJoinFabricTableToViewport = () => {
+        if (!tableScroll) return;
+        const rect = tableScroll.getBoundingClientRect();
+        const available = window.innerHeight - rect.top - 20;
+        tableScroll.style.height = `${Math.max(240, available)}px`;
+        tableScroll.style.maxHeight = `${Math.max(240, available)}px`;
+    };
+
     contentArea?.addEventListener('scroll', scheduleStickyHeaderUpdate, { passive: true });
     tableScroll?.addEventListener('scroll', scheduleStickyHeaderUpdate, { passive: true });
     window.addEventListener('scroll', scheduleStickyHeaderUpdate, { passive: true });
     window.addEventListener('resize', scheduleStickyHeaderUpdate);
+    window.addEventListener('resize', fitJoinFabricTableToViewport);
 
     const updateStatusSegment = () => {
         const buttons = [...(statusSegment?.querySelectorAll('[data-status-option]') ?? [])];
@@ -849,7 +858,15 @@ function initializeJoinFabric() {
                     return;
                 }
 
-                highlightedRow.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+                if (tableScroll) {
+                    const rowRect = highlightedRow.getBoundingClientRect();
+                    const scrollRect = tableScroll.getBoundingClientRect();
+                    tableScroll.scrollTo({
+                        top: tableScroll.scrollTop + rowRect.top - scrollRect.top
+                            - Math.max(24, tableScroll.clientHeight * 0.35),
+                        behavior: 'smooth',
+                    });
+                }
             }, 50);
         });
     };
@@ -1093,6 +1110,12 @@ function initializeJoinFabric() {
             scheduleSection.classList.add('hidden');
             scheduleContent.classList.remove('hidden');
             pageHeading?.classList.add('has-active-schedule');
+            document.body.classList.add('join-fabric-no-page-scroll');
+            contentArea?.classList.add('join-fabric-no-page-scroll');
+            window.requestAnimationFrame(() => {
+                scheduleStickyHeaderUpdate();
+                fitJoinFabricTableToViewport();
+            });
             const targetSlotCount = Math.max(Number(summary.target_roll) || 0, 0)
                 + Math.max(Number(summary.trial_target_roll) || 0, 0);
             const hasScannedRows = items.some((item) => hasCompleteScanData(item));
@@ -1664,6 +1687,8 @@ function initializeJoinFabric() {
         }
         scheduleContent.classList.add('hidden');
         pageHeading?.classList.remove('has-active-schedule');
+        document.body.classList.remove('join-fabric-no-page-scroll');
+        contentArea?.classList.remove('join-fabric-no-page-scroll');
         scheduleSection.classList.remove('hidden');
         scheduleInput.value = '';
         scheduleInput.focus();

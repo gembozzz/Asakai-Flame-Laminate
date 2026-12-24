@@ -59,13 +59,13 @@ class ScrimReceivingExport extends DefaultValueBinder implements FromCollection,
     {
         return [
             'No.',
+            'Receiving No',
+            'Tanggal Receiving',
             'Scrim Code',
             'Scrim Type',
             'Scrim Width',
             'Roll Production',
-            'No. Roll',
             'Qty',
-            'Tanggal Input',
             'Operator',
             'Aksi',
         ];
@@ -79,13 +79,13 @@ class ScrimReceivingExport extends DefaultValueBinder implements FromCollection,
 
         return [
             ++$this->rowNumber,
+            $receiving->receiving_no,
+            $receiving->created_at->timezone('Asia/Jakarta')->format('d/m/Y H:i'),
             $receiving->scrim_code,
             $receiving->scrim_type,
             (float) $receiving->scrim_width,
             $receiving->lot_production,
-            $receiving->roll_no,
             (float) $receiving->qty,
-            $receiving->created_at->timezone('Asia/Jakarta')->format('d/m/Y H:i:s'),
             $receiving->createdBy?->name ?? '-',
             '',
         ];
@@ -93,7 +93,7 @@ class ScrimReceivingExport extends DefaultValueBinder implements FromCollection,
 
     public function bindValue(Cell $cell, mixed $value): bool
     {
-        if (in_array($cell->getColumn(), ['B', 'C', 'E', 'F'], true) && $cell->getRow() > 1) {
+        if (in_array($cell->getColumn(), ['B', 'C', 'D', 'E', 'G', 'I'], true) && $cell->getRow() > 1) {
             $cell->setValueExplicit((string) $value, DataType::TYPE_STRING);
 
             return true;

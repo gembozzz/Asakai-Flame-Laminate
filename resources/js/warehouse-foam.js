@@ -3,7 +3,7 @@ import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
 import { initializeStockFilterSegments } from './stock-filter-segment';
 import { withPageFilters } from './warehouse-query-filters';
-import { chooseWarehouseStockAction, promptWarehouseStockCorrection, warehouseGearIcon } from './warehouse-stock-actions';
+import { warehouseGearIcon } from './warehouse-stock-actions';
 
 document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-foam-app');
@@ -26,6 +26,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const canUpdate = app.dataset.canUpdate === '1';
     const canIssue = app.dataset.canIssue === '1';
     const canUndoIssue = app.dataset.canUndoIssue === '1';
+    table.classList.add('display');
     configureColumnFilters(table, {});
     const dataTable = new DataTable(table, {
         data: [],
@@ -274,22 +275,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const row = dataTable.row(button.closest('tr')).data();
         if (!row) return;
         try {
-            const action = await chooseWarehouseStockAction(`${row.foam_code} · Lot ${row.lot_looper || '-'} · ${row.lot_foaming} · sisa ${formatNumber(row.qty_remaining)} m`);
-            if (action === 'location') {
-                await saveLocation(button);
-                return;
-            }
-            if (action !== 'correct') return;
-
-            const correction = await promptWarehouseStockCorrection(
-                `${row.foam_code} · Lot ${row.lot_foaming} · sisa ${formatNumber(row.qty_remaining)} m`,
-                row.qty_remaining,
-                row.qty,
-            );
-            if (!correction) return;
-            const result = await requestJson(`${app.dataset.adjustUrl}/${encodeURIComponent(row.id)}/adjust`, 'POST', correction);
-            showNotice(result.message, 'success');
-            await loadData();
+            const result = await window.Swal.fire({
+                title: 'Ubah Lokasi Foam',
+                text: `${row.foam_code} · Lot ${row.lot_looper || '-'} · ${row.lot_foaming}`,
+                showCancelButton: true,
+                confirmButtonText: 'Ubah lokasi',
+                cancelButtonText: 'Tutup',
+            });
+            if (result.isConfirmed) await saveLocation(button);
         } catch (error) {
             showNotice(error.message, 'error');
         }

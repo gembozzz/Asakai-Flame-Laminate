@@ -1,7 +1,12 @@
 <div x-data="scrimReceivingForm({
     mode: 'create',
     searchUrl: @js(route('scrim-receiving.item-master-search')),
-    isOpen: @js($errors->any() && old('_modal') === 'create'),
+    nextNumberUrl: @js(route('scrim-receiving.next-number')),
+    completeBatchUrl: @js(route('scrim-receiving.batch.complete', ['batchId' => '__BATCH_ID__'])),
+    csrfToken: @js(csrf_token()),
+    isOpen: @js(($errors->any() && old('_modal') === 'create') || session('add_another', false)),
+    receivingNo: @js(old('receiving_no', $nextReceivingNo)),
+    continuingBatchId: @js(old('continuing_batch_id', '')),
     scrimCode: @js(old('scrim_code', '')),
     scrimType: @js(old('scrim_type', '')),
     scrimWidth: @js(old('scrim_width', '')),
@@ -27,7 +32,16 @@
                 <form method="POST" action="{{ route('scrim-receiving.store') }}" class="min-h-0 flex-1 overflow-y-auto" data-enter-to-next @scroll="positionDropdown()" @submit="if (!scrimCodeValid) { $event.preventDefault(); $refs.scrimCodeInput.focus(); }">
                     @csrf
                     <input type="hidden" name="_modal" value="create">
+                    <input type="hidden" name="continuing_batch_id" x-model="continuingBatchId" :disabled="!continuingBatchId">
                     <div class="grid grid-cols-1 gap-5 px-5 py-5 sm:grid-cols-2 sm:px-6 sm:py-6">
+                        <div class="sm:col-span-2">
+                            <label for="create-scrim-receiving-number" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Receiving No</label>
+                            <input id="create-scrim-receiving-number" type="text" x-model="receivingNo" readonly
+                                class="h-11 w-full rounded-lg border border-gray-300 bg-gray-100 px-4 text-sm font-medium text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Gunakan “Simpan &amp; Tambah Lagi” untuk mencatat beberapa data dengan nomor yang sama.</p>
+                            @error('continuing_batch_id')<p class="mt-1 text-xs text-error-500">{{ $message }}</p>@enderror
+                            <p x-show="numberError" x-text="numberError" role="alert" class="mt-1 text-xs text-error-500"></p>
+                        </div>
                         <div>
                             <label for="create-scrim-code" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Scrim Code <span class="text-error-500">*</span></label>
                             <input id="create-scrim-code" name="scrim_code" type="text" maxlength="255" value="{{ old('scrim_code') }}" x-model="scrimCode" x-ref="scrimCodeInput" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="create-scrim-code-results" :aria-expanded="dropdownOpen.toString()" @input="$nextTick(() => handleScrimCodeInput())" @keydown.arrow-down.prevent="moveHighlight(1)" @keydown.arrow-up.prevent="moveHighlight(-1)" @keydown.enter.prevent="selectHighlighted()" @keydown.escape.stop.prevent="resetSearch()" required class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
@@ -52,11 +66,6 @@
                             @error('lot_production')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
                         </div>
                         <div>
-                            <label for="create-scrim-roll-no" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">No. Roll <span class="font-normal text-gray-500 dark:text-gray-400">(opsional)</span></label>
-                            <input id="create-scrim-roll-no" name="roll_no" type="text" maxlength="50" value="{{ old('roll_no') }}" x-model="rollNo" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                            @error('roll_no')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
-                        </div>
-                        <div>
                             <label for="create-scrim-qty" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Qty <span class="text-error-500">*</span></label>
                             <input id="create-scrim-qty" name="qty" type="number" min="0.01" step="0.01" value="{{ old('qty') }}" x-model="qty" required class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
                             @error('qty')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
@@ -64,8 +73,11 @@
                     </div>
                     <div class="flex justify-end gap-3 border-t border-gray-100 px-5 py-4 dark:border-gray-800 sm:px-6">
                         <button type="button" @click="close()" class="inline-flex h-10 items-center justify-center rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">Batal</button>
-                        <button type="submit" :disabled="!scrimCodeValid" class="inline-flex h-10 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50">Simpan</button>
+                        <button x-show="continuingBatchId" type="button" @click="completeBatch()" :disabled="completingBatch" class="inline-flex h-10 items-center justify-center rounded-lg border border-success-500 px-4 text-sm font-medium text-success-600 transition hover:bg-success-50 disabled:cursor-wait disabled:opacity-50 dark:text-success-400 dark:hover:bg-success-500/10">Selesaikan Batch</button>
+                        <button type="submit" name="submit_action" value="add_another" :disabled="!scrimCodeValid || numberLoading || numberError || !receivingNo" class="inline-flex h-10 items-center justify-center rounded-lg border border-brand-500 px-4 text-sm font-medium text-brand-600 transition hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-brand-300 dark:hover:bg-brand-500/10">Simpan &amp; Tambah Lagi</button>
+                        <button type="submit" name="submit_action" value="save" :disabled="!scrimCodeValid || numberLoading || numberError || !receivingNo" class="inline-flex h-10 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50">Simpan &amp; Selesai</button>
                     </div>
+                    <p x-show="batchError" x-text="batchError" role="alert" class="px-5 pb-3 text-xs text-error-500 sm:px-6"></p>
                 </form>
             </div>
         </div>

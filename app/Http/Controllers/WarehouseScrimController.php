@@ -8,7 +8,6 @@ use App\Models\JoinFoamTrialUsage;
 use App\Models\SchWip;
 use App\Models\WarehouseScrim;
 use App\Models\WarehouseScrimMovement;
-use App\Services\WarehouseScrimStockService;
 use App\Support\PdfReport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -90,25 +89,6 @@ class WarehouseScrimController extends Controller
         return response()->json([
             'message' => 'Data stok scrim otomatis berhasil dilengkapi.',
             'item' => $this->serializeScrim($scrim),
-        ]);
-    }
-
-    public function adjust(Request $request, int $id, WarehouseScrimStockService $stock): JsonResponse
-    {
-        $validated = $request->validate([
-            'qty_counted' => ['required', 'numeric', 'decimal:0,2', 'between:0,99999999.99'],
-            'reason' => ['required', 'string', 'max:2000'],
-        ]);
-        $roll = $stock->correctQuantity(
-            WarehouseScrim::query()->findOrFail($id),
-            (float) $validated['qty_counted'],
-            $validated['reason'],
-            (int) $request->user()->getAuthIdentifier(),
-        );
-
-        return response()->json([
-            'message' => 'Koreksi stok scrim berhasil dicatat.',
-            'item' => $this->serializeScrim($roll),
         ]);
     }
 

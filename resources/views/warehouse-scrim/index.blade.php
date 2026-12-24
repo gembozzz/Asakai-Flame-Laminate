@@ -12,7 +12,6 @@
     data-data-url="{{ route('warehouse-scrim.data') }}"
     data-movements-url="{{ route('warehouse-scrim.movements', ['id' => '__ID__']) }}"
     data-location-url="{{ url('/warehouse-scrim') }}"
-    data-adjust-url="{{ url('/warehouse-scrim') }}"
     data-complete-url="{{ url('/warehouse-scrim') }}"
     data-export-url="{{ route('warehouse-scrim.export') }}"
     data-can-update="{{ auth()->user()->can('warehouse-scrim.update') ? '1' : '0' }}">
@@ -82,7 +81,7 @@
             </div>
             @endcan
         </div>
-        <div class="warehouse-scrim-table-scroll min-w-0 overflow-x-auto">
+        <div class="custom-scrollbar warehouse-scrim-table-scroll mx-5 mb-5 mt-4 min-w-0 overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03] sm:mx-6">
             <table id="warehouse-scrim-table" class="warehouse-scrim-data-table w-full whitespace-nowrap text-left" style="min-width: 1350px;" data-datatable-filterable data-datatable-no-order>
                 <thead>
                     <tr class="border-b border-gray-100 dark:border-gray-800">

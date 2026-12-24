@@ -10,6 +10,8 @@ class FoamReceiving extends Model
     protected $table = 'foam_receiving';
 
     protected $fillable = [
+        'receiving_no',
+        'receiving_batch_id',
         'barcode_raw',
         'foam_code',
         'lot_looper',
@@ -36,5 +38,10 @@ class FoamReceiving extends Model
     public function receivedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'received_by');
+    }
+
+    public function receivingBatch(): BelongsTo
+    {
+        return $this->belongsTo(FoamReceivingBatch::class, 'receiving_batch_id');
     }
 }

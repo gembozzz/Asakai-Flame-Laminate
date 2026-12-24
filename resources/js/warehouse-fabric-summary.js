@@ -1,4 +1,5 @@
 import DataTable from 'datatables.net';
+import 'lineicons/dist/lineicons.css';
 import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
 import { initializeStockFilterSegments } from './stock-filter-segment';
@@ -18,11 +19,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const detailModal = document.getElementById('warehouse-fabric-summary-detail-modal');
     const detailSubtitle = document.getElementById('warehouse-fabric-summary-detail-subtitle');
     const detailContent = document.getElementById('warehouse-fabric-summary-detail-content');
+    const actionModal = document.getElementById('warehouse-fabric-summary-action-modal');
+    const actionSubtitle = document.getElementById('warehouse-fabric-summary-action-subtitle');
+    const correctionForm = document.getElementById('warehouse-fabric-summary-correction-form');
+    const thresholdForm = document.getElementById('warehouse-fabric-summary-threshold-form');
+    const actionSelect = document.getElementById('warehouse-fabric-summary-action');
+    const rollSelect = document.getElementById('warehouse-fabric-summary-roll');
+    let activeItem = null;
     const detailRequests = new Map();
     let detailRequestSequence = 0;
     let previousBodyOverflow = '';
     let detailDataTable = null;
 
+    table.classList.add('display');
     configureColumnFilters(table, {});
     const dataTable = new DataTable(table, {
         data: [],
@@ -33,7 +42,23 @@ document.addEventListener('DOMContentLoaded', () => {
             { data: 'color', render: (value, type) => type === 'display' ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(value)}</span>` : value },
             { data: 'lot_count', render: (value, type) => type === 'display' ? formatNumber(value) : Number(value) },
             { data: 'available_count', render: (value, type) => type === 'display' ? formatNumber(value) : Number(value) },
-            { data: 'available_qty', render: (value, type) => type === 'display' ? formatNumber(value) : Number(value) },
+            {
+                data: 'available_qty',
+                render: (value, type, row) => {
+                    if (type !== 'display') return Number(value);
+                    const qty = Number(value || 0);
+                    const { minimum, maximum } = row.threshold || {};
+                    let label = '';
+                    if (minimum !== null && minimum !== undefined && qty < Number(minimum)) {
+                        label = '<span class="ml-2 inline-flex rounded-full bg-error-50 px-2 py-0.5 text-xs font-medium text-error-700 dark:bg-error-500/15 dark:text-error-400">Stok kurang</span>';
+                    } else if (maximum !== null && maximum !== undefined && qty > Number(maximum)) {
+                        label = '<span class="ml-2 inline-flex rounded-full bg-warning-50 px-2 py-0.5 text-xs font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">Stok berlebih</span>';
+                    } else if (minimum !== null && minimum !== undefined) {
+                        label = '<span class="ml-2 inline-flex rounded-full bg-success-50 px-2 py-0.5 text-xs font-medium text-success-700 dark:bg-success-500/15 dark:text-success-400">Cukup</span>';
+                    }
+                    return `<span>${formatNumber(value)}</span>${label}`;
+                },
+            },
             { data: 'exhausted_count', render: (value, type) => type === 'display' ? formatNumber(value) : Number(value) },
             { data: 'oldest_received_at', render: (value) => escapeHtml(value || '-') },
             { data: 'newest_received_at', render: (value) => escapeHtml(value || '-') },
@@ -41,7 +66,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 data: null,
                 orderable: false,
                 searchable: false,
-                render: () => '<button type="button" data-warehouse-fabric-summary-detail class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Lihat detail stok fabric" aria-label="Lihat detail stok fabric"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.5" stroke="currentColor" stroke-width="1.7"/></svg></button>',
+                render: () => `<div class="flex items-center gap-1.5">
+                    <button type="button" data-warehouse-fabric-summary-detail class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Lihat detail stok fabric" aria-label="Lihat detail stok fabric"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.5" stroke="currentColor" stroke-width="1.7"/></svg></button>
+                    <button type="button" data-warehouse-fabric-summary-action class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 text-gray-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800" title="Kelola stok dan ambang fabric" aria-label="Kelola stok dan ambang fabric"><i class="lni lni-gear-1" style="font-size:22px !important; line-height:1;" aria-hidden="true"></i></button>
+                </div>`,
             },
         ],
         autoWidth: false,
@@ -109,6 +137,25 @@ document.addEventListener('DOMContentLoaded', () => {
         return data;
     }
 
+    async function postJson(url, payload) {
+        const token = document.getElementById('warehouse-fabric-summary-csrf')?.value;
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                ...(token ? { 'X-CSRF-TOKEN': token } : {}),
+            },
+            body: JSON.stringify(payload),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+            const validationMessage = Object.values(data.errors || {}).flat()[0];
+            throw new Error(validationMessage || data.message || 'Permintaan gagal diproses.');
+        }
+        return data;
+    }
+
     function showNotice(message) {
         window.AppAlerts.notify(message, 'error');
     }
@@ -155,7 +202,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </tr>`;
         }).join('');
 
-        return `<div class="warehouse-scrim-summary-detail-table-container min-w-0 max-w-full overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+        return `<div class="modal-table-card warehouse-fabric-summary-detail-table-container">
             <table class="warehouse-fabric-summary-detail-data-table display w-full min-w-[1050px] text-left text-sm" data-datatable-filterable>
                 <thead class="bg-gray-50 dark:bg-gray-800/60"><tr class="border-b border-gray-200 dark:border-gray-700">
                     <th data-filterable class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-500 dark:text-gray-400">Lot Production</th>
@@ -250,10 +297,117 @@ document.addEventListener('DOMContentLoaded', () => {
 
     table.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;
-        const button = event.target.closest('[data-warehouse-fabric-summary-detail]');
+        const detailButton = event.target.closest('[data-warehouse-fabric-summary-detail]');
+        const actionButton = event.target.closest('[data-warehouse-fabric-summary-action]');
+        const button = detailButton || actionButton;
         if (!(button instanceof HTMLButtonElement)) return;
         const item = dataTable.row(button.closest('tr')).data();
-        if (item) void showDetailsModal(item);
+        if (!item) return;
+        if (detailButton) void showDetailsModal(item);
+        else openActionModal(item);
+    });
+
+    function itemPayload(item) {
+        return { fabric_code: item.fabric_code, fabric: item.fabric, color: item.color };
+    }
+
+    function openActionModal(item) {
+        activeItem = item;
+        actionSubtitle.textContent = `${item.fabric_code} · ${item.fabric} · ${item.color}`;
+        document.getElementById('warehouse-fabric-summary-minimum').value = item.threshold?.minimum ?? '';
+        document.getElementById('warehouse-fabric-summary-maximum').value = item.threshold?.maximum ?? '';
+        actionModal.classList.remove('hidden');
+        actionModal.classList.add('flex');
+        void loadCorrectionOptions(item);
+    }
+
+    async function loadCorrectionOptions(item) {
+        try {
+            const data = await requestJson(`${app.dataset.correctionOptionsUrl}?${queryString(itemPayload(item))}`);
+            rollSelect.innerHTML = data.rolls.length
+                ? data.rolls.map((roll) => `<option value="${roll.id}">${escapeHtml(roll.label)}</option>`).join('')
+                : '<option value="">Tidak ada roll tersedia</option>';
+        } catch (error) {
+            showNotice(error.message);
+        }
+    }
+
+    function closeActionModal() {
+        actionModal.classList.add('hidden');
+        actionModal.classList.remove('flex');
+    }
+
+    function updateCorrectionFields() {
+        const isRemove = actionSelect.value === 'remove';
+        document.getElementById('warehouse-fabric-summary-remove-fields').classList.toggle('hidden', !isRemove);
+        document.getElementById('warehouse-fabric-summary-add-fields').classList.toggle('hidden', isRemove);
+    }
+
+    actionSelect.addEventListener('change', updateCorrectionFields);
+    updateCorrectionFields();
+
+    document.querySelectorAll('[data-fabric-summary-tab]').forEach((tab) => {
+        tab.addEventListener('click', () => {
+            const isThreshold = tab.dataset.fabricSummaryTab === 'threshold';
+            correctionForm.classList.toggle('hidden', isThreshold);
+            thresholdForm.classList.toggle('hidden', !isThreshold);
+            document.querySelectorAll('[data-fabric-summary-tab]').forEach((other) => {
+                const active = other === tab;
+                other.classList.toggle('bg-white', active);
+                other.classList.toggle('shadow-sm', active);
+                other.classList.toggle('text-brand-600', active);
+            });
+        });
+    });
+
+    actionModal.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) return;
+        if (event.target === actionModal || event.target.closest('[data-close-warehouse-fabric-summary-action]')) closeActionModal();
+    });
+
+    correctionForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!activeItem) return;
+        const payload = {
+            ...itemPayload(activeItem),
+            action: actionSelect.value,
+            quantity: document.getElementById('warehouse-fabric-summary-quantity').value,
+            reason: document.getElementById('warehouse-fabric-summary-reason').value,
+        };
+        if (payload.action === 'remove') {
+            payload.roll_id = rollSelect.value;
+        } else {
+            payload.lot_production = document.getElementById('warehouse-fabric-summary-lot').value;
+            payload.roll_no = document.getElementById('warehouse-fabric-summary-roll-no').value;
+            payload.location = document.getElementById('warehouse-fabric-summary-location').value;
+            payload.received_at = document.getElementById('warehouse-fabric-summary-received-at').value;
+        }
+        try {
+            const data = await postJson(app.dataset.correctUrl, payload);
+            window.AppAlerts.notify(data.message, 'success');
+            closeActionModal();
+            await loadData();
+        } catch (error) {
+            showNotice(error.message);
+        }
+    });
+
+    thresholdForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!activeItem) return;
+        const payload = {
+            ...itemPayload(activeItem),
+            minimum: document.getElementById('warehouse-fabric-summary-minimum').value || null,
+            maximum: document.getElementById('warehouse-fabric-summary-maximum').value || null,
+        };
+        try {
+            const data = await postJson(app.dataset.thresholdUrl, payload);
+            window.AppAlerts.notify(data.message, 'success');
+            closeActionModal();
+            await loadData();
+        } catch (error) {
+            showNotice(error.message);
+        }
     });
     detailModal.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;

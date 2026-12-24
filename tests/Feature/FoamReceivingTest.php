@@ -81,9 +81,19 @@ class FoamReceivingTest extends TestCase
             $table->string('foam')->nullable();
             $table->double('foam_width')->nullable();
         });
+        Schema::create('foam_receiving_batches', function (Blueprint $table): void {
+            $table->id();
+            $table->string('receiving_no')->unique();
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->string('status')->default('open');
+            $table->timestamp('completed_at')->nullable();
+            $table->timestamps();
+        });
 
         Schema::create('foam_receiving', function (Blueprint $table): void {
             $table->id();
+            $table->string('receiving_no')->nullable()->index();
+            $table->unsignedBigInteger('receiving_batch_id')->nullable();
             $table->string('barcode_raw')->unique();
             $table->string('foam_code')->index();
             $table->string('lot_looper')->nullable();
@@ -96,6 +106,10 @@ class FoamReceivingTest extends TestCase
             $table->foreignId('received_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamp('received_at');
             $table->timestamps();
+        });
+        Schema::create('foam_receiving_daily_counters', function (Blueprint $table): void {
+            $table->date('receiving_date')->primary();
+            $table->unsignedInteger('last_number')->default(0);
         });
 
         Schema::create('warehouse_foams', function (Blueprint $table): void {
@@ -148,6 +162,8 @@ class FoamReceivingTest extends TestCase
         Schema::dropIfExists('roles');
         Schema::dropIfExists('permissions');
         Schema::dropIfExists('foam_receiving');
+        Schema::dropIfExists('foam_receiving_batches');
+        Schema::dropIfExists('foam_receiving_daily_counters');
         Schema::dropIfExists('warehouse_foam_movements');
         Schema::dropIfExists('warehouse_foams');
         Schema::dropIfExists('item_masters');
@@ -178,6 +194,7 @@ class FoamReceivingTest extends TestCase
         $this->assertSame(201, $response->getStatusCode());
         $this->assertSame('Foam receiving berhasil disimpan', $response->getData(true)['message']);
         $this->assertDatabaseHas('foam_receiving', [
+            'receiving_no' => 'FO-'.now('Asia/Jakarta')->format('ymd').'001',
             'barcode_raw' => 'K|GR60923566|GRULGHGR24014503.1|240|GFGTK|240000X1450X3.1|240|0809261026',
             'foam_code' => 'GRULGHGR24014503.1',
             'lot_looper' => 'GR60923566',
@@ -215,6 +232,15 @@ class FoamReceivingTest extends TestCase
         $this->assertSame(1, $response->getData(true)['group']['roll_total']);
         $this->assertSame('GR60923566', $response->getData(true)['item']['lot_looper']);
         $this->assertSame('0809261026', $response->getData(true)['item']['lot_foaming']);
+        $receiving = FoamReceiving::query()->sole();
+        $this->assertSame(
+            $receiving->received_at->timezone('Asia/Jakarta')->format('d/m/Y H:i'),
+            $response->getData(true)['item']['receiving_date_display'],
+        );
+        $this->assertSame(
+            $receiving->received_at->timezone('Asia/Jakarta')->format('d/m/Y H:i'),
+            (new FoamReceivingExport($receiving->receiving_date->toDateString()))->map($receiving)[2],
+        );
     }
 
     public function test_scan_rejects_foam_codes_missing_from_item_master(): void
@@ -226,6 +252,56 @@ class FoamReceivingTest extends TestCase
         $this->assertSame(422, $response->getStatusCode());
         $this->assertSame('Foam code tidak ditemukan di Item Master. Receiving dibatalkan.', $response->getData(true)['message']);
         $this->assertSame(0, FoamReceiving::query()->count());
+    }
+
+    public function test_scans_share_a_receiving_number_until_the_batch_is_completed(): void
+    {
+        DB::table('item_masters')->insert([
+            'id_barang' => 'ITEM-1',
+            'foam_code' => 'GRULGHGR24014503.1',
+            'foam' => 'GFGTK',
+            'foam_width' => 1450,
+        ]);
+        $controller = app(FoamReceivingController::class);
+        $first = $controller->scan($this->scanRequest(
+            'K|GR60923567|GRULGHGR24014503.1|240|GFGTK|240000X1450X3.1|240|LOT0002',
+        ));
+        $batchId = $first->getData(true)['batch']['id'];
+        $secondRequest = $this->scanRequest(
+            'K|GR60923568|GRULGHGR24014503.1|240|GFGTK|240000X1450X3.1|240|LOT0003',
+        );
+        $secondRequest->merge(['batch_id' => $batchId]);
+        $second = $controller->scan($secondRequest);
+
+        $this->assertSame(201, $first->getStatusCode());
+        $this->assertSame(201, $second->getStatusCode());
+        $numbers = FoamReceiving::query()->orderBy('id')->pluck('receiving_no')->all();
+        $prefix = 'FO-'.now('Asia/Jakarta')->format('ymd');
+        $this->assertSame([$prefix.'001', $prefix.'001'], $numbers);
+
+        $controller->completeBatch(
+            tap(Request::create('/foam-receiving/batches/'.$batchId.'/complete', 'POST'), function (Request $request): void {
+                $request->setUserResolver(fn (): User => $this->operator);
+            }),
+            $batchId,
+        );
+        $staleBatchRequest = $this->scanRequest(
+            'K|GR60923569|GRULGHGR24014503.1|240|GFGTK|240000X1450X3.1|240|LOT0004',
+        );
+        $staleBatchRequest->merge(['batch_id' => $batchId]);
+        try {
+            $controller->scan($staleBatchRequest);
+            $this->fail('A completed Foam batch must not accept more scans.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('batch_id', $exception->errors());
+        }
+
+        $third = $controller->scan($this->scanRequest(
+            'K|GR60923570|GRULGHGR24014503.1|240|GFGTK|240000X1450X3.1|240|LOT0005',
+        ));
+
+        $this->assertSame(201, $third->getStatusCode());
+        $this->assertSame($prefix.'002', FoamReceiving::query()->orderByDesc('id')->value('receiving_no'));
     }
 
     public function test_scan_rejects_type_quantity_and_dimensions_that_differ_from_item_master(): void
@@ -538,12 +614,12 @@ class FoamReceivingTest extends TestCase
             $contents = Excel::raw(new FoamReceivingExport($date), \Maatwebsite\Excel\Excel::XLSX);
             $this->assertNotFalse(file_put_contents($filePath, $contents));
             $sheet = IOFactory::load($filePath)->getActiveSheet();
-            $this->assertSame('Lot Looper', $sheet->getCell('C1')->getValue());
-            $this->assertSame('Lot Foaming', $sheet->getCell('H1')->getValue());
-            $looperCell = $sheet->getCell('C2');
+            $this->assertSame('Lot Looper', $sheet->getCell('E1')->getValue());
+            $this->assertSame('Lot Foaming', $sheet->getCell('J1')->getValue());
+            $looperCell = $sheet->getCell('E2');
             $this->assertSame('00001234', $looperCell->getValue());
             $this->assertSame(DataType::TYPE_STRING, $looperCell->getDataType());
-            $cell = $sheet->getCell('H2');
+            $cell = $sheet->getCell('J2');
             $this->assertSame('0809261026', $cell->getValue());
             $this->assertSame(DataType::TYPE_STRING, $cell->getDataType());
         } finally {
@@ -566,8 +642,8 @@ class FoamReceivingTest extends TestCase
         $preview = $response->getData(true);
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame(1, $preview['total']);
-        $this->assertSame('FOAM-TEST', $preview['rows'][0][1]);
-        $this->assertSame('FOAMING-TEST', $preview['rows'][0][7]);
+        $this->assertSame('FOAM-TEST', $preview['rows'][0][3]);
+        $this->assertSame('FOAMING-TEST', $preview['rows'][0][9]);
     }
 
     public function test_pdf_export_streams_inline_filtered_results_and_renders_empty_results(): void

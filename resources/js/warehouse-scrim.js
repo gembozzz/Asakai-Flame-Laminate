@@ -3,7 +3,7 @@ import '../css/data-tables.css';
 import { configureColumnFilters, initializeColumnFilters } from './datatable-column-filter';
 import { initializeStockFilterSegments } from './stock-filter-segment';
 import { withPageFilters } from './warehouse-query-filters';
-import { chooseWarehouseStockAction, promptWarehouseStockCorrection, warehouseGearIcon } from './warehouse-stock-actions';
+import { warehouseGearIcon } from './warehouse-stock-actions';
 
 document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('warehouse-scrim-app');
@@ -22,6 +22,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const movementsRows = document.getElementById('warehouse-scrim-movements-rows');
     const movementsEmpty = document.getElementById('warehouse-scrim-movements-empty');
 
+    table.classList.add('display');
     configureColumnFilters(table, {});
     const dataTable = new DataTable(table, {
         data: [],
@@ -99,7 +100,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         ? `<button type="button" data-warehouse-scrim-complete="${escapeHtml(row.id)}" class="inline-flex h-8 items-center rounded-lg border border-warning-200 px-2 text-xs font-medium text-warning-700 hover:bg-warning-50 dark:border-warning-500/30 dark:text-warning-400" title="Lengkapi data auto">Lengkapi</button>`
                         : '';
                     const manageButton = canUpdate
-                        ? `<button type="button" data-warehouse-scrim-manage="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Kelola stok scrim" aria-label="Kelola stok scrim">${warehouseGearIcon}</button>`
+                        ? `<button type="button" data-warehouse-scrim-manage="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Ubah lokasi scrim" aria-label="Ubah lokasi scrim">${warehouseGearIcon}</button>`
                         : '';
                     const movementsButton = `<button type="button" data-warehouse-scrim-movements="${escapeHtml(row.id)}" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-brand-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-gray-800" title="Riwayat stok scrim" aria-label="Riwayat stok scrim"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
 
@@ -302,31 +303,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    async function manageStock(button) {
-        const row = dataTable.row(button.closest('tr')).data();
-        if (!row) return;
-        try {
-            const action = await chooseWarehouseStockAction(`${row.scrim_code} · ${row.scrim_type} · ${row.lot_production} · sisa ${formatNumber(row.qty_remaining)} m`);
-            if (action === 'location') {
-                await updateLocation(button);
-                return;
-            }
-            if (action !== 'correct') return;
-
-            const correction = await promptWarehouseStockCorrection(
-                `${row.scrim_code} · ${row.lot_production} · sisa ${formatNumber(row.qty_remaining)} m`,
-                row.qty_remaining,
-                row.qty,
-            );
-            if (!correction) return;
-            const result = await requestJson(`${app.dataset.adjustUrl}/${encodeURIComponent(row.id)}/adjust`, 'POST', correction);
-            showNotice(result.message, 'success');
-            await loadData();
-        } catch (error) {
-            showNotice(error.message);
-        }
-    }
-
     table.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;
         const completeButton = event.target.closest('[data-warehouse-scrim-complete]');
@@ -336,7 +312,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const manageButton = event.target.closest('[data-warehouse-scrim-manage]');
         if (manageButton instanceof HTMLButtonElement) {
-            void manageStock(manageButton);
+            void updateLocation(manageButton);
             return;
         }
         const movementsButton = event.target.closest('[data-warehouse-scrim-movements]');

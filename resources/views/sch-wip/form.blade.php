@@ -330,7 +330,7 @@
     subtitle="Pilih WIP Code untuk baris jadwal ini." error-id="wip-picker-error" error-message=""
     close-button-class="btn-close-wip-picker" panel-class="max-w-5xl"
     panel-style="max-width: min(64rem, calc(100vw - 2rem));">
-    <div class="wip-picker-table-wrap overflow-x-auto">
+    <div class="modal-table-card wip-picker-table-wrap">
         <table id="wip-picker-table" class="display w-full text-left"
             data-wip-list-url="{{ route('item-masters.wip-list') }}">
             <thead>

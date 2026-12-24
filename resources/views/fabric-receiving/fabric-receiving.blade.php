@@ -116,7 +116,7 @@
                 @endcan
             </div>
         </div>
-        <div class="warehouse-scrim-table-scroll min-w-0 overflow-x-auto">
+        <div class="custom-scrollbar warehouse-scrim-table-scroll mx-5 mb-5 mt-4 min-w-0 overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03] sm:mx-6">
             <table id="fabric-receiving-table" class="warehouse-scrim-data-table w-full whitespace-nowrap text-left" style="min-width: 1700px;"
                 data-datatable
                 data-datatable-filterable
@@ -137,7 +137,6 @@
                         <th data-datatable-column="fabric" data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Fabric</p></th>
                         <th data-datatable-column="color" data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Color</p></th>
                         <th data-datatable-column="lot_production" data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lot Production</p></th>
-                        <th data-datatable-column="roll_no" data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No. Roll</p></th>
                         <th data-datatable-column="qty" data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty</p></th>
                         <th data-datatable-column="pic" data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">PIC</p></th>
                         <th data-datatable-column="actions" class="sticky right-0 z-10 table-action-column bg-white px-4 py-3 text-left dark:bg-gray-900 sm:px-5"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aksi</p></th>
@@ -163,7 +162,6 @@
                         <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{ $receiving->fabric }}</td>
                         <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{ $receiving->color }}</td>
                         <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{ $receiving->lot_production }}</td>
-                        <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{ $receiving->roll_no ?? '-' }}</td>
                         <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{ rtrim(rtrim(number_format((float) $receiving->qty, 2, ',', '.'), '0'), ',') }}</td>
                         <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{ $receiving->createdBy?->name ?? '-' }}</td>
                         <td class="sticky right-0 z-10 table-action-column bg-white px-4 py-3 dark:bg-gray-900 sm:px-5">

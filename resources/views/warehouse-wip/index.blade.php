@@ -69,7 +69,7 @@
             </div>
             @endcan
         </div>
-        <div class="warehouse-wip-table-scroll min-w-0">
+        <div class="custom-scrollbar warehouse-wip-table-scroll mx-5 mb-5 mt-4 min-w-0 overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03] sm:mx-6">
             <table id="warehouse-wip-table" class="warehouse-wip-data-table w-full whitespace-nowrap text-left" style="min-width: 1120px;" data-datatable-filterable data-datatable-no-order>
                 <thead>
                     <tr class="border-b border-gray-100 dark:border-gray-800">

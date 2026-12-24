@@ -350,7 +350,13 @@
                                             class="h-3 w-3 shrink-0 rounded border-gray-300 text-brand-500 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-900">
 
                                         <span>
-                                            {{ $permission === 'dashboard.production.view' ? 'Production Realtime' : ucfirst(str_replace('-', ' ', \Illuminate\Support\Str::after($permission, '.'))) }}
+                                            @if ($permission === 'dashboard.production.view')
+                                                Production Realtime
+                                            @elseif ($permission === 'stock-taking.summary-foam')
+                                                Stock Taking
+                                            @else
+                                                {{ ucfirst(str_replace('-', ' ', \Illuminate\Support\Str::after($permission, '.'))) }}
+                                            @endif
                                         </span>
 
                                     </label>

@@ -54,7 +54,7 @@
         <div class="warehouse-scrim-filter-header">
             <div>
                 <h3 class="text-base font-semibold text-gray-800 dark:text-white/90">Filter Receiving</h3>
-                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Saring data berdasarkan tanggal input.</p>
+                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Saring data berdasarkan tanggal receiving.</p>
             </div>
             <div class="warehouse-scrim-filter-actions">
                 <button type="submit"
@@ -107,7 +107,7 @@
             @endcan
         </div>
     </div>
-    <div class="warehouse-scrim-table-scroll min-w-0 overflow-x-auto">
+    <div class="custom-scrollbar warehouse-scrim-table-scroll mx-5 mb-5 mt-4 min-w-0 overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03] sm:mx-6">
         <table id="scrim-receiving-table" class="warehouse-scrim-data-table w-full whitespace-nowrap text-left"
             style="min-width: 1100px;" data-datatable data-datatable-filterable data-datatable-no-order>
             <thead>
@@ -115,6 +115,12 @@
                     <th
                         class="sticky left-0 z-10 bg-white px-4 py-3 text-left whitespace-nowrap dark:bg-gray-900 sm:px-5">
                         <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p>
+                    </th>
+                    <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5">
+                        <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Receiving No</p>
+                    </th>
+                    <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5">
+                        <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Tanggal Receiving</p>
                     </th>
                     <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5">
                         <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Scrim Code</p>
@@ -129,13 +135,7 @@
                         <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Roll Production</p>
                     </th>
                     <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5">
-                        <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No. Roll</p>
-                    </th>
-                    <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5">
                         <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty</p>
-                    </th>
-                    <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5">
-                        <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Tanggal Input</p>
                     </th>
                     <th data-filterable class="px-4 py-3 text-left whitespace-nowrap sm:px-5">
                         <p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Operator</p>
@@ -152,23 +152,23 @@
                     <td
                         class="sticky left-0 z-10 bg-white px-4 py-3 text-gray-800 dark:bg-gray-900 dark:text-white/90 sm:px-5">
                     </td>
+                    <td class="px-4 py-3 font-medium text-gray-800 dark:text-white/90 sm:px-5">{{ $receiving->receiving_no }}</td>
+                    <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{
+                        $receiving->created_at->timezone('Asia/Jakarta')->format('d/m/Y H:i') }}</td>
                     <td class="px-4 py-3 font-medium text-gray-800 dark:text-white/90 sm:px-5">{{ $receiving->scrim_code
                         }}</td>
                     <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{ $receiving->scrim_type }}</td>
                     <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{ rtrim(rtrim(number_format((float)
                         $receiving->scrim_width, 2, ',', '.'), '0'), ',') }}</td>
                     <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{ $receiving->lot_production }}</td>
-                    <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{ $receiving->roll_no ?? '-' }}</td>
                     <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{ rtrim(rtrim(number_format((float)
                         $receiving->qty, 2, ',', '.'), '0'), ',') }}</td>
-                    <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{
-                        $receiving->created_at->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') }}</td>
                     <td class="px-4 py-3 text-gray-800 dark:text-white/90 sm:px-5">{{ $receiving->createdBy?->name ??
                         '-' }}</td>
                     <td class="sticky right-0 z-10 whitespace-nowrap bg-white px-4 py-3 dark:bg-gray-900 sm:px-5">
                         @can('scrim-receiving.edit')
                         <button type="button" data-datatable-edit-event="open-update-scrim-receiving"
-                            data-datatable-edit-payload="{{ json_encode(['id' => $receiving->id, 'scrim_code' => $receiving->scrim_code, 'scrim_type' => $receiving->scrim_type, 'scrim_width' => $receiving->scrim_width, 'lot_production' => $receiving->lot_production, 'roll_no' => $receiving->roll_no, 'qty' => $receiving->qty], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP) }}"
+                            data-datatable-edit-payload="{{ json_encode(['id' => $receiving->id, 'receiving_no' => $receiving->receiving_no, 'scrim_code' => $receiving->scrim_code, 'scrim_type' => $receiving->scrim_type, 'scrim_width' => $receiving->scrim_width, 'lot_production' => $receiving->lot_production, 'roll_no' => $receiving->roll_no, 'qty' => $receiving->qty], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP) }}"
                             aria-label="Edit receiving {{ $receiving->scrim_code }}"
                             class="mr-1 inline-flex h-9 items-center justify-center rounded-lg bg-warning-500 px-3 text-xs font-medium text-white transition hover:bg-warning-600">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none"

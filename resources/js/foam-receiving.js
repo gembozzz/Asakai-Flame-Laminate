@@ -8,6 +8,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const csrfToken = document.getElementById('foam-receiving-csrf').value;
     const barcodeInput = document.getElementById('foam-receiving-barcode');
+    const receivingNumberInput = document.getElementById('foam-receiving-number');
+    const completeBatchButton = document.getElementById('foam-receiving-complete-batch');
     const filterForm = document.getElementById('foam-receiving-filter');
     const startDateInput = document.getElementById('foam-receiving-start-date');
     const endDateInput = document.getElementById('foam-receiving-end-date');
@@ -15,13 +17,37 @@ document.addEventListener('DOMContentLoaded', () => {
     const cardsContainer = document.getElementById('foam-receiving-cards');
     const emptyState = document.getElementById('foam-receiving-empty');
     const loadMoreButton = document.getElementById('foam-receiving-load-more');
-    barcodeInput.disabled = app.dataset.canScan !== '1';
+    const canScan = app.dataset.canScan === '1';
+    barcodeInput.disabled = true;
     const canDelete = app.dataset.canDelete === '1';
     const cardStates = new Map();
     let page = 1;
     let hasMore = false;
     let loading = false;
+    let activeBatchId = null;
     let audioContext;
+
+    async function refreshReceivingNumber() {
+        if (!canScan) return;
+        let loaded = false;
+        try {
+            const response = await fetch(app.dataset.nextNumberUrl, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+            });
+            if (!response.ok) throw new Error('Nomor receiving foam gagal disiapkan.');
+            const data = await response.json();
+            receivingNumberInput.value = data.receiving_no || '';
+            activeBatchId = data.batch_id || null;
+            setButtonVisibility(completeBatchButton, Boolean(activeBatchId));
+            loaded = true;
+        } catch (error) {
+            showNotice(error.message, 'error');
+        } finally {
+            barcodeInput.disabled = !loaded;
+            if (loaded) barcodeInput.focus();
+        }
+    }
 
     function setButtonVisibility(button, visible) {
         button.classList.toggle('hidden', !visible);
@@ -139,6 +165,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 render: () => '',
             },
             {
+                data: 'receiving_no',
+                render: (value, type) => type === 'display'
+                    ? `<span class="font-medium text-gray-800 dark:text-white/90">${escapeHtml(value || '-')}</span>`
+                    : value || '',
+            },
+            {
+                data: 'receiving_date',
+                render: (value, type, row) => type === 'display'
+                    ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(row.receiving_date_display || '-')}</span>`
+                    : Number(value),
+            },
+            {
                 data: 'foam_code',
                 render: (value, type) => type === 'display'
                     ? `<span class="font-medium text-gray-800 dark:text-white/90">${escapeHtml(value)}</span>`
@@ -179,12 +217,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 render: (value, type) => type === 'display'
                     ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(value)}</span>`
                     : value,
-            },
-            {
-                data: 'received_at',
-                render: (value, type, row) => type === 'display'
-                    ? `<span class="text-gray-800 dark:text-white/90">${escapeHtml(row.received_at_display)}</span>`
-                    : Number(value),
             },
             {
                 data: 'operator',
@@ -247,6 +279,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         <thead>
                             <tr class="border-b border-gray-100 dark:border-gray-800">
                                 <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p></th>
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Receiving No</p></th>
+                                <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Tanggal Receiving</p></th>
                                 <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Foam Code</p></th>
                                 <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lot Looper</p></th>
                                 <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Type Foam</p></th>
@@ -254,7 +288,6 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Qty Foam</p></th>
                                 <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Size Foam</p></th>
                                 <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Lot Foaming</p></th>
-                                <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Waktu Scan</p></th>
                                 <th data-filterable class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Operator</p></th>
                                 <th class="px-5 py-3 text-left sm:px-6"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Aksi</p></th>
                             </tr>
@@ -274,7 +307,7 @@ document.addEventListener('DOMContentLoaded', () => {
             rowId: 'DT_RowId',
             columns: rowColumns(),
             autoWidth: false,
-            order: [[8, 'desc']],
+            order: [[1, 'desc']],
             pageLength: 10,
             lengthMenu: [10, 25, 50, 100],
             layout: {
@@ -299,7 +332,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 },
             },
             columnDefs: [
-                { targets: [0, 10], orderable: false, searchable: false },
+                { targets: [0, 11], orderable: false, searchable: false },
             ],
             initComplete() {
                 initializeColumnFilters(table, this.api());
@@ -336,7 +369,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 state.dataTable.row.add(renderRow(item));
             }
         });
-        state.dataTable.order([[7, 'desc']]).draw(false);
+        state.dataTable.order([[1, 'desc']]).draw(false);
         updateSummary(state, group.count, group.roll_total, group.total_qty);
         return state;
     }
@@ -417,7 +450,7 @@ document.addEventListener('DOMContentLoaded', () => {
             items: [],
         });
         const row = state.dataTable.row.add(renderRow(item));
-        state.dataTable.order([[7, 'desc']]).page('first').draw(false);
+        state.dataTable.order([[2, 'desc']]).page('first').draw(false);
         const node = row.node();
         if (node) {
             node.classList.add('foam-receiving-row-new');
@@ -437,7 +470,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         barcodeInput.disabled = true;
         try {
-            const data = await requestJson(app.dataset.scanUrl, 'POST', { barcode });
+            const data = await requestJson(app.dataset.scanUrl, 'POST', {
+                barcode,
+                batch_id: activeBatchId,
+            });
+            activeBatchId = data.batch.id;
+            receivingNumberInput.value = data.batch.receiving_no;
+            setButtonVisibility(completeBatchButton, true);
             addReceiving(data.group, data.item);
             const type = data.warning ? 'warning' : 'success';
             showNotice(data.message, type);
@@ -450,6 +489,27 @@ document.addEventListener('DOMContentLoaded', () => {
         } finally {
             barcodeInput.value = '';
             barcodeInput.disabled = false;
+            barcodeInput.focus();
+        }
+    }
+
+    async function completeReceivingBatch() {
+        if (!activeBatchId) return;
+
+        completeBatchButton.disabled = true;
+        barcodeInput.disabled = true;
+        try {
+            const url = app.dataset.completeBatchUrl.replace('__BATCH_ID__', String(activeBatchId));
+            const data = await requestJson(url, 'POST', {});
+            activeBatchId = null;
+            receivingNumberInput.value = data.receiving_no;
+            setButtonVisibility(completeBatchButton, false);
+            showNotice(data.message, 'success');
+        } catch (error) {
+            showNotice(error.message, 'error');
+        } finally {
+            completeBatchButton.disabled = false;
+            barcodeInput.disabled = !canScan;
             barcodeInput.focus();
         }
     }
@@ -530,6 +590,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     loadMoreButton.addEventListener('click', () => void loadDates());
+    completeBatchButton.addEventListener('click', () => void completeReceivingBatch());
 
     cardsContainer.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;
@@ -538,5 +599,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (button instanceof HTMLButtonElement) void deleteReceiving(button);
     });
 
+    void refreshReceivingNumber();
     void loadDates(true);
 });

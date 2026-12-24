@@ -2,6 +2,7 @@
     mode: 'edit',
     searchUrl: @js(route('scrim-receiving.item-master-search')),
     isOpen: @js($errors->any() && old('_modal') === 'edit'),
+    receivingNo: @js(old('receiving_no', '')),
     updateId: @js(old('id')),
     updateUrl: @js(url('/scrim-receiving')),
     scrimCode: @js(old('scrim_code', '')),
@@ -34,6 +35,11 @@
                     <input type="hidden" name="id" x-model="updateId" value="{{ old('id') }}">
                     <input type="hidden" name="original_scrim_code" x-model="originalScrimCode" value="{{ old('original_scrim_code') }}">
                     <div class="grid grid-cols-1 gap-5 px-5 py-5 sm:grid-cols-2 sm:px-6 sm:py-6">
+                        <div class="sm:col-span-2">
+                            <label for="edit-scrim-receiving-number" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Receiving No</label>
+                            <input id="edit-scrim-receiving-number" type="text" x-model="receivingNo" readonly
+                                class="h-11 w-full rounded-lg border border-gray-300 bg-gray-100 px-4 text-sm font-medium text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
+                        </div>
                         <div>
                             <label for="edit-scrim-code" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Scrim Code <span class="text-error-500">*</span></label>
                             <input id="edit-scrim-code" name="scrim_code" type="text" maxlength="255" value="{{ old('scrim_code') }}" x-model="scrimCode" x-ref="scrimCodeInput" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="edit-scrim-code-results" :aria-expanded="dropdownOpen.toString()" @input="$nextTick(() => handleScrimCodeInput())" @keydown.arrow-down.prevent="moveHighlight(1)" @keydown.arrow-up.prevent="moveHighlight(-1)" @keydown.enter.prevent="selectHighlighted()" @keydown.escape.stop.prevent="resetSearch()" required class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
@@ -56,11 +62,6 @@
                             <label for="edit-scrim-lot-production" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Roll Production <span class="text-error-500">*</span></label>
                             <input id="edit-scrim-lot-production" name="lot_production" type="text" maxlength="255" value="{{ old('lot_production') }}" x-model="lotProduction" x-ref="lotProductionInput" required class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
                             @error('lot_production')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
-                        </div>
-                        <div>
-                            <label for="edit-scrim-roll-no" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">No. Roll <span class="font-normal text-gray-500 dark:text-gray-400">(opsional)</span></label>
-                            <input id="edit-scrim-roll-no" name="roll_no" type="text" maxlength="50" value="{{ old('roll_no') }}" x-model="rollNo" class="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90">
-                            @error('roll_no')<p class="mt-1.5 text-xs text-error-500">{{ $message }}</p>@enderror
                         </div>
                         <div>
                             <label for="edit-scrim-qty" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Qty <span class="text-error-500">*</span></label>

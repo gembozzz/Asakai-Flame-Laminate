@@ -1,7 +1,16 @@
 window.scrimReceivingForm = (config) => ({
     mode: config.mode,
     searchUrl: config.searchUrl,
+    nextNumberUrl: config.nextNumberUrl ?? '',
+    completeBatchUrl: config.completeBatchUrl ?? '',
+    csrfToken: config.csrfToken ?? '',
     isOpen: config.isOpen,
+    receivingNo: config.receivingNo ?? '',
+    continuingBatchId: config.continuingBatchId ?? '',
+    numberLoading: false,
+    numberError: '',
+    completingBatch: false,
+    batchError: '',
     updateId: config.updateId ?? null,
     updateUrl: config.updateUrl ?? '',
     scrimCode: config.scrimCode ?? '',
@@ -23,7 +32,16 @@ window.scrimReceivingForm = (config) => ({
     searchController: null,
     searchSequence: 0,
 
+    init() {
+        if (this.mode === 'create' && this.isOpen) {
+            void this.refreshNumber();
+        }
+    },
+
     openCreate() {
+        this.receivingNo = config.receivingNo ?? this.receivingNo;
+        this.continuingBatchId = config.continuingBatchId ?? '';
+        void this.refreshNumber();
         this.scrimCode = '';
         this.scrimType = '';
         this.scrimWidth = '';
@@ -37,8 +55,59 @@ window.scrimReceivingForm = (config) => ({
         this.$nextTick(() => this.$refs.scrimCodeInput.focus());
     },
 
+    async refreshNumber() {
+        if (!this.nextNumberUrl) return;
+        this.numberLoading = true;
+        this.numberError = '';
+        try {
+            const response = await fetch(this.nextNumberUrl, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+            });
+            if (!response.ok) throw new Error('Nomor receiving scrim gagal disiapkan.');
+            const data = await response.json();
+            this.receivingNo = data.receiving_no || '';
+            this.continuingBatchId = data.batch_id ?? '';
+        } catch (error) {
+            console.error(error);
+            this.numberError = error instanceof Error ? error.message : 'Nomor receiving gagal disiapkan.';
+        } finally {
+            this.numberLoading = false;
+        }
+    },
+
+    async completeBatch() {
+        if (!this.continuingBatchId || this.completingBatch || !this.completeBatchUrl) return;
+        this.completingBatch = true;
+        this.batchError = '';
+        try {
+            const response = await fetch(
+                this.completeBatchUrl.replace('__BATCH_ID__', String(this.continuingBatchId)),
+                {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': this.csrfToken,
+                    },
+                    credentials: 'same-origin',
+                },
+            );
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.message || 'Batch receiving gagal diselesaikan.');
+            this.continuingBatchId = '';
+            this.receivingNo = data.receiving_no || '';
+            this.close();
+            window.AppAlerts.notify(data.message, 'success');
+        } catch (error) {
+            this.batchError = error instanceof Error ? error.message : 'Batch receiving gagal diselesaikan.';
+        } finally {
+            this.completingBatch = false;
+        }
+    },
+
     openUpdate(data) {
         this.updateId = data.id;
+        this.receivingNo = data.receiving_no ?? '';
         this.scrimCode = data.scrim_code ?? '';
         this.originalScrimCode = this.scrimCode;
         this.scrimType = data.scrim_type ?? '';

@@ -7,6 +7,7 @@ use App\Models\ScrimReceiving;
 use App\Models\WarehouseScrim;
 use App\Models\WarehouseScrimMovement;
 use App\Services\ScrimReceivingService;
+use App\Services\ReceivingNumberGenerator;
 use App\Support\PdfReport;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
@@ -33,6 +34,9 @@ class ScrimReceivingController extends Controller
             'filters' => $filters,
             'totalCount' => (clone $query)->count(),
             'totalQty' => (float) (clone $query)->sum('qty'),
+            'nextReceivingNo' => app(ScrimReceivingService::class)->activeBatch(
+                $request->user()?->getAuthIdentifier(),
+            )?->receiving_no ?? app(ReceivingNumberGenerator::class)->peekScrim(),
         ]);
     }
 
@@ -76,15 +80,68 @@ class ScrimReceivingController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $batchData = $request->validate([
+            'continuing_batch_id' => ['nullable', 'integer', 'min:1'],
+            'submit_action' => ['nullable', Rule::in(['save', 'add_another'])],
+        ]);
         $validated = $this->validatedReceiving($request);
-        app(ScrimReceivingService::class)->receive(
+        $completeBatch = ($batchData['submit_action'] ?? 'save') !== 'add_another';
+        $receiving = app(ScrimReceivingService::class)->receive(
             $validated,
             $request->user()->getAuthIdentifier(),
+            isset($batchData['continuing_batch_id']) ? (int) $batchData['continuing_batch_id'] : null,
+            $completeBatch,
         );
 
-        return redirect()
+        $redirect = redirect()
             ->route('scrim-receiving.index')
-            ->with('success', 'Scrim receiving berhasil ditambahkan.');
+            ->with('success', "Receiving {$receiving->receiving_no} tersimpan");
+
+        if (! $completeBatch) {
+            $input = $request->except(['_token', 'submit_action']);
+            $input['continuing_batch_id'] = $receiving->receiving_batch_id;
+            $input['receiving_no'] = $receiving->receiving_no;
+            $input['scrim_code'] = '';
+            $input['scrim_type'] = '';
+            $input['scrim_width'] = '';
+            $input['lot_production'] = '';
+            $input['roll_no'] = '';
+            $input['qty'] = '';
+
+            return $redirect
+                ->withInput($input)
+                ->with('add_another', true);
+        }
+
+        return $redirect;
+    }
+
+    public function nextNumber(Request $request): JsonResponse
+    {
+        $batch = app(ScrimReceivingService::class)->activeBatch(
+            $request->user()?->getAuthIdentifier(),
+        );
+
+        return response()
+            ->json([
+                'receiving_no' => $batch?->receiving_no ?? app(ReceivingNumberGenerator::class)->peekScrim(),
+                'batch_id' => $batch?->id,
+            ])
+            ->header('Cache-Control', 'no-store');
+    }
+
+    public function completeBatch(Request $request, int $batchId): JsonResponse
+    {
+        app(ScrimReceivingService::class)->completeBatch(
+            $batchId,
+            (int) $request->user()->getAuthIdentifier(),
+        );
+
+        return response()->json([
+            'message' => 'Batch Scrim Receiving selesai.',
+            'receiving_no' => app(ReceivingNumberGenerator::class)->peekScrim(),
+            'batch_id' => null,
+        ]);
     }
 
     public function update(Request $request, int $id): RedirectResponse
@@ -201,7 +258,7 @@ class ScrimReceivingController extends Controller
             'rows' => $rows,
             'summary' => [
                 'Jumlah data' => count($rows),
-                'Total qty' => array_sum(array_column($rows, 6)),
+                'Total qty' => array_sum(array_column($rows, 7)),
             ],
         ], 'Laporan Scrim Receiving');
     }

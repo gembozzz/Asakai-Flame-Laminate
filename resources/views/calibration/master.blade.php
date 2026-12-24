@@ -58,7 +58,7 @@
 
                 <div class="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
                     <div class="custom-scrollbar max-w-full overflow-x-auto">
-                        <table id="calibration-master-table" class="w-full whitespace-nowrap" style="min-width:1300px" data-datatable data-datatable-filterable data-datatable-no-order data-datatable-scroll data-datatable-page-length="10" data-datatable-ajax="{{ route('calibration-master.data', ['type' => request('type', 'all')]) }}" data-datatable-filter-options="{{ route('calibration-master.filter-options', ['type' => request('type', 'all')]) }}">
+                        <table id="calibration-master-table" class="w-full whitespace-nowrap" style="min-width:1300px" data-datatable data-datatable-filterable data-datatable-no-order data-datatable-page-length="10" data-datatable-ajax="{{ route('calibration-master.data', ['type' => request('type', 'all')]) }}" data-datatable-filter-options="{{ route('calibration-master.filter-options', ['type' => request('type', 'all')]) }}">
                             <thead>
                                 <tr class="border-b border-gray-100 dark:border-gray-800">
                                     <th data-datatable-column="number" class="px-5 py-3 text-left"><p class="text-theme-xs font-medium text-gray-500 dark:text-gray-400">No.</p></th>

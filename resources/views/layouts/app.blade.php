@@ -1293,9 +1293,9 @@
                         <ul class="mb-6 flex flex-col gap-1">
                             <li>
                                 <a href="#" @click.prevent="selected = (selected === 'Kalibrasi' ? '' : 'Kalibrasi')"
-                                    class="menu-item group"
-                                    :class="selected === 'Kalibrasi' ? 'menu-item-active' : 'menu-item-inactive'">
-                                    <svg class="menu-item-icon-inactive" width="24" height="25" viewBox="0 0 24 25"
+                                    class="menu-item group {{ $selectedMenu === 'Kalibrasi' ? 'menu-item-active' : 'menu-item-inactive' }}">
+                                    <svg class="{{ $selectedMenu === 'Kalibrasi' ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}"
+                                        width="24" height="25" viewBox="0 0 24 25"
                                         fill="none" xmlns="http://www.w3.org/2000/svg">
                                         <path d="M4 5.5H20V19.5H4V5.5Z" stroke="currentColor" stroke-width="1.5"
                                             stroke-linejoin="round" />
@@ -1306,7 +1306,12 @@
                                         Kalibrasi
                                     </span>
                                     <svg class="menu-item-arrow absolute right-2.5 top-1/2 -translate-y-1/2 stroke-current"
-                                        :class="[selected === 'Kalibrasi' ? 'menu-item-arrow-active' : 'menu-item-arrow-inactive', sidebarToggle ? 'lg:hidden' : '']"
+                                        :class="[
+                                            selected === 'Kalibrasi' && {{ $selectedMenu === 'Kalibrasi' ? 'true' : 'false' }}
+                                                ? 'menu-item-arrow-active'
+                                                : (selected === 'Kalibrasi' ? 'menu-item-arrow-inactive rotate-180' : 'menu-item-arrow-inactive'),
+                                            sidebarToggle ? 'lg:hidden' : ''
+                                        ]"
                                         width="20" height="20" viewBox="0 0 20 20" fill="none"
                                         xmlns="http://www.w3.org/2000/svg">
                                         <path d="M4.79175 7.39584L10.0001 12.6042L15.2084 7.39585" stroke="currentColor"

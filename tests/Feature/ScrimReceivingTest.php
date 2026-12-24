@@ -41,9 +41,19 @@ class ScrimReceivingTest extends TestCase
             $table->string('scrim_width')->nullable();
             $table->string('backing')->nullable();
         });
+        Schema::create('scrim_receiving_batches', function (Blueprint $table): void {
+            $table->id();
+            $table->string('receiving_no')->unique();
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->string('status')->default('open');
+            $table->timestamp('completed_at')->nullable();
+            $table->timestamps();
+        });
 
         Schema::create('scrim_receivings', function (Blueprint $table): void {
             $table->id();
+            $table->string('receiving_no')->nullable()->index();
+            $table->unsignedBigInteger('receiving_batch_id')->nullable();
             $table->string('scrim_code');
             $table->string('scrim_type');
             $table->double('scrim_width');
@@ -52,6 +62,10 @@ class ScrimReceivingTest extends TestCase
             $table->double('qty', 10, 2);
             $table->unsignedBigInteger('created_by')->nullable();
             $table->timestamps();
+        });
+        Schema::create('scrim_receiving_daily_counters', function (Blueprint $table): void {
+            $table->date('receiving_date')->primary();
+            $table->unsignedInteger('last_number')->default(0);
         });
 
         Schema::create('warehouse_scrims', function (Blueprint $table): void {
@@ -141,6 +155,8 @@ class ScrimReceivingTest extends TestCase
         Schema::dropIfExists('warehouse_scrim_movements');
         Schema::dropIfExists('warehouse_scrims');
         Schema::dropIfExists('scrim_receivings');
+        Schema::dropIfExists('scrim_receiving_batches');
+        Schema::dropIfExists('scrim_receiving_daily_counters');
         Schema::dropIfExists('item_masters');
         Schema::dropIfExists('users');
 
@@ -153,6 +169,7 @@ class ScrimReceivingTest extends TestCase
 
         $this->assertDatabaseCount('scrim_receivings', 1);
         $this->assertDatabaseHas('scrim_receivings', [
+            'receiving_no' => 'SC-'.now('Asia/Jakarta')->format('ymd').'001',
             'scrim_code' => 'SCRIM-001',
             'scrim_type' => 'KNIT',
             'scrim_width' => 120.5,
@@ -164,6 +181,10 @@ class ScrimReceivingTest extends TestCase
         $receiving = ScrimReceiving::query()->sole();
         $this->assertSame(120.5, $receiving->scrim_width);
         $this->assertSame(80.0, $receiving->qty);
+        $this->assertSame(
+            $receiving->created_at->timezone('Asia/Jakarta')->format('d/m/Y H:i'),
+            (new ScrimReceivingExport([]))->map($receiving)[2],
+        );
 
         $warehouse = WarehouseScrim::query()->sole();
         $this->assertSame('80.00', $warehouse->qty_remaining);
@@ -196,6 +217,75 @@ class ScrimReceivingTest extends TestCase
         }
 
         $this->assertDatabaseCount('scrim_receivings', 0);
+    }
+
+    public function test_each_scrim_receiving_gets_a_fresh_server_number(): void
+    {
+        $this->storeReceiving();
+        $this->storeReceiving(['lot_production' => '00012346']);
+
+        $prefix = 'SC-'.now('Asia/Jakarta')->format('ymd');
+        $this->assertSame(
+            [$prefix.'001', $prefix.'002'],
+            ScrimReceiving::query()->orderBy('id')->pluck('receiving_no')->all(),
+        );
+    }
+
+    public function test_scrim_entries_can_share_a_receiving_number_until_the_batch_is_finished(): void
+    {
+        $this->createItemMaster('SCRIM-001');
+        $this->createItemMaster('SCRIM-002');
+
+        app(ScrimReceivingController::class)->store($this->request([
+            'scrim_code' => 'SCRIM-001',
+            'scrim_type' => 'KNIT',
+            'scrim_width' => '120.50',
+            'lot_production' => '00012345',
+            'qty' => '80.00',
+            'submit_action' => 'add_another',
+        ]));
+
+        $first = ScrimReceiving::query()->sole();
+        $batch = $first->receivingBatch;
+        $this->assertSame('open', $batch->status);
+
+        app(ScrimReceivingController::class)->store($this->request([
+            'scrim_code' => 'SCRIM-002',
+            'scrim_type' => 'KNIT',
+            'scrim_width' => '120.50',
+            'lot_production' => '00012346',
+            'qty' => '90.00',
+            'continuing_batch_id' => $batch->id,
+            'submit_action' => 'save',
+        ]));
+
+        $receivings = ScrimReceiving::query()->orderBy('id')->get();
+        $this->assertCount(2, $receivings);
+        $this->assertSame($receivings[0]->receiving_no, $receivings[1]->receiving_no);
+        $this->assertSame($receivings[0]->receiving_batch_id, $receivings[1]->receiving_batch_id);
+        $this->assertSame('completed', $batch->fresh()->status);
+    }
+
+    public function test_scrim_batch_can_be_completed_without_adding_another_entry(): void
+    {
+        $this->createItemMaster('SCRIM-001');
+        app(ScrimReceivingController::class)->store($this->request([
+            'scrim_code' => 'SCRIM-001',
+            'scrim_type' => 'KNIT',
+            'scrim_width' => '120.50',
+            'lot_production' => '00012345',
+            'qty' => '80.00',
+            'submit_action' => 'add_another',
+        ]));
+
+        $receiving = ScrimReceiving::query()->sole();
+        $response = app(ScrimReceivingController::class)->completeBatch(
+            $this->request([]),
+            $receiving->receiving_batch_id,
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('completed', $receiving->receivingBatch->fresh()->status);
     }
 
     public function test_search_returns_distinct_combinations_up_to_twenty_and_ignores_blank_codes(): void
@@ -384,13 +474,13 @@ class ScrimReceivingTest extends TestCase
         Excel::assertDownloaded('scrim-receiving.xlsx', function (ScrimReceivingExport $export): bool {
             return $export->headings() === [
                 'No.',
+                'Receiving No',
+                'Tanggal Receiving',
                 'Scrim Code',
                 'Scrim Type',
                 'Scrim Width',
                 'Roll Production',
-                'No. Roll',
                 'Qty',
-                'Tanggal Input',
                 'Operator',
                 'Aksi',
             ];
@@ -420,7 +510,7 @@ class ScrimReceivingTest extends TestCase
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame(1, $response->getData(true)['total']);
-        $this->assertSame('SCRIM-001', $response->getData(true)['rows'][0][1]);
+        $this->assertSame('SCRIM-001', $response->getData(true)['rows'][0][3]);
     }
 
     private function storeReceiving(array $overrides = []): void

@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class ScrimReceiving extends Model
 {
     protected $fillable = [
+        'receiving_no',
+        'receiving_batch_id',
         'scrim_code',
         'scrim_type',
         'scrim_width',
@@ -29,6 +31,11 @@ class ScrimReceiving extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function receivingBatch(): BelongsTo
+    {
+        return $this->belongsTo(ScrimReceivingBatch::class, 'receiving_batch_id');
     }
 
     public function warehouseScrim(): HasOne

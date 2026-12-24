@@ -11,6 +11,8 @@
 <div id="foam-receiving-app"
     data-data-url="{{ route('foam-receiving.data') }}"
     data-scan-url="{{ route('foam-receiving.scan') }}"
+    data-next-number-url="{{ route('foam-receiving.next-number') }}"
+    data-complete-batch-url="{{ route('foam-receiving.batch.complete', ['batchId' => '__BATCH_ID__']) }}"
     data-delete-url="{{ url('/foam-receiving') }}"
     data-export-url="{{ url('/foam-receiving/export') }}"
     data-can-scan="{{ auth()->user()->can('foam-receiving.scan') ? '1' : '0' }}"
@@ -19,6 +21,15 @@
 
 
     <section class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] sm:p-6">
+        <label for="foam-receiving-number" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Receiving No</label>
+        <input id="foam-receiving-number" type="text" readonly value="{{ $nextReceivingNo }}"
+            class="mb-4 h-11 w-full rounded-lg border border-gray-300 bg-gray-100 px-4 text-sm font-medium text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <p class="text-xs text-gray-500 dark:text-gray-400">Beberapa barcode yang discan dalam satu sesi akan menggunakan Receiving No yang sama.</p>
+            <button id="foam-receiving-complete-batch" type="button" class="hidden h-9 items-center justify-center rounded-lg bg-success-500 px-4 text-sm font-medium text-white transition hover:bg-success-600 disabled:cursor-wait disabled:opacity-60">
+                Selesaikan Receiving
+            </button>
+        </div>
         <label for="foam-receiving-barcode"
             class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Scan Barcode Foam</label>
         <input id="foam-receiving-barcode"

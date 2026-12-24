@@ -67,7 +67,6 @@ class FabricReceivingExport extends DefaultValueBinder implements FromCollection
             'Fabric',
             'Color',
             'Lot Production',
-            'No. Roll',
             'Qty',
             'PIC',
             'Aksi',
@@ -95,7 +94,6 @@ class FabricReceivingExport extends DefaultValueBinder implements FromCollection
             $receiving->fabric,
             $receiving->color,
             $receiving->lot_production,
-            $receiving->roll_no,
             (float) $receiving->qty,
             $receiving->createdBy?->name ?? '-',
             '',
@@ -104,7 +102,7 @@ class FabricReceivingExport extends DefaultValueBinder implements FromCollection
 
     public function bindValue(Cell $cell, mixed $value): bool
     {
-        if (in_array($cell->getColumn(), ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'L', 'M'], true)
+        if (in_array($cell->getColumn(), ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'K', 'L'], true)
             && $cell->getRow() > 1) {
             $cell->setValueExplicit((string) $value, DataType::TYPE_STRING);
 

@@ -53,7 +53,7 @@
     </section>
 
     <section class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] sm:p-6">
-        <div class="w-full min-w-0 overflow-x-auto">
+        <div class="custom-scrollbar data-table-scroll-wrapper min-w-0 overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
             <table id="production-scan-report-table"
                 class="w-full whitespace-nowrap text-left text-sm text-gray-700 dark:text-gray-300"
                 data-datatable-filterable

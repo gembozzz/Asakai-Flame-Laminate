@@ -581,7 +581,7 @@
 <x-schedule-picker-modal modal-id="item-master-picker-modal" title-id="item-master-picker-title"
     title="Daftar Item Master" subtitle="Pilih No. ID untuk baris jadwal ini." error-id="item-master-picker-error"
     error-message="" close-button-class="btn-close-item-master-picker" panel-class="max-w-7xl">
-    <div class="overflow-x-auto">
+    <div class="modal-table-card">
         <table id="item-master-picker-table" class="display w-full text-left"
             data-datatable-ajax="{{ route('sch-prod.item-masters') }}" data-datatable-filterable
             data-datatable-filter-options="{{ route('sch-prod.item-masters.filter-options') }}"

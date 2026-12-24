@@ -5,7 +5,7 @@
 
         prodDate: @js(old('prod_date', date('Y-m-d'))),
         prodTarget: @js(old('prod_target', '')),
-        prodRealization: @js(old('prod_realization', '')),
+        prodRealization: @js(old('prod_realization', '0')),
 
         get prodVariance() {
             const target = Number(this.prodTarget) || 0;
@@ -22,7 +22,7 @@
         resetForm() {
             this.prodDate = '{{ date('Y-m-d') }}';
             this.prodTarget = '';
-            this.prodRealization = '';
+            this.prodRealization = '0';
         }
     }" x-on:open-create-prod-achiev.window="openCreateProdAchiev()"
     x-on:keydown.escape.window="showCreateProdAchiev = false">

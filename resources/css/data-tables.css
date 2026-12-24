@@ -550,6 +550,33 @@ table :is(th, td) * {
     box-sizing: border-box;
 }
 
+.modal-table-card {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    border: 1px solid #e4e7ec;
+    border-radius: 0.75rem;
+    background-color: #f9fafb;
+    padding: 1rem;
+}
+
+.modal-table-card .dt-container {
+    max-width: 100%;
+}
+
+.modal-table-card thead {
+    background-color: #f2f4f7;
+}
+
+.dark .modal-table-card {
+    border-color: #344054;
+    background-color: #101828;
+}
+
+.dark .modal-table-card thead {
+    background-color: #1d2939;
+}
+
 .dark #warehouse-foam-summary-detail-content > div,
 .dark #warehouse-wip-summary-detail-content > div,
 .dark #warehouse-scrim-summary-detail-content > div {
@@ -1506,9 +1533,20 @@ table :is(th, td) * {
     width: 100%;
     min-width: 0;
     max-width: 100%;
-    max-height: calc(100vh - 18rem);
+    height: 58vh;
+    max-height: calc(100dvh - 18rem);
     overflow: auto;
+    overscroll-behavior: contain;
     overscroll-behavior-x: contain;
+}
+
+body.join-fabric-no-page-scroll,
+body.join-fabric-no-page-scroll .content-area.join-fabric-no-page-scroll {
+    overflow: hidden !important;
+}
+
+#join-fabric-table {
+    width: 100%;
 }
 
 .join-fabric-page-heading {
@@ -2348,6 +2386,20 @@ table :is(th, td) * {
     }
 }
 
+@media (min-height: 900px) {
+    .join-table-scroll {
+        height: 62vh;
+        max-height: calc(100dvh - 18rem);
+    }
+}
+
+@media (max-height: 899px) {
+    .join-table-scroll {
+        height: 54vh;
+        max-height: calc(100dvh - 18rem);
+    }
+}
+
 .dark {
     --app-table-border: #344054;
     --app-table-header-background: #1d2939;
@@ -2374,7 +2426,7 @@ table :is(th, td) * {
 }
 
 .schedule-wip-table-wrapper {
-    overflow-x: clip;
+    overflow: clip;
 }
 
 .schedule-wip-table {
@@ -2494,7 +2546,7 @@ table :is(th, td) * {
 }
 
 .sch-prod-edit-table-wrapper {
-    overflow-x: clip;
+    overflow: clip;
 }
 
 .sch-prod-edit-table {

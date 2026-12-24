@@ -30,6 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let materialsRequestSequence = 0;
     let previousBodyOverflow = '';
 
+    table.classList.add('display');
     configureColumnFilters(table, {});
     const dataTable = new DataTable(table, {
         data: [],

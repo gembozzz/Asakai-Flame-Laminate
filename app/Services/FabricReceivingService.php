@@ -84,7 +84,7 @@ class FabricReceivingService
                 'trial_size_foam' => $data['trial_size_foam'],
                 'trial_scrim' => $data['trial_scrim'],
                 'lot_production' => $data['lot_production'],
-                'roll_no' => $data['roll_no'],
+                'roll_no' => $data['roll_no'] ?? null,
                 'qty' => $data['qty'],
                 'created_by' => $userId,
             ]);

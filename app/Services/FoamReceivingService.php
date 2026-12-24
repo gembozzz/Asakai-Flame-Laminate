@@ -3,10 +3,12 @@
 namespace App\Services;
 
 use App\Models\FoamReceiving;
+use App\Models\FoamReceivingBatch;
 use App\Models\ItemMaster;
 use App\Models\WarehouseFoam;
 use App\ValueObjects\FoamReceivingBarcode;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class FoamReceivingService
 {
@@ -14,11 +16,37 @@ class FoamReceivingService
         FoamReceivingBarcode $barcode,
         ItemMaster $itemMaster,
         ?int $userId,
+        ?int $batchId = null,
     ): FoamReceiving {
-        return DB::transaction(function () use ($barcode, $itemMaster, $userId): FoamReceiving {
+        return DB::transaction(function () use ($barcode, $itemMaster, $userId, $batchId): FoamReceiving {
+            $batch = $batchId === null
+                ? new FoamReceivingBatch([
+                    'receiving_no' => app(ReceivingNumberGenerator::class)->nextFoam(),
+                    'user_id' => $userId,
+                    'status' => FoamReceivingBatch::STATUS_OPEN,
+                ])
+                : FoamReceivingBatch::query()
+                    ->whereKey($batchId)
+                    ->where('user_id', $userId)
+                    ->where('status', FoamReceivingBatch::STATUS_OPEN)
+                    ->lockForUpdate()
+                    ->first();
+
+            if ($batch === null) {
+                throw ValidationException::withMessages([
+                    'batch_id' => 'Batch receiving sudah ditutup atau tidak valid. Muat ulang halaman.',
+                ]);
+            }
+
+            if (! $batch->exists) {
+                $batch->save();
+            }
+
             $receivedAt = now();
             $receivingDate = $receivedAt->copy()->timezone('Asia/Jakarta')->toDateString();
             $receiving = FoamReceiving::query()->create([
+                'receiving_no' => $batch->receiving_no,
+                'receiving_batch_id' => $batch->id,
                 'barcode_raw' => $barcode->raw,
                 'foam_code' => $barcode->foamCode,
                 'lot_looper' => $barcode->lotLooper,
@@ -48,6 +76,38 @@ class FoamReceivingService
             app(WarehouseFoamStockService::class)->recordInbound($warehouseFoam, $userId);
 
             return $receiving;
+        });
+    }
+
+    public function activeBatch(?int $userId): ?FoamReceivingBatch
+    {
+        return FoamReceivingBatch::query()
+            ->where('user_id', $userId)
+            ->where('status', FoamReceivingBatch::STATUS_OPEN)
+            ->latest('id')
+            ->first();
+    }
+
+    public function completeBatch(int $batchId, ?int $userId): void
+    {
+        DB::transaction(function () use ($batchId, $userId): void {
+            $batch = FoamReceivingBatch::query()
+                ->whereKey($batchId)
+                ->where('user_id', $userId)
+                ->where('status', FoamReceivingBatch::STATUS_OPEN)
+                ->lockForUpdate()
+                ->first();
+
+            if ($batch === null) {
+                throw ValidationException::withMessages([
+                    'batch_id' => 'Batch receiving sudah ditutup atau tidak valid.',
+                ]);
+            }
+
+            $batch->forceFill([
+                'status' => FoamReceivingBatch::STATUS_COMPLETED,
+                'completed_at' => now(),
+            ])->save();
         });
     }
 }
